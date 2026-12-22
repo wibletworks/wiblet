@@ -1,6 +1,6 @@
 # 03 · Plugins extending plugins
 
-G0 proposal · [Plugin foundations](02-plugins.md) · [The last print](../plugins/plugin-scenarios.md)
+G0 proposal · [Plugin foundations](02-plugins.md) · [Site design](04-site-design.md) · [The last print](../plugins/plugin-scenarios.md)
 
 **A plugin can publish its own extension points. Wiblet connects them; the author of each point defines what a valid result means.** Use declared contracts instead of importing another package’s internals or letting arbitrary callbacks mutate shared objects. This is a design fixture, not an SDK or a new delivery gate.
 
