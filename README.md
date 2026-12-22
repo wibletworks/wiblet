@@ -21,6 +21,13 @@ Developers own the templates. Editors choose a template and work together on the
 | [PostHog reference plugin](docs/plugins/posthog.md) | How far should an integration be able to go without changing core? |
 | [Contributing](CONTRIBUTING.md) | How do we work on the plan and check changes? |
 
+## Architecture drafts
+
+Start with the [system overview](docs/architecture.md) and [reproducible controls](docs/evidence/g0/README.md). The credit example connects the two design notes:
+
+1. [Core, storage and runtime schemas](docs/architecture/01-core.md)
+2. [Plugins and the developer kit](docs/architecture/02-plugins.md)
+
 ## The first workflow
 
 Create an exhibition, link an artist, edit the description together and preview it on a phone. Have an independent reviewer approve the page, change the draft again and publish. Visitors should see the approved exhibition, not the later edit. The public page must keep working if the editor goes offline.
