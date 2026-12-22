@@ -1,8 +1,12 @@
 # 16 · Identity, permissions and delegation
 
-G0 proposal · [Decisions](../decisions/direction.md) · [Operations](13-operations.md) · [Publishing](08-publishing.md) · [Assignments](10-collaboration.md) · [Shared services](14-services.md)
+G0 · Accepted product direction, 22/12/2026. Implementation and proof pending. · [Decisions](../decisions/direction.md) · [Operations](13-operations.md) · [Publishing](08-publishing.md) · [Assignments](10-collaboration.md) · [Shared services](14-services.md)
 
 **Give someone a job, show exactly what that permits, and let the owner end access without losing the work.** Default deny. Keep authorisation in Wiblet even if another provider authenticates the user. No external identity service, SMTP or hosted Wiblet account required to administer a standalone installation. This specifies behaviour, not an authentication library or a working security boundary.
+
+## Agreed scope
+
+Each installation manages its own access. Defer cross-installation organisations. Support custom roles alongside presets, temporary access to pages, entries and previews, and named agents with accountable human sponsors. Plugins may register permissions and role presets but cannot grant them on installation. Offer website membership as an optional first-party capability. Configure sign-in providers independently for management and website members, with separate sessions and permissions even when using the same provider.
 
 ## Invite someone for a job
 
