@@ -17,6 +17,26 @@ Example: a designer adds After Hours to an existing gallery. The page uses the s
 
 Acceptance case: add After Hours without any theme, edit its title in Wiblet, rename its URL, then submit a redesign with a missing ticketing dependency. The existing public page and unrelated draft must survive. Restore the dependency and verify preview and rollback before claiming support.
 
+### A bespoke page with one editable image
+
+A designer writes the About page in code. The logo references the media library but stays fixed in this design. Only the team photograph can be replaced or cropped from Pages → About. The heading and paragraph stay in source. Illustrative syntax, not a framework or SDK commitment:
+
+```jsx
+<main>
+  <Image asset="brand/primary-logo" alt="Hollis Yard" />
+  <h1>About the gallery</h1>
+  <EditableImage id="team-photo" label="Team photograph"
+    default="photography/team-photo" />
+  <p>Our workshop opens onto the courtyard.</p>
+</main>
+```
+
+The build derives a typed image field from the declaration; no separate hand-written schema is required. Page ID plus a stable local key identifies the binding. Repeated components also need a stable instance key. Reject collisions. Do not derive identity from a label, filename or position. Expose the image picker, framing and contextual alt controls, not arbitrary markup. Require alternative text or explicit decorative intent before publishing.
+
+The declaration supplies a default, not a command to overwrite saved content. Rebuilding preserves explicit overrides. Reset removes the override and previews the pinned default. Only a reviewed source change can pin a new default. Show affected inheriting uses before release; explicit overrides remain intact. A removed or retyped key requires explicit mapping or retirement; retain previous values and history. An `EditableText` declaration follows the same rule. Adding a declaration requires a reviewed build; changing its value does not require compiling source again.
+
+Both images resolve into ordinary HTML at delivery or export. No visitor-side CMS lookup, Bridge or client JavaScript is necessary. See [media references and export checks](11-media.md).
+
 ## Same evening exhibition, three ways to build it
 
 | Path | Developer owns | What visitors get | Cost and fit |

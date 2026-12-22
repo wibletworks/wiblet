@@ -18,6 +18,23 @@ Pick an image from a field without leaving the draft. Search by name, credit, ta
 
 Default to **this use**. If the field itself belongs to a shared record, distinguish editing the record from an override on one placement. Show the actual affected routes. If no local override exists, offer the broader edit for review or cancel. Never pretend the change is local. For repeated items identify the stable item, not its position in a list.
 
+## Media from custom code
+
+A page can have **zero editable fields** and still use the library. Keep three decisions independent: who owns the file, which revision this use references, and whether an editor may change that use. [The About page example](06-rendering.md) mixes a fixed logo and an editable photograph.
+
+| Authoring path (illustrative) | Resolution | Who changes this use? |
+|---|---|---|
+| `<Image asset="ast_8fj29dk" alt="Gallery entrance" />` | Permanent managed ID; record the exact revision and generated files | Source author unless explicitly exposed |
+| `<Image asset="brand/primary-logo" alt="Hollis Yard" />` or `media.brand.primaryLogo` | Named alias or generated typed reference to the same managed ID | Same as direct ID |
+| `<img src={media.url("brand/primary-logo")} alt="Hollis Yard" />` or `url("wiblet:art/pattern")` in CSS | Supported build adapter records a dependency and emits a normal URL | Source author; CSS backgrounds are decorative, not a substitute for accessible content |
+| `import pattern from "./assets/noise.png"` | Source asset bundled with the site build; optional read-only library index | Reviewed source change, not a library overwrite |
+
+A managed reference is a dependency, not an editable field. Pin its resolved original revision when first bound. Adding a library revision never silently retargets an existing use, even on unrelated builds. For a fixed reference, changing the binding requires source review. Where an editable placement is exposed, an authorised editor can choose a replacement without changing the original or sibling uses. Keep source assets in the project archive and include the required public output with the deployment.
+
+Resolve aliases through a site-scoped mapping independent of folders and filenames. Preserve old aliases or require an explicit migration; never recycle a bound alias for another asset. Generate typed names from that mapping. Reject collisions, inaccessible assets and unresolved required references before activation. External agents discover permitted IDs and aliases via the same library operations as people, never via storage credentials.
+
+The adapter records each managed use, including CSS and raw markup helpers, in the release dependency graph. Resolve known references when preparing the release; never expose custom URL schemes in public output. For dynamic selection declare a bounded set of possible references. An arbitrary hardcoded URL is not a tracked binding. Report unknown coverage rather than claiming full usage tracking. Never expose a private original to make a static export work.
+
 ## Model and delivery
 
 - **Asset:** permanent site-scoped identity and searchable catalogue metadata. A folder move or filename change does not break a link. Collections and tags organise assets without duplicating originals.
@@ -44,5 +61,7 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 ## Proof and scope
 
 G1: use one synthetic raster image on two exhibitions. Crop one, compare both at mobile width and confirm the sibling and original are unchanged. Race two replacements of one placement; preserve both choices for review. Freeze a candidate, change the draft, then serve the frozen image with management stopped. Check alt text and keyboard access. Do not require a full media library for G1.
+
+Custom-page checks: export a page with no CMS body fields, inspect the HTML and CSS for unresolved references and load it with scripts off and management unreachable. Move a library folder and verify the fixed logo is unchanged. Expose only the team photo, replace it, rebuild and verify the override survives. Reset it and verify the pinned default returns. Reject an undeclared logo edit via API or MCP. Break a required alias and verify the previous release stays live.
 
 Later: verify all three placements including social output, source replacement during approval, failed derivative retry, restricted references, withdrawal during rollback and restoration on another host with the original provider unavailable. Treat video, audio, documents and specialist processing as later providers with explicit poster, caption, transcript, download and access requirements, not as image resizing jobs.
