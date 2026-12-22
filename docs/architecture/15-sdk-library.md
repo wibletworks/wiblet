@@ -15,7 +15,7 @@ G0 · Common library agreed; symbols, packaging and proof cases proposed. [Schem
 | Plugin contributions | Shopfront Money range, booking slot, custom editorial credit | Namespaced, versioned definitions owned by their publisher |
 | Site-specific types | Exhibition, globals, public product card | Generated locally from permitted schemas and explicitly exposed fields, not shipped in the generic SDK |
 
-A shared shape is not shared storage. Two plugins can validate the same EmailAddress without gaining access to each other’s contacts. Matching addresses neither merge people nor establish consent. Contacts, identity matching and shared records need a separate decision.
+A shared shape is not shared storage. Two plugins can validate the same EmailAddress without gaining access to each other’s contacts. Matching addresses neither merge people nor establish consent. Use the [shared Contacts capability](17-contacts.md) for confirmed associations, not matching field values.
 
 ## Follow one value from plugin to page
 
