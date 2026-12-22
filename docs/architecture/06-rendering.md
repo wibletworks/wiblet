@@ -1,6 +1,6 @@
 # 06 · Frontends and live pages
 
-G0 recommendation, not a framework commitment · [Delivery contract](../architecture.md) · [Site components](05-components.md)
+G0 recommendation, not a framework commitment · [Delivery contract](../architecture.md) · [Site components](05-components.md) · [Automatic placement](07-bridge.md)
 
 **Default experience: managed publishing. Proposed implementation: an integrated SDK with Astro as the first adapter to evaluate.** Give the author a normal site repository with routing, shells, component examples, preview and release bindings already wired. Keep the publishing contract framework-neutral. Use Wiblet’s existing proposed delivery boundary, not a second independent production switch. Avoid building a new web framework.
 
@@ -42,7 +42,7 @@ The gallery can publish an opening date without maintaining a stream. A reservat
 
 ## Authoring and operation
 
-The developer declares a live region’s source capability, public or private audience, initial rendering, freshness budget, fallback, permitted actions and preview fixture. Editors bind an event and see “Live from ticketing” alongside ordinary editable text. They cannot paste credentials, author arbitrary endpoints or override the ticketing ledger. An external agent can inspect the same permitted descriptors. An unbound required capability blocks activation; an optional one needs a tested fallback.
+The component or service provider, not each page author, declares a live region’s source capability, public or private audience, initial rendering, freshness budget, fallback, permitted actions and preview fixture. Editors bind an event and see “Live from ticketing” alongside ordinary editable text. They cannot paste credentials, author arbitrary endpoints or override the ticketing ledger. An external agent can inspect the same permitted descriptors. An unbound required capability blocks activation; an optional one needs a tested fallback.
 
 Example fixture: `gallery.remaining` uses a public read-only count for the selected event. Start from a snapshot with a sequence cursor; resume events after that cursor. Ignore older duplicates, refresh on a gap or reconnect, and resynchronise when a sleeping tab wakes. For this exercise require a fresh reading or authoritative heartbeat within 15 seconds, otherwise show “Availability unconfirmed”. Use a timer independent of the connection’s open state. Announce transitions such as sold out without reading every count aloud. Recheck at reservation even when the display is fresh. The time limit is a proposed test value, not a service guarantee.
 
