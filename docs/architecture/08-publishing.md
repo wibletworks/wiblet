@@ -1,6 +1,6 @@
 # 08 · Publishing, version history and stages
 
-G0 design proposal · [Direction](../decisions/direction.md) · [Release mechanics](../architecture.md) · [Bridge](07-bridge.md)
+G0 design proposal · [Direction](../decisions/direction.md) · [Release mechanics](../architecture.md) · [Bridge](07-bridge.md) · [Workspaces](09-workspaces.md)
 
 **Publish a reviewed change, not the current contents of a workspace.** A stage is a destination with a URL, active release, policy and service bindings. By default editors share a workspace. Dev, test and production can serve different releases without maintaining three copies of every draft. A solo site can start with production and private previews only.
 
