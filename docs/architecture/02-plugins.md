@@ -36,6 +36,8 @@ Resolve required packages before activation. Record immutable package digests, t
 
 ## 3. SDK surface to prove
 
+Use the [shared SDK library](15-sdk-library.md) for common types, validation, resolution and usage examples.
+
 | Contract | Author supplies | Host guarantees |
 |---|---|---|
 | Field | Storage primitive, rules, preview, editor, migration and export format | Stable field identity, validation, accessibility fallback and revision history |
