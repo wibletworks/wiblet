@@ -8,6 +8,8 @@ Section 12 of the [product specification](specification.md). [G0 decision record
 
 **G0 comes next.** All checks below are planned, not completed. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
 
+See the [technical architecture draft](architecture.md) and [failure tests](architecture.md#8-what-to-prove-next). G1 must cover the activation crash, incompatible template and stale schema writes; G3 must cover plugin authority and recovery. These checks supplement the existing gate criteria.
+
 ### G0 · Decide what deserves building
 
 Proposed limit: two working days for the assessment and a review before any extension. Use existing authorised resources only. A prototype or technical experiment needs an agreed development scope first.
