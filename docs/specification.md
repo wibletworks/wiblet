@@ -235,7 +235,7 @@ These are recommendations for experiments, not selected dependencies or approved
 
 | Decision | Starting recommendation | Evidence needed before commitment |
 |---|---|---|
-| Management | Single site per install; TypeScript, React admin, Node API and PostgreSQL in containers | Clean install, backup/restore, permission boundaries, plugin migrations and upgrade rehearsal |
+| [Management](architecture/22-installation.md) | Single site per install; TypeScript, React admin, Node API and PostgreSQL in containers | Clean install, backup/restore, permission boundaries, plugin migrations and upgrade rehearsal |
 | Public delivery | Test a Cloudflare Worker with static assets and versioned R2 snapshots behind a portable interface | Cold latency, cache freshness, rollback and uncached reads with management stopped. Avoid relying on eventually consistent values for an immediate cutover. |
 | Renderer | Compare a lightweight HTML-first starter such as Astro against the needs of custom front ends | Same content contract works for preview, static output and a dynamic route without locking users to a framework |
 | Collaboration | WebSockets for presence, a collaborative text model such as Yjs for rich text, revision checks for single-value settings | Reconnect after divergent edits, personal undo, revoked permissions, document growth and recovery |
