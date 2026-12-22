@@ -1,6 +1,6 @@
 # 04 · Site design and shell templates
 
-G0 proposal · [Template contract](../architecture.md) · [Composition](03-composition.md)
+G0 proposal · [Template contract](../architecture.md) · [Composition](03-composition.md) · [Shared components](05-components.md)
 
 Give an editor one place to change the brand without tying the identity to a particular header. A shell is a coded layout, not a stylesheet. A site can have several shells and one shared identity. Picking no visible shell does not opt out of the brand.
 
