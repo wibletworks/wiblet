@@ -1,6 +1,6 @@
 # 12 · SEO and discoverability
 
-G0 proposal · [Publishing](08-publishing.md) · [Media](11-media.md) · [Rendering](06-rendering.md)
+G0 · Accepted product direction, 22/12/2026. Implementation and proof pending. · [Publishing](08-publishing.md) · [Media](11-media.md) · [Rendering](06-rendering.md)
 
 **Make the safe path automatic and the exceptions visible.** Core owns URL identity, HTML metadata, indexing policy, internal link checks, sitemaps, redirects and release comparisons. Optional providers supply search performance reports and specialist analysis. No analytics account, agent, browser JavaScript or Bridge required for baseline public SEO.
 
@@ -47,9 +47,23 @@ Authorised agents may inspect findings and propose scoped changesets through API
 
 **Claude review:** pin the verified public origin and indexing policy per target before approval. Recheck at activation and block drift. Verify canonical URLs, social assets, sitemap, robots.txt and response headers on the destination itself. Never copy a test host’s search restrictions into production. Restore review includes newer links and redirects.
 
-## Proof before adoption
+## Sharing and machine-readable content
 
-G1: inspect a bespoke fixture or coded gallery route with scripts off. Compare title, canonical, visible copy and status against the approved snapshot. Change the draft after freeze and verify no leakage. Later: test the move above, a redirect loop, a production noindex header, a private social image, an intentional exclusion and an unsupported static host. Verify rollback with a cached old redirect. No live crawler or third-party account needed for these checks.
+Sites can supply custom social image templates. Inherit from site to design, with a page override. Preview the actual generated card and its description. Pin fonts, design, public fields and media to the candidate and export the result as a static asset. A failed optional render uses the reviewed public fallback with a warning; never silently substitute after approval.
+
+AI discoverability is opt-in. Offer crawler policy, public Markdown equivalents and an optional `llms.txt` index. Generate only from approved, public, indexable canonical content, never raw records or private fields. Link back to the HTML original. Remove stale representations and index entries on exclusion or withdrawal. Explain that crawler preferences cannot enforce access or guarantee inclusion, citation or training behaviour.
+
+## Site health between releases
+
+Core includes a native audit of the managed site. Run against the local release before publishing, then optionally schedule checks against its verified public origin. Enforce request and time limits, stay within approved routes and assets, send no credentials and never submit forms. Report off-site links separately; external link checks need an explicitly enabled provider. Check missing images, broken internal links, indexability drift, certificate expiry and comparable performance trends. Search performance data stays in optional plugins.
+
+Show the affected page, last successful check, evidence and a link to the owning field or design. Group repeat alerts, report incomplete coverage as unknown and confirm recovery. Scheduled findings never edit or publish. Let administrators tighten advisory preflight checks or set warning thresholds; core safety blocks cannot be waived.
+
+**Review outcome:** Adopted Claude’s cache and freshness safeguards. Pin alternative formats to the candidate. For Markdown, require a canonical `Link` header pointing to HTML and `X-Robots-Tag: noindex` to avoid a competing search result. Verify host support before enabling. Withdrawal stops future delivery from controlled endpoints, not copies already cached by others. Key findings by release and verified origin. Mark prior evidence stale when either changes.
+
+## Proof before implementation sign-off
+
+G1: inspect a bespoke fixture or coded gallery route with scripts off. Compare title, canonical, visible copy and status against the approved snapshot. Change the draft after freeze and verify no leakage. Later: test the move above, a redirect loop, a production noindex header, a private social image, an intentional exclusion and an unsupported static host. Verify rollback with a cached old redirect. Also simulate withdrawal of a page with a generated card and Markdown, a changed origin during a scheduled check and an interrupted audit. Confirm no stale output in the new export and no false healthy status. No live crawler or third-party account needed for these checks.
 
 ## Reference guidance
 
