@@ -39,6 +39,10 @@ One installation may use several sources. A directory entry points at an identif
 
 Start with local packages and an SDK conformance runner. Prove private distribution with an independent implementation before investing in public hosting. Reuse established tooling: npm for developer libraries; evaluate an ordinary archive plus manifest against OCI-backed distribution for mixed assets and executable targets. An npm dependency is not an installed Wiblet capability. Do not invent a package manager for every JavaScript dependency or commit to a custom archive extension yet.
 
+## Documentation is part of the package
+
+Follow the [installation manual contract](20a-installation-docs.md). A feature is incomplete without usable operator guidance, developer examples and agent-discoverable contracts. Apply this to every source. Pin documentation digests in the transitive lock and export. Include document coverage, missing guides, breaking procedure changes and recovery instructions in install and update plans. Proposed activation checks cover machine-verifiable minimums; evidence of usability belongs in release review. Never execute third-party documentation during installation.
+
 ## Package contract
 
 Expose a small readable manifest before executing anything. Include stable qualified ID, publisher identity, package version, supported Wiblet API ranges, contribution contract majors, runtime targets, exact build artefacts, required and optional dependencies, conflicts, service needs, requested access with reasons, outbound destinations, data ownership and export formats, migrations, recovery limits, notices, documentation and examples. Include inventory of bundled third-party components and their licences. Machine-check the same declarations used by the [operation registry](13-operations.md) and [SDK](15-sdk-library.md). A directory listing must not redefine them.

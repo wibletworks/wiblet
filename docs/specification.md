@@ -217,7 +217,7 @@ Start with reviewed, trusted code packages. A permissions manifest is not a sand
 
 ## 10. Documentation and definition of done
 
-Keep documentation beside the implementation and version it with the release. Link the admin to the right guide for the installed version. Index plugin docs for people and external agents. Generate factual reference from schemas; write workflows and explanations by hand.
+Provide one [living installation manual](architecture/20a-installation-docs.md) for users, developers and external agents. Ship core documentation locally and integrate package and site guides for the versions actually in use. Keep documentation beside the implementation and version it with the release. Link the admin to the right guide for the installed version. Index plugin docs for people and external agents. Generate factual reference from schemas; write workflows and explanations by hand.
 
 | Audience | Required alongside a feature | Verification |
 |---|---|---|
