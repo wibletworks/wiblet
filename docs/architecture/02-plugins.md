@@ -53,6 +53,8 @@ For code outside the host, prefer versioned JSON messages and generated bindings
 
 ## 4. Lifecycle and recovery
 
+See [distribution, ownership and updates](20-distribution.md) for proposed package identity, grant review, activation boundaries and handover checks.
+
 **Inspect → install inactive → validate → grant → activate → monitor.** An operator sees the owner, source, new privileges, dependencies, migration plan, affected screens and rollback path. Separate install from activation. Verify reviewed package identity before code runs. No install scripts running as the management user. An upgrade requesting more rights remains inactive until confirmed.
 
 **During a request:** acting on behalf of a person requires the intersection of the current user’s rights, delegated scope and extension grants, checked at commit. Autonomous jobs use their own narrowly scoped service grants, not the installer’s session. Never accept roles from plugin messages. Notifications use the transactional outbox, at-least-once delivery and idempotent handlers. A plugin failure cannot undo a committed save. An unavailable mandatory validator blocks the affected write with a recovery message; an optional analytics hook cannot block publication.

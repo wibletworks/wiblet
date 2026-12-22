@@ -175,6 +175,8 @@ People can hold multiple roles. For the collaborative G1 case use a separate rev
 
 ## 8. Plugin contract
 
+See the [distribution and updates proposal](architecture/20-distribution.md) for local packages, adoption, review, recovery and commercial handover. A public marketplace is not required.
+
 The core owns shared rules. Plugins own specialist behaviour. A plugin can contribute a field or a complete application. First-party plugins use the same documented contracts as everyone else.
 
 | Surface | What a plugin can contribute |
