@@ -4,6 +4,14 @@ G0 proposal · [Live pages](06-rendering.md) · [Plugin contracts](02-plugins.md
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
+## Ownership and stages
+
+The Wiblet installation owns the Bridge. Design for one site per installation first. A site that needs runtime services gets one logical Bridge by default, not a new Bridge for every stage or deployment. Static-only sites need not run one. Co-location, a separate server or multiple replicas do not change ownership. No shared Bridge across unrelated installations.
+
+Configure the connection once at installation level. Give each stage its own verified routing, credentials, permissions, receipts, retry keys, queues and external destinations. Resolve stage from a trusted host or route binding, never a client-supplied stage field. Unknown bindings fail closed. Test uses a sandbox inbox with live side effects off by default. Promote code and configuration definitions, never test receipts, secrets or active connections. A restored clone must pair separately before external delivery.
+
+Acceptance check: submit the same form and request key in test and production on one Bridge. Expect distinct receipts, no cross-stage reads and no real delivery from test. Redeploying either frontend must preserve both inboxes. Verify a second installation cannot claim the existing pairing.
+
 ## What the designer writes
 
 Illustrative syntax, not a framework decision:
