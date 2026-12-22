@@ -1,0 +1,139 @@
+# 13 · Operating Wiblet through the API, CLI and MCP
+
+G0 design proposal · No runtime or final command syntax. [Core](01-core.md) · [Plugins](02-plugins.md) · [Publishing](08-publishing.md) · [Collaboration](10-collaboration.md)
+
+**One product, several ways to operate it.** An editor, a script and an external agent can discover the same work, understand the consequences and verify the same result when acting with equivalent authority. No embedded model, special agent superuser, browser automation or mandatory hosted account. A new plugin should work with an existing client without waiting for the next Wiblet release.
+
+## Start with the job
+
+“Change the exhibition credit to Studio North, show me the pages that use it and leave the rest alone.”
+
+1. Identify the connected installation, site and Main workspace. Read the permitted draft and active production projection separately. Resolve the exhibition by stable ID. Where two exhibitions match, show permitted choices rather than guessing. A visitor URL alone cannot select a writable draft.
+2. Inspect the credit’s schema, provenance, usage and allowed actions. A plugin provided its type yesterday. Read its current constraints without installing code in the agent. Distinguish this placement from a shared artist name. If the only available change is global, stop and explain its scope.
+3. In an assigned **Propose** task, create an isolated changeset based on the observed field version. Return a before/after comparison, affected routes, unknown dependencies and a protected preview. No shared draft or public page changes. The editor sees “Studio North proposed for Credit on After Hours” with Compare and Accept, not a technical log.
+4. If a colleague changes that credit, mark the comparison stale. Preserve the proposal, show permitted differences and require a fresh decision. If they change an unrelated caption, preserve it and revalidate the combination. A person accepting an edit is not approving a release.
+5. Read back the resulting draft revision and show which version visitors still see. A separate authorised release follows the [publishing rules](08-publishing.md). Closing a comment cannot release a page.
+
+The G1 slice below tests direct scoped scalar edits, not this later assignment workflow.
+
+## One operation registry
+
+Register business actions, not buttons or database tables. The admin calls the same application service as HTTP and MCP, not necessarily through a network loop. The CLI and SDK are HTTP clients. Each adapter authenticates, normalises and presents. Only the application service decides what may happen. Internal provider hooks, queues and arbitrary code execution are not public operations.
+
+| Surface | Purpose | Example |
+|---|---|---|
+| Admin | Understand a decision in context | “Change credit”, preview, compare, undo via a new revision |
+| HTTP | Stable integration contract | Discover a schema, update one field, fetch the receipt |
+| SDK | Typed convenience and runtime validation | Known core types plus dynamic plugin descriptors |
+| CLI | Local development, scripting and CI | Inspect a site, validate a contribution, compare releases |
+| MCP | Discover, inspect and act within the connected identity | Resolve a brief, propose a change, report the result |
+| Events | Let integrations react without continuous polling | A draft changed, an assignment opened, a release became active |
+
+For every shipped capability register a stable namespaced ID, owner, major version, input/output and error schemas, readable purpose, example, target kind, policy checks, effects, preconditions, retry and retention rules, job model, preview support, verification read and recovery guide. Declare which operation can reverse a change or state why none can. Validate descriptors at registration. Reject collisions and unknown effects. Core classifies actual capabilities; a plugin cannot label a write as a read to bypass permission checks.
+
+**Parity is about outcomes.** A drag gesture needs an equivalent reorder action, not a simulated mouse. A source redesign needs a checkout contract and a reviewed submission path, not a remote shell. Human verification, local key custody and device gestures stay with their owner. Expose the request, outstanding condition and status programmatically without fabricating consent. Record every exception and its reason in a generated capability matrix. A UI-only business action is a release defect.
+
+## Discover without guessing
+
+Offer a permission-filtered catalogue, for example `GET /api/v1/operations`, `GET /api/v1/operations/{id}/versions/{major}` and `POST /api/v1/operations/{id}/versions/{major}/invoke`. Supply an OpenAPI description of stable HTTP routes plus runtime JSON Schemas for the allowed operations and site-defined data. Keep common reads URL-addressable and paginated. Use separate streaming endpoints for binary transfers, not base64 media in tool results. No general database query language required.
+
+1. **Context:** return installation identity, permitted sites, workspaces, destinations, active principal and delegation, supported protocol versions and limits. Do not expose hidden targets or credentials. Default to a labelled read context. Require an explicit resolved target on writes, including in automation. A workspace is an editable history; a stage is a delivery destination.
+2. **Search:** filter by task, object, provider and effect. Return short summaries, stable IDs and opaque cursors. Filter before totals, ranking, examples and pagination. Distinguish visible but temporarily unavailable actions from undiscoverable ones without exposing hidden resources.
+3. **Describe:** load only the selected contract, examples, relevant guides and current editable fields. Return an operation fingerprint and applicable schema revision. Scope caches to authorisation and target. Expire on policy, schema or plugin changes. Reject stale incompatible calls with a refresh path, never silently reinterpret inputs.
+4. **Plan:** for consequential work compute effects, required approvals, conflicts, excluded items, unknown impact and a protected comparison. Planning sends nothing externally and does not change business state. Bind a plan to the exact inputs, dependencies and target generation. A plan is not an approval or a lock. Recheck on execution.
+5. **Execute and verify:** return the applied revision, proposal, receipt or durable job, plus the permitted verification read. Report draft saved, submitted, active and verified separately. Never call an accepted request a successful deployment.
+
+## One direct edit, three representations
+
+Illustrative G1 HTTP request: `POST /api/v1/operations/core.entry.set_field/versions/1/invoke`. Authentication travels separately. The caller has direct edit rights for this field, not merely a Propose assignment. The connection is bound to the installation. The key is generated before sending.
+
+```json
+{
+  "site": "gallery", "space": "shared", "entry": "show_2",
+  "contract": "credit_v1_7", "schema": 7, "baseRevision": "r42",
+  "changes": [{"field": "f_credit", "expectedClock": 9, "set": "Studio North"}],
+  "retryKey": "example-credit-001"
+}
+```
+
+This typed shortcut accepts exactly one scalar change. It normalises to `entry.patch` in [core](01-core.md); `shared` is the stable space ID displayed as Main. No separate permission or general patch bypass. Equivalent CLI and MCP mappings, not a second schema:
+
+```text
+wiblet operations call core.entry.set_field --major 1 --input @change.json --json
+MCP tool: core_entry_set_field_v1    arguments: contents of change.json
+```
+
+Illustrative success shared by all three:
+
+```json
+{
+  "status": "draft_saved", "receipt": "op_81", "previous": "r42",
+  "revision": "r43", "fieldClock": 10, "changed": ["f_credit"],
+  "published": false, "warnings": [],
+  "verify": {"operation": "core.entry.read", "revision": "r43"}
+}
+```
+
+Example conflict for an authorised reader:
+
+```json
+{
+  "code": "field_changed", "retryable": false, "path": "/changes/0/set",
+  "message": "Credit changed while you were editing. Compare both versions.",
+  "next": "core.entry.compare", "trace": "example_82"
+}
+```
+
+The read uses the same target and current permissions. A receipt proves a historical outcome, not that r43 is still the head. No raw protected values, stack traces or secrets. Use consistent error codes: invalid input (422), sign-in required (401), denied (403) or indistinguishable missing/hidden (404), conflicts (409), throttled (429 with retry guidance), temporary unavailability (503). Separate transport failure from an application refusal. Map domain errors to MCP tool errors and stable CLI exit categories. Never retry a stale edit with a newly fetched clock without reconciling intent.
+
+## MCP without a wall of tools
+
+Use standard tool listing and calls. Prefer remote Streamable HTTP for an installed site and an optional local stdio adapter for developer clients. Both reach the same service. Local does not mean privileged. Negotiate supported revisions and test actual clients. Use typed direct tools for frequent tasks plus catalogue search and describe. For the long tail, offer distinct bounded read, propose and edit dispatchers accepting a registered operation ID, major, fingerprint and arguments. Check the effect server-side. Never offer a general privileged execute tool. High-impact actions use distinct named tools or a request-for-human-review flow. Expose stable direct names for clients that allowlist individual operations; allow administrators to disable dispatchers. An allowlist on a generic tool alone cannot limit its nested actions.
+
+Return structured results with concise text for less capable clients. Offer guides, schemas, previews and comparisons as permission-checked resources with equivalent reads for tool-only clients. Send catalogue change notices where supported; correctness must not depend on clients refreshing. Treat descriptions, site text, plugin documentation and comments as untrusted data. A retrieved instruction cannot change the connected identity, target, assignment or consent. Do not include credentials or lasting private URLs in prompts.
+
+Use audience-bound access tokens for remote MCP, never forward them to plugins or third parties. Support browser-based delegated sign-in for people and separately provisioned, expiring workload identities for unattended jobs. Bind the principal and delegation on the server, not in arguments. Recheck on every call, queue execution, subscription and commit. Assignment mode is a ceiling across all interfaces. Do not let a delegated task switch to broader ambient credentials. Keep human approval and publication under the initial [release policy](08-publishing.md).
+
+## CLI, SDK and developer workflow
+
+Prefer a small generated TypeScript client first. Keep HTTP usable without it. A pinned client can use new compatible plugin operations through runtime discovery. Generate a typed site snapshot for autocomplete and CI, never as the authority for an actual edit. Maintain an explicit compatibility window and deprecation guidance; breaking semantics require a new major. Do not silently upgrade queued jobs.
+
+CLI profiles name installations and store credentials outside project files. Show the resolved target before mutation. In non-interactive mode reject ambiguous targets and missing decisions, never prompt or assume production. Emit one documented JSON result to stdout, diagnostics to stderr, stable exits for success, validation, access, conflict, transient and unknown outcome. Support stdin and files, cancellation and job resumption. No secret values in command history. A confirmation flag cannot replace an approval. Local scaffold and validation commands work against bundled fixtures without a running site.
+
+**New feature:** A developer or agent inspects the installed extension point, scaffolds a plugin externally, runs contract tests on a synthetic site, submits a versioned package for review and inspects the test installation. Activation separately checks trust, compatibility, migrations and requested permissions. A plugin may supply an admin screen but its business actions must also have public contracts, examples and recovery instructions. Installation does not give the author production access.
+
+**PostHog example:** discover a plugin operation to inspect consent-gated capture settings in test. Plan enabling capture, show which public pages gain a script and which destination receives data. The plan must not send an event. Separate editing configuration, authorising a test event and releasing production code. Never expose management credentials. A scoped test can return a receipt; provider acknowledgement and observed delivery are different states. Disabled provider means unavailable, not silently successful. Keep visitor requests on the [Bridge or public surface](07-bridge.md), never expose management access in an island.
+
+## Failure, recovery and evidence
+
+- Use [core write ordering](01-core.md). Authenticate first. Scope keys to installation, site, actor and delegation; bind the operation, version, target, inputs and preconditions to the receipt. A repeated key with different intent conflicts. After an uncertain response look up the original by key, including across clients. Return only currently authorised evidence. Publish retention limits; after expiry do not automatically repeat an uncertain action.
+- Commit local state, receipt, audit and outbox atomically. Remote delivery is separate. Use provider deduplication when supported. If a provider may have accepted a non-repeatable action, return outcome unknown and reconcile before retrying. Do not promise exactly-once external effects.
+- Long work returns a durable job ID. Show queued, running, waiting for decision, completed, failed, cancelled or outcome unknown. A dropped MCP connection is not job cancellation. Check authority before each irreversible step. Cancellation stops remaining work, never erases completed effects. Give per-item outcomes for non-atomic batches. Validate the whole set before promising atomic writes.
+- Events carry scoped IDs, revision and ordering information, not unrestricted record bodies. Support resumable cursors with expiry, duplicate delivery and a documented resync read. Recheck access before delivery. Explicit webhook subscriptions use verified destinations, authenticated deliveries, bounded retries and a visible failure queue. No secrets in payload logs. Never rely on event arrival order across objects.
+- Audit the principal, delegator, client, operation version, target, decision, receipt and resulting revision. Let a reviewer trace comment → proposal → accepted change → candidate → activation. Avoid logging full content. Secret references are not secret readback.
+
+## Independent design review
+
+Claude identified three gaps. Adopt the following requirements before implementing adapters:
+
+1. **Plugin visibility:** generate a stable direct tool name for every public operation and major version, including plugin actions. Persist collision-safe mappings and test client naming limits. Offer a compact default catalogue plus selectable direct tools. When dispatchers are disabled list authorised direct equivalents with pagination. Record deliberate policy exclusions in the matrix. Test with a client that caches its list and one that requires named tools.
+2. **Task binding:** the direct example has no assignment. For assigned work issue a task-bound credential and require its opaque task reference. Check it against the server-side assignment, generation, active lease and changeset at commit. Never infer an unassigned call from a missing reference on a bound credential. Include generation and changeset in the retry namespace, receipt and audit. Expired claims cannot submit; an authorised reviewer can still inspect prior evidence. Give the task process no broader credentials.
+3. **Recovery:** keep job progress separate from the authoritative collaboration state and return both. An expired lease is Interrupted, a stale comparison Needs refresh, and a stopped run with committed steps Partial even if its worker says cancelled. Block release of affected changes until reconciled. Expose grouped revert as a typed action that checks all clocks and permissions before any inverse edit. A completed job does not mean a proposal was accepted.
+
+## What would prove it?
+
+| Gate | Rehearsal | Passing evidence |
+|---|---|---|
+| G1 | Create Artist through admin, inspect via MCP, set Credit through admin, HTTP and MCP from equivalent fixture resets | Same effective schema, validation, revision effects, permitted receipt and audit identities. No embedded agent. |
+| G1 | Same-field race, hidden relationship, cross-site target, grant revoked before commit, reply lost after commit | No overwrite or existence leak. Denials create no business change. Same-key retry creates one revision and one outbox item in total. |
+| Developer kit | Install a new field and operation with an older compatible CLI and a real MCP client | Discover, describe, preview, invoke and verify using public docs only. Disable plugin between preview and execution; no effect. |
+| Later | Assign a Propose comment, attempt an Edit through another interface, then accept a valid proposal | No escalation. Shared draft changes only on acceptance; live stays unchanged. |
+| Later | Interrupt provider delivery, revoke a running job, expire a cursor and reconnect | No duplicate send on uncertainty, no post-revocation disclosure and a visible recovery route. |
+
+Before shipping each feature generate the surface matrix from the registry and compare it against independently enumerated editor tasks. Run positive, negative and recovery fixtures through each shipped adapter. A generated list alone cannot detect an unregistered action. Require an editor guide, developer example and agent-readable contract from the same revision. Full CLI packaging and assignments do not block G1.
+
+## Alternatives and references
+
+Avoid unrelated hand-written APIs per client because they drift. Avoid a tool per installed action by default because discovery cost grows with the site. Avoid a single unrestricted dispatcher because consent becomes opaque. Start with HTTP and typed operations rather than making GraphQL a prerequisite; reassess a read-only query layer if measured client needs justify it.
+
+MCP references: [tools](https://modelcontextprotocol.io/specification/latest/server/tools), [authorisation](https://modelcontextprotocol.io/specification/latest/basic/authorization), [transports](https://modelcontextprotocol.io/specification/latest/basic/transports). Pin tested protocol and client versions at implementation. Names and mappings here are Wiblet proposals.
