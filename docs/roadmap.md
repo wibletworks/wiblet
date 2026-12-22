@@ -39,6 +39,10 @@ One template, a title, a rich description, an image, a linked artist, one draft 
 
 **Stop** on data loss, silent conflict, privilege mismatch, draft leakage, different preview and release render paths, hidden manual repair or an exceeded timebox. Review the evidence before expanding scope.
 
+**Collaboration acceptance for G1.** One shared Main, one management writer. Use the [collaboration checks](architecture/10-collaboration.md). Verify a rejected edit never reaches peers, a lost acknowledgement does not duplicate an edit, and access loss prevents recovery disclosure. Test a stale scalar undo, shared-device sign-out and keyboard and screen-reader conflict handling. G1 disables shared rich-text undo with a visible explanation; never restore the entire paragraph as a shortcut. A scoped MCP scalar update is not an agent assignment. Stop on data loss, unauthorised disclosure, an inaccessible conflict or silent overwrite.
+
+**After G1, before each feature ships:** prove personal merged-text undo, then field threads and scoped assignment changesets. Gate visual pins on reliable preview mapping. G3 plugin editor checks include thread continuity and host recovery. Test cross-process races before admitting multiple management writers. These are not prerequisites for the first single-writer exercise.
+
 ### G2–G5 · Earn the next capability
 
 | Gate | Evidence | Stop if |

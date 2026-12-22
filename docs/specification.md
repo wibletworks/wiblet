@@ -38,7 +38,7 @@ A marketplace, shared multi-tenant hosting, a particular cloud vendor and a buil
 Use a fictional gallery as the neutral fixture. Its exhibitions have their own pages. Its artists appear on several pages. The public opening date matters, so a partial release would cause real confusion.
 
 1. **Create.** An editor chooses New page → Exhibition, adds a title, opening date and image, then links an artist. The editor sees the proposed public URL and a preview before publishing.
-2. **Work together.** A colleague edits the same paragraph while the first editor changes the image. A reviewer pins “Can we keep the whole artwork visible on mobile?” to the image in the phone preview.
+2. **Work together.** A colleague edits the same paragraph while the first editor changes the image. In the later visual review workflow, a reviewer pins “Can we keep the whole artwork visible on mobile?” to the image in the phone preview.
 3. **Change the design.** Try a focal point on this use of the image. If the request genuinely needs different markup, the reviewer can ask their external coding agent to prepare a scoped template change. Show the shared template's other uses before touching it. Compare private previews without altering unrelated exhibitions. The agent-assisted design path is a later workflow, not a G1 dependency.
 
 4. **Review.** The team checks the chosen treatment, checks the mobile view and approves a named candidate. A later tweak to the opening date remains a draft until someone includes it in a new review.
@@ -86,7 +86,7 @@ The editor should always be able to answer: **Where am I? Is my work saved? Who 
 
 ## 5. Real-time collaboration
 
-Everyone with access joins the same working draft automatically. Key editing sessions by site, resource and working draft. Previewing a stage does not create a separate writable copy. Scope review threads to the candidate and target, and check access on every subscription. Opening a historical revision is read-only unless the user creates a new draft from it.
+Authorised collaborators share Main by default. Within a [workspace](architecture/09-workspaces.md) join only its authorised draft. Scope editing by installation, site, workspace, document and epoch. Previewing a stage does not create a separate writable copy. Scope review threads to the candidate and target, and check access on every subscription. Opening a historical revision is read-only unless the user creates a new draft from it.
 
 | Situation | Expected result |
 |---|---|
@@ -106,7 +106,9 @@ Offer the same collaboration controls to plugin editors. Treat presence as tempo
 - **Conflicted:** show both versions, their origin and accessible actions to resolve. Block candidate creation while conflicts remain. A stale agent write returns the current revision and a safe retry path, never an automatic overwrite.
 - **Frozen:** take a consistent cut of acknowledged revisions, surface outstanding writers and exclude unacknowledged input. A later acknowledged change appears as “Newer draft” without changing the candidate. Never infer approval from a save.
 
-Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. Start with field-level review; follow mode, personal undo across merged changes, spatial pins and extensive offline recovery remain product targets after the basic contract works.
+Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. G1 tests safe scalar undo and two-editor recovery in Main. Before enabling merged-text undo prove it preserves other authors’ work. Field threads and assignments follow G1; visual pins, following and extended offline recovery come later. See the [collaboration contract](architecture/10-collaboration.md).
+
+**Assignment modes:** Suggest replies only. Propose (default) records an isolated changeset for human review, without draft-write permission. Edit explicitly allows scoped, reversible draft writes. Initially both write paths exclude collaborative rich text. No assignment grants approval or publication. G1 tests an explicitly scoped scalar update, not the assignment workflow.
 
 ## 6. Version control, stages and delivery
 
@@ -157,7 +159,7 @@ All grants are scoped to site, resource, operation and destination. Default deny
 | External agent | Only the intersection of explicit token scopes and the delegator's current grants | Publishing, self-escalation, approving its own or its delegator's work |
 | Plugin service | Named events and data required by its service identity | Impersonation, ambient administration and unrelated secrets |
 
-People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. An agent counts as its delegator for separation of duties. Record both identities. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
+People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. For agent changes, count the agent, delegator, author of the accepted brief, assigner and human applier as contributors for independent review. Record each identity. A passive mention or comment alone does not count. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
 
 **Operation contract.** Define each operation once with its stable name, version, input and result schemas, required permission, stage scope, side effects, retry rules and error codes. Expose through the admin, HTTP API and Model Context Protocol (MCP), with a typed SDK and scriptable CLI. Search capabilities first, load exact schemas on demand, then execute. Include plugin operations, documentation and event subscriptions.
 

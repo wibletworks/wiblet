@@ -25,6 +25,12 @@ Keep ordinary publishing short. An eligible solo owner can review and publish in
 4. Show **“The live date changed to 16 May. We kept it. Preview the updated design before publishing.”** Freeze a new production candidate against P11. If testing is mandatory, retest the combined result with test bindings before production approval. No approval silently carries over.
 5. If T4 instead says **18 May**, show both values with authors and context and require a choice. No last-writer-wins. When both sides edited the same rich text differently, show the affected blocks and require reconciliation of the field. Never replace the entire body automatically. If the new template removed the date field, block until the mapping is resolved. A successful field comparison is not proof that the date is visible.
 
+## Review continuity
+
+At freeze list every included agent changeset, its authors and delegated identities, scope, disposition and resulting revisions. Never sweep in pending suggestions or incomplete runs. Require explicit acknowledgement of included direct edits. Apply the [contributor rule](../specification.md) to independent approval. Solo policy still requires an authorised human.
+
+A successor candidate lists authorised unresolved threads from its predecessor with links to the original comparison. Require explicit carry-forward, mark addressed with evidence, or leave detached for review. Never move a thread or inherit approval silently. Recheck access at both ends. A blocking concern remains a gate until an eligible reviewer clears it; do not leak restricted context.
+
 ## Boundaries
 
 - **Promotion:** reuse the tested build and selected revisions where compatible. Bind the destination’s own credentials, permissions, endpoints and runtime policy. Never copy test submissions, customer records, orders or experiment activation. A target-specific rebuild requires fresh evidence. Compare route output and shared dependencies, not just source files.

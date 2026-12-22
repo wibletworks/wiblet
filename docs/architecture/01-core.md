@@ -25,7 +25,7 @@ Scope every key below by site. Use composite foreign keys, not a site filter app
 | Entry / revision / head | Stable entry and collection. Each revision records parent, schema revision, actor, delegator, operation, scalar values and field clocks. A head maps `(space, entry)` to a revision. An edit appends history, not a mutable JSON overwrite. |
 | Edge | Source revision, field ID, stable item ID, ordinal and target entry. Target must match the declared collection and have a head in the same permitted space. Release manifests separately pin the resolved target revision. |
 | Asset placement | Source revision and item, original asset revision, crop and alt override. A second placement is independent. |
-| Text stream | Space, entry, field, document epoch, sequence, operation ID and author. Checkpoints retain the materialised value and update watermark. |
+| Text stream | Space, entry, field, document epoch, sequence, operation ID and author. Checkpoints retain the materialised value, reconstructible collaborative state and update watermark. |
 | Operation / outbox | Unique site, principal, operation name and retry key. Store input fingerprint, committed result reference and event. Duplicate retries do not emit new events. |
 | Route / release | Unique normalised path per site, space and locale for drafts. A page or routed entry is the single canonical owner. Each stage points to a frozen release, never to an editable head. |
 
@@ -69,6 +69,8 @@ Filter before totals, search, sorting, pagination, embeds, exports and events. D
 ## 5. Evolving the model
 
 A rename keeps the ID. An optional addition leaves old values absent. A default applies on new entry creation, not silently on read. Required additions need a verified backfill. A narrowing constraint, type change or retirement requires an impact report covering entries, templates, plugin locks and active edits.
+
+**Text commit boundary.** In each installation/site/workspace/document epoch, enforce unique sequence and unique operation ID in storage. Under the document lock validate against committed state and current authority, append and advance the head atomically, then acknowledge and broadcast. A retry with the same actor, key and payload returns its receipt after access checks; other reuse fails. Resume from the committed watermark, including after a crash between commit and broadcast. Reset ephemeral presence on restart. G1 refuses a second writer. Before scaling, test competing writers, exactly one winning claim per generation and ordered replay of distinct accepted edits. Scalar undo is a new conditional patch, never deletion of history.
 
 For G1, support additions and label changes. For later destructive changes: plan against pinned heads, pause affected writes, close and checkpoint text rooms, migrate into a shadow generation, validate every record and relation, then switch the generation only if the source still matches. An interrupted migration leaves the old generation active. Reject old-epoch updates; retain recoverable user input. Rollback after new writes needs a reverse migration or a new candidate, not a pointer reset that loses edits.
 

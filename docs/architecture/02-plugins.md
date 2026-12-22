@@ -45,6 +45,8 @@ Resolve required packages before activation. Record immutable package digests, t
 
 For code outside the host, prefer versioned JSON messages and generated bindings over importing core internals. The SDK is a convenience layer; it cannot confer access. Keep the SDK licence question separate from runtime isolation. A process boundary is not a legal conclusion.
 
+**Plugin editor collaboration (G3).** Version the isolated editor message bridge for stable field and item anchors, textual presence, pending/saved acknowledgements, accessible conflicts, revocation and focus return. Validate origin, session, workspace, revision and granted field on each exchange. The host owns subscriptions, thread storage and review controls. Disabling the editor must terminate its session and leave authorised threads reachable on the built-in route. Test an incompatible protocol version and a late write after disable.
+
 ## 4. Lifecycle and recovery
 
 **Inspect → install inactive → validate → grant → activate → monitor.** An operator sees the owner, source, new privileges, dependencies, migration plan, affected screens and rollback path. Separate install from activation. Verify reviewed package identity before code runs. No install scripts running as the management user. An upgrade requesting more rights remains inactive until confirmed.
