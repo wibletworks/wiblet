@@ -1,5 +1,7 @@
 # Wiblet · Product specification
 
+> [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
+
 **v0.3 · 22/12/2026 · Draft for product review**
 
 A team can design a completely custom website, keep it up to date together and release exactly what they reviewed. An editor can do that work in the admin. An authorised external agent can do the same work through documented interfaces. Neither needs to change the CMS to add a new kind of site.
