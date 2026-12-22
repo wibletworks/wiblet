@@ -1,6 +1,6 @@
 # 07 · Bridge and automatic placement
 
-G0 proposal · [Live pages](06-rendering.md) · [Plugin contracts](02-plugins.md)
+G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) · [Plugin contracts](02-plugins.md)
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
