@@ -1,6 +1,6 @@
 # 05 · A component library for each site
 
-G0 design proposal · [Shells and site design](04-site-design.md) · [Plugin composition](03-composition.md)
+G0 design proposal · [Shells and site design](04-site-design.md) · [Frontends and live pages](06-rendering.md) · [Plugin composition](03-composition.md)
 
 **Each site owns its components.** Templates and shells import the same local source. A registry distributes starting points. Wiblet catalogues the result of a reviewed build, not the latest registry listing. No hosted registry, React, Tailwind or component metadata required to serve ordinary HTML.
 
