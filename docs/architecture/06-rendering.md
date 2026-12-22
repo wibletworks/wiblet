@@ -2,7 +2,20 @@
 
 G0 recommendation, not a framework commitment · [Delivery contract](../architecture.md) · [Site components](05-components.md)
 
-**Default for a new site: an integrated starter, with Astro as the first adapter to evaluate.** Give the author a normal site repository with routing, shells, component examples, preview and release bindings already wired. Keep the publishing contract framework-neutral. Use Wiblet’s existing proposed delivery boundary, not a second independent production switch. Avoid building a new web framework.
+**Default experience: managed publishing. Proposed implementation: an integrated SDK with Astro as the first adapter to evaluate.** Give the author a normal site repository with routing, shells, component examples, preview and release bindings already wired. Keep the publishing contract framework-neutral. Use Wiblet’s existing proposed delivery boundary, not a second independent production switch. Avoid building a new web framework.
+
+## Add a page, not a theme
+
+In Pages, distinguish creating from a reusable template from connecting a bespoke design. Both create or update one ordinary page record. The design is code; its editable values are content. A page-specific renderer uses the same internal contract without appearing in the template picker. No block layout, mandatory theme, fork of the site or second routing system.
+
+Example: a designer adds After Hours to an existing gallery. The page uses the site header, custom artwork and a ticketing plugin’s live availability. The designer exposes a headline, image and event reference. An editor supplies those values, sets the URL and SEO, previews the actual page and publishes in Wiblet. A later headline correction does not require an Astro build.
+
+1. A developer, designer or authorised agent submits the page source and declared dependencies through the site’s reviewed build path. No arbitrary executable uploads in the content editor. Wiblet coordinates the build through the site’s isolated CI runner, receives an immutable artefact ID, checks compatibility and serves the private preview. The management server never executes submitted source. Self-hosting must not require a hosted build account.
+2. Bind the result to a stable page ID, not a filename or slug. A suggested route never overrides an existing owner. Connect a redesign to the existing ID; show content mappings and preserve unmapped data. Do not silently replace the live binding or a colleague’s draft.
+3. Preview the exact candidate. Show missing required plugins, new permissions and effects on other routes. A whole frontend build may be needed for a code change, but it must not publish unrelated drafts. If a shared change affects other pages, require review of that impact or isolate the change.
+4. Publish through the ordinary release process. Restore the prior compatible design and content together without rewinding orders. A later decision to reuse the design can extract a template explicitly without moving the page or duplicating records.
+
+Acceptance case: add After Hours without any theme, edit its title in Wiblet, rename its URL, then submit a redesign with a missing ticketing dependency. The existing public page and unrelated draft must survive. Restore the dependency and verify preview and rollback before claiming support.
 
 ## Same evening exhibition, three ways to build it
 

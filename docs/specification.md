@@ -29,7 +29,7 @@ A team can design a completely custom website, keep it up to date together and r
 | P9 | Open source, with optional commercial hosting later | A self-hosted installation works without a vendor account or managed control plane. Hosting is a possible service, not a prerequisite. |
 | P10 | Administrators can model content without code | Authorised users create collections, fields and relationships in the admin. This does not introduce a visual page builder. |
 | P11 | Full site portability | Moving hosts must preserve site behaviour, data and the dependency chain, including plugins. A content-only export does not qualify. |
-| P12 | Themes, templates and plugins can extend each other | Make their contributions composable through public contracts. Keep dependencies visible and testable. |
+| P12 | Bespoke pages, shared designs, templates and plugins can work together | Make their contributions composable through public contracts. Keep dependencies visible and testable. |
 
 A marketplace, shared multi-tenant hosting, a particular cloud vendor and a built-in commerce system are outside the initial commitment. The platform can support a blog without making every website a blog.
 
@@ -58,7 +58,7 @@ Use a fictional gallery as the neutral fixture. Its exhibitions have their own p
 | Asset | Original, revisions, derivatives, focal point and descriptive metadata | Show where it is used before replacement or deletion. Allow contextual alt text and decorative use. |
 | Globals and navigation | Reusable values, menus, ordering and links | Show all affected pages before changing shared content. Track links by ID where possible. |
 
-**One owner for each value.** A standalone page or a routed collection entry is the canonical record, never both for the same route. It owns the title, slug, SEO overrides, publication history and template binding. A route maps to its stable ID. A collection defines shared field constraints; a template declares the compatible fields it consumes. Refer to fields by stable ID, not display name. Renaming a label preserves values; incompatible type changes require migration. A linked artist is an independent record, pinned by revision at review.
+**One owner for each value.** A standalone page or a routed collection entry is the canonical record, never both for the same route. It owns the title, slug, SEO overrides, publication history and rendering binding (bespoke design or reusable template). A route maps to its stable ID. A collection defines shared field constraints; a template declares the compatible fields it consumes. Refer to fields by stable ID, not display name. Renaming a label preserves values; incompatible type changes require migration. A linked artist is an independent record, pinned by revision at review.
 
 **Presentation and URLs.** Store a crop on the image placement, not the shared original. A template variant is an owned, named renderer for a compatible schema; an experiment arm merely selects a variant. Record owner, usage and retirement path. A redirect is a versioned source path, destination and status with collision and loop checks. Reserve locale in route identity; defer multilingual editing.
 
@@ -181,7 +181,9 @@ The core owns shared rules. Plugins own specialist behaviour. A plugin can contr
 
 ### Composing a site
 
-A theme supplies design tokens, components and template defaults. A template describes and renders a page. A plugin adds behaviour and may also ship templates, fields and components. A site may combine all three or use standalone templates. For example, a forms plugin supplies a form and a default contact template. A theme can replace its presentation, and a site template can embed the same form without copying its submission logic.
+Wiblet manages sites and content. It does not assemble layouts. A developer, designer or external agent can contribute a single bespoke page to an existing site without installing or replacing a theme, registering a reusable template or changing other pages. Alternatively an editor can create a page from a reusable template. Both use the same page identity, content controls, SEO, preview, history and publishing rules. The rendering binding can point to a page-specific design or a reusable template.
+
+A theme, where used, is an optional bundle of design defaults. It does not own routes, content or plugin data. Either kind of page can use shared shells, globals, components and plugin capabilities independently. A forms plugin can supply the submission logic while a designer writes a completely bespoke enquiry page. See [managed page delivery](architecture/06-rendering.md).
 
 Use a shared manifest format with stable names, provided capabilities, required and optional dependencies, compatible versions, target runtimes, configuration and permissions. Resolve exact versions into a release lockfile. Prefer explicit site overrides over theme defaults over provider defaults. Reject ambiguous overrides, unsatisfied requirements and hard dependency cycles before activation. Optional integrations should disappear cleanly. A theme change cannot delete plugin data or bypass permissions. A plugin may target a theme slot through a capability, without making the theme and plugin require each other to load.
 
