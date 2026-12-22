@@ -1,6 +1,6 @@
 # 02 · Plugins and the developer kit
 
-G0 design draft · [Core contract](01-core.md) · [PostHog reference](../plugins/posthog.md) · [The last print](../plugins/plugin-scenarios.md) · [Product decisions](../decisions/direction.md)
+G0 design draft · [Core contract](01-core.md) · [PostHog reference](../plugins/posthog.md) · [The last print](../plugins/plugin-scenarios.md) · [Plugin composition](03-composition.md) · [Product decisions](../decisions/direction.md)
 
 **Replace the experience without replacing the rules.** A plugin can replace the Exhibition editor, offer a different review process or add an entire storefront. It cannot make a forbidden update valid, declare its own work approved or write the active release pointer.
 
