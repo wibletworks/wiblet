@@ -22,13 +22,14 @@ Prioritise local and generic Git, then a [GitHub App](https://docs.github.com/en
 
 | Authority | Examples |
 |---|---|
-| Site Git | Shells, bespoke pages, templates, components, styles, islands, bundled assets, custom plugin code, source dependencies and lockfile, code-defined field contracts/defaults, tests and site guides |
+| Site Git | Shells, bespoke pages, templates, components, styles, islands, small code-owned resources (e.g. an interface icon), custom plugin code, source dependencies and lockfile, code-defined field contracts/defaults, tests and site guides |
 | Wiblet | Page instances, routes, navigation, content revisions, editable globals, SEO overrides, managed media references, workspace changes, installed package resolutions and configuration, grants and approvals |
-| Protected stores | Media bytes, retained packages, build inputs and outputs, separate operational data and secret storage. Never export credentials into source or public files. |
+| Private S3-compatible storage | [Media library](11-media.md) originals, revisions and renditions. Git stores references only, never library files, LFS copies, bucket credentials or expiring URLs. |
+| Other protected stores | retained packages, build inputs and outputs, separate operational data and secret storage. Never export credentials into source or public files. |
 
 Example: Git defines `brand.primary` and a fallback. Changing its value in Wiblet creates a versioned change, not a commit. Explicit values survive a new fallback. Show inherited changes across affected pages before release. Bind by stable IDs, not paths. Removing a field, template or managed asset reference requires an impact report and mapping or migration before accepting an incompatible change into Main. Never silently discard values. A source-defined schema edited via admin becomes a source proposal; an admin-owned schema can generate read-only SDK types, never a second writable definition.
 
-A site can require a plugin contract and version range; the [installation package plan](20-distribution.md) resolves actual installed versions and grants. A Git change cannot install privileged code or authorise a migration. A separately developed plugin can live elsewhere and ship as a pinned package. Merge matching [installation guides](20a-installation-docs.md) by version. A checkout alone is neither the finished site nor its backup.
+A site can require a plugin contract and version range; the [installation package plan](20-distribution.md) resolves actual installed versions and grants. A Git change cannot install privileged code or authorise a migration. A separately developed plugin can live elsewhere and ship as a pinned package. Merge matching [installation guides](20a-installation-docs.md) by version. Import page photography through the library and bind stable IDs, including on bespoke pages. Changing Git hosts leaves media in place. A full backup must independently preserve referenced objects and their revision mapping, not just bucket paths. A checkout alone is neither the finished site nor its backup.
 
 ## One change, multiple entry points
 

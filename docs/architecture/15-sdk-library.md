@@ -57,6 +57,10 @@ Declare the provider type ID and supported major in the consuming page or compon
 
 Search by intent as well as symbol: “display a price”, “use a library image”, “send a receipt”. Each entry shows copyable imports, valid and invalid input, wire representation, where it can run, capabilities required, stable version, related operations, recovery and migration notes. Include editor-facing field behaviour and a minimal developer example. Surface the same versioned material via IDE hover, standalone docs, CLI and MCP. Mark provider-supplied text as untrusted reference material, not instructions. Reject naming collisions and undocumented public contributions in conformance checks.
 
+## Developer CLI
+
+See the [developer CLI proposal](21a-developer-cli.md) for local sites, plugin authoring, generated types, diagnostics, proposals, media, release safety and scripting. Test the same reference through the SDK, CLI and operation contract; never maintain a second schema for the terminal.
+
 ## Acceptance proof, not implementation evidence
 
 Use existing G1 scalar and relationship fixtures for the first descriptors. For the developer kit, give an unfamiliar developer or external agent only public documentation and a synthetic shop fixture. Require a plugin field and two different page designs without duplicating a schema or importing internals. Run the documented example, validate malformed amounts, compare locale output, exercise a missing provider and inspect public artefacts for a private field name. Change a display label, then a field type: the first must preserve identifiers, the second must flag incompatible usage. Full library packaging does not gate G1.

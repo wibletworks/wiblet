@@ -59,11 +59,11 @@ Illustrative G1 HTTP request: `POST /api/v1/operations/core.entry.set_field/vers
 This typed shortcut accepts exactly one scalar change. It normalises to `entry.patch` in [core](01-core.md); `shared` is the stable space ID displayed as Main. No separate permission or general patch bypass. Equivalent CLI and MCP mappings, not a second schema:
 
 ```text
-wiblet operations call core.entry.set_field --major 1 --input @change.json --json
+wiblet operations call core.entry.set_field --major 1 --target gallery-dev --input @change.json --json
 MCP tool: core_entry_set_field_v1    arguments: contents of change.json
 ```
 
-Illustrative success shared by all three:
+Illustrative success payload shared by all three. The [developer CLI](21a-developer-cli.md) wraps the unchanged payload in `result` or the unchanged failure in `error` for JSON output:
 
 ```json
 {
