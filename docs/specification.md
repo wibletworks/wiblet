@@ -151,6 +151,8 @@ A person or agent with equivalent authority must be able to accomplish the same 
 
 ### Initial authority matrix
 
+See the [identity and permissions proposal](architecture/16-identity.md) for role presets, delegation, public accounts and recovery. The matrix below covers the first test.
+
 All grants are scoped to site, resource, operation and destination. Default deny. Deny unauthorised related records, fields, media, subscriptions and indirect writes as well as direct requests.
 
 | Principal | Permitted in the first test | Denied by default |
