@@ -119,7 +119,7 @@ Test two divergent clients reconnecting before and after acknowledgement. Provid
 | Record | Purpose | Recovery |
 |---|---|---|
 | Working draft | Autosaved changes, actor history and named checkpoints | Restore a field or document as a new change. Compare and merge alternatives. |
-| Source revision | Git-backed templates, styles, schemas and plugin code | Review the diff and identify the exact built artefact. |
+| [Source revision](architecture/21-source.md) | Git-backed templates, styles, schemas and plugin code, with owner-selected hosting | Review the diff and identify the exact built artefact. |
 | Release | Immutable manifest of source build, content, media, routes, redirects, SEO, plugin versions and publishable settings | Preview, compare and reactivate a compatible release. Retain its dependencies. |
 | Operational data | Submissions, orders, accounts, audit records, credentials and third-party actions | Separate backup and recovery. Never rewind these by changing the website release. |
 
