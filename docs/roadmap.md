@@ -1,0 +1,53 @@
+# Wiblet · Delivery plan
+
+Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
+
+
+
+**G0 comes next.** All checks below are planned, not completed. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
+
+### G0 · Decide what deserves building
+
+Proposed limit: two working days for the assessment and a review before any extension. Use existing authorised resources only. A prototype or technical experiment needs an agreed development scope first.
+
+| Decision record | Evidence required before G1 |
+|---|---|
+| Build, extend or adopt | Compare a maintained headless CMS plus custom front end, reusable components and a custom core against the same gallery task. Record licences, upgrade burden, effort, operating costs and gaps. Prefer adoption where public extensions satisfy the commitments. Only build the missing parts. |
+| Content and stages | Draw ownership of two exhibitions sharing an artist. Model an urgent live correction while a newer draft exists. Confirm whether independent editable stage histories are actually necessary. |
+| Release and recovery | Walk through the frozen manifest, changed dependency, interrupted activation and each rollback axis with concrete examples. |
+| Identity | Agree the §7 matrix, delegation and separation-of-duties cases. Identify operations requiring separate human approval. |
+| Rendering | Demonstrate one coded template rendering the same candidate privately and publicly without a source rebuild for a text change. |
+
+**G0 additions for P9–P12.** Compare candidate licences for open-source distribution, modification, plugin compatibility and future commercial hosting. Reject a mandatory hosted dependency. Walk through an admin-created collection, a plugin field and a theme override, then trace how a second host rebuilds them without private platform APIs. Record licence choice for separate approval before publication.
+
+Observe an unfamiliar editor using a small clickable prototype. Ask what is saved and what visitors see. Capture first-site evidence for editing a project, maintaining a catalogue item and recovering an enquiry. Record any unknown answers instead of assuming the current site is faulty. Set a G1 timebox, cost ceiling and stop conditions before proceeding. Stop if a required decision lacks evidence, the boundary needs a private fork, or an existing solution meets the brief more economically and the custom work lacks justification.
+
+### G1 · Two editors, one scoped agent and a reviewed release
+
+One template, a title, a rich description, an image, a linked artist, one draft space and one isolated test front end. Use an independent reviewer/publisher for the approval check. Seed a prior release. No production infrastructure or analytics required.
+
+1. An unfamiliar editor creates an exhibition and previews it at mobile width. Check the same template with a second entry. A field label change and contextual crop must not change the other entry's values.
+2. Co-edit the description and resolve competing image replacements by keyboard. Disconnect before and after acknowledgement, restart management and reconnect. Verify convergence, no duplicate operation and no lost acknowledged edit.
+3. Update a field via MCP. Execute matching allow/deny cases through admin and HTTP. Reject a stale update, restricted relationship, expired grant and cross-target request. Revoke a live session and check the audit trail.
+4. Verify conflicts and draft-only dependencies block freezing. Resolve both, then freeze a named candidate. After approval, change a field, artist and image. Release to test. Match the public HTML and assets to the frozen versions and show newer draft work separately.
+5. Stop management. Load an uncached route successfully. Restore a preceding compatible release with management available again and confirm the newer draft survives. Check a build-only rollback keeps the content ID.
+6. A fresh participant repeats the journey with the guides. Retain observations, access results, candidate identity, delivered revision, recovery evidence and timing measurements.
+
+**Stop** on data loss, silent conflict, privilege mismatch, draft leakage, different preview and release render paths, hidden manual repair or an exceeded timebox. Review the evidence before expanding scope.
+
+### G2–G5 · Earn the next capability
+
+| Gate | Evidence | Stop if |
+|---|---|---|
+| G2 · Independent stages | Distinct synthetic dev, test and production-like builds. Race two activations, correct the target mid-review, interrupt publication, expire a preview and test cold reads. Verify independent receipt storage across a CMS outage. | A stale promotion wins, a private route leaks, cache entries mix, propagation is unreported or a confirmed receipt disappears. |
+| G3 · Forms and enquiries | An external agent builds a neutral plugin from published docs using only public interfaces. Test duplicate submits, attachment rejection, moderation, role checks, durable receipts, retry, disable under load and recovery. | The plugin relies on core edits or undocumented setup, duplicates a handoff, excludes keyboard users or loses records. |
+| G4 · First-site rehearsal | Assemble a private portfolio and catalogue slice. Verify mobile navigation, saved list recovery, correct contact links and a synthetic enquiry through the agreed destination. Exercise A1 separately in an authorised test project, or record it as unverified and leave it off. | Site rules leak into core, the visitor mistakes an enquiry for a reservation, or a required flow fails. Optional analytics cannot block the site when disabled. |
+| G5 · Cutover readiness | Rehearse migration, redirects, rights, accessible mobile flows, privacy, clean restore and rollback. Assign release authority and verify the exact candidate. | Any critical workflow, recovery owner, compatibility check or release approval is missing. Production activation is a separate decision. |
+
+**Additional gate evidence.** In G1 create the linked Artist collection and its relationship through the admin, then inspect the same schema through MCP. In G3 restyle the forms plugin with a theme, embed it in a site template and restore that combination on another host. Repeat with a missing transitive dependency and verify safe refusal. Before G5 perform the full portability rehearsal above, including private records, stage bindings and recovery. These checks do not require operating a commercial service.
+
+**Measurement rule.** In G1 record editor input-to-preview, save acknowledgement and publish-to-visible latency with stated device, network, sample and cache conditions. Before G2 set numerical budgets from these observations for each interaction, propagation and per-template script/image weight. Repeat under cold and warm conditions after every gate. Missing field data is unknown, not a pass.
+
+**Enquiry contract before G3.** Confirm catalogue ownership, recipient, operational access, retention and applicable privacy obligations. Use spam controls, rate limits, upload size/type limits and quarantine until scanning succeeds. Restrict attachment access and test deletion. A durable receipt means received, not delivered to a third party. Expose pending, failed and reconciled status. Use a stable ID and reconcile uncertain external writes before retrying.
+
+**Not on the initial critical path:** general content branching and merges, scheduled publication, advanced collaborative pointers, command palette, dark theme, multilingual editing, full CLI/SDK packaging and plugin marketplace. Deliver public HTTP and MCP together in G1, then the minimum documented developer kit for G3. Reassess deferred work against observed editor and developer needs.

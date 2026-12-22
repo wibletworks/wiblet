@@ -1,0 +1,256 @@
+# Wiblet · Product specification
+
+**v0.3 · 22/12/2026 · Draft for product review**
+
+A team can design a completely custom website, keep it up to date together and release exactly what they reviewed. An editor can do that work in the admin. An authorised external agent can do the same work through documented interfaces. Neither needs to change the CMS to add a new kind of site.
+
+**How to read this draft.** Section 1 records the agreed direction. Sections 2–10 propose the behaviour and checks that would satisfy it. Section 11 gives the decision process. Section 12 is the revised delivery plan and controls scope if an earlier section describes a later feature. [Appendix A](plugins/posthog.md) describes the reference integration. Nothing here claims implementation, release approval or a live integration.
+
+**v0.3 decision record · 22/12/2026.** P9–P12 are confirmed product requirements. The mechanisms and checks below are proposals for meeting them. The licence and any hosting offer remain open. This is not a public release.
+
+**Delivery baseline.** The first task is G0, a decision and usability check. G1 tests release integrity, simultaneous editing and recovery. One shared draft space feeds separately deployed front ends. Forms replace testimonials as the first plugin. Advanced analytics no longer gates the first site. These choices are the planning baseline, subject to G0 evidence. P1–P8 carry forward unchanged.
+
+**Who this is for.** A small team where editors maintain content, designers review presentation, developers own templates and a publisher answers for what visitors see. The first measures of success are whether an editor can tell draft from live, whether a reviewed change reaches visitors intact and whether the team can recover without a developer repairing data. Capture current task times, errors and dependence on developer help before claiming an improvement.
+
+## 1. Product boundaries
+
+| ID | Confirmed direction | Consequence |
+|---|---|---|
+| P1 | General-purpose platform first | Start with a neutral site. No business-specific branding, catalogue, blog or assumed content model in core. |
+| P2 | Templates in code, content in the CMS | An editor chooses a template and fills its fields. No drag-and-drop canvas. Developers control markup, layout and interaction. |
+| P3 | Extend through plugins | New capabilities use public interfaces. PostHog tests how deep those interfaces go. |
+| P4 | Independent front ends | The CMS and website can run separately. Dev, test and production can each serve a different front end. |
+| P5 | External agents have functional parity | Expose platform work through API and MCP. Support external coding tools. No embedded AI, IDE or model dependency. |
+| P6 | Live collaboration and version control | Work on the same draft together, inspect changes and recover earlier work without accidentally publishing it. |
+| P7 | Modern web and SEO | Make public content fast, accessible and discoverable. Test the HTML visitors receive. |
+| P8 | UI, UX, DX and documentation | Every feature includes an understandable workflow, a supported developer path and verified documentation for both audiences. |
+| P9 | Open source, with optional commercial hosting later | A self-hosted installation works without a vendor account or managed control plane. Hosting is a possible service, not a prerequisite. |
+| P10 | Administrators can model content without code | Authorised users create collections, fields and relationships in the admin. This does not introduce a visual page builder. |
+| P11 | Full site portability | Moving hosts must preserve site behaviour, data and the dependency chain, including plugins. A content-only export does not qualify. |
+| P12 | Themes, templates and plugins can extend each other | Make their contributions composable through public contracts. Keep dependencies visible and testable. |
+
+A marketplace, shared multi-tenant hosting, a particular cloud vendor and a built-in commerce system are outside the initial commitment. The platform can support a blog without making every website a blog.
+
+## 2. The workflow that ties it together
+
+Use a fictional gallery as the neutral fixture. Its exhibitions have their own pages. Its artists appear on several pages. The public opening date matters, so a partial release would cause real confusion.
+
+1. **Create.** An editor chooses New page → Exhibition, adds a title, opening date and image, then links an artist. The editor sees the proposed public URL and a preview before publishing.
+2. **Work together.** A colleague edits the same paragraph while the first editor changes the image. A reviewer pins “Can we keep the whole artwork visible on mobile?” to the image in the phone preview.
+3. **Change the design.** Try a focal point on this use of the image. If the request genuinely needs different markup, the reviewer can ask their external coding agent to prepare a scoped template change. Show the shared template's other uses before touching it. Compare private previews without altering unrelated exhibitions. The agent-assisted design path is a later workflow, not a G1 dependency.
+
+4. **Review.** The team checks the chosen treatment, checks the mobile view and approves a named candidate. A later tweak to the opening date remains a draft until someone includes it in a new review.
+5. **Release.** The publisher sees which page, image, artist reference and navigation link will change. They promote the reviewed candidate from test. The site serves the complete release even while the CMS is down.
+6. **Recover.** If the design regresses, restore the prior compatible presentation without losing visitor submissions or overwriting the newer draft.
+
+**The product fails this journey** if the editor needs a terminal, a developer needs a private core API, a collaborator loses an edit without warning or a visitor sees unapproved work.
+
+## 3. Content and template contracts
+
+| Object | What it owns | Behaviour to preserve |
+|---|---|---|
+| Page | Stable ID, parent, route, template, field values and SEO overrides | A rename keeps references intact. Check route collisions and propose a redirect. |
+| Collection | Schema, labels, permissions, list views and optional route rules | Entries can have pages or exist solely as reusable data. Posts are one possible collection. |
+| Template | Stable key, version, compatible schema, preview and coded renderer | The same definition drives editor inputs, validation and typed data. A display change need not rewrite content. |
+| Field | Type, label, help, constraints, default and conditional visibility | Support text, rich text, numbers, dates, toggles, choices, media, repeatable groups, relationships and plugin types. |
+| Asset | Original, revisions, derivatives, focal point and descriptive metadata | Show where it is used before replacement or deletion. Allow contextual alt text and decorative use. |
+| Globals and navigation | Reusable values, menus, ordering and links | Show all affected pages before changing shared content. Track links by ID where possible. |
+
+**One owner for each value.** A standalone page or a routed collection entry is the canonical record, never both for the same route. It owns the title, slug, SEO overrides, publication history and template binding. A route maps to its stable ID. A collection defines shared field constraints; a template declares the compatible fields it consumes. Refer to fields by stable ID, not display name. Renaming a label preserves values; incompatible type changes require migration. A linked artist is an independent record, pinned by revision at review.
+
+**Presentation and URLs.** Store a crop on the image placement, not the shared original. A template variant is an owned, named renderer for a compatible schema; an experiment arm merely selects a variant. Record owner, usage and retirement path. A redirect is a versioned source path, destination and status with collision and loop checks. Reserve locale in route identity; defer multilingual editing.
+
+**Schema editing.** Give a schema manager a distinct permission from editing entries. They can define a collection, add typed fields and constraints, configure one-to-one, one-to-many and many-to-many relationships, and preview the resulting editor. Expose the same operations through API and MCP. An admin-created collection can hold data immediately after activation; a public route needs a compatible coded template. Never infer public visibility from field creation.
+
+Use one versioned schema registry. Each definition records its stable ID and owner (site admin, source package or plugin). Allow site extensions to package definitions without editing vendor files. Preview impacted templates, existing entries and migrations before applying changes. Reject conflicting ownership and unsafe type changes. Preserve old values and record rollback limits. Export the effective schema and site extensions together.
+
+**Template change rules.** Preview mappings before switching. Carry over compatible values, retain unmapped values in history and flag missing required fields. Never silently discard content. A breaking schema change needs a migration plan, dry run and recovery path. Show every dependent page and plugin. Keep serving the previous compatible version on failure.
+
+**Publishing rules.** Resolve references against the selected stage and revision. A draft-only artist cannot leak through a published exhibition. Explicitly include an eligible revision, use the existing published revision or block with a link to the dependency. Detect cycles and deleted references. Do not include private fields in delivery data.
+
+## 4. The admin experience
+
+Use **Draft, Review, Live and History** for everyday navigation. Show the target stage and public URL on consequential actions. Keep branch names and manifest details in a technical view. Designers can compare previews, annotate changes and request a revision without source access.
+
+The editor should always be able to answer: **Where am I? Is my work saved? Who can see it? What will this action change?**
+
+- Start on recent work, review requests and problems that require action. Offer Pages, Collections, Media and Navigation as everyday destinations. Keep release controls, integrations, users and developer settings available by role. Plugins contribute contextual actions before adding more navigation.
+- Keep the site, stage and draft/published status visible. Use text as well as colour. Distinguish “Saved to draft”, “Waiting to sync” and “Live”. Label a release action with its actual destination. Never imply that autosave publishes.
+- Give editors the generated form and an accurate preview of the real template. Remember selection, filters, scroll and unsent edits across interruptions. Make search, keyboard shortcuts and a command palette optional accelerators, never the only path.
+- Use shared tokens and components for typography, spacing, contrast, focus, tables, dialogs, pickers and motion. Cover compact screens, keyboard-only use, reduced motion and screen readers. Target WCAG 2.2 AA for first-party surfaces. Support light and dark appearance without weakening state cues.
+- Design loading, empty, denied, offline, conflict and failed states alongside the happy path. Error copy names the affected object, what stayed safe and how to recover. Example: “Exhibition is still a draft. Add a cover image before publishing.” Link to the field and the appropriate guide.
+
+**Usability check:** Give a new editor the gallery brief without explaining Git or stages. Observe whether they can create, preview, correct and submit the page, then identify what a visitor can see. Record hesitation and mistaken actions. A confusing release control is a design defect, not a documentation task.
+
+## 5. Real-time collaboration
+
+Everyone with access joins the same working draft automatically. Key editing sessions by site, resource and working draft. Previewing a stage does not create a separate writable copy. Scope review threads to the candidate and target, and check access on every subscription. Opening a historical revision is read-only unless the user creates a new draft from it.
+
+| Situation | Expected result |
+|---|---|
+| People work side by side | Show names, selections and cursors where helpful. Follow a person or viewport voluntarily and leave follow mode without losing context. Agents show their real task and target, not a simulated pointer. |
+| Two people type in one paragraph | Merge concurrent text edits. Personal undo reverses the author's contribution while keeping the other person's work. |
+| Two writers replace the same hero image | Show both choices and their authors. Require resolution rather than silently keeping the last write. Apply the same rule to stale agent updates. |
+| A reviewer comments on mobile | Anchor the thread to a stable element, revision and viewport. Support replies, mentions, assignment, notification and resolution. If the element disappears, keep a link to the original context. |
+| The connection drops | Show pending work separately from acknowledged saves. Recover local changes on reconnect, recheck access and merge or offer a comparison. Never replay a publish action automatically. |
+| Access changes mid-session | End unauthorised subscriptions and reject writes. Remove stale presence. Do not expose comments or drafts across stages. |
+
+Offer the same collaboration controls to plugin editors. Treat presence as temporary, comments as review records and acknowledged content as durable history. Offline recovery does not promise offline publishing.
+
+### Save and recovery contract
+
+- **Pending:** instantly reflect local input but do not call it saved. Distinguish disconnection from permission loss. Warn before abandoning unsent work.
+- **Saved:** acknowledge only after durable persistence with an operation ID and revision. Recover all acknowledged edits after restarting management. If a reply is lost, reconcile by operation ID instead of applying twice.
+- **Conflicted:** show both versions, their origin and accessible actions to resolve. Block candidate creation while conflicts remain. A stale agent write returns the current revision and a safe retry path, never an automatic overwrite.
+- **Frozen:** take a consistent cut of acknowledged revisions, surface outstanding writers and exclude unacknowledged input. A later acknowledged change appears as “Newer draft” without changing the candidate. Never infer approval from a save.
+
+Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. Start with field-level review; follow mode, personal undo across merged changes, spatial pins and extensive offline recovery remain product targets after the basic contract works.
+
+## 6. Version control, stages and delivery
+
+### What a version means
+
+| Record | Purpose | Recovery |
+|---|---|---|
+| Working draft | Autosaved changes, actor history and named checkpoints | Restore a field or document as a new change. Compare and merge alternatives. |
+| Source revision | Git-backed templates, styles, schemas and plugin code | Review the diff and identify the exact built artefact. |
+| Release | Immutable manifest of source build, content, media, routes, redirects, SEO, plugin versions and publishable settings | Preview, compare and reactivate a compatible release. Retain its dependencies. |
+| Operational data | Submissions, orders, accounts, audit records, credentials and third-party actions | Separate backup and recovery. Never rewind these by changing the website release. |
+
+### One authoring space, multiple delivery stages
+
+A stage binds a domain, front-end build, immutable published snapshot, public configuration, access policy and references to its own secrets and integration destinations. Dev, test and production can show different versions simultaneously. Use one authoring history per site initially. No independent writable content databases or arbitrary cross-stage merges. A production correction starts from recorded revisions, not a direct edit to live storage. If there is newer work, compare it explicitly; never silently include it in the correction.
+
+Private stages require authentication on every entry point and deny indexing. Use sandbox providers. The site's CI builds code and reports an immutable artefact ID. The platform binds the artefact to a preview, enforces access, records health and expires temporary bindings. No automatic branch hosting assumed.
+
+### Freeze before approval
+
+1. **Prepare.** Select acknowledged revisions and resolve the full public dependency graph. Pin content and relationship revisions, assets, schema, route table, redirects, SEO, template and renderer build, plugin versions and publishable configuration. Record the expected current release at the destination. Reject unresolved conflicts, private data, missing assets and incompatible builds.
+2. **Review.** Compute a deterministic digest of the immutable manifest. Render that exact candidate privately. Approval records the digest, destination, base release, reviewer and policy. Edits to the working draft do not alter the candidate. A changed candidate or target base requires a new review. A different destination needs its own binding and policy check.
+3. **Activate.** Recheck authority, integration bindings and compatibility. Atomically replace the destination pointer only if the base still matches. Of two concurrent promotions from one base, at most one succeeds. The other receives a comparison, not an overwrite. Never copy credentials, operational rows or external state.
+4. **Verify.** Probe the reported release ID and key URLs. Show activating, verified, delayed or failed. Older cached responses must keep their own assets. If the propagation budget is missed, show affected checks and a recovery action. Do not describe sampled checks as proof of global convergence.
+5. **Recover.** A full rollback reactivates a retained compatible pair. Build-only rollback pins current content; content-only rollback pins the current build. Partial rollbacks form a new candidate and must pass the same compatibility and approval checks. Show what will revert, block unsafe migrations and preserve drafts and operational records. Audit every switch. Respect retention and deletion requirements.
+
+### Independent public delivery
+
+Use one versioned renderer over a delivery interface. The authenticated, uncached draft preview reads a private projection. Review and public delivery read the same frozen public snapshot with the same renderer. Allow only explicit differences such as host, access headers and review controls. Compare actual rendered content, metadata and assets. A text edit creates a snapshot without a source build. A template code change requires a compatible build.
+
+Start with server-rendered HTML at the delivery runtime. Management is absent from the public read path, including cold requests. Cache by site, stage, route dependency digest (including renderer, shared data and assets), locale and relevant variant. Never share private or personalised output. A typo must not invalidate unrelated routes. Later static generation must satisfy the same preview contract.
+
+**Writes have a separate path.** The delivery service must durably record accepted submissions and their retry keys independently of management. Return a receipt only after persistence. Replaying the same request returns the same receipt; conflicting reuse fails. Reconcile through a retryable queue and surface failed handoffs. If durable storage is unavailable, preserve safe input and report failure. Never invent live availability or confirm a booking.
+
+## 7. External agents and developer tools
+
+A person or agent with equivalent authority must be able to accomplish the same platform task. An agent cannot grant itself access or approve its own work contrary to policy. External provider sign-in and human approvals remain explicit boundaries.
+
+### Initial authority matrix
+
+All grants are scoped to site, resource, operation and destination. Default deny. Deny unauthorised related records, fields, media, subscriptions and indirect writes as well as direct requests.
+
+| Principal | Permitted in the first test | Denied by default |
+|---|---|---|
+| Editor | Read permitted drafts, edit, preview and submit for review | Approve own work, activate a release, change roles |
+| Reviewer | Read assigned candidate, comment and approve when independent | Change candidate contents or activate a release |
+| Publisher | Activate or restore an approved candidate on the named test target | Change its payload, override a stale base, publish to another stage |
+| External agent | Only the intersection of explicit token scopes and the delegator's current grants | Publishing, self-escalation, approving its own or its delegator's work |
+| Plugin service | Named events and data required by its service identity | Impersonation, ambient administration and unrelated secrets |
+
+People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. An agent counts as its delegator for separation of duties. Record both identities. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
+
+**Operation contract.** Define each operation once with its stable name, version, input and result schemas, required permission, stage scope, side effects, retry rules and error codes. Expose through the admin, HTTP API and Model Context Protocol (MCP), with a typed SDK and scriptable CLI. Search capabilities first, load exact schemas on demand, then execute. Include plugin operations, documentation and event subscriptions.
+
+**Write contract.** Require an explicit target, expected revision for conflicting writes and a stable request key for retryable actions. Offer previews of consequential changes. Return what changed, the resulting revision, warnings and a way to verify the outcome. Long tasks report progress and a durable job ID. Audit actor, delegated identity, stage, approvals and result without logging secrets. Revocation applies to new calls and ongoing sessions.
+
+**Example: “Redesign this page.”** The agent reads the page contract, design tokens, comments, current render and template usage. Using external source tools, it prepares a scoped change in a branch, runs mobile, accessibility, performance and SEO checks, and links the preview and diff back to the review. Source access and release authority are separate. No CMS shell or embedded model is needed.
+
+**Developer path.** Provide a neutral starter, local preview, scaffolds for templates and plugins, schema inspection, test fixtures, compatibility checks, stage comparison, deployment and recovery commands. Support structured output, stable exit codes and actionable errors. Verify that a fresh agent can complete a feature using only public documentation and scoped access.
+
+## 8. Plugin contract
+
+The core owns shared rules. Plugins own specialist behaviour. A plugin can contribute a field or a complete application. First-party plugins use the same documented contracts as everyone else.
+
+| Surface | What a plugin can contribute |
+|---|---|
+| Content and data | Collections, fields, validators, relationships, owned tables, migrations and export routines |
+| Admin and collaboration | Navigation, native pages, editor tabs, columns, widgets, settings, presence and comments |
+| Runtime | Browser components, server routes, scoped middleware, edge render decisions and publishing transformations |
+| Automation | Typed events, webhooks, scheduled jobs, retries and failure diagnostics |
+| Governance | Permissions, stage settings, secret references, health checks, API/MCP operations and searchable guides |
+
+### Composing a site
+
+A theme supplies design tokens, components and template defaults. A template describes and renders a page. A plugin adds behaviour and may also ship templates, fields and components. A site may combine all three or use standalone templates. For example, a forms plugin supplies a form and a default contact template. A theme can replace its presentation, and a site template can embed the same form without copying its submission logic.
+
+Use a shared manifest format with stable names, provided capabilities, required and optional dependencies, compatible versions, target runtimes, configuration and permissions. Resolve exact versions into a release lockfile. Prefer explicit site overrides over theme defaults over provider defaults. Reject ambiguous overrides, unsatisfied requirements and hard dependency cycles before activation. Optional integrations should disappear cleanly. A theme change cannot delete plugin data or bypass permissions. A plugin may target a theme slot through a capability, without making the theme and plugin require each other to load.
+
+**First implementation:** Reviewed build-time packages only. Prove a manifest, owned schema, native admin slot, typed event, public form handler, stage switch, permission checks, discoverable operations and safe disable. Add other hooks when a working plugin needs them. Defer the installation UI, arbitrary middleware and untrusted runtime code.
+
+**Target lifecycle:** inspect manifest → check compatibility, dependencies and requested permissions → approve installation → migrate and test in isolation → enable per stage → monitor → upgrade, disable or remove. Identify dependent templates before disabling. Provide a safe fallback or block with a repair plan. Preserve data by default; destructive removal is separate. State when a code deployment is necessary.
+
+**Cross-plugin example:** A forms plugin emits a versioned acceptance event with an occurrence ID and approved metadata. An analytics plugin maps it to a goal without reading the submission or importing the forms plugin. A retry uses the same ID. Slow consumers cannot block form acceptance. Detect incompatible payloads and let operators inspect sanitised failures.
+
+Start with reviewed, trusted code packages. A permissions manifest is not a sandbox. Do not allow arbitrary uploaded code to execute with server privileges. Reject incompatible runtime targets and keep private provider access out of client bundles. If PostHog requires a private exception, document the missing general capability before changing core.
+
+## 9. Search, accessibility and performance
+
+**Authoring.** Offer inherited metadata with visible overrides, canonical URLs, search and social previews, structured data, image descriptions, indexing controls and redirects. Explain why a field matters. Support localised alternates where configured. Never promise search rankings.
+
+**Rendering.** Return meaningful semantic HTML, real links, correct language and HTTP status, useful headings, canonical metadata and valid structured data without waiting for client scripts. Generate sitemaps from public routes only. Keep crawler and visitor content consistent. Use responsive images with dimensions, efficient fonts and progressive enhancement. Load interactive code only where required.
+
+**Release checks.** Compare candidate and live routes. Block leaked drafts, broken canonicals, redirect loops and accidental site-wide `noindex`. Flag removed URLs without a destination, orphaned pages, broken links, duplicate metadata and accessibility regressions. Link each finding to a page and suggested fix. Record authorised exceptions. A preview's private headers must not become production policy.
+
+**Migration and accessibility checks.** Define canonical host, case, slash and query policies. Compare the old URL inventory against redirects and destination status. Return genuine 404s for unknown paths and 410 for intentional permanent removals where appropriate. Verify robots.txt, sitemap and canonical agreement, including with JavaScript disabled. Manually exercise every new workflow by keyboard and screen reader at each gate. Plugin authors own their UI checks; the platform owner verifies integrated accessibility.
+
+**Proposed targets:** On representative public templates, aim for 75th-percentile LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1, reported separately for mobile and desktop where enough field data exists. Before launch use repeatable lab tests, cold and warm requests and plugin-on/off comparisons. Do not present lab results as real visitor data. Agree script and image budgets against the starter before implementation expands.
+
+## 10. Documentation and definition of done
+
+Keep documentation beside the implementation and version it with the release. Link the admin to the right guide for the installed version. Index plugin docs for people and external agents. Generate factual reference from schemas; write workflows and explanations by hand.
+
+| Audience | Required alongside a feature | Verification |
+|---|---|---|
+| Editors and administrators | Task guide, permissions, expected outcome, mistakes and recovery. Use the actual UI labels. | An unfamiliar editor follows the guide without help and identifies what changed. |
+| Developers and agents | Working example, operation and event contracts, extension points, compatibility and migration notes | Run the example from a clean starter. Check the documented API, CLI and MCP results. |
+| Maintainers | Decision rationale, observable failure states, diagnostics, rollback and release notes | Rehearse the most harmful plausible failure and record the recovery evidence. |
+
+**Evidence by gate.** Keep feature guides and generated reference current in the same change. Through G2, collect broad evidence once per gate and rerun affected checks on changes. After G2 apply the full checklist per feature. Documentation is never a catch-up phase.
+
+**Applicable checks:** verify the human workflow, accessible interaction states, allowed and denied agent paths, concurrent edits, revision history, relevant stage isolation and failure recovery. Run examples and link checks. Review the UI and documentation in the same change. Record any genuinely inapplicable check with a reason. Missing relevant documentation means unfinished work.
+
+## 11. Technical direction and decisions still open
+
+These are recommendations for experiments, not selected dependencies or approved infrastructure.
+
+| Decision | Starting recommendation | Evidence needed before commitment |
+|---|---|---|
+| Management | Single site per install; TypeScript, React admin, Node API and PostgreSQL in containers | Clean install, backup/restore, permission boundaries, plugin migrations and upgrade rehearsal |
+| Public delivery | Test a Cloudflare Worker with static assets and versioned R2 snapshots behind a portable interface | Cold latency, cache freshness, rollback and uncached reads with management stopped. Avoid relying on eventually consistent values for an immediate cutover. |
+| Renderer | Compare a lightweight HTML-first starter such as Astro against the needs of custom front ends | Same content contract works for preview, static output and a dynamic route without locking users to a framework |
+| Collaboration | WebSockets for presence, a collaborative text model such as Yjs for rich text, revision checks for single-value settings | Reconnect after divergent edits, personal undo, revoked permissions, document growth and recovery |
+| Plugin trust | Reviewed packages first; isolate untrusted extensions before opening distribution | Demonstrate failure containment, scoped data access and clean removal |
+| Release policy | Private previews and explicit production promotion by default | Decide who approves, retention windows, emergency rollback authority and recovery objectives before production |
+
+Defer hosted multi-tenancy, a plugin marketplace, additional hosting adapters and full static export until there is a specific user need. Keep the content delivery contract independent of those choices.
+
+### Portability contract
+
+Support a private, restorable site bundle independent of the original hosting account. Keep it separate from a public source distribution and from a public delivery snapshot.
+
+- Include site source or reproducible source archives, build instructions, exact platform and dependency versions, checksums, themes, templates, plugins and their transitive dependencies. Bundle permitted packages; support owner-supplied private packages. Never rely solely on a disappearing registry. Report missing or non-redistributable artefacts before claiming a complete export.
+- Preserve stable IDs, schema history, migrations, drafts, retained releases, discussions, media originals, routes, redirects, role mappings and plugin-owned data. Protect private operational records in an access-controlled, encrypted transfer. Include an inventory of exclusions and verify counts and integrity after import.
+- Export secret names and provider binding requirements, not plaintext credentials or active sessions. Rebind destinations, identity providers and secrets on the new host. Inventory externally owned state separately. Keep jobs, notifications and tracking off until verified; do not send old submissions again.
+- Restore into an empty compatible installation on another host with the original management service unavailable. Before enabling code, check package provenance, permissions, licences, schema versions and runtime support. Missing required dependencies block activation with a repair list. Compare rendered routes, asset integrity, editor access, plugin operations and rollback. A successful download alone is not a pass.
+
+### Operating readiness before production
+
+Name owners for access, incident response, provider failures and rollback. Require privileged MFA, session revocation and a tested recovery route. Agree maximum tolerable data loss and recovery time separately for authoring, delivery and accepted enquiries. Document backup frequency, retention, restored assets and schema compatibility. Restore into a clean environment and reconcile receipts, including writes after the backup. A pointer rollback is not disaster recovery. Rehearse upgrades and alert on failed activation, sync backlog, lost dependencies and delivery errors without logging personal data.
+
+## 12. [Delivery plan](roadmap.md)
+
+Start with [G0](decisions/README.md).
+
+## Review references
+
+- [Google Search: JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics) and [WCAG 2.2](https://www.w3.org/TR/WCAG22/) for rendering and accessibility checks.
+- [Model Context Protocol: tools](https://modelcontextprotocol.io/specification/latest/server/tools) for capability discovery and operation schemas.
+- Cloudflare: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), [R2 consistency](https://developers.cloudflare.com/r2/reference/consistency/) and [KV behaviour](https://developers.cloudflare.com/kv/concepts/how-kv-works/) for the proposed delivery experiment.
