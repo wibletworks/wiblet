@@ -1,6 +1,6 @@
 # 09 · Workspaces
 
-G0 product direction and proposed mechanics · [Publishing](08-publishing.md) · [Core](01-core.md) · [Bridge](07-bridge.md)
+G0 product direction and proposed mechanics · [Publishing](08-publishing.md) · [Collaboration](10-collaboration.md) · [Core](01-core.md) · [Bridge](07-bridge.md)
 
 **Main is where everyday editing happens. It is not the public website.** A workspace is a shared line of work. A release freezes an explicit selection against a destination. A stage serves one active release. A deployment is an attempt to activate it. A merge changes a workspace, never a stage.
 
