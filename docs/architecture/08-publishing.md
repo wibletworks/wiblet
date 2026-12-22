@@ -13,7 +13,7 @@ G0 design proposal · [Direction](../decisions/direction.md) · [Release mechani
 | Prepare release | Select pages or changes. Start from the target’s current release. Include only selected changes and explicitly confirmed dependencies. Freeze a named candidate and its exact comparison. |
 | Review | Show destination and domain, before/after, shared impacts, omitted drafts, service changes and a private fixed preview. Require access to the whole comparison. |
 | Publish | Apply configured solo or team policy. Show Preparing, Active and Verified separately. If verification fails after activation, report what is actually serving. |
-| Restore | Preview the difference from today, check compatibility and approve a new activation. Preserve drafts and history. |
+| Restore | Preview the difference from today, check compatibility and [URL continuity](12-seo.md), then approve a new activation. Preserve drafts and history. |
 
 Keep ordinary publishing short. An eligible solo owner can review and publish in one flow. No mandatory dev → test → production sequence unless site policy requires it. No Git vocabulary required. A team can require a different reviewer. Agents may prepare and explain candidates but cannot approve or publish under the initial policy.
 

@@ -201,7 +201,7 @@ Start with reviewed, trusted code packages. A permissions manifest is not a sand
 
 ## 9. Search, accessibility and performance
 
-**Authoring.** Offer inherited metadata with visible overrides, canonical URLs, search and social previews, structured data, image descriptions, indexing controls and redirects. Explain why a field matters. Support localised alternates where configured. Never promise search rankings.
+**Authoring.** Follow the [SEO and discoverability contract](architecture/12-seo.md). Offer inherited metadata with visible overrides, canonical URLs, search and social previews, structured data, image descriptions, indexing controls and redirects. Explain why a field matters. Support localised alternates where configured. Never promise search rankings.
 
 **Rendering.** Return meaningful semantic HTML, real links, correct language and HTTP status, useful headings, canonical metadata and valid structured data without waiting for client scripts. Generate sitemaps from public routes only. Keep crawler and visitor content consistent. Use responsive images with dimensions, efficient fonts and progressive enhancement. Load interactive code only where required.
 
