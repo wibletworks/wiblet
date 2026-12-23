@@ -631,6 +631,24 @@ test('a copy made as access ended: the reply arrives while access is gone', asyn
   await close();
 });
 
+test('being told sending isn’t allowed checks at once whether the list still is', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const { how } = await comparing(page);
+  await page.route('**/api/release/freeze', (r: any) => r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }));
+  await button(page, /^Send 1 change/).click();
+  await page.getByText(/don’t have permission to prepare/).waitFor();
+  await page.waitForTimeout(150);
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), true, 'still allowed to look');
+  how.denied = true;
+  await button(page, /^Send 1 change/).click();
+  await button(page, 'Try again').waitFor();
+  await nothingShown(page);
+  assert.match(await main(page), /don’t have permission to prepare/);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);

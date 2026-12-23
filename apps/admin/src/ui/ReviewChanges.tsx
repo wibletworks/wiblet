@@ -154,7 +154,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (r.status === 'frozen') return p.onFrozen(r.candidateId);
     if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
     else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
-    if (r.status === 'changed') void compare();
+    void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
