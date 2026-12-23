@@ -1,15 +1,28 @@
-import type { Activation } from './release-contracts.ts';
+import type { PageLink } from './contracts.ts';
+import type { Activation, PageCheck } from './release-contracts.ts';
 import type { ReleaseState } from './release-session.ts';
 
 export interface ReleaseStatus { tone: 'ok' | 'busy' | 'stop'; short: string; detail: string }
 
 const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what === 'publish' ? 'published' : 'approved'}`;
 
-/** What reading the pages back found. A page that didn’t answer isn’t known to be wrong. */
-export function describeCheck({ state, pages }: Activation['check']): string {
-  if (state === 'not-checked') return 'Not yet';
-  if (state === 'matched') return 'Every page matches this copy';
-  return pages.some(p => p.result === 'different') ? 'Not everything matches' : pages.some(p => p.result === 'unreachable') ? 'Not every page answered' : 'The check failed';
+/**
+ * Sorts what reading the pages back found. `confirmed` needs more than the server’s own `matched`: at least one page was read,
+ * every one matched, and every page this copy changes is among them. Otherwise a contradiction would read as success.
+ */
+function readBack({ state, pages }: Activation['check'], changed: PageLink[]) {
+  const paths = (result: PageCheck['result']) => pages.filter(p => p.result === result).map(p => p.path);
+  const matched = paths('matched'), wrong = paths('different'), silent = paths('unreachable');
+  const missing = [...new Set([...changed, ...pages].map(p => p.path))].filter(p => ![...matched, ...wrong, ...silent].includes(p));
+  return { wrong, silent, missing, confirmed: state === 'matched' && matched.length > 0 && !wrong.length && !silent.length && !missing.length };
+}
+
+/** One line on the check. A page that didn’t answer isn’t known to be wrong, and one nobody read isn’t known to be right. */
+export function describeCheck(check: Activation['check'], changed: PageLink[]): string {
+  if (check.state === 'not-checked') return 'Not yet';
+  const { wrong, silent, confirmed } = readBack(check, changed);
+  if (confirmed) return 'Every page matches this copy';
+  return wrong.length ? 'Not everything matches' : silent.length ? 'Not every page answered' : check.state === 'matched' ? 'Not every page was checked' : 'The check failed';
 }
 
 /** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. */
@@ -37,13 +50,12 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
   if (a && now.generation !== a.generation) return { tone: 'busy', short: 'Replaced by a later release', detail: `This was published as ${a.releaseId}. ${place} now serves ${now.releaseId}. Nothing needs doing here.` };
   if (a) {
     if (s.doing === 'check') return { tone: 'busy', short: 'Published, checking the pages', detail: `${place} serves ${a.releaseId}.` };
-    if (a.check.state === 'matched') return { tone: 'ok', short: 'Published and checked', detail: `${place} serves ${a.releaseId}, and its pages match this copy.` };
+    const { wrong, silent, missing, confirmed } = readBack(a.check, c.pages);
+    if (confirmed) return { tone: 'ok', short: 'Published and checked', detail: `${place} serves ${a.releaseId}, and its pages match this copy.` };
     if (a.check.state === 'not-checked') return { tone: 'busy', short: 'Published, not checked yet', detail: `${place} serves ${a.releaseId}. Its pages haven’t been read back.` };
-    const paths = (result: 'different' | 'unreachable') => a.check.pages.filter(p => p.result === result).map(p => p.path);
-    const wrong = paths('different'), silent = paths('unreachable');
-    const found = [wrong.length && `${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved.`, silent.length && `${silent.join(' and ')} didn’t answer, so we can’t tell what visitors get there.`].filter(Boolean).join(' ');
-    return { tone: 'stop', short: wrong.length ? 'Published, but a page doesn’t match' : silent.length ? 'Published, but a page didn’t answer' : 'Published, but the check failed',
-      detail: `${place} serves ${a.releaseId}. ${found || 'The check didn’t say which page.'} The switch did happen. Publishing again won’t help; check again in a moment.` };
+    const found = [wrong.length && `${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved.`, silent.length && `${silent.join(' and ')} didn’t answer, so we can’t tell what visitors get there.`, a.check.state === 'matched' && missing.length && `${missing.join(' and ')} ${missing.length === 1 ? 'wasn’t' : 'weren’t'} confirmed.`].filter(Boolean).join(' ');
+    return { tone: 'stop', short: wrong.length ? 'Published, but a page doesn’t match' : silent.length ? 'Published, but a page didn’t answer' : a.check.state === 'matched' ? 'Published, but not fully checked' : 'Published, but the check failed',
+      detail: `${place} serves ${a.releaseId}. ${found || (a.check.pages.length ? 'The check didn’t say which page.' : 'No page was read back.')} The switch did happen. Publishing again won’t help; check again in a moment.` };
   }
   if (now.generation !== c.base.generation) return { tone: 'stop', short: 'Out of date', detail: `${place} has moved from ${c.base.releaseId} to ${now.releaseId} since this copy was made. Publishing it could undo that. Make a new copy and have it approved.` };
   if (c.blockers.length) return { tone: 'stop', short: 'Blocked', detail: c.blockers.map(b => b.message).join(' ') };
