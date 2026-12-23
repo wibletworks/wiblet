@@ -35,7 +35,7 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces the function bodies with those in the file. A changed return type is refused and the whole setup rolls back; that also needs a migration. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
 
-Set `search_path` to that one schema only. The functions remember it, so a caller with a different path still reaches these tables and not others with the same names. Such a caller must name the schema when calling, for example `SELECT gallery.save_edit(...)`.
+The functions remember that schema by name, so a caller with a different path still reaches these tables and not others with the same names, including temporary ones. If you rename the schema or restore it under another name, run setup there before saving. Such a caller must name the schema when calling, for example `SELECT gallery.save_edit(...)`.
 
 This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
 

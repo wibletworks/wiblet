@@ -1,9 +1,11 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
 -- Apply this whole file in one transaction. It creates what is absent and never alters a table.
--- The functions keep the search_path in force here, whatever their caller uses.
+-- The functions always use the schema current here, whatever their caller's search_path.
 DO $$ BEGIN
   -- IF NOT EXISTS alone can still fail when two first-time setups overlap.
   PERFORM pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
+  -- List pg_temp last, or a caller's temporary table could stand in for a real one.
+  PERFORM set_config('search_path', quote_ident(current_schema()) || ', pg_temp', true);
 END $$;
 CREATE TABLE IF NOT EXISTS drafts (id text PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS edits (

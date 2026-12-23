@@ -121,6 +121,10 @@ test('a caller with another search path still reaches the installed tables', () 
   assert.equal(sql(`${elsewhere} SELECT ${schema}.save_edit('path','jo','a',0,'{"v":1}')`), '1');
   assert.equal(sql(`${elsewhere} SELECT * FROM ${schema}.read_draft('path')`), '1|{"v": 1}');
   assert.equal(sql(`SELECT count(*) FROM ${other}.edits`), '0');
+  // PostgreSQL searches temporary tables first unless pg_temp is listed last.
+  assert.equal(sql(`CREATE TEMP TABLE edits (LIKE ${schema}.edits); SELECT revision FROM read_draft('path')`), '1');
+  assert.equal(sql(`CREATE TEMP TABLE edits (LIKE ${schema}.edits); SELECT save_edit('path','jo','b',1,'{"v":2}')`), '2');
+  assert.equal(sql("SELECT * FROM read_draft('path')"), '2|{"v": 2}');
 });
 
 test('a save refuses isolation levels that would hide the previous writer', () => {
