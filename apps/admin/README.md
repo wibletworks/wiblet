@@ -182,6 +182,35 @@ There is no restore yet. To undo a release, correct the field and send that for 
 
 Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<draft>:`. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
 
+### Serve it
+
+Bundle [`connected/main.tsx`](connected/main.tsx), which mounts into `#root` and imports its own styles. From `apps/admin`:
+
+```sh
+pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --target=es2022 \
+  --define:process.env.NODE_ENV='"production"' --outdir=<somewhere ignored by Git>
+```
+
+Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
+
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used. There is no review, publishing or served version here, because no server for them exists yet.
+
+### Use it
+
+1. Open `/workbench/` and sign in. The exhibition opens with its page beside its fields.
+2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
+3. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
+| **Someone else has signed in to this browser** | Another tab changed who is signed in. Nothing was saved in their name | Use one browser profile for each person |
+| **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
+| **You may still be signed in** | The server didn’t confirm that you signed out. The draft is already gone from the screen | **Try signing out again** before leaving the computer |
+
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+
 ## Using the components
 
 `src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
