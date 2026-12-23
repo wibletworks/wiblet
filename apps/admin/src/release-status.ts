@@ -31,8 +31,11 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
     if (s.doing === 'check') return { tone: 'busy', short: 'Published, checking the pages', detail: `${place} serves ${a.releaseId}.` };
     if (a.check.state === 'matched') return { tone: 'ok', short: 'Published and checked', detail: `${place} serves ${a.releaseId}, and its pages match this copy.` };
     if (a.check.state === 'not-checked') return { tone: 'busy', short: 'Published, not checked yet', detail: `${place} serves ${a.releaseId}. Its pages haven’t been read back.` };
-    const wrong = a.check.pages.filter(p => p.result !== 'matched').map(p => p.path);
-    return { tone: 'stop', short: 'Published, but a page doesn’t match', detail: `${place} serves ${a.releaseId}, but ${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved. The switch did happen. Publishing again won’t help; check again once the page has had time to update.` };
+    const paths = (result: 'different' | 'unreachable') => a.check.pages.filter(p => p.result === result).map(p => p.path);
+    const wrong = paths('different'), silent = paths('unreachable');
+    const found = [wrong.length && `${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved.`, silent.length && `${silent.join(' and ')} didn’t answer, so we can’t tell what visitors get there.`].filter(Boolean).join(' ');
+    return { tone: 'stop', short: wrong.length ? 'Published, but a page doesn’t match' : silent.length ? 'Published, but a page didn’t answer' : 'Published, but the check failed',
+      detail: `${place} serves ${a.releaseId}. ${found || 'The check didn’t say which page.'} The switch did happen. Publishing again won’t help; check again in a moment.` };
   }
   if (now.generation !== c.base.generation) return { tone: 'stop', short: 'Out of date', detail: `${place} has moved from ${c.base.releaseId} to ${now.releaseId} since this copy was made. Publishing it could undo that. Make a new copy and have it approved.` };
   if (c.blockers.length) return { tone: 'stop', short: 'Blocked', detail: c.blockers.map(b => b.message).join(' ') };

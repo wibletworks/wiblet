@@ -33,6 +33,18 @@ test('a failed check says the switch did happen', () => {
   assert.match(d.detail, /\/a/);
 });
 
+test('a page that didn’t answer isn’t called wrong', () => {
+  const failed = (pages: { path: string; result: 'matched' | 'different' | 'unreachable' }[]) => say({ approval, serving: on(2), activation: { ...activation('failed'), check: { state: 'failed', pages } } });
+  const silent = failed([{ path: '/a', result: 'matched' }, { path: '/b', result: 'unreachable' }]);
+  assert.equal(silent.short, 'Published, but a page didn’t answer');
+  assert.match(silent.detail, /\/b didn’t answer/);
+  assert.doesNotMatch(silent.detail, /what was approved/);
+  const both = failed([{ path: '/a', result: 'different' }, { path: '/b', result: 'unreachable' }]);
+  assert.match(both.detail, /\/a isn’t what was approved/); assert.match(both.detail, /\/b didn’t answer/);
+  assert.equal(failed([]).short, 'Published, but the check failed');
+  assert.doesNotMatch(failed([]).detail, / {2}|aren’t/);
+});
+
 test('an unknown publish claims neither success nor failure', () => {
   const d = say({ approval }, { uncertain: { what: 'publish', operationId: 'o' } });
   assert.match(d.detail, /may or may not/);
