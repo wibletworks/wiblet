@@ -232,7 +232,7 @@ test('losing access clears the draft from the screen and this tab', async () => 
   await close();
 });
 
-test('the preview can’t reach the admin and only its own window is believed', async () => {
+test('the preview can’t reach the admin or the network, and an unknown session is ignored', async () => {
   const { page, close } = await open();
   const inner = page.frames().find((f: any) => f !== page.mainFrame());
   assert.equal(await inner.evaluate(() => { try { return String(parent.document.title); } catch { return 'blocked'; } }), 'blocked');
@@ -240,6 +240,49 @@ test('the preview can’t reach the admin and only its own window is believed', 
   await page.evaluate(() => postMessage({ session: 'x', generation: 1, type: 'select', occurrence: 'dates:tides:3', part: null }, '*'));
   await page.waitForTimeout(100);
   assert.equal(await focused(page), 'BODY');
+  await close();
+});
+
+test('a perfect copy of the preview’s message is refused from any other window', async () => {
+  const { page, frame, close } = await open();
+  const inner = page.frames().find((f: any) => f !== page.mainFrame());
+  // Keep what the real frame says, so the copy has the right session, generation and occurrence.
+  await page.evaluate(() => { (window as any).heard = []; addEventListener('message', e => (window as any).heard.push(e.data)); });
+  await frame.locator('[data-wb-occurrence^="dates:"] [data-wb-part=opens]').click();
+  await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
+  const real = (await page.evaluate(() => (window as any).heard)).find((m: any) => m.type === 'select');
+  assert.equal(real.session, /nonce="([\w-]+)"/.exec(await page.locator('iframe').getAttribute('srcdoc'))![1]);
+  const title = page.getByRole('textbox', { name: 'Title' });
+  const fields = page.getByRole('button', { name: /Hide fields|Show fields/ });
+  const before = await fields.innerText();
+  const key = { session: real.session, generation: real.generation, type: 'key', key: 'p' };
+
+  await title.focus();
+  const count = () => page.evaluate(() => (window as any).heard.length);
+  const start = await count();
+  await page.evaluate((all: object[]) => all.forEach(m => postMessage(m, '*')), [real, key]); // The admin’s own window.
+  await page.evaluate((all: object[]) => new Promise<void>(done => { // Another sandboxed frame beside the preview.
+    const other = document.createElement('iframe');
+    other.setAttribute('sandbox', 'allow-scripts'); other.id = 'other';
+    other.srcdoc = `<script>for (const m of ${JSON.stringify(all)}) parent.postMessage(m, '*')</script>`;
+    other.onload = () => done(); document.body.append(other);
+  }), [real, key]);
+  await page.waitForFunction((n: number) => (window as any).heard.length >= n, start + 4);
+  await page.waitForTimeout(100);
+  assert.equal(await focused(page), 'title', 'neither copy chose a field');
+  assert.equal(await fields.innerText(), before, 'neither copy pressed P');
+
+  // The same two messages from the preview itself work, so it was the window that was refused.
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), real);
+  await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
+  await page.waitForFunction((was: string) => ![...document.querySelectorAll('button')].some(b => b.innerText === was), before);
+  // Right window and session, but an older page.
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
+  await title.focus();
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), { ...real, generation: real.generation - 1 });
+  await page.waitForTimeout(100);
+  assert.equal(await focused(page), 'title');
   await close();
 });
 
