@@ -148,11 +148,11 @@ function otherEnd(schema: RecordSchema, field: Field, body: Body): { other?: str
 function ImageValue({ field, value, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: object; set(v: Json): void }) {
   const v = (value ?? {}) as { asset?: string; alt?: string };
   const altId = useId();
-  // A description belongs to one image. Arrowing through the list must not carry it over, or lose it.
+  // A description belongs to one image, or to the first one chosen if it was typed before. Arrowing through the list must not carry it over, or lose it.
   const written = useRef<{ [asset: string]: string }>({});
   const replace = (asset: string) => {
     if (v.asset && v.alt !== undefined) written.current[v.asset] = v.alt;
-    const { alt: _, ...rest } = v, alt = written.current[asset];
+    const { alt: _, ...rest } = v, alt = written.current[asset] ?? (v.asset ? undefined : v.alt);
     set({ ...rest, asset, ...(alt === undefined ? {} : { alt }) });
   };
   const chosen = field.options.find(o => o.value === v.asset);
