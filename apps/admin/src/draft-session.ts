@@ -22,6 +22,8 @@ export interface SessionState {
   saved: Body;
   revision: number;
   unsaved: string[];
+  /** Text in a control that isn’t a value yet, such as half a date. Kept, never sent. */
+  typed: { [fieldId: string]: string };
   conflicts: { [fieldId: string]: Conflict };
   issues: { [fieldId: string]: string };
   changedBy: NonNullable<Draft['changedBy']>;
@@ -46,14 +48,14 @@ const SETTLE_MS = 500;
 const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
 const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); return () => clearTimeout(t); };
 
-interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts'] }
+interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed'] }
 
 /** Owns one draft’s unsent work. At most one save is outstanding, and its outcome is settled before the next. */
 export class DraftSession {
   readonly draftId: string;
   readonly #o: Required<Omit<SessionOptions, 'recovery'>> & Pick<SessionOptions, 'recovery'>;
   readonly #listeners = new Set<() => void>();
-  readonly #held = new Set<string>();
+  #typed: SessionState['typed'] = {};
   #halt: 'loading' | 'unavailable' | 'missing' | 'denied' | 'read-only' | null = 'loading';
   #base: { revision: number; body: Body } = { revision: 0, body: {} };
   #local: Body = {};
@@ -94,7 +96,7 @@ export class DraftSession {
     // Access was checked above; only now may kept work reach the screen.
     const kept = this.#load();
     if (!kept) { this.#adopt(draft); return this.#emit(); }
-    this.#base = kept.base; this.#local = kept.local; this.#inflight = kept.inflight; this.#conflicts = kept.conflicts;
+    this.#base = kept.base; this.#local = kept.local; this.#inflight = kept.inflight; this.#conflicts = kept.conflicts; this.#typed = kept.typed;
     if (this.#inflight) {
       await this.#send();
       return this.refresh();
@@ -113,10 +115,11 @@ export class DraftSession {
   }
 
   /** Marks text the person has typed but not finished, such as half a date. */
-  hold(fieldId: string, holding: boolean): void {
-    if (this.#held.has(fieldId) === holding) return;
-    if (holding) this.#held.add(fieldId); else this.#held.delete(fieldId);
-    this.#emit();
+  hold(fieldId: string, text: string | null): void {
+    if (this.#halt || this.#closed || (this.#typed[fieldId] ?? null) === text) return;
+    const { [fieldId]: _, ...rest } = this.#typed;
+    this.#typed = text === null ? rest : { ...rest, [fieldId]: text };
+    this.#persist(); this.#emit();
   }
 
   resolve(fieldId: string, keep: 'mine' | 'theirs'): void {
@@ -255,7 +258,7 @@ export class DraftSession {
     this.#halt = halt;
     this.#cancel?.(); this.#cancel = null;
     this.#base = { revision: 0, body: {} }; this.#local = {};
-    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#held.clear();
+    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {};
     this.#done(); this.#uncleared = !this.#erase(); this.#emit();
   }
 
@@ -267,9 +270,9 @@ export class DraftSession {
   #persist(): void {
     if (!this.#o.recovery) { this.#kept = false; return; }
     try {
-      if (!this.#inflight && !this.#dirty().length) this.#o.recovery.clear(this.draftId);
+      if (!this.#inflight && !this.#dirty().length && !Object.keys(this.#typed).length) this.#o.recovery.clear(this.draftId);
       else {
-        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts };
+        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed };
         this.#o.recovery.store(this.draftId, JSON.stringify(kept));
       }
       this.#kept = true;
@@ -285,6 +288,7 @@ export class DraftSession {
       const plain = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
       const op = k.inflight;
       if (Number.isInteger(k.base?.revision) && plain(k.base.body) && plain(k.local) && plain(k.conflicts) && Object.values(k.conflicts).every(plain)
+        && plain(k.typed) && Object.values(k.typed).every(t => typeof t === 'string')
         && (op === null || (op.draftId === this.draftId && !!op.operationId && Number.isInteger(op.baseRevision) && plain(op.body)))) return k;
     } catch { /* Unreadable: fall through and say so. */ }
     this.#lostCopy = true;
@@ -292,12 +296,12 @@ export class DraftSession {
   }
 
   #snapshot(): SessionState {
-    const unsaved = [...new Set([...this.#dirty(), ...this.#held])];
+    const unsaved = [...new Set([...this.#dirty(), ...Object.keys(this.#typed)])];
     const phase: Phase = this.#halt
       ?? (this.#sending ? 'saving' : this.#inflight ? 'unconfirmed' : this.#refused ? 'rejected'
         : unsaved.some(f => !this.#conflicts[f]) ? 'waiting' : unsaved.length ? 'conflict' : 'saved');
     return {
-      phase, body: this.#local, saved: this.#base.body, revision: this.#base.revision, unsaved,
+      phase, body: this.#local, saved: this.#base.body, revision: this.#base.revision, unsaved, typed: this.#typed,
       conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy,
       kept: this.#kept || !unsaved.length, lostCopy: this.#lostCopy, uncleared: this.#uncleared,
     };

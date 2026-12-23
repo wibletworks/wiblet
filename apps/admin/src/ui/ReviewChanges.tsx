@@ -130,7 +130,7 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
           <label><input type="radio" name={id} checked={!!pick.decided} onChange={() => set({ ...pick, decided: true })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
         {pick && field.type === 'date' && (custom
           ? <div className="wb-other"><span id={valueId}>Date to send out</span>
-              <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={onTyping} onCommit={value => set({ ...pick, value })} />
+              <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={t => onTyping(t !== null)} onCommit={value => set({ ...pick, value })} />
               <p className="wb-small">The draft keeps {showValue(field, d.draft)}.</p>
               <button type="button" className="wb-plain" onClick={() => { setOther(false); onTyping(false); set({ ...pick, value: d.draft }); }}>Use the draft’s date</button></div>
           : <button type="button" className="wb-plain" disabled={disabled} onClick={() => setOther(true)}>Send a different date, and keep the draft’s</button>)}

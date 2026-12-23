@@ -40,7 +40,7 @@ pnpm --filter @wiblet-internal/admin test
 - Return the original revision for an exact retry, even when the draft has moved on.
 - Call `refresh()` when another edit is announced, or on focus and at an interval.
 - Scope the recovery store to one site and one person. Call `forget()` at sign-out, which removes the kept copy, and `close()` when leaving the screen, which keeps it.
-- Call `hold(field, true)` while a control contains text it can’t store yet, so the draft isn’t reported as saved.
+- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent.
 - Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
 A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
@@ -87,7 +87,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **Not saved yet** | Changed on this screen only. Half-typed dates count | Finish typing, or wait a moment |
+| **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **Two values, choose one** | You and someone else changed the same field. The draft has theirs | Choose **Use yours** or **Keep** theirs. Other fields keep saving |
 | **Not saved** | The server refused a value | Read the reason beside the field and change it |

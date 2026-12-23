@@ -12,13 +12,15 @@ export interface DateFieldProps {
   disabled?: boolean;
   describedBy?: string;
   onCommit(iso: string): void;
-  /** True while the box holds text that isn’t the stored value. */
-  onHold(holding: boolean): void;
+  /** Unfinished text from before, restored when the control is built again. */
+  typed?: string | undefined;
+  /** Text in the box that isn’t the stored value, or null when there is none. */
+  onHold(text: string | null): void;
   onLeave?(): void;
 }
 
-export function DateField({ label, labelId, value, other, order = 'dmy', disabled, describedBy, onCommit, onHold, onLeave }: DateFieldProps) {
-  const [text, setText] = useState<string | null>(null);
+export function DateField({ label, labelId, value, other, order = 'dmy', disabled, describedBy, typed, onCommit, onHold, onLeave }: DateFieldProps) {
+  const [text, setText] = useState<string | null>(typed ?? null);
   const [calendar, setCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -26,7 +28,7 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
   const near = isDate(value) ? value : today();
   const parsed = text === null ? null : text.trim() === '' && value === '' ? null : parseDate(text, { near, order });
 
-  const type = (next: string | null) => { setText(next); onHold(next !== null && next !== formatDate(value)); };
+  const type = (next: string | null) => { setText(next); onHold(next === formatDate(value) ? null : next); };
   const commit = (iso: string) => { type(null); if (iso !== value) onCommit(iso); };
   const finish = () => {
     if (text === null) return;

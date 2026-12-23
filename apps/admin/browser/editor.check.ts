@@ -151,6 +151,30 @@ test('two values for one date stop for a choice', async () => {
   await close();
 });
 
+test('text being typed when a conflict appears is still there after choosing', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
+  await opens(page).fill('13 f');
+  await page.getByRole('button', { name: /Use yours/ }).click();
+  assert.equal(await opens(page).inputValue(), '13 f');
+  await says(page, 'Not saved yet');
+  await page.keyboard.press('Escape');
+  await says(page, /Saved to draft/);
+  await close();
+});
+
+test('half-typed text survives leaving by a link and coming back', async () => {
+  const { page, close } = await open();
+  await opens(page).fill('31 feb'); await page.keyboard.press('Tab');
+  await page.getByRole('navigation', { name: 'Where you are' }).getByRole('link').click();
+  await page.getByRole('link', { name: /Tides/ }).click();
+  await opens(page).waitFor();
+  assert.equal(await opens(page).inputValue(), '31 feb');
+  await says(page, 'Not saved yet');
+  await close();
+});
+
 test('losing access clears the draft from the screen and this tab', async () => {
   const { page, close } = await open();
   await example('example/access', { access: 'none' });

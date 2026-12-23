@@ -84,7 +84,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
         : field.type === 'date' ? (
           <DateField label={field.label} labelId={labelId} describedBy={noteId} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
-            disabled={locked} onCommit={set} onHold={h => session.hold(field.id, h)} onLeave={() => p.onLeave(field.id)} />
+            disabled={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
         ) : field.type === 'choice' ? (
           <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
             {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? `Unknown: ${String(value)}` : 'Choose'}</option>}

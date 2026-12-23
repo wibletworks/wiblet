@@ -263,10 +263,11 @@ test('a first load that fails can be retried', async () => {
 
 test('half-typed text counts as unsaved', async () => {
   const { session } = await opened(drafts().as('jo'));
-  session.hold('opens', true);
+  session.hold('opens', '12 f');
   assert.equal(session.get().phase, 'waiting');
   assert.deepEqual(session.get().unsaved, ['opens']);
-  session.hold('opens', false);
+  assert.equal(session.get().typed.opens, '12 f');
+  session.hold('opens', null);
   assert.equal(session.get().phase, 'saved');
 });
 
@@ -368,4 +369,22 @@ test('opening twice does not discard an edit', async () => {
   session.edit('opens', '2027-02-12');
   await session.open();
   assert.equal(session.get().body.opens, '2027-02-12');
+});
+
+test('half-typed text comes back after leaving, but is never sent or shown without access', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const first = await opened(db.as('jo'), store);
+  first.session.hold('opens', '31 feb');
+  first.session.close();
+  const again = await opened(db.as('jo'), store);
+  assert.deepEqual(again.session.get().typed, { opens: '31 feb' });
+  assert.equal(again.session.get().phase, 'waiting');
+  await again.tick();
+  assert.equal(db.edits.get('tides')!.length, 0);
+  again.session.close();
+  db.access = 'none';
+  const denied = await opened(db.as('jo'), store);
+  assert.deepEqual(denied.session.get().typed, {});
+  assert.equal(store.value, null);
 });
