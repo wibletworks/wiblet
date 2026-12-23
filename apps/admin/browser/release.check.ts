@@ -677,6 +677,27 @@ test('after a refusal nothing more is sent until the list has been read again', 
   await close();
 });
 
+test('after a lookup shows no copy was made nothing is sent until the list has been read again', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  let sent = 0, go = () => {};
+  const held = new Promise<void>(done => { go = done; });
+  await page.route('**/api/release/freeze', (r: any) => { sent++; return r.abort(); });
+  await page.route('**/api/release/compare', async (r: any) => { await held; await r.fallback(); });
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.getByText(/The copy wasn’t made/).waitFor();
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.equal(sent, 1);
+  go();
+  await page.getByText(/This makes a fixed copy built on/).waitFor();
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.equal(sent, 2, 'a person may choose to send again');
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
