@@ -2,18 +2,25 @@ import type { ReleaseState } from './release-session.ts';
 
 export interface ReleaseStatus { tone: 'ok' | 'busy' | 'stop'; short: string; detail: string }
 
+const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what === 'publish' ? 'published' : 'approved'}`;
+
 /** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. */
 export function describeRelease(s: ReleaseState): ReleaseStatus {
   const c = s.candidate;
-  if (!c) return {
-    loading: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
-    unavailable: { tone: 'stop' as const, short: 'Can’t open this copy', detail: 'The server didn’t answer. Nothing has changed.' },
-    missing: { tone: 'stop' as const, short: 'Copy not found', detail: 'Check the address, or go back to the changes.' },
-    denied: { tone: 'stop' as const, short: 'No access', detail: 'You can’t see this copy now. Ask a site administrator.' },
-    ready: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
-  }[s.phase];
+  const lost = s.uncertain && `The reply was lost, so your ${s.uncertain.what === 'publish' ? 'publish' : 'approval'} may or may not have happened.`;
+  if (!c) {
+    if (lost && (s.phase === 'loading' || s.phase === 'unavailable')) return { tone: 'stop', short: unknown(s.uncertain!.what), detail: `${lost} We can’t open the copy to find out. Look again before you do anything else.` };
+    const d = {
+      loading: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
+      unavailable: { tone: 'stop' as const, short: 'Can’t open this copy', detail: 'The server didn’t answer, so we can’t tell what has happened to it.' },
+      missing: { tone: 'stop' as const, short: 'Copy not found', detail: 'Check the address, or go back to the changes.' },
+      denied: { tone: 'stop' as const, short: 'No access', detail: 'You can’t see this copy now. Ask a site administrator.' },
+      ready: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
+    }[s.phase];
+    return lost ? { ...d, detail: `${d.detail} ${lost}` } : d;
+  }
   const place = c.destination.label, now = c.serving;
-  if (s.uncertain) return { tone: 'stop', short: s.uncertain.what === 'publish' ? 'Don’t know if it was published' : 'Don’t know if it was approved', detail: `The reply was lost, so it may or may not have happened. We’ll look it up and won’t send it again.${s.uncertain.what === 'publish' ? ` Until then, treat ${place} as possibly changed.` : ''}` };
+  if (s.uncertain) return { tone: 'stop', short: unknown(s.uncertain.what), detail: `${lost} We’ll look it up and won’t send it again.${s.uncertain.what === 'publish' ? ` Until then, treat ${place} as possibly changed.` : ''}` };
   if (s.doing === 'publish') return { tone: 'busy', short: `Publishing to ${place}`, detail: '' };
   if (s.doing === 'approve') return { tone: 'busy', short: 'Recording the approval', detail: '' };
   if (!s.fresh) return { tone: 'stop', short: 'This may be out of date', detail: 'The server didn’t answer the last time we looked. Look again before you decide anything.' };

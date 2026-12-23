@@ -6,6 +6,7 @@ import { MemoryReleases } from '../example/memory-releases.ts';
 import type { RecoveryStore } from '../src/contracts.ts';
 import type { Change, ReleaseGateway } from '../src/release-contracts.ts';
 import { ReleaseSession } from '../src/release-session.ts';
+import { describeRelease } from '../src/release-status.ts';
 
 const date = (value = '2027-02-12'): Change => ({ recordId: 'tides', fieldId: 'opens', value });
 const page = '/exhibitions/tides';
@@ -119,6 +120,28 @@ test('a reopened, interrupted publish is settled before anything is offered', as
   assert.equal(again.get().candidate!.activation!.releaseId, 't-2');
   assert.equal(again.get().uncertain, null);
   assert.equal(kept.value, null);
+});
+
+test('a reopened, interrupted publish stays unknown while the copy can’t be read', async () => {
+  const { site, freeze, open } = await setup();
+  const kept = store();
+  const gateway = site.as('Kit');
+  const id = await freeze([date()]);
+  const first = await open(id, 'Kit', kept, { ...gateway, operation: () => Promise.reject(new Error('Closed')) });
+  await first.approve(); site.failNext('lose-reply'); await first.publish();
+  assert.match(site.visit(page)!, /12 February/);
+
+  let up = false;
+  const again = await open(id, 'Kit', kept, { ...gateway, candidate: c => (up ? gateway.candidate(c) : Promise.reject(new Error('No connection'))) });
+  assert.equal(again.get().phase, 'unavailable');
+  assert.equal(again.get().uncertain?.what, 'publish');
+  assert.match(describeRelease(again.get()).detail, /may or may not/);
+  up = true;
+  await again.refresh();
+  assert.deepEqual(again.can(), { approve: false, publish: false, check: false, rebuild: false });
+  await again.open();
+  assert.equal(again.get().uncertain, null);
+  assert.equal(again.get().candidate!.activation!.releaseId, 't-2');
 });
 
 test('an old error reopened after a newer correction offers neither retry nor restore', async () => {

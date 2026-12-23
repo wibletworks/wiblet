@@ -37,11 +37,11 @@ export class ReleaseSession {
   close(): void { this.#closed = true; }
 
   async open(): Promise<void> {
-    await this.refresh();
+    // Before anything can fail: a person must never be told nothing happened while this is open.
     const kept = this.#kept();
-    if (this.#state.phase !== 'ready' || !kept) return;
-    this.#set({ uncertain: kept });
-    await this.settle();
+    if (kept) this.#set({ uncertain: kept });
+    await this.refresh();
+    if (this.#state.phase === 'ready') await this.settle();
   }
 
   async refresh(): Promise<void> {
@@ -93,7 +93,7 @@ export class ReleaseSession {
     if (!r || r.status === 'unknown') return this.#set({ doing: null });
     this.#forget();
     await this.refresh();
-    const where = this.#state.candidate?.destination.label;
+    const where = this.#state.candidate?.destination.label ?? 'The destination';
     this.#set({
       doing: null, uncertain: null,
       refusal: r.status === 'applied' ? null : uncertain.what === 'publish' ? `The copy wasn’t published. ${where} was left as it was.` : 'The approval wasn’t recorded.',

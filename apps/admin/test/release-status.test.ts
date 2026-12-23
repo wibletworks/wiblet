@@ -38,6 +38,13 @@ test('an unknown publish claims neither success nor failure', () => {
   assert.match(d.detail, /may or may not/);
 });
 
+test('without the copy on screen it never says nothing happened', () => {
+  const gone = (phase: ReleaseState['phase'], uncertain: ReleaseState['uncertain'] = null) => describeRelease({ phase, candidate: null, fresh: false, doing: null, uncertain, refusal: null });
+  assert.doesNotMatch(gone('unavailable').detail, /nothing/i);
+  for (const phase of ['loading', 'unavailable', 'missing', 'denied'] as const) assert.match(gone(phase, { what: 'publish', operationId: 'o' }).detail, /may or may not/, phase);
+  assert.equal(gone('denied', { what: 'publish', operationId: 'o' }).short, 'No access');
+});
+
 test('an outdated or replaced copy says what is served now', () => {
   assert.match(say({ approval, serving: on(5) }).detail, /t-5/);
   const replaced = say({ approval, activation: activation('failed'), serving: on(5) });
