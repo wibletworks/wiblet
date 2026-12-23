@@ -346,6 +346,11 @@ test('a save changes granted fields and keeps every other field intact', () => {
   assert.equal(ed('e', 3, { title: 'Late', opens: '2027-02-12', note: 'added' }), 'stale');
   assert.equal(ed('e', 4, { title: 'Late', opens: '2027-02-12', note: 'added' }), '5');
   assert.equal(latest().fee, 'RAISED');
+  // Saving takes both grants on some field. Otherwise an empty body would report whether a revision is current.
+  allow('blind', 'save-north', 'home', 'save', ['fee']);
+  assert.equal(store('save-north', 'home', 'blind', 'g', 5, {}), 'denied');
+  allow('blind', 'save-north', 'home', 'read', ['title']);
+  for (const base of [4, 5]) assert.equal(store('save-north', 'home', 'blind', 'g', base, {}), 'denied');
   assert.equal(ed('f', 5, 7 as never), 'invalid');
   assert.equal(ed('', 5, {}), 'invalid');
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '5');

@@ -180,7 +180,9 @@ BEGIN
     RETURN 'invalid';
   END IF;
   -- Refuse before touching the draft, or the time taken would show that it exists.
-  IF cardinality(%1$I.granted_fields(place, label, who, 'save')) = 0 THEN RETURN 'denied'; END IF;
+  IF NOT %1$I.granted_fields(place, label, who, 'save') && %1$I.granted_fields(place, label, who, 'read') THEN
+    RETURN 'denied';
+  END IF;
   SELECT m.draft INTO STRICT target FROM %1$I.site_drafts m WHERE m.site = place AND m.name = label;
   PERFORM 1 FROM %1$I.drafts WHERE id = target FOR UPDATE;
 
@@ -189,7 +191,7 @@ BEGIN
   savable := %1$I.granted_fields(place, label, who, 'save');
   named := ARRAY(SELECT jsonb_object_keys(value));
   -- One answer for any field out of sight, present or not, so a guess learns nothing.
-  IF cardinality(savable) = 0 OR NOT named <@ readable THEN RETURN 'denied'; END IF;
+  IF NOT savable && readable OR NOT named <@ readable THEN RETURN 'denied'; END IF;
 
   SELECT e.revision, e.body, q.fields INTO prior
     FROM %1$I.edits e LEFT JOIN %1$I.edit_requests q ON q.draft = e.draft AND q.revision = e.revision

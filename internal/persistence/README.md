@@ -49,6 +49,7 @@ SELECT * FROM load_draft('north', 'home', 'ed'); -- 1 | {"title": "Open day"}
 | Changes fields with a `save` grant | Saved. Fields the actor cannot read are kept as they are. |
 | Repeats a field that may be read but not saved | Allowed while the value is unchanged. Changing or adding it is `denied`. |
 | Names a field the actor cannot read | `denied`, whether the value is right, wrong or absent from the draft. This holds even with a `save` grant, so saving a field needs both grants. |
+| Is sent by an actor with no field they can both read and save | `denied`, even if the body is empty. |
 | Leaves out a readable field that has a value | `stale`, nothing written. The sender's view is out of date, perhaps because access was just widened. Read again and retry. |
 
 Leaving a field out never deletes it. Send `null` to clear one.
