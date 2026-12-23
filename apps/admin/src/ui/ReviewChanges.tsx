@@ -133,7 +133,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   // Shown wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
   const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
+  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button>}</p>{busy && !lost && <p className="wb-alert" role="status">A copy was being made when access ended. It may still be made. We’re waiting for the answer.</p>}{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
