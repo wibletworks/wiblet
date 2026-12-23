@@ -851,3 +851,25 @@ test('the read after a stale save still counts when another read has ended that 
   await reads[1]!();
   assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Pencil/);
 });
+
+test('a read that hides one field and shows another hides at once, even if the next read fails', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { gateway, reads, now } = slowReads(db.as('jo'));
+  lock(db, { hidden: ['cover'] });
+  const { session } = await opened(gateway, store);
+  session.edit('opens', '2027-02-12');
+  now.slow = true;
+  void session.refresh(); await breath();
+  lock(db, { hidden: ['summary'], locked: ['closes'] });
+  void session.refresh(); await breath();
+  await reads[0]!(); await reads[1]!();
+  assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Pencil/);
+  assert.equal(accessOf(session.get(), 'closes'), 'read');
+  assert.equal(accessOf(session.get(), 'cover'), 'none', 'shown only once a fresh read agrees');
+  assert.equal(session.get().body.opens, '2027-02-12');
+  await reads[2]!('fail');
+  assert.equal(accessOf(session.get(), 'cover'), 'none');
+  await Promise.all([session.refresh(), breath().then(() => reads[3]!())]);
+  assert.equal(accessOf(session.get(), 'cover'), 'edit');
+});

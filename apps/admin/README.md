@@ -61,6 +61,7 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 - An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date.
 - **Save again** covers only what had been refused when it was pressed. If something is refused after that, the work waits for another press.
 - A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
+- If one of two such reads both hides a field and shows another, the hiding applies at once. The other field waits for the next read.
 - A failed read changes nothing, except after a refused save. Then what we knew was wrong, so every field locks until a read succeeds.
 - An outstanding operation that names a field now hidden isn’t repeated, because the server refuses it either way and the kept copy holds that field’s text.
 - Every read is checked for hidden fields, even while a save is out. If that save names a field now hidden, the session stops waiting for it and any unsent work goes to `held`. The save may have arrived; the draft shows what was kept. Anything else in the read waits for the save’s reply.

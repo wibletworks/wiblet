@@ -309,7 +309,13 @@ export class DraftSession {
       const { draft } = result;
       if (turn < this.#answered) return 'unknown'; // A later read has answered.
       // Asked before we last learned about access. It may take more away, but only a fresh read can give any back.
-      if (turn <= this.#overlap && Object.keys(draft.body).some(f => !Object.hasOwn(this.#base.body, f) || (!this.#may(f) && listed(draft)?.includes(f) === false))) return this.#read();
+      const known = Object.keys(draft.body).filter(f => Object.hasOwn(this.#base.body, f));
+      const locked = known.filter(f => !this.#may(f) || listed(draft)?.includes(f) !== false);
+      if (turn <= this.#overlap && (known.length < Object.keys(draft.body).length || locked.some(f => listed(draft)?.includes(f) === false))) {
+        const less = { ...draft, body: Object.fromEntries(known.map(f => [f, draft.body[f]!])), readOnly: locked };
+        if (this.#take(less)) { this.#persist(); this.#emit(); }
+        return this.#read();
+      }
       this.#answered = turn; this.#overlap = this.#asked;
       return draft;
     }
