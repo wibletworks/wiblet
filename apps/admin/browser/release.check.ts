@@ -279,6 +279,30 @@ test('ticks don’t follow a draft that changed, and a vanished row leaves nothi
   await close();
 });
 
+test('buttons that disappear hand the keyboard on', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await release('2027-02-12', '1');
+  await toReview(page);
+  const on = () => page.evaluate(() => { const e = document.activeElement as HTMLElement; return document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent ?? e.getAttribute('aria-label') ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? e.tagName; });
+  await page.getByRole('checkbox', { name: 'Opens' }).check();
+  await button(page, /Send a different date/).press('Enter');
+  assert.equal(await on(), 'Date to send out');
+  await button(page, 'Use the draft’s date').press('Enter');
+  assert.equal(await on(), 'Opens');
+  await page.getByRole('radio', { name: /^Leave/ }).press('Space');
+  assert.equal(await on(), 'Opens');
+  assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), false);
+  await page.route('**/api/release/compare', (r: any) => r.abort());
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-05-01' });
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  await page.unroute('**/api/release/compare');
+  await button(page, 'Compare again').press('Enter');
+  await button(page, 'Compare again').waitFor({ state: 'detached' });
+  assert.equal(await on(), 'Send for approval');
+  await close();
+});
+
 test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
   const { page, close } = await open();
   await page.getByRole('link', { name: 'Review changes' }).first().click();

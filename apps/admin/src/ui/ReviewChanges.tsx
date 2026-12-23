@@ -65,6 +65,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
 
+  const sending = useRef<HTMLElement>(null);
+  const compareAgain = async () => { await compare(); if (here.current && seen.current) sending.current?.focus(); };
+
   const settle = async (operationId: string) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
@@ -129,10 +132,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
             return <li key={keyOf(c)}><strong>{label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
           })}</ul> : <p>Nothing yet.</p>}</section>
           <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{d.recordTitle}: {label(d.fieldId)}{d.changedBy && <span> by {d.changedBy}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
-          <section>
+          <section ref={sending} tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" onClick={() => void compare()}>Compare again</button></div>}
+            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" onClick={() => void compareAgain()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
@@ -150,13 +153,16 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
   const id = useId(), valueId = useId();
   const [other, setOther] = useState(false);
   // A row can vanish mid-word. What was being typed goes with it.
+  const row = useRef<HTMLLIElement>(null), goTo = useRef<string | null>(null);
+  // The button just pressed is gone. Put the keyboard where the work went.
+  useEffect(() => { if (goTo.current) row.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
   const typingEnds = useRef(onTyping);
   typingEnds.current = onTyping;
   useEffect(() => () => typingEnds.current(false), []);
   if (!field) return null;
   const custom = pick && (other || JSON.stringify(pick.value) !== JSON.stringify(d.draft));
   return (
-    <li data-picked={pick ? '' : undefined}>
+    <li ref={row} data-picked={pick ? '' : undefined}>
       <input id={id} type="checkbox" checked={!!pick} disabled={disabled} onChange={e => { set(e.currentTarget.checked ? { value: d.draft } : null); setOther(false); onTyping(false); }} />
       <div>
         <label htmlFor={id}>{field.label}</label>{d.changedBy && <span className="wb-small"> changed by {d.changedBy}</span>}
@@ -166,14 +172,14 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
           {pick && custom && <div><dt>Going out</dt><dd><strong>{showValue(field, pick.value)}</strong></dd></div>}
         </dl>
         {pick && d.corrected && <fieldset disabled={disabled}><legend>{place} was corrected in {d.corrected.releaseId}, after this draft value was written.</legend>
-          <label><input type="radio" name={id} checked={false} onChange={() => { set(null); setOther(false); }} /> Leave {showValue(field, d.live)} on {place}</label>
+          <label><input type="radio" name={id} checked={false} onChange={() => { goTo.current = '[type=checkbox]'; set(null); setOther(false); }} /> Leave {showValue(field, d.live)} on {place}</label>
           <label><input type="radio" name={id} checked={pick.decided === d.corrected.releaseId} onChange={() => set({ ...pick, decided: d.corrected!.releaseId })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
         {pick && field.type === 'date' && (custom
           ? <div className="wb-other"><span id={valueId}>Date to send out</span>
               <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={t => onTyping(t !== null)} onCommit={value => set({ ...pick, value })} />
               <p className="wb-small">The draft keeps {showValue(field, d.draft)}.</p>
-              <button type="button" className="wb-plain" onClick={() => { setOther(false); onTyping(false); set({ ...pick, value: d.draft }); }}>Use the draft’s date</button></div>
-          : <button type="button" className="wb-plain" disabled={disabled} onClick={() => setOther(true)}>Send a different date, and keep the draft’s</button>)}
+              <button type="button" className="wb-plain" onClick={() => { goTo.current = '[type=checkbox]'; setOther(false); onTyping(false); set({ ...pick, value: d.draft }); }}>Use the draft’s date</button></div>
+          : <button type="button" className="wb-plain" disabled={disabled} onClick={() => { goTo.current = '.wb-other input'; setOther(true); }}>Send a different date, and keep the draft’s</button>)}
         {problems.map(m => <p key={m} className="wb-alert">{m}</p>)}
       </div>
     </li>
