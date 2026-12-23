@@ -4,6 +4,8 @@ G0 design draft · [Core contract](01-core.md) · [PostHog reference](../plugins
 
 **Define once is mandatory for first- and third-party plugins.** Every operator-facing business action has one versioned [operation](13-operations.md), one authoritative handler and one policy path. Screens, shortcuts, jobs initiated by users and shipped API, MCP, CLI and SDK adapters invoke it rather than maintaining shadow handlers. Internal provider callbacks are not public actions. Validate manifests at installation and block activation on collisions, missing schemas, undeclared effects or unavailable services required by the whole plugin. For a capability-specific dependency (`requiredFor`), disable only the affected capability and explain why. Require independent UI task inventories and adapter parity tests, including denials, in plugin certification. Static checks cannot prove arbitrary code behaves; enforce at runtime through isolated storage, brokered calls and restricted network access. See [shared services](14-services.md).
 
+**Trust boundary.** These guarantees apply to isolated contributions. Do not enable [trusted server code](25-technology-stack.md) until independent release controls are proven. Replacing a screen never grants backend privileges.
+
 **Replace the experience without replacing the rules.** A plugin can replace the Exhibition editor, offer a different review process or add an entire storefront. It cannot make a forbidden update valid, declare its own work approved or write the active release pointer.
 
 ## 1. Three levels of contribution

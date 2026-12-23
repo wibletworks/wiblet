@@ -74,7 +74,7 @@ Astro normally prerenders at build time. For the experiment compile the site cod
 
 Wiblet’s delivery pointer selects the exact compatible site build, content, CSS, plugin bindings and assets together. Keep old builds usable. Do not run an independently mutable “latest Astro” app behind it. Pin fragment URLs to compatible builds and stage-scoped endpoints, recheck current authorisation and reject retired bindings safely. No credentials in markup. Approval covers the live component, its source contract and fallback, not future responses. Rollback does not rewind reservations or revive revoked grants. Preview uses clearly labelled fixtures or isolated test sources, never production writes.
 
-G1 uses local Node and uncached HTML. Later cache only anonymous release output with the existing delivery key. Private responses bypass shared caches. Workers is a later adapter candidate, not a prerequisite. A cached static file cannot enforce immediate revocation by itself.
+G1 uses local Node for generation, not as a required public server. Check uncached static HTML with management stopped. Later cache only anonymous release output with the existing delivery key. Private responses bypass shared caches. Workers is a later adapter candidate, not a prerequisite. A cached static file cannot enforce immediate revocation by itself.
 
 ## Review and proof required
 

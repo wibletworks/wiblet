@@ -4,9 +4,7 @@
 
 Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
 
-
-
-**G0 comes next.** All checks below are planned, not completed. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
+**G0 remains open.** The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
 
 See the [technical architecture draft](architecture.md) and [failure tests](architecture.md#8-what-to-prove-next). G1 must cover the activation crash, incompatible template and stale schema writes; G3 must cover plugin authority and recovery. These checks supplement the existing gate criteria.
 
@@ -17,7 +15,7 @@ Proposed limit: two working days for the assessment and a review before any exte
 | Decision record | Evidence required before G1 |
 |---|---|
 | Build, extend or adopt | Compare a maintained headless CMS plus custom front end, reusable components and a custom core against the same gallery task. Record licences, upgrade burden, effort, operating costs and gaps. Prefer adoption where public extensions satisfy the commitments. Only build the missing parts. |
-| Content and stages | Draw ownership of two exhibitions sharing an artist. Model an urgent live correction while a newer draft exists. Confirm whether independent editable stage histories are actually necessary. |
+| Content and stages | Draw ownership of two exhibitions sharing an artist. Model an urgent live correction while a newer draft exists. Exercise shared history first and specify reconciliation before enabling independent histories. |
 | Release and recovery | Walk through the frozen manifest, changed dependency, interrupted activation and each rollback axis with concrete examples. |
 | Identity | Agree the §7 matrix, delegation and separation-of-duties cases. Identify operations requiring separate human approval. |
 | Rendering | Demonstrate one coded template rendering the same candidate privately and publicly without a source rebuild for a text change. |
@@ -26,13 +24,24 @@ Proposed limit: two working days for the assessment and a review before any exte
 
 Observe an unfamiliar editor using a small clickable prototype. Ask what is saved and what visitors see. Capture first-site evidence for editing a project, maintaining a catalogue item and recovering an enquiry. Record any unknown answers instead of assuming the current site is faulty. Set a G1 timebox, cost ceiling and stop conditions before proceeding. Stop if a required decision lacks evidence, the boundary needs a private fork, or an existing solution meets the brief more economically and the custom work lacks justification.
 
+**Close G0 only after review.** Confirm the fixture, acceptance owner, remaining evidence and limits. Have an unfamiliar editor explain the active date, excluded work and next action in the [interactive workflow](architecture/24-admin.md). Record failures and missing evidence. Keep resource targets provisional. No prototype substitutes for the integrated checks below.
+
 ### G1 · Two editors, one scoped agent and a reviewed release
 
 One template, a title, a rich description, an image, a linked artist, one draft space and one isolated test front end. Use an independent reviewer/publisher for the approval check. Seed a prior release. No production infrastructure or analytics required.
 
+#### G1A · Editing and recovery
+
+On a prepared offline host, start with one Compose command, claim ownership locally and verify empty site and plugin inventories. Import the separate synthetic project. Follow the fixture → preview → check → build guide without a registry or external Git. Break an import and verify that a new developer can diagnose it. Map a rendered date range to stable Opens and Closes IDs after reordering. Check field-sheet fallback. Retain a durable edit receipt across retry and later rollback, not a visitor Forms receipt.
+
 1. An unfamiliar editor creates an exhibition and previews it at mobile width. Check the same template with a second entry. A field label change and contextual crop must not change the other entry's values.
 2. Co-edit the description and resolve competing image replacements by keyboard. Disconnect before and after acknowledgement, restart management and reconnect. Verify convergence, no duplicate operation and no lost acknowledged edit.
 3. Update a field via MCP. Execute matching allow/deny cases through admin and HTTP. Reject a stale update, restricted relationship, expired grant and cross-target request. Revoke a live session and check the audit trail.
+
+#### G1B · Review, publication and recovery
+
+Keep all G1A checks. Correct the live date on the page and listing, excluding another editor’s unfinished cover and text. Check the exact output, metadata, media and absence of private mappings. Drop the activation response after the switch, interrupt verification, then activate a newer correction. Reopen the old error and reconcile by operation ID without replay or stale restore. Check changed template and schema failures. Both slices must pass together.
+
 4. Verify conflicts and draft-only dependencies block freezing. Resolve both, then freeze a named candidate. After approval, change a field, artist and image. Release to test. Match the public HTML and assets to the frozen versions and show newer draft work separately.
 5. Stop management. Load an uncached route successfully. Restore a preceding compatible release with management available again and confirm the newer draft survives. Check a build-only rollback keeps the content ID.
 6. A fresh participant repeats the journey with the guides. Retain observations, access results, candidate identity, delivered revision, recovery evidence and timing measurements.
@@ -44,6 +53,10 @@ One template, a title, a rich description, an image, a linked artist, one draft 
 **After G1, before each feature ships:** prove personal merged-text undo, then field threads and scoped assignment changesets. Gate visual pins on reliable preview mapping. G3 plugin editor checks include thread continuity and host recovery. Test cross-process races before admitting multiple management writers. These are not prerequisites for the first single-writer exercise.
 
 ### G2–G5 · Earn the next capability
+
+- **G2:** exercise [paired approvals](architecture/08-publishing.md), revoke Production permission after Test, and recheck phone selection and return after resize.
+- **G3:** install the exact outside-workspace Forms package offline. Disable its UI mid-task and resume through core. Reconnect an old form twice after upgrade with one durable receipt and no real send. Keep trusted loading off unless independent authority checks pass.
+- **G4/G5:** [rehearse transfer](architecture/31-recovery.md) with the old host disconnected and restarted. Verify it cannot resume effects, recover protected data, honour later erasures and hold uncertain sends.
 
 | Gate | Evidence | Stop if |
 |---|---|---|

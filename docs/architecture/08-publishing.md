@@ -48,3 +48,9 @@ A successor candidate lists authorised unresolved threads from its predecessor w
 ## Evidence to collect
 
 Use synthetic gallery records. Exercise the clean correction, conflicting dates, a changed shared artist, a newer draft after approval, an interrupted activation and a lost success acknowledgement. Confirm a stale scheduled candidate stays paused even if a rollback restores the same bytes. Restore P11 after a later sale and verify the order and enquiry receipts remain intact. Ask an unfamiliar editor which date visitors see and what is excluded before they publish. These are acceptance cases, not completed implementation tests.
+
+## Review across destinations
+
+One gesture may record two approvals atomically only when policy permits and both named targets, bases, binding versions, policy generations and the exact candidate are visible and authorised. Otherwise review separately. Never invent a Test stage or pre-approve a step requiring observed Test verification. Recheck independently at activation. Test advancing does not itself invalidate Production. A changed Production base, binding, permission or policy stops the affected action.
+
+Apply review blockers to included content and dependencies, not unrelated drafts. Keep Compare available. Follow [admin recovery](24-admin.md) and the [activation protocol](../architecture.md). Reconcile an uncertain operation by ID. A newer live generation defeats a stale retry or rollback even if the content matches.

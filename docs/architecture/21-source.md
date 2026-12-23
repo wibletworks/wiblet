@@ -4,7 +4,7 @@ G0 design proposal. Direction: Git with owner choice of host. The defaults and d
 
 ## Owner experience
 
-Start with **Keep source on this installation**. Create a private Git repository on persistent storage with backup checks, not a public Git server. Owners see changes, previews and history. A developer with full source rights can take a normal Git checkout via a bundle and return a proposed change through the CLI. No hosted account or always-on connection. No attempt to replicate an entire forge.
+When the owner explicitly creates or imports a project, offer **Keep source on this installation**. Create a private Git repository on persistent storage with backup checks, not a public Git server. Owners see changes, previews and history. A developer with full source rights can take a normal Git checkout via a bundle and return a proposed change through the CLI. No hosted account or always-on connection. No attempt to replicate an entire forge.
 
 **Connect a repository** instead, now or later. Pick the host, repository, site directory and integration branch; show the exact revision, detected site definition, requested access, backup coverage and any known external deploy hooks before confirming. Default to an owner-controlled dedicated private repo. Inspect without running code. An empty remote needs explicit seeding permission or owner import. Never initialise over existing files. An unrelated app needs an adapter or an explicit conversion plan, not an automatic theme import.
 
@@ -24,7 +24,7 @@ Prioritise local and generic Git, then a [GitHub App](https://docs.github.com/en
 |---|---|
 | Site Git | Shells, bespoke pages, templates, components, styles, islands, small code-owned resources (e.g. an interface icon), custom plugin code, source dependencies and lockfile, code-defined field contracts/defaults, tests and site guides |
 | Wiblet | Page instances, routes, navigation, content revisions, editable globals, SEO overrides, managed media references, workspace changes, installed package resolutions and configuration, grants and approvals |
-| Private S3-compatible storage | [Media library](11-media.md) originals, revisions and renditions. Git stores references only, never library files, LFS copies, bucket credentials or expiring URLs. |
+| Private local files by default, optional S3-compatible storage | [Media library](11-media.md) originals, revisions and renditions. Git stores references only, never library files, LFS copies, bucket credentials or expiring URLs. |
 | Other protected stores | retained packages, build inputs and outputs, separate operational data and secret storage. Never export credentials into source or public files. |
 
 Example: Git defines `brand.primary` and a fallback. Changing its value in Wiblet creates a versioned change, not a commit. Explicit values survive a new fallback. Show inherited changes across affected pages before release. Bind by stable IDs, not paths. Removing a field, template or managed asset reference requires an impact report and mapping or migration before accepting an incompatible change into Main. Never silently discard values. A source-defined schema edited via admin becomes a source proposal; an admin-owned schema can generate read-only SDK types, never a second writable definition.

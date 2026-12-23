@@ -6,7 +6,7 @@ G0 design draft · [Architecture](../architecture.md) · [Plugin contract](02-pl
 
 ## 1. What belongs where
 
-Use PostgreSQL as the first candidate. Keep the database structure stable when a site changes ordinary field definitions. Use typed relational constraints for identity and references, validated JSONB for scalar values, separate logs for collaborative text and immutable files for assets. This is not an ORM model generated per collection.
+Use PostgreSQL as the sole supported primary database. Keep the database structure stable when a site changes ordinary field definitions. Use typed relational constraints for identity and references, validated JSONB for scalar values, separate logs for collaborative text and immutable files for assets. This is not an ORM model generated per collection.
 
 | Alternative | Why not start there? | Revisit if |
 |---|---|---|
