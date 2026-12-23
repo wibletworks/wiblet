@@ -323,3 +323,21 @@ test('a finished check with no page to read isn’t offered again, but an unfini
   state = 'matched'; pages = [{ path: page, label: 'Tides' }]; await s.refresh();
   assert.equal(s.can().check, true, 'a changed page that nobody read');
 });
+
+test('an older read that arrives after access ended brings nothing back', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let hold: Promise<void> | null = null;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, candidate: async id => { const r = await gateway.candidate(id), wait = hold; hold = null; await wait; return r; } });
+  let go = () => {};
+  hold = new Promise<void>(done => { go = done; });
+  const slow = s.refresh();
+  await Promise.resolve();
+  site.access = false;
+  await s.refresh();
+  assert.equal(s.get().phase, 'denied');
+  go(); await slow;
+  assert.equal(s.get().phase, 'denied');
+  assert.equal(s.get().candidate, null);
+  assert.deepEqual(s.can(), { approve: false, publish: false, check: false, rebuild: false });
+});
