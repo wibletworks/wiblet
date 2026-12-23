@@ -7,6 +7,7 @@
     "local": "node apps/server/src/local.ts start",
     "local:fixture": "node apps/server/src/local.ts fixture",
     "local:allow-create": "node apps/server/src/local.ts allow-create",
+    "local:add-choices": "node apps/server/src/local.ts add-choices",
     "test": "node --test internal/persistence/*.test.ts",
     "test:server": "node --test apps/server/test/*.test.ts",
     "test:journey": "node --test apps/server/browser/*.check.ts",

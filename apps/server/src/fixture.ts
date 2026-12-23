@@ -11,17 +11,34 @@ const FIELDS = schema.fields.map(f => f.id);
 const permit = (db: Pool | PoolClient, actor: string) => db.query(`INSERT INTO draft_creators (site, actor, declared, granted) VALUES ($1, $2, $3, $3)
   ON CONFLICT (site, actor) DO UPDATE SET declared = excluded.declared, granted = excluded.granted, expires_at = NULL`, [SITE, actor, FIELDS]);
 
-/** Lets a synthetic person who exists already create exhibitions, or lets them again. Only ever on request. */
-export async function allowCreating(s: DatabaseSettings, email: string): Promise<void> {
+/** The example's own pictures, under the IDs its fields already use. */
+async function offer(db: Pool | PoolClient, actor: string) {
+  for (const f of schema.fields) if (f.type === 'image') {
+    for (const o of f.options) {
+      await db.query('INSERT INTO link_targets VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [SITE, 'asset', o.value, o.label, o.src]);
+      await db.query('INSERT INTO link_grants VALUES ($1, $2, $3, $4) ON CONFLICT (site, kind, id, actor) DO UPDATE SET expires_at = NULL', [SITE, 'asset', o.value, actor]);
+    }
+    // Last, so no stored choice is ever without its target.
+    await db.query('INSERT INTO link_fields VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [SITE, f.id, 'asset']);
+  }
+}
+
+/** Lets a synthetic person who exists already use every picture, or lets them again. Only ever on request. */
+export const offerChoices = (s: DatabaseSettings, email: string) => forPerson(s, email, offer);
+/** The same for creating exhibitions. */
+export const allowCreating = (s: DatabaseSettings, email: string) => forPerson(s, email, permit);
+async function forPerson(s: DatabaseSettings, email: string, give: (db: PoolClient, actor: string) => Promise<unknown>): Promise<void> {
   const admin = adminPool(s);
   try {
     const [person] = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [email])).rows;
     if (!person) throw new Error('Run the fixture command first.');
-    await permit(admin, person.id);
+    const client = await admin.connect();
+    try { await client.query('BEGIN'); await give(client, person.id); await client.query('COMMIT'); }
+    catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; } finally { client.release(); }
   } finally { await admin.end(); }
 }
 
-/** One person who may edit one new, empty exhibition and create more. Repeating it never restores access or content. */
+/** One person who may edit one new, empty exhibition, create more and use the example's pictures. Repeating it never restores access or content. */
 export async function addFixture(s: DatabaseSettings, secret: string, login: { email: string; password: string }): Promise<void> {
   const identity = identityPool(s), admin = adminPool(s);
   try {
@@ -34,6 +51,7 @@ export async function addFixture(s: DatabaseSettings, secret: string, login: { e
         await client.query(`INSERT INTO draft_grants (site, name, actor, action, field)
           SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest($4::text[]) field`, [SITE, DRAFT, actor, FIELDS]);
         await permit(client, actor);
+        await offer(client, actor);
       }
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; } finally { client.release(); }

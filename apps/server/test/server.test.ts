@@ -8,7 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { adminPool, draftsPool, identityPool, setUp } from '../src/database.ts';
-import { addFixture, allowCreating, DRAFT, SITE } from '../src/fixture.ts';
+import { schema } from '../../admin/example/fixture.ts';
+import { addFixture, allowCreating, DRAFT, offerChoices, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
 import { serve, type ServerSettings } from '../src/serve.ts';
@@ -234,7 +235,7 @@ test('the running server’s database login cannot reach accounts, grants or his
   const drafts = draftsPool(database);
   try {
     for (const sql of ['SELECT * FROM identity.account', 'SELECT token FROM identity.session', "INSERT INTO draft_grants VALUES ('a','b','c','read','d')", 'DELETE FROM draft_grants',
-      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
+      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
       await assert.rejects(drafts.query(sql), { code: '42501' }, sql);
     }
   } finally { await drafts.end(); }
@@ -338,12 +339,63 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
   }
 });
 
+const options = (id: string) => (schema.fields.find(f => f.id === id) as { options: { value: string }[] }).options;
+const byValue = (list: { value: string }[]) => [...list].sort((x, y) => x.value < y.value ? -1 : 1);
+const pick = (cookie: string | undefined, id: string) => http('GET', `/api/exhibitions/${id}/choices`, { cookie });
+const open = async (cookie: string, id: string) => (await http('GET', at(id), { cookie })).json.draft;
+
+test('each exhibition keeps its own cover, chosen from what this person may use', { timeout: 120_000 }, async () => {
+  const cookie = await cookieFor(login), other = await cookieFor(sam);
+  const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
+  const offered = await pick(cookie, a);
+  assert.deepEqual([offered.status, offered.json.status], [200, 'ok']);
+  assert.deepEqual(byValue(offered.json.choices.cover), byValue(options('cover')), 'exactly the shape the editor’s own field uses');
+  const [red, green] = [{ asset: 'tide-lines-red', alt: 'Two dark lines above a red sea.' }, { asset: 'river-banks', alt: 'Two dark lines above a green bank.' }];
+  const [one, two] = [{ ...blank, title: 'Tides', cover: red }, { ...blank, title: 'Banks', cover: green }];
+  assert.deepEqual((await store(cookie, a, 'cover', 1, one)).json, { status: 'saved', revision: 2 });
+  assert.deepEqual((await store(cookie, b, 'cover', 1, two)).json, { status: 'saved', revision: 2 });
+  // The same picture on both, described differently, is two separate uses of it.
+  const shared = { ...two, cover: { ...red, alt: 'Red water beside the clay.' } };
+  assert.deepEqual((await store(cookie, b, 'same picture', 2, shared)).json, { status: 'saved', revision: 3 });
+  assert.deepEqual([(await open(cookie, a)).body, (await open(cookie, b)).body], [one, shared]);
+
+  // Two replacements of one cover: the second is told, and the first stays.
+  assert.deepEqual((await store(cookie, b, 'late', 2, two)).json, { status: 'stale' });
+  assert.deepEqual((await store(cookie, b, 'cover', 1, two)).json, { status: 'saved', revision: 2 }, 'a lost reply is still answered');
+
+  // Present here but not theirs, on another site, and nowhere: one answer, for choosing and for listing.
+  await admin.query("INSERT INTO link_targets VALUES ($1, 'asset', 'private', 'Private picture', 'data:image/svg+xml,private'), ('elsewhere', 'asset', 'theirs', 'theirs', 'data:image/svg+xml,theirs')", [SITE]);
+  await admin.query("INSERT INTO link_grants VALUES ('elsewhere', 'asset', 'theirs', $1)", [jo]);
+  for (const asset of ['private', 'theirs', 'nowhere']) assert.deepEqual((await store(cookie, a, asset, 2, { ...one, title: 'Not this', cover: { asset, alt: '' } })).json, { status: 'denied' }, asset);
+  assert.deepEqual((await store(cookie, a, 'remote', 2, { ...one, cover: { asset: 'river-banks', src: 'https://example.test/x.png' } })).json, { status: 'invalid' });
+  assert.doesNotMatch((await pick(cookie, a)).text, /private|theirs/i);
+  assert.deepEqual([(await pick(other, a)).json, (await pick(other, 'absent')).json], [{ status: 'denied' }, { status: 'denied' }]);
+  assert.deepEqual([(await pick(undefined, a)).status, (await http('POST', `/api/exhibitions/${a}/choices`, { cookie, body: {} })).status], [401, 404]);
+  assert.equal((await open(cookie, a)).revision, 2);
+
+  await running.stop(); compose(state, 'stop', 'db'); startDatabase(state); await setUp(database, state.secret);
+  running = await serve(settings);
+  assert.deepEqual([(await open(cookie, a)).body, (await open(cookie, b)).body], [one, shared]);
+  assert.deepEqual((await pick(cookie, a)).json, offered.json);
+
+  // Taking a picture away leaves the exhibition usable, and hides the cover that used it.
+  await admin.query("DELETE FROM link_grants WHERE site = $1 AND id = 'tide-lines-red'", [SITE]);
+  const { cover: _, ...rest } = one;
+  assert.deepEqual((await open(cookie, a)).body, rest);
+  assert.deepEqual((await store(cookie, a, 'words', 2, { ...rest, summary: 'Still mine to write.' })).json, { status: 'saved', revision: 3 });
+  assert.deepEqual((await store(cookie, a, 'cover', 1, one)).json, { status: 'denied' });
+  await addFixture(database, state.secret, login);
+  assert.deepEqual((await open(cookie, a)).body.cover, undefined, 'the fixture command does not give it back');
+  await offerChoices(database, login.email);
+  assert.deepEqual((await open(cookie, a)).body, { ...one, summary: 'Still mine to write.' }, 'and nothing was lost');
+});
+
 test('an outage is never mistaken for signing out, and work is there afterwards', { timeout: 120_000 }, async () => {
   const cookie = await cookieFor(login), before = (await read(cookie)).json;
   const made = (await create(cookie, 'Before the restart')).json, entries = await list(cookie);
   compose(state, 'stop', 'db');
   // A 401 or a null session here would clear someone's unsent work. A cheerful sign-out would leave a live session.
-  for (const r of [await read(cookie), await save(cookie, 'lost', 0, blank), await http('GET', '/api/auth/get-session', { cookie }), await http('POST', '/api/auth/sign-out', { cookie, body: {} }), await http('GET', '/api/exhibitions', { cookie }), await create(cookie, 'Lost'), await http('GET', at(made.id), { cookie })]) {
+  for (const r of [await read(cookie), await save(cookie, 'lost', 0, blank), await http('GET', '/api/auth/get-session', { cookie }), await http('POST', '/api/auth/sign-out', { cookie, body: {} }), await http('GET', '/api/exhibitions', { cookie }), await create(cookie, 'Lost'), await http('GET', at(made.id), { cookie }), await pick(cookie, made.id)]) {
     assert.deepEqual([r.status, r.json, r.headers['set-cookie']], [503, { error: 'unavailable' }, undefined]);
   }
   startDatabase(state);

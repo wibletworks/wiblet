@@ -85,8 +85,8 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
     // UPDATE (id) is what PostgreSQL asks for to lock a draft.
     await admin.query(`
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
-      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests TO wiblet_drafts;
-      GRANT EXECUTE ON FUNCTION drafts.create_own_draft TO wiblet_drafts;
+      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
   } finally { await Promise.all([admin.end(), identity.end()]); }

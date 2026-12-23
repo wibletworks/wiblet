@@ -94,6 +94,8 @@ export async function serve(settings: ServerSettings) {
         return reply(made, 201);
       }
     }
+    const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices$/.exec(path)?.[1];
+    if (choosing) return reply(await (await signedIn(req)).drafts.choices(choosing));
     const id = path === '/api/draft' ? settings.draft : /^\/api\/exhibitions\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
     if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
     const { drafts } = await signedIn(req);
