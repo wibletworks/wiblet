@@ -110,7 +110,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release. The new copy needs its own approval |
-| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. Your ticks and note stay |
+| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many times it has tried. Your ticks and note stay |
 | **You can’t compare with this destination** | You no longer have access. The list is removed | Ask a site administrator, then **Try again**. Your note stays. Ticks start again from the field you came to send |
 | **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again | Look at the new value and tick what should go |
 | **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value. The notice goes, and the field is listed without a tick, if it differs again |
@@ -144,6 +144,8 @@ Layout follows the room, not the device. From 1000px of work area, fields sit be
 | **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
 | **Send … for approval** | Keeps focus, also when refused | The **Send for approval** section, where **Find out** appears if the reply was lost |
 | **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
+
+**A repeated answer is always new text.** The message sits in a live region, which announces only changes, so the same words twice would be silence. Each press shows **Comparing again…** and then a new count. A refresh nobody pressed for adds nothing, and a different answer starts again. Checked as changes to the region in Chromium, not with a screen reader.
 
 Someone who has moved to another control, or clicked elsewhere, stays where they are. If anything else they were using goes, focus moves to **Choose what goes in**, or to the message that replaced the list. `ReviewChanges.tsx` moves focus only when the control that has it is removed, never because a request ended. Mark a new control with `data-keep` if another can take its place, and `data-to="sending"` if it leads to the sending section. While one works or can’t be used, set `aria-disabled` and ignore the press: `disabled` drops focus in Chromium.
 

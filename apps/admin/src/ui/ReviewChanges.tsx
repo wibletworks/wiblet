@@ -28,8 +28,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
   /** Why the last request didn’t go through. Kept apart from `stale`, so a refresh can’t wipe it. */
   const [trouble, setTrouble] = useState<string | null>(null);
   /** Why what is shown may be old. Nothing is sent while this is set. */
-  const [stale, setStale] = useState<string | null>(null);
-  const asked = useRef(0);
+  const [stale, setStale] = useState<{ why: 'no-answer' | 'no-access'; again: number } | null>(null);
+  /** Someone pressed a button and is waiting. The answer they get must differ from the last, or a screen reader says nothing. */
+  const [trying, setTrying] = useState(false);
+  const asked = useRef(0), pressed = useRef(false);
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   /** Rows whose tick came off because the draft changed under it. */
@@ -52,8 +54,13 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const turn = ++asked.current;
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
     if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
+    const theirs = pressed.current;
+    pressed.current = false; setTrying(false);
     if (next === null) { setComparison(null); setPicks(null); seen.current = null; }
-    if (!next) return setStale(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now.');
+    if (!next) {
+      const why = next === null ? 'no-access' : 'no-answer';
+      return setStale(was => was?.why === why ? { why, again: was.again + Number(theirs) } : { why, again: 0 });
+    }
     setStale(null); setComparison(next);
     const before = seen.current;
     seen.current = next;
@@ -67,6 +74,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (carried.untick.length) setUnticked(u => [...u.filter(d => !carried.untick.some(x => keyOf(x) === keyOf(d))), ...carried.untick]);
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
+  const compareAgain = () => { pressed.current = true; setTrying(true); void compare(); };
+  const why = trying ? 'Comparing again…' : stale && [
+    stale.why === 'no-access' ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now.',
+    stale.again > 0 && `We tried again${stale.again > 1 ? ` ${stale.again} times` : ''} and ${stale.why === 'no-access' ? 'you still can’t' : 'got no answer'}.`,
+  ].filter(Boolean).join(' ');
 
   // Answers nobody can time add and remove controls here. If one is removed while it has the keyboard, hand the keyboard to
   // its replacement (`data-keep`), or to where it led (`data-to`), or to the list. If they had moved on, leave them there.
@@ -107,7 +119,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   // Shown wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
   const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
+  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
@@ -156,7 +168,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <section data-sending="" tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            {stale && <div className="wb-alert" role="alert"><p>{stale} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={() => void compare()}>Compare again</button></div>}
+            {stale && <div className="wb-alert" role="alert"><p>{why} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
