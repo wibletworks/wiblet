@@ -86,7 +86,7 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 - Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
 - Use the renderer that serves visitors, and leave the marks out of public output. The preview must otherwise be the same HTML.
-- Return only occurrences the person may see and edit. The admin ignores anything not in the list.
+- Return only occurrences the person may see and edit. The frame removes any other mark before drawing, so another record’s area is plain page content: no outline, no keyboard stop. A part naming a field that isn’t in its area’s list is removed too, and pressing it opens the area. The admin checks every choice against the list again.
 - Render a draft from the body it is given, and a served page from the destination’s own release.
 
 [`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.

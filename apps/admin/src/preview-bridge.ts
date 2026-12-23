@@ -38,7 +38,7 @@ function bridge(session: string) {
   const area = (e: Element) => names[(e as HTMLElement).dataset.wbOccurrence ?? ''] ?? {};
   /** The parts that lead to a field of their own. With two or more, each is a keyboard stop in place of the whole area. */
   const ends = (e: HTMLElement) => {
-    const parts = [...e.querySelectorAll<HTMLElement>('[data-wb-part]')].filter(p => p.closest('[data-wb-occurrence]') === e && Object.hasOwn(area(e), p.dataset.wbPart!));
+    const parts = [...e.querySelectorAll<HTMLElement>('[data-wb-part]')].filter(p => p.closest('[data-wb-occurrence]') === e);
     return parts.length > 1 ? parts : [];
   };
   const place = (e: HTMLElement | undefined, part: string | null | undefined) => e && (ends(e).find(p => p.dataset.wbPart === part) ?? e);
@@ -52,7 +52,7 @@ function bridge(session: string) {
     for (const e of all()) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
       const parts = ends(e);
-      offer(e, Object.values(area(e)).join(', ') || 'this', parts.length ? -1 : 0);
+      offer(e, Object.values(area(e)).join(', '), parts.length ? -1 : 0);
       for (const p of parts) offer(p, area(e)[p.dataset.wbPart!]!, 0);
       for (const p of e.querySelectorAll<HTMLElement>('[data-wb-part]')) {
         p.toggleAttribute('data-wb-on', e.hasAttribute('data-wb-on') && p.dataset.wbPart === selection.part);
@@ -73,6 +73,9 @@ function bridge(session: string) {
     if (m.type === 'render') {
       const next = new DOMParser().parseFromString(m.html, 'text/html');
       next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
+      // Only what the admin listed can be chosen. Anything else is part of the page: another record, or a mark the template got wrong.
+      next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(m.names, n.getAttribute('data-wb-occurrence')!)) n.removeAttribute('data-wb-occurrence'); });
+      next.querySelectorAll('[data-wb-part]').forEach(n => { if (!Object.hasOwn(m.names[n.closest('[data-wb-occurrence]')?.getAttribute('data-wb-occurrence') ?? ''] ?? {}, n.getAttribute('data-wb-part')!)) n.removeAttribute('data-wb-part'); });
       const held = document.activeElement?.closest<HTMLElement>('[data-wb-occurrence]')?.dataset.wbOccurrence, part = (document.activeElement as HTMLElement | null)?.dataset.wbPart;
       const [x, y] = [scrollX, scrollY], samePage = page === m.page;
       document.querySelectorAll('head [data-wb-site]').forEach(n => n.remove());
