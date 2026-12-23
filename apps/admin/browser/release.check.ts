@@ -176,7 +176,11 @@ test('a copy that may have been made is looked up after a reload, not made twice
   await page.reload();
   await button(page, 'Find out').waitFor();
   assert.equal(await button(page, /^Send/).count(), 0);
-  await page.unroute('**/api/release/operation');
+  await page.route('**/api/release/compare', (r: any) => r.abort());
+  await page.reload();
+  await page.getByText(/Couldn’t compare/).waitFor();
+  await page.getByText(/may or may not have been made/).waitFor();
+  await page.unroute('**/api/release/compare'); await page.unroute('**/api/release/operation');
   await button(page, 'Find out').click();
   await status(page, 'Waiting for approval');
   assert.equal((await example('api/release/candidate', { candidateId: 'c-1' })).status, 'ok');

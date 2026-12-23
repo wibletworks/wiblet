@@ -83,7 +83,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
   }, []);
 
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
-  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
+  // Shown wherever the screen has got to: an open question matters more than the list.
+  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" disabled={busy} onClick={() => void settle(lost)}>Find out</button></div>;
+  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
@@ -132,7 +134,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
             {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" onClick={() => void compare()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
-            {lost ? <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" disabled={busy} onClick={() => void settle(lost)}>Find out</button></div>
+            {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
