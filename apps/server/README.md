@@ -18,7 +18,7 @@ Stop with Ctrl+C. That also stops the database and keeps its contents, so a draf
 
 A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
 
-A copy made before pictures were checked needs `pnpm local:add-choices` once. It adds the example's pictures under the IDs they already had, and lets the same person use them all, again if you removed that. Until you run it, that copy lists no choices and stores any cover it is sent.
+A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Until you run it, that copy lists no choices and stores any cover or artist it is sent.
 
 `.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
 
@@ -65,18 +65,20 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
 - **Do not repeat a creation that got no answer.** The request has no operation ID, so a second try can make a second exhibition. Read the list first.
 
-### Choosing a cover
+### Choosing a cover and an artist
 
 `GET /api/exhibitions/tides/choices` lists what this person may use there now:
 
 ```json
-{ "status": "ok", "choices": { "cover": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] } }
+{ "status": "ok", "choices": { "cover": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ],
+  "artist": [ { "value": "alex-lee", "label": "Alex Lee" }, { "value": "sam-ray", "label": "Sam Ray" } ] } }
 ```
 
 - **Keys are field IDs.** Each list has the shape of that field's `options` in the admin, so it can replace them. A field this person can't see is left out, and `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
-- **Save it in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture.
-- **A picture they may not use** makes the whole save `denied`, whether it is hidden, on another site or not there at all. Any other shape is `invalid`, such as an extra `src`.
-- **If access to the current picture ends,** the read leaves `cover` out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
+- **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture.
+- **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
+- **A picture or artist they may not use** makes the whole save `denied`, whether it is hidden, on another site or not there at all. Any other shape is `invalid`, such as an extra `src`.
+- **If access to the current one ends,** the read leaves that field out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
 - **The list can be out of date** as soon as it arrives. After a `denied` save, read the draft and the choices again.
 
 Draft and choice results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
@@ -93,7 +95,7 @@ An outage is never a `401`, because that would clear someone's work. A body that
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
-- **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture](../../internal/persistence/README.md#linking-an-image-or-a-record).
+- **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
@@ -145,7 +147,7 @@ It does not cover power loss, other browsers, screen readers, or whether someone
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
-- **Pictures are the example's three drawings,** kept in the database. There are no uploads, crops, revisions or library screen, and access is given one person and one picture at a time by the local commands. The Workbench still shows its own built-in list, not this one.
+- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench still shows its own built-in lists, not these.
 - **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

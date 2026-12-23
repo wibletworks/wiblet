@@ -11,19 +11,20 @@ const FIELDS = schema.fields.map(f => f.id);
 const permit = (db: Pool | PoolClient, actor: string) => db.query(`INSERT INTO draft_creators (site, actor, declared, granted) VALUES ($1, $2, $3, $3)
   ON CONFLICT (site, actor) DO UPDATE SET declared = excluded.declared, granted = excluded.granted, expires_at = NULL`, [SITE, actor, FIELDS]);
 
-/** The example's own pictures, under the IDs its fields already use. */
+/** The example's own pictures and artists, under the IDs its fields already use. */
 async function offer(db: Pool | PoolClient, actor: string) {
-  for (const f of schema.fields) if (f.type === 'image') {
-    for (const o of f.options) {
-      await db.query('INSERT INTO link_targets VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [SITE, 'asset', o.value, o.label, o.src]);
-      await db.query('INSERT INTO link_grants VALUES ($1, $2, $3, $4) ON CONFLICT (site, kind, id, actor) DO UPDATE SET expires_at = NULL', [SITE, 'asset', o.value, actor]);
+  for (const f of schema.fields) if (f.type === 'image' || f.id === 'artist') {
+    const kind = f.type === 'image' ? 'asset' : f.id;
+    for (const o of 'options' in f ? f.options : []) {
+      await db.query('INSERT INTO link_targets VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [SITE, kind, o.value, o.label, 'src' in o ? o.src : null]);
+      await db.query('INSERT INTO link_grants VALUES ($1, $2, $3, $4) ON CONFLICT (site, kind, id, actor) DO UPDATE SET expires_at = NULL', [SITE, kind, o.value, actor]);
     }
     // Last, so no stored choice is ever without its target.
-    await db.query('INSERT INTO link_fields VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [SITE, f.id, 'asset']);
+    await db.query('INSERT INTO link_fields VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [SITE, f.id, kind]);
   }
 }
 
-/** Lets a synthetic person who exists already use every picture, or lets them again. Only ever on request. */
+/** Lets a synthetic person who exists already choose every picture and artist, or lets them again. Only ever on request. */
 export const offerChoices = (s: DatabaseSettings, email: string) => forPerson(s, email, offer);
 /** The same for creating exhibitions. */
 export const allowCreating = (s: DatabaseSettings, email: string) => forPerson(s, email, permit);
@@ -38,7 +39,7 @@ async function forPerson(s: DatabaseSettings, email: string, give: (db: PoolClie
   } finally { await admin.end(); }
 }
 
-/** One person who may edit one new, empty exhibition, create more and use the example's pictures. Repeating it never restores access or content. */
+/** One person who may edit one new, empty exhibition, create more and use the example's pictures and artists. Repeating it never restores access or content. */
 export async function addFixture(s: DatabaseSettings, secret: string, login: { email: string; password: string }): Promise<void> {
   const identity = identityPool(s), admin = adminPool(s);
   try {

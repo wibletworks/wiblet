@@ -390,6 +390,26 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
   assert.deepEqual((await open(cookie, a)).body, { ...one, summary: 'Still mine to write.' }, 'and nothing was lost');
 });
 
+test('exhibitions link to an artist this person may use, and can share one', async () => {
+  const cookie = await cookieFor(login);
+  const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
+  const offered = (await pick(cookie, a)).json.choices;
+  assert.deepEqual([byValue(offered.artist), Object.keys(offered).sort()], [byValue(options('artist')), ['artist', 'cover']]);
+  const [one, two] = [{ ...blank, title: 'Tides', artist: 'alex-lee' }, { ...blank, title: 'Banks', artist: 'alex-lee' }];
+  assert.deepEqual([(await store(cookie, a, 'x', 1, one)).json, (await store(cookie, b, 'x', 1, two)).json], [{ status: 'saved', revision: 2 }, { status: 'saved', revision: 2 }]);
+  assert.deepEqual((await store(cookie, b, 'y', 2, { ...two, artist: 'sam-ray' })).json, { status: 'saved', revision: 3 });
+  assert.deepEqual([(await open(cookie, a)).body.artist, (await open(cookie, b)).body.artist], ['alex-lee', 'sam-ray']);
+
+  await admin.query("INSERT INTO link_targets VALUES ($1, 'artist', 'private', 'Private name'), ('elsewhere', 'artist', 'theirs', 'Their name')", [SITE]);
+  // An image’s ID is no artist, even one this person may use.
+  for (const artist of ['private', 'theirs', 'nowhere', 'tide-lines']) assert.deepEqual((await store(cookie, a, artist, 2, { ...one, artist })).json, { status: 'denied' }, artist);
+  assert.deepEqual((await store(cookie, a, 'name', 2, { ...one, artist: { name: 'Alex Lee' } })).json, { status: 'invalid' });
+  assert.doesNotMatch((await pick(cookie, a)).text, /Private name|Their name/);
+  // Editing exhibitions is not editing artists: the name here is not the client’s to send.
+  assert.deepEqual((await pick(cookie, a)).json.choices.artist.find((x: { value: string }) => x.value === 'alex-lee'), { value: 'alex-lee', label: 'Alex Lee' });
+  assert.equal((await open(cookie, a)).revision, 2);
+});
+
 test('an outage is never mistaken for signing out, and work is there afterwards', { timeout: 120_000 }, async () => {
   const cookie = await cookieFor(login), before = (await read(cookie)).json;
   const made = (await create(cookie, 'Before the restart')).json, entries = await list(cookie);

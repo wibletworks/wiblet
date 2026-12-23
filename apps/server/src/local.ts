@@ -61,7 +61,7 @@ async function main(command: string | undefined) {
   }
   if (command === 'add-choices') {
     await offerChoices(state.database, fixtureLogin(dir).email);
-    console.log('The synthetic person can choose the example pictures.');
+    console.log('The synthetic person can choose the example pictures and artists.');
     return;
   }
   const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });
