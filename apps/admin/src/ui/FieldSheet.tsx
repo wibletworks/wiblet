@@ -10,7 +10,7 @@ import { DateField } from './DateField.tsx';
 export function showValue(field: Field, value: Json | undefined): string {
   if (value === undefined || value === null || value === '') return 'Empty';
   if (field.type === 'date') return formatDate(String(value));
-  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? String(value);
+  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice that isn’t available';
   if (field.type === 'image') {
     const v = value as { asset?: string; alt?: string };
     return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image that isn’t available' : 'No image'}, described as “${v.alt ?? ''}”`;
@@ -84,7 +84,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const note = state.issues[field.id] ?? draftWarning(field, state.body, p.schema);
   const set = (v: Json) => session.edit(field.id, v);
   const list = conflict ? undefined : p.lists[field.id], about = list && choiceNote(list, namedBy(field, value), locked);
-  const listId = useId();
+  const listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);
   // A lock can land while someone is in the field. If that takes their control away, stay in this field.
   const root = useRef<HTMLElement>(null), inside = useRef(false);
@@ -118,11 +118,11 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
             readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
         ) : field.type === 'choice' ? (
           <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
-            {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? `Unknown: ${String(value)}` : 'Choose'}</option>}
-            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? missing : 'Choose'}</option>}
+            {offered(field.options, [namedBy(field, value), namedBy(field, state.saved[field.id])]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         ) : field.type === 'image' ? (
-          <ImageValue field={field} value={value} stored={state.saved[field.id]} missing={list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available'} locked={locked} common={common} set={set} />
+          <ImageValue field={field} value={value} stored={state.saved[field.id]} missing={missing} locked={locked} common={common} set={set} />
         ) : field.type === 'long-text' ? (
           <textarea {...common} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
         ) : (

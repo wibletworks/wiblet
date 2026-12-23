@@ -257,9 +257,10 @@ test('a list meant for someone else is never returned, and one draft alone has n
   const only = linked({}); assert.deepEqual(await only.link.choices.read('cover'), { status: 'unlisted' }); assert.equal(only.calls.length, 0);
 });
 
-test('once the server has answered with a list, a 404 anywhere is a failure and not a reason to use built-in examples', async () => {
+test('once the server has answered with a field’s list, a 404 for that field in any exhibition is a failure and not a reason to use built-in examples', async () => {
   const { whole } = linked({ 'GET /api/exhibitions/e-1/choices/cover': () => ({ status: 'ok', choices: [] }), 'GET /api/exhibitions/e-2/choices/cover': () => 404 });
   assert.deepEqual(await whole.open('e-2', 'e-2').choices.read('cover'), { status: 'unlisted' });
   await whole.open('e-1', 'e-1').choices.read('cover');
   await assert.rejects(whole.open('e-2', 'e-2').choices.read('cover'));
+  assert.deepEqual(await whole.open('e-1', 'e-1').choices.read('artist'), { status: 'unlisted' }, 'a server may have one list and not the other');
 });

@@ -5,8 +5,6 @@ import { same } from './json.ts';
 export interface ChoiceList { phase: 'reading' | 'ready' | 'failed' | 'denied' | 'unlisted'; choices: Choice[] }
 export type ChoiceState = { [fieldId: string]: ChoiceList };
 
-/** Fields whose value names something else. */
-export const pointsElsewhere = (f: Field) => f.type === 'image';
 /** What a field’s value names, or null when nothing is chosen. */
 export function namedBy(field: Field, value: Json | undefined): string | null {
   const v = field.type === 'image' ? (value as { asset?: Json } | null | undefined)?.asset : value;
