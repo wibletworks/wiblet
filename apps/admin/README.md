@@ -202,7 +202,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 - **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
 - **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
 
-[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else.
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
 
 ### Serve it
 
@@ -233,7 +233,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
-| **These are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
+| **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
 | **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |

@@ -10,10 +10,10 @@ import { DateField } from './DateField.tsx';
 export function showValue(field: Field, value: Json | undefined): string {
   if (value === undefined || value === null || value === '') return 'Empty';
   if (field.type === 'date') return formatDate(String(value));
-  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice that isn’t available';
+  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice we can’t show';
   if (field.type === 'image') {
     const v = value as { asset?: string; alt?: string };
-    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image that isn’t available' : 'No image'}, described as “${v.alt ?? ''}”`;
+    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, described as “${v.alt ?? ''}”`;
   }
   return String(value);
 }

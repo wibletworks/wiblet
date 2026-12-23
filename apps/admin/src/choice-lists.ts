@@ -78,7 +78,7 @@ export function withChoices(schema: RecordSchema, lists: ChoiceState): RecordSch
 /** What to say beside the field, if anything. */
 export function choiceNote({ phase, choices }: ChoiceList, value: string | null, locked: boolean): { text: string; retry?: boolean } | null {
   if (phase === 'ready' && value && !choices.some(c => c.value === value)) return { text: `What was chosen here isn’t available to you. It may have been removed.${locked ? '' : ' It stays until you choose another.'}` };
-  if (locked) return null;
+  if (locked) return phase === 'failed' && value && !choices.some(c => c.value === value) ? { text: 'Can’t show what was chosen here now. The server didn’t answer.', retry: true } : null;
   switch (phase) {
     case 'reading': return { text: 'Reading what you can choose…' };
     case 'failed': return { text: choices.length ? 'This list may be out of date. The server didn’t answer.' : 'Can’t read what you can choose here. Your draft keeps what it has.', retry: true };

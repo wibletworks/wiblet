@@ -75,7 +75,7 @@ test('each field’s list stands alone, and only a failed one is asked for again
   b.lists.recover(); assert.deepEqual(b.asks.slice(2).map(a => a.field), ['cover']);
 });
 
-test('each state is named, and an unavailable value is never explained as deleted or forbidden', () => {
+test('each state is named, and an unavailable value is never explained as one thing or the other', () => {
   const say = (phase: any, choices: Choice[], value: string | null, locked = false) => choiceNote({ phase, choices }, value, locked);
   assert.equal(say('ready', [sea], 'sea'), null);
   assert.equal(say('ready', [sea], null), null);
@@ -85,6 +85,8 @@ test('each state is named, and an unavailable value is never explained as delete
   assert.match(say('ready', [], null)!.text, /nothing to choose from/);
   assert.equal(say('failed', [], 'sea')!.retry, true);
   assert.match(say('failed', [sea], 'sea')!.text, /out of date/);
+  assert.deepEqual(say('failed', [], 'sea', true), { text: 'Can’t show what was chosen here now. The server didn’t answer.', retry: true });
+  assert.equal(say('failed', [sea], 'sea', true), null);
   assert.match(say('denied', [], 'sea')!.text, /can’t choose/);
   assert.match(say('unlisted', [], 'sea')!.text, /built-in examples.*doesn’t check/);
   assert.equal(say('denied', [], 'sea', true), null, 'someone who can’t change the field isn’t told about its list');
