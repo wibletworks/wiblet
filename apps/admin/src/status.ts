@@ -27,6 +27,6 @@ export function describeDraft(s: SessionState): DraftStatus {
     case 'saving': return { tone: 'busy', short: 'Saving to draft', detail: s.kept ? '' : copy };
     case 'unconfirmed': return { tone: 'stop', short: 'No answer from the server', detail: `The last save may or may not have arrived. We’ll ask again, and it won’t be applied twice. ${copy}`, retry: 'Try now' };
     case 'rejected': return { tone: 'stop', short: 'Not saved', detail: `The server refused this value. ${Object.values(s.issues).join(' ')} ${copy}`.replace(/ +/g, ' '), retry: 'Try again' };
-    case 'conflict': return { tone: 'stop', short: 'Two values, choose one', detail: 'You and someone else changed the same field. Both values are kept until you choose.' };
+    case 'conflict': return { tone: 'stop', short: 'Two values, choose one', detail: `You and someone else changed the same field. ${s.kept ? 'Both values are kept until you choose.' : 'Yours is only on this screen, so stay here until you choose.'}` };
   }
 }
