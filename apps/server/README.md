@@ -58,7 +58,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **An empty title** means there is none yet, or this person may not see it. The reply does not say which.
 - **An exhibition this person may not open** is not listed. Neither is a draft made another way whose name is not 1 to 100 letters, digits, `_` or `-`, because it has no address here. Reading or saving it is `denied`, exactly like one that does not exist.
 - **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
-- **A title** has 1 to 200 characters on one line. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
+- **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
 - **Do not repeat a creation that got no answer.** The request has no operation ID, so a second try can make a second exhibition. Read the list first.
 

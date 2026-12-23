@@ -306,8 +306,9 @@ test('the list and addresses tell nobody what they may not see', async () => {
 
 test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, async () => {
   const cookie = await cookieFor(login), other = await cookieFor(sam), count = await drafts();
-  for (const title of ['', '   ', null, 7, ['x'], 'x'.repeat(201), 'two\nlines', 'nul\0', '\ud800', 'x'.repeat(250_000)]) assert.equal((await create(cookie, title)).status, 422, JSON.stringify(title)?.slice(0, 20));
+  for (const title of ['', '   ', null, 7, ['x'], 'x'.repeat(201), 'two\nlines', 'nul\0', 'two\u2028lines', '\u200b', '😀'.repeat(201), '\ud800', 'x'.repeat(250_000)]) assert.equal((await create(cookie, title)).status, 422, JSON.stringify(title)?.slice(0, 20));
   assert.equal((await http('POST', '/api/exhibitions', { cookie, body: '{' })).status, 400);
+  assert.equal(await drafts(), count);
   assert.deepEqual([(await create(other, 'Mine')).status, (await create(other, 'Mine')).json], [403, { error: 'denied' }]);
 
   const permit = (await admin.query('SELECT * FROM draft_creators WHERE actor = $1', [jo])).rows[0];
@@ -330,7 +331,7 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
     await addFixture(database, state.secret, login);
     assert.equal((await create(cookie, 'Still not')).status, 403);
     await allowCreating(database, login.email);
-    assert.equal((await create(cookie, 'Again')).status, 201);
+    assert.equal((await create(cookie, '😀'.repeat(200))).status, 201);
   } finally {
     await holder.query('ROLLBACK'); holder.release();
     await admin.query('DELETE FROM draft_creators'); await admin.query('INSERT INTO draft_creators VALUES ($1, $2, $3, $4, $5)', [permit.site, permit.actor, permit.declared, permit.granted, permit.expires_at]);

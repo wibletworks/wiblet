@@ -15,7 +15,8 @@ export function exhibitions(host: Host, actor: string, site: string) {
     /** Creates it with its title, or changes nothing. The title is the creator's own first edit. */
     async create(given: unknown): Promise<Entry | 'denied' | 'title'> {
       const title = typeof given === 'string' ? given.trim() : '';
-      if (!title || title.length > 200 || /[\p{Cc}\p{Surrogate}]/u.test(title)) return 'title';
+      // Something visible, on one line. Marks that join or direct text are fine beside it.
+      if ([...title].length > 200 || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(title) || /[\p{Cc}\p{Zl}\p{Zp}\p{Surrogate}]/u.test(title)) return 'title';
       return host.transact(async value => {
         await value("SELECT set_config('transaction_timeout', '5s', true)", []);
         const id = await value('SELECT create_own_draft($1, $2)', [site, actor]);
