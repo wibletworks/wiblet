@@ -43,7 +43,8 @@ const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) 
 test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 175_000 }, async () => {
   const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
   await local('fixture');
-  await local('allow-create'); // A copy kept from before exhibitions could be created needs it.
+  // A copy kept from before these existed needs them.
+  await local('allow-create'); await local('add-choices');
   const dir = join(root, '.wiblet-local/journey/'), login = fixtureLogin(dir), stamp = Date.now();
   const url = await start('0'), hidden = `hidden-${stamp}`;
   // On this site, but nobody has access to it.
@@ -70,8 +71,12 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const preview = page.frameLocator('iframe'), status = page.locator('.wb-status'), about = page.getByRole('textbox', { name: 'Description', exact: true });
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
   const opened = (title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
-  const shows = async (frame: any, x: { title: string; artist: string }, words: string) => {
+  const shows = async (frame: any, x: { title: string; artist: string; alt: string }, words: string) => {
     for (const text of [x.title, x.artist, words]) await frame.getByText(text, { exact: true }).first().waitFor();
+    const image = frame.getByRole('img', { name: x.alt, exact: true });
+    await image.waitFor();
+    assert.ok(await image.evaluate((i: any) => i.complete && i.naturalWidth > 0), 'the picture itself is drawn');
+    return await image.getAttribute('src') as string;
   };
 
   await signIn(page, 'not the password at all');
@@ -80,28 +85,30 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await signIn(page, login.password);
 
   // Two exhibitions, each with its own words.
-  const make = async (title: string, artist: string, words: string) => {
+  const make = async (title: string, artist: string, asset: string, alt: string, words: string) => {
     await page.getByLabel('Title of the new exhibition').fill(title);
     await page.getByRole('button', { name: 'Create exhibition' }).click();
     await opened(title);
     const id: string = new URL(page.url()).hash.split('/').at(-1)!;
     await about.fill(words);
     await page.getByRole('combobox', { name: 'Artist' }).selectOption({ label: artist });
-    await shows(preview, { title, artist }, words);
-    return { id, title, artist };
+    await page.locator('[data-field=cover] select').selectOption(asset);
+    await page.getByLabel('Description for people who can’t see it').fill(alt);
+    const src = await shows(preview, { title, artist, alt }, words);
+    return { id, title, artist, alt, src, cover: { asset, alt } };
   };
-  const low = await make(`Low water ${stamp}`, 'Alex Lee', 'Forty drawings of one shore.');
+  const low = await make(`Low water ${stamp}`, 'Alex Lee', 'tide-lines', 'Two dark lines above a blue sea.', 'Forty drawings of one shore.');
   // Leaving at once: the switch waits for the save, then happens by itself.
   await nav('All exhibitions').click();
   await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   const before = await stored(page, low.id);
-  assert.deepEqual([before.draft.body.summary, before.draft.body.artist], ['Forty drawings of one shore.', 'alex-lee']);
-  const high = await make(`High water ${stamp}`, 'Sam Ray', 'Clay from three rivers.');
-  assert.notEqual(high.id, low.id);
+  assert.deepEqual([before.draft.body.summary, before.draft.body.artist, before.draft.body.cover], ['Forty drawings of one shore.', 'alex-lee', low.cover]);
+  const high = await make(`High water ${stamp}`, 'Sam Ray', 'river-banks', 'Two dark lines above a green bank.', 'Clay from three rivers.');
+  assert.notEqual(high.id, low.id); assert.notEqual(high.src, low.src);
   await nav(low.title).click(); await opened(low.title);
   await shows(preview, low, 'Forty drawings of one shore.');
   const other = await stored(page, high.id);
-  assert.deepEqual([other.draft.body.title, other.draft.body.summary, other.draft.body.artist], [high.title, 'Clay from three rivers.', 'sam-ray']);
+  assert.deepEqual([other.draft.body.title, other.draft.body.summary, other.draft.body.artist, other.draft.body.cover], [high.title, 'Clay from three rivers.', 'sam-ray', high.cover]);
   assert.deepEqual(await stored(page, low.id), before, 'editing one leaves the other alone');
   await shot(page, 'connected-saved');
 
@@ -136,7 +143,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await signIn(phone, login.password);
   for (const [x, words] of [[low, 'Changed during the outage.'], [high, 'Clay from three rivers.']] as const) {
     await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
-    await shows(phone.frameLocator('iframe'), x, words);
+    assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
     await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
     await phone.getByRole('button', { name: 'Menu' }).click();
     await phone.getByRole('link', { name: 'All exhibitions' }).click();

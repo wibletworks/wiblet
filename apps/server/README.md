@@ -129,12 +129,12 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create` and start commands above, and uses the real Workbench in Chromium:
+`test:journey` runs the fixture, `allow-create`, `add-choices` and start commands above, and uses the real Workbench in Chromium:
 
-1. It is refused with a wrong password, signs in, creates two exhibitions and edits both. Leaving one straight after an edit waits for the save.
+1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and description of the cover. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
 3. It starts both again. Each exhibition is as it was stored, and the kept change doesn't appear in the other one. Reopening the first one brings the kept change back and saves it once.
-4. A new browser at phone width shows each exhibition's own page.
+4. A new browser at phone width shows each exhibition's own page and cover.
 5. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
 6. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
 
