@@ -23,6 +23,10 @@ DECLARE
   prior edits%ROWTYPE;
   latest bigint;
 BEGIN
+  -- A snapshot older than the lock would miss that commit and fail on a duplicate revision.
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'save_edit requires READ COMMITTED';
+  END IF;
   IF editor IS NULL OR editor = '' OR attempt IS NULL OR attempt = '' OR base IS NULL
      OR value IS NULL OR jsonb_typeof(value) <> 'object' THEN
     RETURN 'invalid';

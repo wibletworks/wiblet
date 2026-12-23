@@ -123,6 +123,15 @@ test('a caller with another search path still reaches the installed tables', () 
   assert.equal(sql(`SELECT count(*) FROM ${other}.edits`), '0');
 });
 
+test('a save refuses isolation levels that would hide the previous writer', () => {
+  sql("INSERT INTO drafts(id) VALUES ('isolation')");
+  for (const level of ['REPEATABLE READ', 'SERIALIZABLE']) {
+    assert.throws(() => sql(`BEGIN ISOLATION LEVEL ${level}; SELECT save_edit('isolation','jo','a',0,'{}'); COMMIT`),
+      /save_edit requires READ COMMITTED/);
+  }
+  assert.equal(sql("SELECT count(*) FROM edits WHERE draft='isolation'"), '0');
+});
+
 test('two first-time setups at once both succeed', { timeout: 40000 }, async t => {
   const fresh = schema + '_fresh';
   sql(`CREATE SCHEMA ${fresh}`);
