@@ -591,3 +591,21 @@ test('the page stops showing a hidden field even if the site can’t draw it aga
   }
   await close();
 });
+
+test('a replaced image never keeps the last image’s description, and going back brings it back', async () => {
+  const { page, frame, close } = await open();
+  const cell = page.locator('[data-field=cover]'), pick = cell.locator('select'), alt = cell.getByLabel('Description for people who can’t see it');
+  const first = await pick.inputValue(), words = await alt.inputValue();
+  assert.ok(words);
+  await pick.selectOption('river-banks');
+  assert.equal(await alt.inputValue(), '');
+  await cell.getByText('Describe this image for people who can’t see it.').waitFor();
+  await alt.fill('A green bank.'); await frame.locator('img[alt="A green bank."]').waitFor();
+  await pick.selectOption(first);
+  assert.equal(await alt.inputValue(), words);
+  await pick.selectOption('river-banks');
+  assert.equal(await alt.inputValue(), 'A green bank.');
+  await says(page, /Saved to draft/); await page.waitForTimeout(800); await says(page, /Saved to draft/);
+  assert.deepEqual((await stored()).at(-1)!.body.cover, { asset: 'river-banks', alt: 'A green bank.' });
+  await close();
+});
