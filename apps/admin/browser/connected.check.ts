@@ -551,6 +551,33 @@ test('two people choosing different artists are both named before either is kept
   await context.close();
 });
 
+/** Jo picks another cover with the keyboard while Kit’s different one is being stored. What a screen reader is told is read from the page’s accessibility tree; nobody has listened to it. */
+async function twoCovers() {
+  const at = await arriveWithChoices(), { page, cell } = at, tides = shelf!.get('e-1')!;
+  library!['e-1'] = { cover: [lines, red, river], artist: [alex, noor] };
+  await at.row('Tides').click(); await at.heading('Tides'); await at.draws(lines);
+  let n = 0;
+  const kit = async (cover: object) => { const now = tides.current('e-1'); const said = await tides.as('Kit').save({ draftId: 'e-1', operationId: `kit-${++n}`, baseRevision: now.revision, body: { ...now.body, cover } as any }); assert.equal(said.status, 'saved'); };
+  const both = page.getByRole('group', { name: 'Two values for Cover image' });
+  const at0 = () => page.evaluate(() => { const e = document.activeElement!; return e.getAttribute('aria-label') ?? (e.closest('[data-field]')?.getAttribute('data-field') ? `${e.tagName} in ${e.closest('[data-field]')!.getAttribute('data-field')}` : e.tagName); });
+  const race = async (cover: object = { asset: river.value, alt: 'A river' }) => {
+    tides.latency = 700; await at.pick.focus(); await page.keyboard.type(red.label.slice(0, 3)); assert.equal(await at.pick.inputValue(), red.value);
+    await page.waitForTimeout(100); tides.latency = 0; await kit(cover); await both.waitFor();
+  };
+  const alert = () => page.locator('.wb-strip[role=alert]').innerText();
+  return { ...at, cell, kit, both, race, alert, focusAt: at0, cover: () => (tides.current('e-1').body as any).cover, saves: () => tides.edits.get('e-1')?.length };
+}
+test('a cover conflict takes nothing from someone writing in another field', async () => {
+  const { page, race, both, alert, kit, pick, focusAt, context } = await twoCovers();
+  const words = page.getByRole('textbox', { name: 'Description', exact: true });
+  shelf!.get('e-1')!.latency = 700; await pick.selectOption(red.value); await words.focus(); await page.keyboard.press('Control+Home'); await page.keyboard.type('New ');
+  shelf!.get('e-1')!.latency = 0; await kit({ asset: river.value, alt: 'A river' }); await both.waitFor();
+  await page.keyboard.type('words. ');
+  assert.equal(await focusAt(), 'TEXTAREA in summary'); assert.match(await words.inputValue(), /^New words\. Forty/);
+  await page.locator('.wb-strip').getByText(/Cover image/).waitFor(); assert.match(await alert(), /Two values/);
+  assert.ok(race); await context.close();
+});
+
 test('an exhibition opened during an outage comes back with its lists, with nothing to press', async () => {
   const { page, row, heading, cell, artistCell, draws, named, context } = await arriveWithChoices();
   shelf!.get('e-1')!.offline = true; choicesSay = 503;

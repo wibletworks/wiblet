@@ -143,7 +143,7 @@ export function RecordEditor(p: RecordEditorProps) {
         </div>}
         {ready && p.actions && <div className="wb-wide">{p.actions}</div>}
       </div>
-      {status.tone === 'stop' && <div className="wb-strip" role="alert"><p><strong>{status.short}.</strong> {status.detail}</p>
+      {status.tone === 'stop' && <div className="wb-strip" role="alert"><p><strong>{status.short}.</strong> {status.detail}{state.phase === 'conflict' && ` Find them in ${label(Object.keys(state.conflicts))}.`}</p>
         {status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}</div>}
       {state.lostCopy && <div className="wb-strip" role="alert"><p><strong>Some earlier work couldn’t be restored.</strong> This browser kept unsaved changes from your last visit, but the copy is damaged. Check the fields you were working on.</p>
         <button type="button" className="wb-button" onClick={() => session.dismissLostCopy()}>OK</button></div>}
