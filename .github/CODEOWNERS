@@ -1,0 +1,7 @@
+# Protect every workflow, including any new job that could reuse a required name.
+/.github/ @qubered
+/tools/check_docs.py @qubered
+/tools/test_check_docs.py @qubered
+/CONTRIBUTING.md @qubered
+/AGENTS.md @qubered
+/CLAUDE.md @qubered
