@@ -48,7 +48,7 @@ const SETTLE_MS = 500;
 const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
 const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); return () => clearTimeout(t); };
 
-interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed'] }
+interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed']; /** The server refused this. Only the person may send it again. */ held?: boolean }
 
 /** Owns one draft’s unsent work. At most one save is outstanding, and its outcome is settled before the next. */
 export class DraftSession {
@@ -101,7 +101,9 @@ export class DraftSession {
       await this.#send();
       return this.refresh();
     }
-    this.#rebase(draft); this.#later(); this.#emit();
+    this.#rebase(draft);
+    if (kept.held && this.#dirty().length) this.#halt = 'read-only';
+    this.#later(); this.#emit();
   }
 
   edit(fieldId: string, value: Json): void {
@@ -197,12 +199,18 @@ export class DraftSession {
     } else if (result?.status === 'missing') {
       this.#halt = 'missing';
       this.#done();
+    } else if (result?.status === 'denied') {
+      // Settled: it was refused. Never repeat it, whatever the read below says.
+      this.#halt = 'read-only';
+      this.#done(); this.#persist();
+      const draft = await this.#read();
+      if (this.#closed || !draft || this.#inflight) return;
+      if (draft !== 'unknown') this.#rebase(draft);
     } else if (result) {
-      // Stale, mismatched or denied: nothing was written. Find out what is there, and whether we may still look.
+      // Stale or mismatched: nothing was written. Find out what is there, and whether we may still look.
       const draft = await this.#read();
       if (this.#closed || draft === null || this.#inflight !== op) return;
       if (draft === 'unknown') return this.#again();
-      if (result.status === 'denied') this.#halt = 'read-only';
       this.#done(); this.#rebase(draft);
       this.#later(this.#attempts ? backoff(this.#attempts) : 0);
       this.#attempts++;
@@ -272,7 +280,7 @@ export class DraftSession {
     try {
       if (!this.#inflight && !this.#dirty().length && !Object.keys(this.#typed).length) this.#o.recovery.clear(this.draftId);
       else {
-        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed };
+        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed, ...(this.#halt === 'read-only' ? { held: true } : {}) };
         this.#o.recovery.store(this.draftId, JSON.stringify(kept));
       }
       this.#kept = true;
