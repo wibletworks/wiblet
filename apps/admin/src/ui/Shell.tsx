@@ -9,12 +9,15 @@ export interface NavItem { label: string; href: string; count?: number; current?
 export interface ShellProps {
   site: { name: string; address: string };
   sections: { label: string; items: NavItem[] }[];
+  /** `role` is the second line under the name. */
   person: { name: string; role: string };
+  /** Below the person, such as a way to sign out. */
+  account?: React.ReactNode;
   status: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function Shell({ site, sections, person, status, children }: ShellProps) {
+export function Shell({ site, sections, person, account, status, children }: ShellProps) {
   const [menu, setMenu] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
@@ -30,7 +33,7 @@ export function Shell({ site, sections, person, status, children }: ShellProps) 
           <div key={s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
             <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
         </nav>
-        <p className="wb-person">{person.name}<span>{person.role}</span></p>
+        <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
       </aside>
       <main id="wb-main" tabIndex={-1}>{children}</main>
       <footer className="wb-status">{status}</footer>
