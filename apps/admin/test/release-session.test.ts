@@ -353,3 +353,23 @@ test('a refusal that arrives as access ends shows none of the server’s reason'
   assert.doesNotMatch(late.get().refusal ?? '', /private view/);
   assert.match(late.get().refusal ?? '', /approval wasn’t recorded/i);
 });
+
+test('a denial still counts when a later read got no answer', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let hold: Promise<void> | null = null, down = false;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, candidate: async id => {
+    if (down) throw new Error('offline');
+    const r = await gateway.candidate(id), wait = hold; hold = null; await wait; return r;
+  } });
+  let go = () => {};
+  hold = new Promise<void>(done => { go = done; });
+  site.access = false;
+  const slow = s.refresh();
+  down = true;
+  await s.refresh();
+  assert.equal(s.get().phase, 'ready', 'no answer takes nothing away');
+  go(); await slow;
+  assert.equal(s.get().phase, 'denied');
+  assert.equal(s.get().candidate, null);
+});
