@@ -274,12 +274,13 @@ export class DraftSession {
       if (draft !== 'unknown') this.#take(draft); // Another save may be out by now, and this can still hide a field.
       else if (this.#inflight) return;
       else if (!this.#halt) this.#base = { ...this.#base, readOnly: null }; // What we knew was wrong, and nothing has replaced it.
+      this.#later();
     } else if (result) {
       // Stale or mismatched: nothing was written. Find out what is there, and whether we may still look.
       const draft = await this.#read();
       if (this.#closed || draft === null) return;
       if (this.#inflight !== op) { // Another read ended this save. This one can still hide a field.
-        if (draft !== 'unknown' && this.#take(draft)) { this.#persist(); this.#emit(); }
+        if (draft !== 'unknown' && this.#take(draft)) { this.#later(); this.#persist(); this.#emit(); }
         return;
       }
       if (draft === 'unknown') return this.#again();
@@ -313,7 +314,7 @@ export class DraftSession {
       const locked = known.filter(f => !this.#may(f) || listed(draft)?.includes(f) !== false);
       if (turn <= this.#overlap && (known.length < Object.keys(draft.body).length || locked.some(f => listed(draft)?.includes(f) === false))) {
         const less = { ...draft, body: Object.fromEntries(known.map(f => [f, draft.body[f]!])), readOnly: locked };
-        if (this.#take(less)) { this.#persist(); this.#emit(); }
+        if (this.#take(less)) { this.#later(); this.#persist(); this.#emit(); }
         return this.#read();
       }
       this.#answered = turn; this.#overlap = this.#asked;

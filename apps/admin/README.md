@@ -58,7 +58,7 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 | Not in `body` | `none` | Never sends it. If it was visible before, its value and any unsent edit go from the screen and the device, and `withdrawn` names the field if there was one |
 | No `readOnly` at all | `read` for every field | The server didn’t say, so nothing can be changed |
 
-- An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date.
+- An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date. Once nothing is unsent, `held` ends and the next edit saves by itself.
 - **Save again** covers only what had been refused when it was pressed. If something is refused after that, the work waits for another press.
 - A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
 - If one of two such reads both hides a field and shows another, the hiding applies at once. The other field waits for the next read.
