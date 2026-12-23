@@ -303,6 +303,124 @@ test('buttons that disappear hand the keyboard on', async () => {
   await close();
 });
 
+/** What has the keyboard, by the name a person would hear. */
+const holding = (page: any) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute('aria-label') ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? (e === document.body ? 'BODY' : e.textContent); });
+/** Decides how each comparison is answered from here on, and says when one has been. */
+async function comparing(page: any) {
+  const how = { fail: false, denied: false, wait: 0 };
+  await page.route('**/api/release/compare', async (r: any) => {
+    const { fail, denied, wait } = { ...how };
+    if (wait) await new Promise(go => setTimeout(go, wait));
+    if (fail) return r.abort().catch(() => {});
+    return (denied ? r.fulfill({ contentType: 'application/json', body: 'null' }) : r.continue()).catch(() => {});
+  });
+  /** Press, wait for the answer, and give the screen a moment to do the wrong thing. */
+  const press = async (name: string, meanwhile?: () => Promise<void>) => {
+    const answered = Promise.race([page.waitForEvent('requestfailed', { predicate: (r: any) => r.url().endsWith('/compare') }), page.waitForResponse('**/api/release/compare')]);
+    await button(page, name).press('Enter');
+    await meanwhile?.();
+    await answered; await page.waitForTimeout(150);
+  };
+  return { how, press };
+}
+const elsewhere = (value: string) => example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value });
+
+test('Compare again keeps the keyboard until it works, and never takes it from someone who moved on', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  const { how, press } = await comparing(page);
+  how.fail = true;
+  await elsewhere('2027-05-01');
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  await press('Compare again');
+  assert.equal(await holding(page), 'Compare again', 'failed again');
+  how.wait = 700;
+  await press('Compare again');
+  assert.equal(await holding(page), 'Compare again', 'failed again, slowly');
+  const note = page.getByLabel(/Note for the reviewer/);
+  await press('Compare again', () => note.focus());
+  assert.match(await holding(page), /^Note for the reviewer/, 'failed after they moved on');
+  how.fail = false;
+  await press('Compare again', async () => { await note.focus(); await page.keyboard.type('Before'); });
+  await button(page, 'Compare again').waitFor({ state: 'detached' });
+  await page.keyboard.type(' Friday');
+  assert.equal(await note.inputValue(), 'Before Friday', 'worked after they moved on');
+
+  how.fail = true; how.wait = 0;
+  await elsewhere('2027-05-02');
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  how.fail = false; how.wait = 700;
+  await press('Compare again');
+  await button(page, 'Compare again').waitFor({ state: 'detached' });
+  assert.equal(await holding(page), 'Send for approval', 'worked, slowly');
+  await close();
+});
+
+test('Compare again hands the keyboard on when something else removes it', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  const { how, press } = await comparing(page);
+  how.fail = true;
+  await elsewhere('2027-05-01');
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  await button(page, 'Compare again').focus();
+  how.fail = false;
+  await elsewhere('2027-05-02');
+  await button(page, 'Compare again').waitFor({ state: 'detached', timeout: 9000 });
+  assert.equal(await holding(page), 'Send for approval', 'the list refreshed by itself');
+  how.fail = true;
+  await elsewhere('2027-05-03');
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  how.fail = false; how.denied = true;
+  await press('Compare again');
+  await page.getByText('You can’t compare with this destination.').waitFor();
+  assert.equal(await holding(page), 'Try again', 'access ended');
+  await close();
+});
+
+test('Try again keeps the keyboard until there is a list, then moves to it unless they left', async () => {
+  const { page, close } = await open();
+  const { how, press } = await comparing(page);
+  how.fail = true;
+  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  await button(page, 'Try again').waitFor();
+  await press('Try again');
+  assert.equal(await holding(page), 'Try again', 'failed again');
+  how.fail = false; how.wait = 700;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await holding(page), 'Choose what goes in', 'worked, slowly');
+
+  how.fail = true; how.wait = 0;
+  await page.reload();
+  await button(page, 'Try again').waitFor();
+  how.fail = false; how.wait = 700;
+  await press('Try again', () => page.getByRole('link', { name: 'Back to the draft' }).focus());
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await holding(page), 'Back to the draft', 'worked after they moved on');
+  await close();
+});
+
+test('Find out keeps the keyboard until it is answered', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.route('**/api/release/operation', async (r: any) => { await new Promise(go => setTimeout(go, 300)); await r.abort().catch(() => {}); });
+  await example('example/release-fault', { fault: 'stop-before-switch' });
+  await button(page, 'Send 1 change for approval').click();
+  await button(page, 'Find out').waitFor();
+  const failed = page.waitForEvent('requestfailed');
+  await button(page, 'Find out').press('Enter');
+  await failed; await page.waitForTimeout(150);
+  assert.equal(await holding(page), 'Find out', 'still unknown');
+  await page.unroute('**/api/release/operation');
+  await button(page, 'Find out').press('Enter');
+  await page.getByText(/The copy wasn’t made/).waitFor();
+  await page.waitForTimeout(150);
+  assert.equal(await holding(page), 'Send for approval', 'answered');
+  await close();
+});
+
 test('each tick that came off is named until it is dealt with, and so is a change with nothing to send', async () => {
   const { page, close } = await open();
   const notice = page.getByRole('status').filter({ hasText: 'after you ticked' });

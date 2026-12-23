@@ -127,7 +127,18 @@ There is no restore yet. To undo a release, correct the field and send that for 
 
 Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
 
-Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. An open calendar follows its field when the sheet scrolls or the window changes size. When a button on the review screen disappears because it was used, focus moves to the date it opened, the row it belongs to, or the sending section. Links in the bar above the page are at least 24px high, so they can be hit by touch.
+Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. An open calendar follows its field when the sheet scrolls or the window changes size. Links in the bar above the page are at least 24px high, so they can be hit by touch.
+
+**Keyboard focus on the review screen.** An answer may be slow, may fail, or may arrive because the list refreshed by itself. The rules hold for all three:
+
+| Control | While waiting, or if it fails | When it goes away |
+| --- | --- | --- |
+| **Compare again** | Keeps focus | The **Send for approval** section, or **Try again** if access has ended |
+| **Try again** | Keeps focus | The heading **Choose what goes in** |
+| **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
+| **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
+
+Someone who has moved to another control, or clicked elsewhere, stays where they are. In `ReviewChanges.tsx` a control that can vanish this way carries `data-keep`. Focus moves only if that control is removed while it has the keyboard, never because a request ended, so add the mark to any new one. While it works, use `aria-disabled`: `disabled` drops focus in Chromium.
 
 ## Check it in a browser
 

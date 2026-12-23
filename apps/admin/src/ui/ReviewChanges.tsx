@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
@@ -68,8 +68,23 @@ export function ReviewChanges(p: ReviewChangesProps) {
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
 
-  const sending = useRef<HTMLElement>(null);
-  const compareAgain = async () => { await compare(); if (here.current && seen.current) sending.current?.focus(); };
+  // Controls marked `data-keep` come and go with answers nobody can time. If one is removed while it has the keyboard,
+  // hand the keyboard to its replacement or to what it led to. If they had already moved on, leave them there.
+  const root = useRef<HTMLDivElement>(null), held = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const was = held.current;
+    if (!was || was.isConnected) return;
+    held.current = null;
+    if (document.activeElement !== document.body) return;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+    (find(`[data-keep="${was.dataset.keep}"]`) ?? find(was.dataset.start === undefined ? '[data-sending]' : '.wb-heading') ?? find('.wb-loading'))?.focus();
+  });
+  const watch = {
+    ref: root,
+    onFocus: (e: React.FocusEvent<HTMLElement>) => { held.current = e.target.dataset.keep ? e.target : null; },
+    // Switching windows also blurs, but the control is still the one they come back to.
+    onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; },
+  };
 
   const settle = async (operationId: string) => {
     setBusy(true);
@@ -90,8 +105,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
 
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
   // Shown wherever the screen has got to: an open question matters more than the list.
-  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" disabled={busy} onClick={() => void settle(lost)}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
+  const start = !comparison || !picks ? '' : undefined;
+  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-start={start} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
+  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1} data-keep="loading" data-start="">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" data-start="" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
@@ -114,11 +130,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
   return (
-    <div className="wb-release">
+    <div className="wb-release" {...watch}>
       {heading}
       <div className="wb-columns">
         <div className="wb-main">
-          <h2 className="wb-heading">Choose what goes in</h2>
+          <h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2>
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
           <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => `${d.recordTitle}: ${label(d.fieldId)}`).join(', ')}. Look again and tick what should go.</p>}
             {missing.length > 0 && <p>{missing.map(label).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
@@ -136,10 +152,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
             return <li key={keyOf(c)}><strong>{label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
           })}</ul> : <p>Nothing yet.</p>}</section>
           <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{d.recordTitle}: {label(d.fieldId)}{d.changedBy && <span> by {d.changedBy}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
-          <section ref={sending} tabIndex={-1} aria-label="Send for approval">
+          <section data-sending="" tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" onClick={() => void compareAgain()}>Compare again</button></div>}
+            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
