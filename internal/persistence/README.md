@@ -233,6 +233,8 @@ The race test keeps two `psql` connections open. The winner saves inside an unco
 | Loser reconciles and retries the same operation at base 1 | `2`, and `2` again if repeated |
 | Loser resends that operation at base 0 | `mismatch`, because its receipt now records base 1 |
 
+A second test races two first saves of a draft with declared fields through `save_draft`. The one that waited is `stale` at base 0, then saves at base 1. Both people's fields are kept, and the winner's retry still returns `1`.
+
 A `stale` reply leaves no receipt, so a client keeps its unsaved body and may reuse the operation ID at the new base. This covers two connections on one server, not multiple management processes or a crash during commit.
 
 ## Changing the test harness

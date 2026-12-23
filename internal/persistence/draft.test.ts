@@ -757,6 +757,23 @@ test('the first save of a new draft keeps to the same access and retry rules', {
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '2');
 });
 
+test('two people making the first save at once get one save and one stale reply', { timeout: 40000 }, async t => {
+  const id = declare('first-race', 'spring', ['title', 'opens', 'fee']);
+  for (const who of ['ed', 'jo']) for (const action of ['read', 'save'] as const) allow(who, 'first-race', 'spring', action, ['title', 'opens']);
+  const [one, two] = [openSession(t), openSession(t)];
+  const [onePid, twoPid] = [await one.ask('SELECT pg_backend_pid()'), await two.ask('SELECT pg_backend_pid()')];
+  const save = (who: string, base: number, body: Body) => `SELECT save_draft('first-race','spring','${who}','a',${base},'${JSON.stringify(body)}')`;
+  assert.equal(await one.ask(`BEGIN; ${save('ed', 0, { title: 'Tides', opens: null })}`), '1');
+  const waiting = two.ask(save('jo', 0, { title: null, opens: '2027-02-05' }));
+  waiting.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(twoPid, onePid);
+  await one.ask("COMMIT; SELECT 'done'");
+  assert.equal(await waiting, 'stale');
+  assert.equal(await two.ask(save('jo', 1, { title: 'Tides', opens: '2027-02-05' })), '2');
+  assert.equal(await one.ask(save('ed', 0, { title: 'Tides', opens: null })), '1');
+  assert.deepEqual(JSON.parse(sql(`SELECT body FROM read_draft('${id}')`)), { title: 'Tides', opens: '2027-02-05', fee: null });
+});
+
 test('declared fields are fixed at creation and leave other drafts alone', () => {
   const plain = sql("SELECT create_draft('declare-north','plain')");
   const id = declare('declare-north', 'spring', ['title', 'fee']);
