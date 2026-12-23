@@ -1,15 +1,25 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
--- Apply this whole file in one transaction. It creates what is absent and never alters a table.
--- The functions always use the schema current here, whatever their caller's search_path.
-DO $$ BEGIN
+-- One statement, so it applies completely or not at all, with or without a transaction around it.
+-- It creates what is absent and never alters a table.
+DO $setup$
+DECLARE
+  home text := current_schema();
+BEGIN
+  -- current_schema() skips names it cannot use, so accept it only when it is the one name given.
+  IF home IS NULL OR starts_with(home, 'pg_')
+     OR current_setting('search_path') <> quote_ident(home) THEN
+    RAISE EXCEPTION 'draft setup needs search_path to name one existing schema, not %',
+      quote_literal(current_setting('search_path'));
+  END IF;
   -- IF NOT EXISTS alone can still fail when two first-time setups overlap.
   PERFORM pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
-  -- List pg_temp last, or a caller's temporary table could stand in for a real one.
-  PERFORM set_config('search_path', quote_ident(current_schema()) || ', pg_temp', true);
-END $$;
-CREATE TABLE IF NOT EXISTS drafts (id text PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS edits (
-  draft text NOT NULL REFERENCES drafts(id),
+
+  -- %1$I is the schema. Name it on every table: an unqualified name can fall back to a caller's
+  -- temporary table, and a save acknowledged from there vanishes with the session.
+  EXECUTE format($sql$
+CREATE TABLE IF NOT EXISTS %1$I.drafts (id text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS %1$I.edits (
+  draft text NOT NULL REFERENCES %1$I.drafts(id),
   revision bigint NOT NULL CHECK (revision > 0),
   actor text NOT NULL,
   operation text NOT NULL,
@@ -19,10 +29,10 @@ CREATE TABLE IF NOT EXISTS edits (
 );
 
 -- At READ COMMITTED the statement following the lock sees the previous writer's commit.
-CREATE OR REPLACE FUNCTION save_edit(target text, editor text, attempt text, base bigint, value jsonb)
-RETURNS text LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+CREATE OR REPLACE FUNCTION %1$I.save_edit(target text, editor text, attempt text, base bigint, value jsonb)
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  prior edits%ROWTYPE;
+  prior record;
   latest bigint;
 BEGIN
   -- A snapshot older than the lock would miss that commit and fail on a duplicate revision.
@@ -33,32 +43,35 @@ BEGIN
      OR value IS NULL OR jsonb_typeof(value) <> 'object' THEN
     RETURN 'invalid';
   END IF;
-  PERFORM 1 FROM drafts WHERE id = target FOR UPDATE;
+  PERFORM 1 FROM %1$I.drafts WHERE id = target FOR UPDATE;
   IF NOT FOUND THEN RETURN 'missing'; END IF;
 
   -- The edit itself is the receipt. Match before checking freshness, even after later edits.
-  SELECT * INTO prior FROM edits
+  SELECT revision, body INTO prior FROM %1$I.edits
     WHERE draft = target AND actor = editor AND operation = attempt;
   IF FOUND THEN
     IF prior.revision - 1 <> base OR prior.body <> value THEN RETURN 'mismatch'; END IF;
     RETURN prior.revision::text;
   END IF;
 
-  SELECT coalesce(max(revision), 0) INTO latest FROM edits WHERE draft = target;
+  SELECT coalesce(max(revision), 0) INTO latest FROM %1$I.edits WHERE draft = target;
   IF latest <> base THEN RETURN 'stale'; END IF;
-  INSERT INTO edits (draft, revision, actor, operation, body)
+  INSERT INTO %1$I.edits (draft, revision, actor, operation, body)
     VALUES (target, latest + 1, editor, attempt, value);
   RETURN (latest + 1)::text;
 END;
-$$;
+$fn$;
 
 -- No row: no such draft. Revision 0 with a null body: nothing saved yet.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
-CREATE OR REPLACE FUNCTION read_draft(target text)
-RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path FROM CURRENT AS $$
+CREATE OR REPLACE FUNCTION %1$I.read_draft(target text)
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT coalesce(latest.revision, 0), latest.body
-  FROM drafts LEFT JOIN LATERAL (
-    SELECT e.revision, e.body FROM edits e WHERE e.draft = drafts.id ORDER BY e.revision DESC LIMIT 1
+  FROM %1$I.drafts d LEFT JOIN LATERAL (
+    SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
   ) latest ON true
-  WHERE drafts.id = target;
-$$;
+  WHERE d.id = target;
+$fn$;
+$sql$, home);
+END;
+$setup$;

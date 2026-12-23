@@ -23,6 +23,10 @@ function compose(...args: string[]) {
 function sql(statement: string) {
   return compose(...psql, '-c', statement).trim();
 }
+// Like psql -f: every statement commits by itself.
+function script(statements: string) {
+  return execFileSync('docker', [...composeArgs, ...psql], { encoding: 'utf8', timeout: 60000, input: statements }).trim();
+}
 
 // One live connection. Statements go through stdin: psql -c sends its whole string as one
 // message, and PostgreSQL may hold every reply until the last statement in it finishes.
@@ -134,6 +138,45 @@ test('a save refuses isolation levels that would hide the previous writer', () =
       /save_edit requires READ COMMITTED/);
   }
   assert.equal(sql("SELECT count(*) FROM edits WHERE draft='isolation'"), '0');
+});
+
+test('setup refuses unless its one named schema exists', () => {
+  const other = schema + '_refused';
+  sql(`CREATE SCHEMA ${other}`);
+  // RESET would return to the schema in PGOPTIONS, so a silent fallback would land in this run's tables.
+  for (const path of [`''`, 'absent_schema', `absent_schema, ${other}`, `${other}, absent_schema`, 'pg_temp']) {
+    assert.throws(() => script(`SET search_path TO ${path}; ${setup}`), /draft setup needs search_path/, path);
+  }
+  // A temporary schema has a real name too, once something is in it.
+  assert.throws(() => script(`CREATE TEMP TABLE drafts (id text);
+    SELECT set_config('search_path', pg_my_temp_schema()::regnamespace::text, false); ${setup}`), /draft setup needs search_path/);
+  assert.equal(sql(`SELECT count(*) FROM pg_class WHERE relnamespace = '${other}'::regnamespace`), '0');
+});
+
+test('setup is all or nothing even when run statement by statement', () => {
+  const failed = schema + '_failed';
+  script(`CREATE SCHEMA ${failed}; CREATE FUNCTION ${failed}.read_draft(target text) RETURNS integer LANGUAGE sql AS 'SELECT 1';`);
+  assert.throws(() => script(`SET search_path TO ${failed}; ${setup}`), /cannot change return type/);
+  assert.equal(sql(`SELECT count(*) FROM pg_class WHERE relnamespace = '${failed}'::regnamespace`), '0');
+
+  const applied = schema + '_applied';
+  script(`CREATE SCHEMA ${applied}; SET search_path TO ${applied}; ${setup} INSERT INTO drafts VALUES ('d');`);
+  assert.equal(script(`CREATE TEMP TABLE drafts AS SELECT 'd'::text AS id; CREATE TEMP TABLE edits (LIKE ${applied}.edits);
+    SELECT ${applied}.save_edit('d','jo','a',0,'{}');`), '1');
+  assert.equal(sql(`SELECT count(*) FROM ${applied}.edits`), '1');
+});
+
+test('a save fails rather than using temporary tables when its schema is gone', () => {
+  const old = schema + '_old';
+  const renamed = schema + '_renamed';
+  sql(`CREATE SCHEMA ${old}; SET search_path TO ${old}; ${setup}; INSERT INTO drafts(id) VALUES ('d')`);
+  sql(`ALTER SCHEMA ${old} RENAME TO ${renamed}`);
+  const decoy = `CREATE TEMP TABLE drafts AS SELECT 'd'::text AS id; CREATE TEMP TABLE edits (LIKE ${renamed}.edits);`;
+  assert.throws(() => sql(`${decoy} SELECT ${renamed}.save_edit('d','jo','a',0,'{}')`), /does not exist/);
+  assert.throws(() => sql(`${decoy} SELECT * FROM ${renamed}.read_draft('d')`), /does not exist/);
+  // Setup under the new name restores saving without touching the draft.
+  sql(`SET search_path TO ${renamed}; ${setup}`);
+  assert.equal(sql(`${decoy} SELECT ${renamed}.save_edit('d','jo','a',0,'{}')`), '1');
 });
 
 test('two first-time setups at once both succeed', { timeout: 40000 }, async t => {

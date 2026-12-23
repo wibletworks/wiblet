@@ -33,9 +33,22 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Repeatable setup
 
-Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces the function bodies with those in the file. A changed return type is refused and the whole setup rolls back; that also needs a migration. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
+Create the schema first, then set `search_path` to that one name and apply `draft.sql`:
 
-The functions remember that schema by name, so a caller with a different path still reaches these tables and not others with the same names, including temporary ones. If you rename the schema or restore it under another name, run setup there before saving. Such a caller must name the schema when calling, for example `SELECT gallery.save_edit(...)`.
+```sh
+psql -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA gallery' -c 'SET search_path TO gallery' -f internal/persistence/draft.sql
+```
+
+The file is one SQL statement, so it applies completely or not at all. It needs no surrounding transaction. Applying it again keeps existing edits and replaces the function bodies with those in the file. A changed return type is refused and nothing changes; that needs a migration. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
+
+| Setup says | Do this |
+| --- | --- |
+| `draft setup needs search_path to name one existing schema` | The path is empty, lists more than one schema, is temporary, or names a schema that is absent or not usable by this role. Nothing was created. Correct the path or create the schema. Setup never picks another schema for you. |
+| `relation "drafts" already exists, skipping` | Normal on a repeat. |
+
+The functions name their schema on every table. A caller's own `search_path` or temporary tables cannot redirect a save. Such a caller must name the schema when calling, for example `SELECT gallery.save_edit(...)`.
+
+If the schema is renamed or restored under another name, reads and saves fail with `does not exist` until you run setup there. Nothing is saved or acknowledged meanwhile, and existing drafts are kept.
 
 This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
 
