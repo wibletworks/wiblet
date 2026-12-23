@@ -37,8 +37,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [stale, setStale] = useState<{ why: 'no-answer' | 'no-access'; again: number; silent: boolean } | null>(null);
   /** Someone pressed a button and is waiting. The answer they get must differ from the last, or a screen reader says nothing. */
   const [trying, setTrying] = useState(false);
-  /** A request was refused, so the list is being read again. Nothing is sent from the old one meanwhile. */
-  const [rereading, setRereading] = useState(false);
+  /** The latest comparison hasn’t answered, so what is shown may be old. Nothing is sent from it meanwhile. */
+  const [waiting, setWaiting] = useState(true);
   const asked = useRef(0), pressed = useRef(false);
   /** The latest question that got a real answer, and the latest one already out when access was last refused. */
   const answered = useRef(0), refusedAt = useRef(0);
@@ -63,6 +63,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
 
   const compare = useCallback(async (): Promise<void> => {
     const turn = ++asked.current;
+    setWaiting(true);
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
     const latest = turn === asked.current;
     // A later question is out, so this answer is old. A denial still counts, unless a later question has been answered.
@@ -72,7 +73,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (next !== undefined) answered.current = turn;
     if (next === null) refusedAt.current = asked.current;
     const theirs = latest && pressed.current;
-    if (latest) { pressed.current = false; setTrying(false); setRereading(false); }
+    if (latest) { pressed.current = false; setTrying(false); setWaiting(false); }
     if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
       return setStale(was => {
@@ -101,7 +102,6 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (carried.untick.length) setUnticked(u => [...u.filter(d => !carried.untick.some(x => keyOf(x) === keyOf(d))), ...carried.untick]);
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
-  const reread = () => { setRereading(true); void compare(); };
   const compareAgain = () => { pressed.current = true; setTrying(true); void compare(); };
   const refused = stale?.why === 'no-access' && 'You can’t compare with this destination.';
   const why = trying ? [refused, 'Comparing again…'].filter(Boolean).join(' ') : stale && [
@@ -133,7 +133,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
     if (r?.status === 'applied') { forget(); return p.onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return reread(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return void compare(); }
     setLost(operationId);
   };
   useEffect(() => {
@@ -155,7 +155,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
-  const cannotSend = busy || rereading || !!stale || unfinished || problems.length > 0;
+  const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
@@ -169,7 +169,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (r.status === 'frozen') return p.onFrozen(r.candidateId);
     if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
     else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
-    reread(); // Either way what is shown may be old, or no longer theirs to see.
+    void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
@@ -204,7 +204,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
-            <p id={problemsId} className="wb-small">{rereading ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
+            <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
           </section>
         </aside>
       </div>
