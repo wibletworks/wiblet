@@ -38,6 +38,7 @@ test('correct only the date, have it approved and publish it to the test site', 
   assert.match(await frame.locator('.text').innerText(), /one for each day/, 'the fixed copy keeps the served description');
   const fixed = await page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Fixed copy' }) }).innerText();
   assert.match(fixed, /Fri 5 Feb 2027 → Fri 12 Feb 2027[\s\S]*2 other draft changes are left out/);
+  assert.match(await page.getByRole('complementary', { name: 'What this copy contains' }).innerText(), /Review rules p1/, 'an approval covers the rules, so they are shown');
   await shot(page, 'copy');
   await button(page, 'Approve this copy for Test site').press('Enter');
   await status(page, 'Approved, not published');

@@ -76,7 +76,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
           })}</ul></section>
           <section><h2>{c.pages.length === 1 ? '1 page changes' : `${c.pages.length} pages change`}</h2><ul>{c.pages.map(l => <li key={l.path}>{l.label} <code>{l.path}</code></li>)}</ul></section>
           <section><h2>Left out</h2>{c.leftOut.length ? <><ul>{c.leftOut.map(l => <li key={`${l.recordId}.${l.fieldId}`}>{l.recordTitle}: {label(l.fieldId)}{l.changedBy && <span>by {l.changedBy}</span>}</li>)}</ul><p className="wb-small">Still in the draft.</p></> : <p>The draft had no other changes.</p>}</section>
-          <section><h2>Exact copy</h2><p>Goes to {place}, replacing {c.base.releaseId}.</p><details><summary>Fingerprint</summary><code className="wb-digest">{c.digest}</code></details></section>
+          <section><h2>Exact copy</h2><p>Goes to {place}, replacing {c.base.releaseId}. Review rules {c.policyVersion}.</p><details><summary>Fingerprint</summary><code className="wb-digest">{c.digest}</code></details></section>
         </aside>}
       </div>
     </div>
