@@ -197,7 +197,7 @@ function Choice({ field, mine, theirs, by, phase, kept, onRead, onKeep }: { fiel
   const said = news === 'moved' ? `${name} changed this again. The draft now has ${showValue(field, theirs)}.`
     : news === 'asking' ? 'Asking again…' : news === 'unanswered' && retry ? `Still no answer.${kept ? ' Your change is safe.' : ''}`
       : news === 'named' && !unnamed ? `These can be shown now. Yours is ${showValue(field, mine)}. The draft has ${showValue(field, theirs)}.` : '';
-  useEffect(() => { if (!retry) setNews(n => n === 'unanswered' ? null : n); }, [retry]); // It has answered since.
+  useEffect(() => { if (!retry) setNews(n => n === 'unanswered' ? null : n); }, [retry, news]); // It has answered, to this question or a later one.
   const group = useRef<HTMLDivElement>(null), onRetry = useRef(false);
   useLayoutEffect(() => { if (!retry && onRetry.current && document.activeElement === document.body) group.current?.focus(); if (!retry) onRetry.current = false; }, [retry]);
   // The group takes focus, not a button: a key meant for the control it replaced must not choose.
