@@ -1,0 +1,207 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { example, open, says, shot, visit } from './open.ts';
+
+const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
+const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const status = (page: any, text: string) => page.getByRole('heading', { level: 2, name: text }).waitFor();
+const be = async (page: any, name: string) => { await example('example/actor', { name }); await page.reload(); };
+/** Correct the date, send only that, and end on the fixed copy as Kit. */
+async function toCopy(page: any) {
+  await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
+  await says(page, /Saved to draft/);
+  await button(page, 'Review just this change').click();
+  await button(page, 'Send 1 change for approval').click();
+  await status(page, 'Waiting for approval');
+  await be(page, 'Kit');
+  await status(page, 'Waiting for approval');
+}
+
+test('correct only the date, have it approved and publish it to the test site', async () => {
+  const { page, frame, errors, close } = await open();
+  await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
+  await says(page, /Saved to draft/);
+  await button(page, 'Review just this change').click();
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), true);
+  assert.equal(await page.getByRole('checkbox', { name: 'Cover image' }).isChecked(), false);
+  assert.match(await page.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image\s*by Tom[\s\S]*Description\s*by Ana/);
+  await shot(page, 'review');
+  await button(page, 'Send 1 change for approval').click();
+  await status(page, 'Waiting for approval');
+  assert.equal(await button(page, /^Approve/).count(), 0, 'an editor isn’t offered approval');
+  await page.getByText('A reviewer needs to approve this.').waitFor();
+  assert.match(await visit('/exhibitions/tides'), /5 February/);
+
+  await be(page, 'Kit');
+  await frame.getByText('12 February').waitFor();
+  assert.match(await frame.locator('.text').innerText(), /one for each day/, 'the fixed copy keeps the served description');
+  const fixed = await page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Fixed copy' }) }).innerText();
+  assert.match(fixed, /Fri 5 Feb 2027 → Fri 12 Feb 2027[\s\S]*2 other draft changes are left out/);
+  await shot(page, 'copy');
+  await button(page, 'Approve this copy for Test site').press('Enter');
+  await status(page, 'Approved, not published');
+  assert.match(await visit('/exhibitions/tides'), /5 February/, 'approval publishes nothing');
+  await button(page, 'Publish to Test site').press('Enter');
+  await status(page, 'Published and checked');
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2', 'focus lands on the result');
+  await shot(page, 'published');
+
+  for (const path of ['/', '/exhibitions', '/exhibitions/tides']) assert.match(await visit(path), /12 February/, path);
+  const html = await visit('/exhibitions/tides');
+  assert.match(html, /one for each day/);
+  assert.doesNotMatch(html, /still being decided|red sea|data-wb/);
+  assert.match(await visit('/exhibitions/banks'), /5 February/);
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await frame.getByText('still being decided').waitFor();
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('a lost publish reply is looked up and sent once', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  let sent = 0;
+  page.on('request', (r: any) => { if (r.url().endsWith('/activate')) sent++; });
+  await example('example/release-fault', { fault: 'lose-reply' });
+  await button(page, 'Publish to Test site').click();
+  await status(page, 'Published and checked');
+  assert.equal(sent, 1);
+  await close();
+});
+
+test('an unknown outcome survives a reload and is settled before anything else', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  await example('example/release-fault', { fault: 'lose-reply' });
+  await page.route('**/api/release/operation', (r: any) => r.abort());
+  await button(page, 'Publish to Test site').click();
+  await status(page, 'Don’t know if it was published');
+  assert.equal(await button(page, /^Publish/).count(), 0);
+  await shot(page, 'unknown');
+  await page.reload();
+  await status(page, 'Don’t know if it was published');
+  await page.unroute('**/api/release/operation');
+  await button(page, 'Find out').click();
+  await status(page, 'Published and checked');
+  await close();
+});
+
+test('stopping before the switch leaves the site alone and says so', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  await example('example/release-fault', { fault: 'stop-before-switch' });
+  await button(page, 'Publish to Test site').click();
+  await page.getByRole('alert').getByText(/wasn’t published/).waitFor();
+  assert.match(await visit('/exhibitions/tides'), /5 February/);
+  await button(page, 'Publish to Test site').waitFor();
+  await close();
+});
+
+test('a page that didn’t change is named, and checking again is the only offer', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  await example('example/stuck', { path: '/exhibitions' });
+  await button(page, 'Publish to Test site').click();
+  await status(page, 'Published, but a page doesn’t match');
+  await page.getByText(/The switch did happen/).waitFor();
+  await shot(page, 'mismatch');
+  assert.equal(await button(page, /^Publish/).count(), 0);
+  await example('example/stuck', {});
+  await button(page, 'Check again').click();
+  await status(page, 'Published and checked');
+  await close();
+});
+
+test('a different date can go out while the draft keeps its own, and the clash is raised later', async () => {
+  const { page, frame, close } = await open();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await page.reload();
+  await frame.getByText('19 February').waitFor();
+  await opens(page).click();
+  await button(page, 'Review just this change').click();
+  await button(page, /Send a different date/).click();
+  await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 fe');
+  assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
+  await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 feb'); await page.keyboard.press('Enter');
+  await page.getByText('The draft keeps Fri 19 Feb 2027.').waitFor();
+  await shot(page, 'three-values');
+  await button(page, 'Send 1 change for approval').click();
+  await status(page, 'Waiting for approval');
+  await be(page, 'Kit');
+  await button(page, /^Approve/).click(); await button(page, 'Publish to Test site').click();
+  await status(page, 'Published and checked');
+  assert.match(await visit('/exhibitions/tides'), /12 February/);
+
+  await page.getByRole('link', { name: 'Review changes' }).click();
+  await page.getByRole('checkbox', { name: 'Opens' }).check();
+  await page.getByText(/Choose which one goes out/).first().waitFor();
+  assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
+  await page.getByRole('radio', { name: 'Replace it with Fri 19 Feb 2027' }).check();
+  assert.equal(await button(page, 'Send 1 change for approval').isEnabled(), true);
+  await close();
+});
+
+test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
+  const { page, close } = await open();
+  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  assert.equal(await button(page, 'Send 1 change for approval').isEnabled(), true);
+  await page.getByRole('checkbox', { name: 'Cover image' }).check();
+  await page.getByText(/whole drawing visible/).first().waitFor();
+  assert.equal(await button(page, 'Send 2 changes for approval').isDisabled(), true);
+  await close();
+});
+
+test('a copy overtaken by another release can only be started again', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  const first = page.url();
+  // Another person releases the description while this copy waits.
+  const { serving, differences } = await example('api/release/compare', { recordId: 'tides', destinationId: 'test' });
+  const other = await example('api/release/freeze', { operationId: 'x1', destinationId: 'test', expectedGeneration: serving.generation, note: '', changes: differences.filter((d: any) => d.fieldId === 'summary').map((d: any) => ({ recordId: 'tides', fieldId: 'summary', value: d.draft })) });
+  const { candidate } = await example('api/release/candidate', { candidateId: other.candidateId });
+  await example('example/actor', { name: 'Kit' });
+  // The site asks for someone who didn't contribute; Ana wrote the text and Kit prepared this copy, so use the rule for a solo owner.
+  await example('example/independent', { on: false });
+  const intent = { candidateId: candidate.id, digest: candidate.digest, destinationId: 'test', expectedGeneration: 1, policyVersion: candidate.policyVersion };
+  assert.equal((await example('api/release/approve', { ...intent, operationId: 'x2' })).status, 'applied');
+  assert.equal((await example('api/release/activate', { ...intent, operationId: 'x3' })).status, 'applied');
+
+  await button(page, 'Publish to Test site').click();
+  await page.getByRole('alert').getByText(/has moved on to t-2/).waitFor();
+  await status(page, 'Out of date');
+  assert.match(await visit('/exhibitions/tides'), /5 February/);
+  await shot(page, 'out-of-date');
+  await button(page, 'Start again from t-2').click();
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), true);
+  await button(page, 'Send 1 change for approval').click();
+  await status(page, 'Waiting for approval');
+  assert.notEqual(page.url(), first);
+  await close();
+});
+
+for (const width of [390, 320]) {
+  test(`review and release fit ${width}px`, async () => {
+    const { page, frame, close } = await open({ width, height: 844 }, { hasTouch: true, isMobile: true });
+    await frame.locator('[data-wb-occurrence^="dates:"]').tap();
+    await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
+    await says(page, /Saved to draft, r3/);
+    await button(page, 'Review just this change').tap();
+    const fits = async () => assert.ok(await page.evaluate(() => { const c = document.querySelector('.wb-columns')!; return document.documentElement.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth; }));
+    await button(page, 'Send 1 change for approval').scrollIntoViewIfNeeded();
+    await fits(); await shot(page, `review-${width}`);
+    await button(page, 'Send 1 change for approval').tap(); await status(page, 'Waiting for approval');
+    await be(page, 'Kit');
+    await button(page, /^Approve/).tap();
+    await status(page, 'Approved, not published');
+    await fits(); await shot(page, `copy-${width}`);
+    await close();
+  });
+}

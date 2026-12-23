@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { Body, RecordSchema } from '../contracts.ts';
+import { compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
+import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
+import { DateField } from './DateField.tsx';
+import { showValue } from './FieldSheet.tsx';
+
+export interface ReviewChangesProps {
+  recordId: string;
+  destinationId: string;
+  schema: RecordSchema;
+  gateway: ReleaseGateway;
+  /** Changes to tick at the start. Usually one field, or the contents of a copy being rebuilt. */
+  initial: { recordId: string; fieldId: string; value?: Change['value'] }[];
+  unsettled: ComposeInput['unsettled'];
+  live: { [recordId: string]: Body };
+  /** Changes whenever the draft is saved, so the comparison is read again. */
+  draftRevision: number;
+  back: { label: string; href: string };
+  onFrozen(candidateId: string): void;
+  newId?: () => string;
+}
+
+export function ReviewChanges(p: ReviewChangesProps) {
+  const { gateway, recordId, destinationId, schema } = p;
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
+  const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState<string | null>(null);
+  const noteId = useId(), problemsId = useId();
+  const initial = useRef(p.initial);
+
+  const compare = useCallback(async () => {
+    const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
+    if (!next) return setTrouble(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now. Nothing has changed.');
+    setTrouble(null); setComparison(next);
+    setPicks(was => was ?? Object.fromEntries(initial.current.flatMap(i => {
+      const d = next.differences.find(x => keyOf(x) === keyOf(i));
+      return d ? [[keyOf(d), { value: i.value ?? d.draft }]] : [];
+    })));
+  }, [gateway, recordId, destinationId]);
+  useEffect(() => { void compare(); }, [compare, p.draftRevision]);
+
+  const settle = async (operationId: string) => {
+    setBusy(true);
+    const r = await gateway.operation(operationId).catch(() => null);
+    setBusy(false);
+    if (r?.status === 'applied') return p.onFrozen(r.candidateId);
+    if (r?.status === 'not-applied') { setLost(null); setTrouble('The copy wasn’t made. You can try again.'); return void compare(); }
+    setLost(operationId);
+  };
+
+  const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
+  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{trouble ?? 'Comparing with what is served now…'} {trouble && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
+
+  const place = comparison.destination.label;
+  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, live: p.live });
+  const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
+  const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
+  const set = (key: string, pick: Pick | null) => setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; });
+  const freeze = async () => {
+    const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
+    setBusy(true); setTrouble(null);
+    const r = await gateway.freeze(request).catch(() => null);
+    setBusy(false);
+    if (!r) return settle(request.operationId);
+    if (r.status === 'frozen') return p.onFrozen(r.candidateId);
+    setTrouble(r.status === 'changed' ? r.message : 'You don’t have permission to prepare a release.');
+    if (r.status === 'changed') void compare();
+  };
+  const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
+
+  return (
+    <div className="wb-release">
+      {heading}
+      <div className="wb-columns">
+        <div className="wb-main">
+          <h2 className="wb-heading">Choose what goes in</h2>
+          <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
+          {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
+          {records.map(id => {
+            const rows = comparison.differences.filter(d => d.recordId === id);
+            return <section key={id} aria-label={rows[0]!.recordTitle}><h3>{rows[0]!.recordTitle}</h3>
+              <ul className="wb-changes">{rows.map(d => <Row key={keyOf(d)} d={d} schema={schema} place={place} pick={picks[keyOf(d)] ?? null} set={x => set(keyOf(d), x)} disabled={busy || !!lost}
+                problems={problems.filter(x => x.key === keyOf(d)).map(x => x.message)} onTyping={on => setTyping(t => ({ ...t, [keyOf(d)]: on }))} />)}</ul></section>;
+          })}
+        </div>
+        <aside className="wb-rail" aria-label="This release">
+          <section><h2>Going to {place}</h2>{changes.length ? <ul>{changes.map(c => {
+            const f = schema.fields.find(x => x.id === c.fieldId)!;
+            return <li key={keyOf(c)}><strong>{label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
+          })}</ul> : <p>Nothing yet.</p>}</section>
+          <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{d.recordTitle}: {label(d.fieldId)}{d.changedBy && <span> by {d.changedBy}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
+          <section>
+            <label htmlFor={noteId}>Note for the reviewer (optional)</label>
+            <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
+            {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
+            {lost ? <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" disabled={busy} onClick={() => void settle(lost)}>Find out</button></div>
+              : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
+                {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
+            <p id={problemsId} className="wb-small">{unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d: Difference; schema: RecordSchema; place: string; pick: Pick | null; set(p: Pick | null): void; problems: string[]; disabled: boolean; onTyping(on: boolean): void }) {
+  const field = schema.fields.find(f => f.id === d.fieldId);
+  const id = useId(), valueId = useId();
+  const [other, setOther] = useState(false);
+  if (!field) return null;
+  const custom = pick && (other || JSON.stringify(pick.value) !== JSON.stringify(d.draft));
+  return (
+    <li data-picked={pick ? '' : undefined}>
+      <input id={id} type="checkbox" checked={!!pick} disabled={disabled} onChange={e => { set(e.currentTarget.checked ? { value: d.draft } : null); setOther(false); onTyping(false); }} />
+      <div>
+        <label htmlFor={id}>{field.label}</label>{d.changedBy && <span className="wb-small"> changed by {d.changedBy}</span>}
+        <dl>
+          <div><dt>{place} now</dt><dd>{showValue(field, d.live)}</dd></div>
+          <div><dt>Draft</dt><dd>{showValue(field, d.draft)}</dd></div>
+          {pick && custom && <div><dt>Going out</dt><dd><strong>{showValue(field, pick.value)}</strong></dd></div>}
+        </dl>
+        {pick && d.corrected && <fieldset disabled={disabled}><legend>{place} was corrected in {d.corrected.releaseId}, after this draft value was written.</legend>
+          <label><input type="radio" name={id} checked={false} onChange={() => { set(null); setOther(false); }} /> Leave {showValue(field, d.live)} on {place}</label>
+          <label><input type="radio" name={id} checked={!!pick.decided} onChange={() => set({ ...pick, decided: true })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
+        {pick && field.type === 'date' && (custom
+          ? <div className="wb-other"><span id={valueId}>Date to send out</span>
+              <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={onTyping} onCommit={value => set({ ...pick, value })} />
+              <p className="wb-small">The draft keeps {showValue(field, d.draft)}.</p>
+              <button type="button" className="wb-plain" onClick={() => { setOther(false); onTyping(false); set({ ...pick, value: d.draft }); }}>Use the draft’s date</button></div>
+          : <button type="button" className="wb-plain" disabled={disabled} onClick={() => setOther(true)}>Send a different date, and keep the draft’s</button>)}
+        {problems.map(m => <p key={m} className="wb-alert">{m}</p>)}
+      </div>
+    </li>
+  );
+}

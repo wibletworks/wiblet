@@ -31,4 +31,6 @@ export async function open(size = { width: 1440, height: 900 }, more: object = {
 }
 export const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 export const says = (page: Page, text: string | RegExp) => page.locator('.wb-status').getByText(text).first().waitFor();
+/** What a visitor to the isolated test site gets, over plain HTTP. */
+export const visit = async (path: string) => (await fetch(new URL(path, site.siteUrl))).text();
 export const stored = async () => (await example('example/edits', { draftId: 'tides' })) as { actor: string; body: { [k: string]: any } }[];

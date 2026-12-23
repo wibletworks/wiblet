@@ -109,10 +109,8 @@ test('typing during a slow save is kept', async () => {
 test('a lost reply is settled without applying the edit twice', async () => {
   const { page, close } = await open();
   await example('example/fault', { fault: 'lose-reply' });
-  // The refresh timer may read first, so lose every answer until the save has been sent.
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
-  await page.waitForTimeout(900);
-  await says(page, /Saved to draft, r3|No answer/);
+  await says(page, 'No answer from the server');
   await says(page, /Saved to draft, r3/);
   assert.equal((await stored()).length, 3);
   await close();

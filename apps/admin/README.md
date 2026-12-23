@@ -73,7 +73,7 @@ The frame can only say what was chosen. The admin accepts a message only from th
 pnpm --filter @wiblet-internal/admin example
 ```
 
-Open the printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin; they disconnect it, lose a reply or have Ana change the same date.
+Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). The second, one port higher, is the isolated test site: finished pages only, with no access to drafts or the admin. It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin. They change who you are, disconnect it, lose a reply, have Ana change the same date or keep an old page on the test site.
 
 **Correct a date**
 
@@ -94,9 +94,31 @@ Open the printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
 | **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
 
+**Release only that date**
+
+You need the date saved first, a reviewer, and a publisher. In the example Jo edits and Kit does both other jobs; the site asks for someone who didn’t work on the change.
+
+1. Under the date choose **Review just this change**. **Opens** is ticked. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
+2. To send a date the draft doesn’t have, choose **Send a different date, and keep the draft’s**. The draft isn’t changed.
+3. Choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in.
+4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Visitors still get the old date.
+5. Choose **Publish to Test site**. It switches, reads the pages back, and says **Published and checked** only if they match.
+6. **Open Test site** shows what a visitor gets. **Back to the draft** returns to the unfinished work.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
+| **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release. The new copy needs its own approval |
+| **Don’t know if it was published** | The reply was lost | **Find out**. It looks the action up and never sends it again |
+| **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
+| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
+| **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
+
+There is no restore yet. To undo a release, correct the field and send that for review.
+
 ## Using the components
 
-`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor` and `DraftSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. Pass `served={null}` when a destination can’t be read; the editor says so instead of assuming nothing changed. A record with no page gets the sheet alone.
+`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={null}` when a destination can’t be read; the editor says so instead of assuming nothing changed. A record with no page gets the sheet alone.
 
 Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
 
@@ -108,7 +130,7 @@ Layout follows the room, not the device. From 1000px of work area, fields sit be
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin test:browser
 ```
 
-Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. The checks start their own example on a free port. They cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
+Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. The checks start their own example on free ports. For releases they read the test site over plain HTTP and compare it with what was approved, including the draft work that must not be there. They also cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
 
 **Not shown by these checks:** other browsers, real phones, screen readers, or whether someone new understands the screen. The [G1 roadmap](../../docs/roadmap.md) requires the last two.
 
