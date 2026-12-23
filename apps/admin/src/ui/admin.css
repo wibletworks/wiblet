@@ -23,10 +23,10 @@
 .wb-dot[data-tone=draft],.wb-dot[data-tone=busy]{background:var(--draft)}.wb-dot[data-tone=stop]{background:var(--stop)}
 
 .wb-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--tall);padding:0 11px!important;border:1px solid var(--edge)!important;border-radius:4px;background:var(--sheet)!important;white-space:nowrap;text-decoration:none;color:var(--ink)}
-.wb-button:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 6%,var(--sheet))!important}
+.wb-button:hover:not(:disabled,[aria-disabled=true]){background:color-mix(in srgb,var(--ink) 6%,var(--sheet))!important}
 .wb-button[data-main]{background:var(--action)!important;border-color:var(--action)!important;color:var(--on-action)}
 .wb-button[data-main]:hover:not(:disabled){background:color-mix(in srgb,var(--action) 86%,var(--ink))!important}
-.wb-button:disabled{background:none!important;border-color:var(--rule)!important;color:var(--ink-3)}
+.wb-button:is(:disabled,[aria-disabled=true]){background:none!important;border-color:var(--rule)!important;color:var(--ink-3)}
 .wb-plain{min-height:var(--tall);color:var(--action)!important;text-decoration:underline;text-underline-offset:3px}
 .wb-square{display:grid;place-items:center;width:var(--tall);height:var(--tall);border-radius:3px;color:var(--ink-2);flex:none}.wb-square:hover{background:var(--tint)}
 .wb-segment{display:inline-flex;border:1px solid var(--edge);border-radius:4px;flex:none}
