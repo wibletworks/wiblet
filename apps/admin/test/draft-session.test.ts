@@ -181,6 +181,18 @@ test('a refused value stays on screen with the reason, and a new value clears it
   assert.deepEqual(session.get().issues, {});
 });
 
+test('a refusal shows only readable reasons about what was sent', async () => {
+  const refusal = async (issues: unknown) => {
+    const { session, tick } = await opened({ read: id => drafts().as('jo').read(id), save: async () => ({ status: 'invalid', issues }) as SaveResult });
+    session.edit('summary', 'Refused words'); await tick();
+    assert.deepEqual([session.get().phase, session.get().body.summary, session.get().unsaved], ['rejected', 'Refused words', ['summary']], JSON.stringify(issues));
+    return session.get().issues;
+  };
+  assert.deepEqual(await refusal({ summary: 'Too long.' }), { summary: 'Too long.' });
+  assert.deepEqual(await refusal({ summary: 'Too long.', budget: 'Must be under $4,000.' }), { summary: 'Too long.' }, 'the person can’t see that field, so not its reason either');
+  for (const odd of [undefined, null, 'Too long.', ['Too long.'], { summary: { text: 'Too long.' } }, { summary: 4 }, { summary: null }]) assert.deepEqual(await refusal(odd), {}, JSON.stringify(odd));
+});
+
 test('losing write access keeps the unsent value to copy but stops sending', async () => {
   const db = drafts();
   const { session, tick, timers } = await opened(db.as('jo'));

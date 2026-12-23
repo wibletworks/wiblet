@@ -33,6 +33,7 @@ export type SaveResult =
   | { status: 'stale' }
   /** `operationId` already carries a different intent. Nothing was written. */
   | { status: 'mismatch' }
+  /** Reasons safe for this person to read. One that isn’t text, or is about a field the save didn’t carry, is not shown. */
   | { status: 'invalid'; issues?: { [fieldId: string]: string } }
   | { status: 'missing' }
   | { status: 'denied' };
