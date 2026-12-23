@@ -611,6 +611,19 @@ test('a draft on its way back after an outage never lands in the exhibition open
   await context.close();
 });
 
+for (const last of ['the 404', 'the list']) test(`two tries at the list, with ${last} arriving last, don’t make a server with one draft of it`, async () => {
+  const { page, row, hash, context } = await arriveAtList();
+  listSays = 503; await page.reload(); await page.getByText('Can’t read the list of exhibitions.').waitFor();
+  const again = page.getByRole('button', { name: 'Try again' }), gates: (() => void)[] = [];
+  const hold = () => { listHeld = new Promise(r => { gates.push(r); }); };
+  const press = async (says: number | null) => { listSays = says; hold(); const sent = page.waitForRequest((r: any) => r.url().endsWith('/api/exhibitions')); await again.click(); await sent; await page.waitForTimeout(50); };
+  await press(null); await press(404);
+  for (const i of last === 'the 404' ? [0, 1] : [1, 0]) { gates[i]!(); await page.waitForTimeout(200); }
+  await row('Tides').waitFor(); await row('Banks').waitFor();
+  assert.equal(hash(), '');
+  await context.close();
+});
+
 test('a refusal the screen can’t read, or about a field it can’t show, still leaves the draft open and says so', async () => {
   const { page, row, heading, text, errors, context } = await arriveAtList();
   await row('Tides').click(); await heading('Tides');
