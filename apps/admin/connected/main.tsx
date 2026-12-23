@@ -11,7 +11,8 @@ import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connect
 /** The one synthetic record the server reads, and the site page it appears on. */
 const RECORD = 'tides';
 const preview: PreviewAdapter = {
-  pages: id => [`/exhibitions/${id}`, '/', '/exhibitions'].flatMap(path => pages.filter(p => p.path === path)),
+  pages: id => [`/exhibitions/${id}`, '/', '/exhibitions'].flatMap(path => pages.filter(p => p.path === path))
+    .map(p => p.path === `/exhibitions/${id}` ? { ...p, label: 'Its own page' } : p), // The example’s label is a title this draft may not have.
   async render({ recordId, path, source }) {
     if (source.kind !== 'draft') throw new Error('Only the draft can be shown here');
     return renderSite(path, { [recordId]: source.body }, 'preview');

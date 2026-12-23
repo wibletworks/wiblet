@@ -173,3 +173,27 @@ test('sign-in and the workbench fit a phone', async () => {
   await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
   await context.close();
 });
+
+test('an exhibition with nothing in it yet can be filled in', async () => {
+  const { page, frame, errors, context } = await arrive();
+  db = new MemoryDrafts({ tides: Object.fromEntries(Object.keys(served.tides!).map(f => [f, null])) });
+  await enter(page);
+  await page.getByRole('heading', { name: 'Untitled exhibition' }).waitFor();
+  await frame.getByText('Exhibition', { exact: true }).waitFor(); await shot(page, 'empty');
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /Tides/, 'nothing borrows a title');
+  await page.getByRole('textbox', { name: 'Title' }).fill('Low water');
+  await frame.getByRole('heading', { name: 'Low water' }).waitFor();
+  await opens(page).fill('12 feb 2027'); await page.keyboard.press('Enter');
+  await frame.getByText('12 February').waitFor();
+  await page.getByRole('combobox', { name: 'Artist' }).selectOption('sam-ray');
+  await frame.getByText('Sam Ray').waitFor();
+  await page.locator('[data-field=cover] select').selectOption('river-banks');
+  await frame.locator('img').waitFor();
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Synthetic words.');
+  await saved(page);
+  await page.waitForFunction(() => /Saved to draft/.test(document.querySelector('.wb-status')!.textContent!));
+  await page.waitForTimeout(900); await saved(page); await shot(page, 'filled');
+  assert.deepEqual(db.current('tides').body, { title: 'Low water', opens: '2027-02-12', closes: null, artist: 'sam-ray', cover: { asset: 'river-banks' }, summary: 'Synthetic words.' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
