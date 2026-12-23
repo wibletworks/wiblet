@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Served } from '../contracts.ts';
 import type { SessionState } from '../draft-session.ts';
+import { same } from '../json.ts';
 import { describeDraft } from '../status.ts';
 import { Dot } from './FieldSheet.tsx';
 
@@ -37,14 +38,19 @@ export function Shell({ site, sections, person, status, children }: ShellProps) 
   );
 }
 
-export function DraftLine({ state, served, notServed }: { state: SessionState; served: Served[] | null; notServed: number }) {
+/** `served` is undefined while it is being read and null when it can’t be. */
+export function DraftLine({ state, served }: { state: SessionState; served: Served[] | null | undefined }) {
   const d = describeDraft(state);
+  const now = served?.[0]?.body;
+  // Without a draft on screen there is nothing to compare, and zero or “all” would both be untrue.
+  const known = now && Object.keys(state.body).length > 0;
+  const notServed = known ? [...new Set([...Object.keys(state.body), ...Object.keys(now)])].filter(f => !same(state.body[f], now[f])).length : 0;
   return <>
     <span role="status"><Dot tone={d.tone === 'ok' ? 'draft' : d.tone} /><b>Draft</b> {d.short}{state.phase === 'saved' ? `, r${state.revision}` : ''}</span>
-    {served && notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {served[0]?.destination.label}</span>}
+    {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {served?.[0]?.destination.label}</span>}
     <i />
     {served ? served.map(s => <span key={s.destination.id}><Dot tone={s.check === 'matched' ? 'ok' : 'stop'} /><b>{s.destination.label}</b> serves {s.releaseId}
       <span className="wb-wide">{s.check === 'matched' ? ', checked' : s.check === 'failed' ? ', check failed' : ', not checked'}</span></span>)
-      : <span><Dot tone="stop" />Can’t read what is served</span>}
+      : served === undefined ? <span>Reading what is served</span> : <span><Dot tone="stop" />Can’t read what is served</span>}
   </>;
 }

@@ -29,7 +29,8 @@ export interface FieldSheetProps {
   schema: RecordSchema;
   session: DraftSession;
   state: SessionState;
-  served: Served[] | null;
+  /** Undefined while being read, null when it can’t be. The first destination is the one compared with. */
+  served: Served[] | null | undefined;
   preview: PreviewAdapter;
   current: string | null;
   /** When set, only these fields are visible. The others stay mounted so half-typed text survives. */
@@ -165,7 +166,7 @@ function Standing({ field, ...p }: FieldSheetProps & { field: Field }) {
           ))}
         </tbody>
       </table>
-      {!p.served && <p>Can’t read what is being served now.</p>}
+      {p.served === null && <p>Can’t read what is being served now.</p>}
       {failed ? <p>Can’t work out which pages show this.</p> : pages && (pages.length
         ? <div className="wb-pages"><h3>{pages.length === 1 ? 'Shown on 1 page' : `Shown on ${pages.length} pages. One change updates them all.`}</h3>
             {pages.map(l => <button key={l.path} type="button" aria-current={l.path === p.path ? 'page' : undefined} onClick={() => p.onPage(l.path, field.id)}>{l.label}</button>)}</div>

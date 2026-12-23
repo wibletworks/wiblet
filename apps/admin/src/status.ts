@@ -13,7 +13,7 @@ export function describeDraft(s: SessionState): DraftStatus {
   const copy = s.kept ? 'Your edit is kept in this tab.' : 'Your edit is only on this screen. Copy it before you leave.';
   switch (s.phase) {
     case 'loading': return { tone: 'busy', short: 'Opening the draft', detail: '' };
-    case 'unavailable': return { tone: 'stop', short: 'Can’t open the draft', detail: 'The server didn’t answer. Nothing has changed.', retry: 'Try again' };
+    case 'unavailable': return { tone: 'stop', short: 'Can’t open the draft', detail: 'The server didn’t answer. Any unsent work kept in this tab will come back once it does.', retry: 'Try again' };
     case 'missing': return { tone: 'stop', short: 'Draft not found', detail: 'It may have been removed. Copy anything you still need from this screen.' };
     case 'denied': return { tone: 'stop', short: 'No access', detail: `You can’t open this draft now. Ask a site administrator.${s.uncleared ? ' A copy may still be in this browser. Close this tab and clear its site data.' : ''}` };
     case 'read-only': return s.unsaved.length

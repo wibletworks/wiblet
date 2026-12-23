@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './example.css';
 import {
-  DraftLine, DraftSession, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, same, Shell,
+  DraftLine, DraftSession, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, Shell,
   type Change, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served,
 } from '../src/index.ts';
 import { schema, served as servedRecords } from './fixture.ts';
@@ -66,7 +66,7 @@ function Frame({ current, status, children }: { current: string; status: React.R
 function useDraft(id: string) {
   const session = useMemo(() => new DraftSession({ draftId: id, gateway, recovery }), [id]);
   const state = useSyncExternalStore(session.subscribe, session.get);
-  const [served, setServed] = useState<Served[] | null>(null);
+  const [served, setServed] = useState<Served[] | null | undefined>(undefined);
   useEffect(() => {
     void session.open();
     const look = () => {
@@ -79,8 +79,7 @@ function useDraft(id: string) {
     addEventListener('focus', look); addEventListener('visibilitychange', look);
     return () => { session.close(); clearInterval(every); removeEventListener('focus', look); removeEventListener('visibilitychange', look); };
   }, [session, id]);
-  const differs = served ? schema.fields.filter(f => !same(state.body[f.id], served[0]?.body[f.id])).length : 0;
-  return { session, state, served, line: <DraftLine state={state} served={served} notServed={differs} /> };
+  return { session, state, served, line: <DraftLine state={state} served={served} /> };
 }
 
 function Editing({ id }: { id: string }) {

@@ -13,8 +13,8 @@ export interface RecordEditorProps {
   schema: RecordSchema;
   session: DraftSession;
   preview: PreviewAdapter;
-  /** Null when the destination can’t be read. */
-  served: Served[] | null;
+  /** Undefined while being read, null when it can’t be. */
+  served: Served[] | null | undefined;
   listing: { label: string; href: string };
   /** Collection records usually open in the sheet, pages in the page. */
   initialView?: 'page' | 'sheet';
