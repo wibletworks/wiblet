@@ -90,18 +90,21 @@ function Editing({ id }: { id: string }) {
   </Frame>;
 }
 
+/** Each kind of work gets its own corner of the store. */
+const corner = (name: string): RecoveryStore => ({ load: k => recovery.load(`${name}:${k}`), store: (k, v) => recovery.store(`${name}:${k}`, v), clear: k => recovery.clear(`${name}:${k}`) });
+
 function Reviewing({ id, field }: { id: string; field: string | undefined }) {
   const { state, line } = useDraft(id);
   const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (field ? [{ recordId: id, fieldId: field }] : []); });
   const unsettled = { [id]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return <Frame current="review" status={line}>
-    {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} initial={initial} unsettled={unsettled}
+    {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} initial={initial} unsettled={unsettled}
       draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={c => { location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Opening the draft…</p>}
   </Frame>;
 }
 
 function Releasing({ id }: { id: string }) {
-  const session = useMemo(() => new ReleaseSession({ candidateId: id, gateway: release, recovery: { load: k => recovery.load(`release:${k}`), store: (k, v) => recovery.store(`release:${k}`, v), clear: k => recovery.clear(`release:${k}`) } }), [id]);
+  const session = useMemo(() => new ReleaseSession({ candidateId: id, gateway: release, recovery: corner('release') }), [id]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   useEffect(() => { void session.open(); return () => session.close(); }, [session]);
   const c = state.candidate;

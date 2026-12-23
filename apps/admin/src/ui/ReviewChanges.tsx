@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { RecordSchema } from '../contracts.ts';
+import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
@@ -17,6 +17,8 @@ export interface ReviewChangesProps {
   draftRevision: number;
   back: { label: string; href: string };
   onFrozen(candidateId: string): void;
+  /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
+  recovery?: RecoveryStore;
   newId?: () => string;
 }
 
@@ -31,6 +33,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [lost, setLost] = useState<string | null>(null);
   const noteId = useId(), problemsId = useId();
   const initial = useRef(p.initial);
+  const here = useRef(true);
+  const key = `${destinationId}:${recordId}`;
+  const forget = () => { try { p.recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
 
   const compare = useCallback(async () => {
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
@@ -47,10 +52,18 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     setBusy(false);
-    if (r?.status === 'applied') return p.onFrozen(r.candidateId);
-    if (r?.status === 'not-applied') { setLost(null); setTrouble('The copy wasn’t made. You can try again.'); return void compare(); }
+    if (!here.current) return; // Whoever left is asked again when they come back.
+    if (r?.status === 'applied') { forget(); return p.onFrozen(r.candidateId); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble('The copy wasn’t made. You can try again.'); return void compare(); }
     setLost(operationId);
   };
+  useEffect(() => {
+    here.current = true;
+    let kept: string | null = null;
+    try { kept = p.recovery?.load(key) ?? null; } catch { /* Nothing to ask about. */ }
+    if (kept) { setLost(kept); void settle(kept); }
+    return () => { here.current = false; };
+  }, []);
 
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
   if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{trouble ?? 'Comparing with what is served now…'} {trouble && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
@@ -62,10 +75,13 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const set = (key: string, pick: Pick | null) => setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; });
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
+    try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     setBusy(true); setTrouble(null);
     const r = await gateway.freeze(request).catch(() => null);
+    if (!here.current) return;
     setBusy(false);
     if (!r) return settle(request.operationId);
+    forget();
     if (r.status === 'frozen') return p.onFrozen(r.candidateId);
     setTrouble(r.status === 'changed' ? r.message : 'You don’t have permission to prepare a release.');
     if (r.status === 'changed') void compare();
