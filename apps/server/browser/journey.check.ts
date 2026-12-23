@@ -2,11 +2,14 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { adminPool } from '../src/database.ts';
+import { SITE } from '../src/fixture.ts';
+import { fixtureLogin, localState } from '../src/local.ts';
 
 // No doubles: the documented commands, the real server, Better Auth, PostgreSQL and the Workbench.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -36,62 +39,126 @@ async function stop() {
 after(async () => { await browser?.close(); await stop(); });
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 
-test('sign in, edit, stop everything, start again and find the page as it was left', { timeout: 170_000 }, async () => {
-  said.push((await promisify(execFile)('node', [command, 'fixture'], { cwd: root, env })).stdout);
-  const login = JSON.parse(readFileSync(join(root, '.wiblet-local/journey/fixture-login.json'), 'utf8'));
-  const url = await start('0'), title = `Low water ${Date.now()}`;
+test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 175_000 }, async () => {
+  const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
+  await local('fixture');
+  await local('allow-create'); // A copy kept from before exhibitions could be created needs it.
+  const dir = join(root, '.wiblet-local/journey/'), login = fixtureLogin(dir), stamp = Date.now();
+  const url = await start('0'), hidden = `hidden-${stamp}`;
+  // On this site, but nobody has access to it.
+  const admin = adminPool((await localState(dir)).database);
+  await admin.query("SELECT create_draft($1, $2, '{title}'::text[])", [SITE, hidden]).finally(() => admin.end());
 
   browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-  page.setDefaultTimeout(10_000);
   const problems: string[] = [];
-  page.on('pageerror', (e: Error) => problems.push(e.message));
-  page.on('console', (m: any) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
-  const preview = page.frameLocator('iframe');
+  const visit = async (width: number, height: number) => {
+    const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (e: Error) => problems.push(e.message));
+    page.on('console', (m: any) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
+    await page.goto(url);
+    return page;
+  };
   const signIn = async (p: any, password: string) => {
     await p.getByLabel('Email').fill(login.email);
     await p.getByLabel('Password').fill(password);
     await p.getByRole('button', { name: 'Sign in' }).click();
   };
-  const stored = (p: any) => p.evaluate(() => fetch('/api/draft').then(async r => ({ status: r.status, draft: (await r.json() as any).draft })));
+  const stored = (p: any, id: string) => p.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => ({ status: r.status, draft: (await r.json() as any).draft })), id);
+  const page = await visit(1440, 900);
+  const preview = page.frameLocator('iframe'), status = page.locator('.wb-status'), about = page.getByRole('textbox', { name: 'Description', exact: true });
+  const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
+  const opened = (title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
+  const shows = async (frame: any, x: { title: string; artist: string }, words: string) => {
+    for (const text of [x.title, x.artist, words]) await frame.getByText(text, { exact: true }).first().waitFor();
+  };
 
-  await page.goto(url);
   await signIn(page, 'not the password at all');
   await page.getByText('That email and password don’t match an account.').waitFor();
-  assert.equal((await stored(page)).status, 401);
+  assert.equal((await stored(page, 'tides')).status, 401);
   await signIn(page, login.password);
 
-  await page.getByRole('textbox', { name: 'Title' }).fill(title);
-  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Written before the restart.');
-  await page.getByRole('combobox', { name: 'Artist' }).selectOption('alex-lee');
-  await page.locator('.wb-status').getByText('Saved to draft').first().waitFor();
-  await preview.getByRole('heading', { name: title }).waitFor();
-  const kept = await stored(page);
-  assert.equal(kept.draft.body.title, title);
+  // Two exhibitions, each with its own words.
+  const make = async (title: string, artist: string, words: string) => {
+    await page.getByLabel('Title of the new exhibition').fill(title);
+    await page.getByRole('button', { name: 'Create exhibition' }).click();
+    await opened(title);
+    const id: string = new URL(page.url()).hash.split('/').at(-1)!;
+    await about.fill(words);
+    await page.getByRole('combobox', { name: 'Artist' }).selectOption({ label: artist });
+    await shows(preview, { title, artist }, words);
+    return { id, title, artist };
+  };
+  const low = await make(`Low water ${stamp}`, 'Alex Lee', 'Forty drawings of one shore.');
+  // Leaving at once: the switch waits for the save, then happens by itself.
+  await nav('All exhibitions').click();
+  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  const before = await stored(page, low.id);
+  assert.deepEqual([before.draft.body.summary, before.draft.body.artist], ['Forty drawings of one shore.', 'alex-lee']);
+  const high = await make(`High water ${stamp}`, 'Sam Ray', 'Clay from three rivers.');
+  assert.notEqual(high.id, low.id);
+  await nav(low.title).click(); await opened(low.title);
+  await shows(preview, low, 'Forty drawings of one shore.');
+  const other = await stored(page, high.id);
+  assert.deepEqual([other.draft.body.title, other.draft.body.summary, other.draft.body.artist], [high.title, 'Clay from three rivers.', 'sam-ray']);
+  assert.deepEqual(await stored(page, low.id), before, 'editing one leaves the other alone');
   await shot(page, 'connected-saved');
 
-  // Both the server and PostgreSQL stop here.
+  // The server and PostgreSQL both stop with a change on screen. It can’t be saved, so a switch is held until the person chooses.
   await stop();
+  await about.fill('Changed during the outage.');
+  await status.getByText('No answer from the server').first().waitFor();
+  const held = page.getByRole('alert').getByText(`Description in ${low.title} isn’t saved.`);
+  await nav(high.title).click(); await held.waitFor();
+  await shot(page, 'connected-held');
+  await page.getByRole('button', { name: 'Stay here' }).click();
+  await held.waitFor({ state: 'detached' }); await opened(low.title);
+  assert.equal(await about.inputValue(), 'Changed during the outage.');
+  await nav(high.title).click(); await held.waitFor();
+  await page.getByRole('button', { name: 'Leave anyway' }).click();
+  await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  assert.equal(await page.getByText('Changed during the outage.').count(), 0, 'nor is it shown under the other exhibition');
+
   assert.equal(await start(new URL(url).port), url);
-  await page.reload();
-  await preview.getByRole('heading', { name: title }).waitFor();
-  assert.equal(await page.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), 'Written before the restart.');
-  assert.deepEqual(await stored(page), kept);
+  await page.getByRole('button', { name: 'Try again' }).click().catch(() => {}); // It may have asked again by itself.
+  await opened(high.title); await shows(preview, high, 'Clay from three rivers.');
+  assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
+  await nav(low.title).click(); await opened(low.title);
+  await shows(preview, low, 'Changed during the outage.');
+  let after = before;
+  for (const until = Date.now() + 10_000; after.draft.revision === before.draft.revision && Date.now() < until; await delay(200)) after = await stored(page, low.id);
+  assert.deepEqual(after.draft, { ...before.draft, revision: before.draft.revision + 1, body: { ...before.draft.body, summary: 'Changed during the outage.' } }, 'saved once, and nothing else changed');
+  await status.getByText('Saved to draft').first().waitFor();
 
   // Another browser has nothing kept locally, so what it shows came from the database.
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await phone.goto(url);
+  const phone = await visit(390, 844);
   await signIn(phone, login.password);
-  await phone.locator('.wb-status').waitFor();
-  assert.deepEqual(await stored(phone), kept);
-  await shot(phone, 'connected-phone');
+  for (const [x, words] of [[low, 'Changed during the outage.'], [high, 'Clay from three rivers.']] as const) {
+    await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
+    await shows(phone.frameLocator('iframe'), x, words);
+    await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
+    await phone.getByRole('button', { name: 'Menu' }).click();
+    await phone.getByRole('link', { name: 'All exhibitions' }).click();
+  }
+  assert.deepEqual([await stored(phone, low.id), await stored(phone, high.id)], [after, other]);
+
+  // An exhibition this person may not open looks exactly like one that was never there.
+  const refused = async (id: string) => {
+    await page.evaluate((id: string) => { (globalThis as any).location.hash = `#/exhibitions/${id}`; }, id);
+    await page.locator('.wb-strip').getByText('No access').waitFor();
+    const seen: string = await page.locator('body').innerText();
+    assert.ok(!seen.includes(id));
+    await nav('All exhibitions').click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+    assert.ok(!(await page.locator('body').innerText()).includes(id), 'and it is not listed');
+    return { seen, answer: await page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => [r.status, await r.text()]), id) };
+  };
+  assert.deepEqual(await refused(hidden), await refused(`never-${stamp}`));
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
-  assert.equal((await stored(page)).status, 401);
+  assert.deepEqual([(await stored(page, low.id)).status, (await stored(page, high.id)).status], [401, 401]);
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
-  assert.equal((await stored(phone)).status, 200, 'signing out ends this session, not the other one');
+  assert.equal((await stored(phone, low.id)).status, 200, 'signing out ends this session, not the other one');
   assert.deepEqual(problems, []);
   assert.ok(!said.join('').includes(login.password), 'sign-in details are never printed');
 });

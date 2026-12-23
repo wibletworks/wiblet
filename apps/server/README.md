@@ -110,7 +110,16 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the two commands above and uses the real Workbench in Chromium. It is refused with a wrong password, signs in, edits an exhibition and sees it in the preview. Then it stops the server and PostgreSQL, starts both and finds the same draft, first in the same browser and then in a new one at phone width. Last, it signs out. It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+`test:journey` runs the fixture, `allow-create` and start commands above, and uses the real Workbench in Chromium:
+
+1. It is refused with a wrong password, signs in, creates two exhibitions and edits both. Leaving one straight after an edit waits for the save.
+2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
+3. It starts both again. Each exhibition is as it was stored. Reopening the first one brings the kept change back and saves it once.
+4. A new browser at phone width shows each exhibition's own page.
+5. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
+6. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
+
+It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds two exhibitions there, and one that nobody can open. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, other browsers, screen readers, or whether someone new understands the screen.
 
