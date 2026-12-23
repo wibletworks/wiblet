@@ -261,6 +261,41 @@ test('a first load that fails can be retried', async () => {
   assert.equal(session.get().phase, 'saved');
 });
 
+test('a first load that failed is asked again by a refresh, without a word until there is an answer', async () => {
+  const db = drafts(), store = memoryStore();
+  const first = await opened(db.as('jo'), store);
+  first.session.edit('summary', 'Kept from before.'); first.session.close();
+  db.offline = true;
+  const { session, tick } = await opened(db.as('jo'), store);
+  const phases: string[] = []; session.subscribe(() => phases.push(session.get().phase));
+  await session.refresh(); await session.refresh();
+  assert.deepEqual([session.get().phase, phases], ['unavailable', []], 'nothing to announce again');
+  db.offline = false;
+  await session.refresh(); await tick();
+  assert.equal(session.get().phase, 'saved');
+  assert.equal(db.current('tides').body.summary, 'Kept from before.');
+  assert.ok(!phases.includes('loading'));
+});
+
+test('asking by hand during a quiet read shows that it is asking, and sends no second read', async () => {
+  let reads = 0, answer = (_: 'yes' | 'no') => {};
+  const server = drafts().as('jo');
+  const { session, settle } = open({ save: r => server.save(r), read: id => { reads++; return new Promise((ok, no) => { answer = said => said === 'yes' ? ok(server.read(id)) : no(new Error('offline')); }); } });
+  const opening = session.open(); answer('no'); await opening;
+  const quiet = session.refresh();
+  assert.equal(session.get().phase, 'unavailable');
+  session.retry(); void session.refresh();
+  assert.deepEqual([session.get().phase, reads], ['loading', 2]);
+  answer('no'); await quiet;
+  assert.equal(session.get().phase, 'unavailable', 'and says so if there is still no answer');
+  const again = session.refresh(); answer('yes'); await again; await settle();
+  assert.deepEqual([session.get().phase, reads], ['saved', 3]);
+  // Access that went in the meantime is still an end, not something to keep asking about.
+  const gone = open({ save: r => server.save(r), read: async () => { reads++; if (reads === 4) throw new Error('offline'); return { status: 'denied' }; } });
+  await gone.session.open(); await gone.session.refresh(); await gone.session.refresh();
+  assert.deepEqual([gone.session.get().phase, reads], ['denied', 5]);
+});
+
 test('half-typed text counts as unsaved', async () => {
   const { session } = await opened(drafts().as('jo'));
   session.hold('opens', '12 f');

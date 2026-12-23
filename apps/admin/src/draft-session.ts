@@ -106,14 +106,17 @@ export class DraftSession {
   get = () => this.#state;
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
 
-  async open(): Promise<void> {
-    if (this.#closed || this.#opening || (this.#halt !== 'loading' && this.#halt !== 'unavailable')) return;
+  open(): Promise<void> { return this.#begin(false); }
+  /** The first read. Asked quietly, it says nothing until there is an answer, so a screen that retries doesn’t flicker or repeat its alert. */
+  async #begin(quiet: boolean): Promise<void> {
+    if (this.#closed || (this.#halt !== 'loading' && this.#halt !== 'unavailable')) return;
+    if (!quiet && !(this.#opening && this.#halt === 'loading')) { this.#halt = 'loading'; this.#emit(); }
+    if (this.#opening) return; // Its answer serves both.
     this.#opening = true;
-    this.#halt = 'loading'; this.#emit();
     const draft = await this.#read();
     this.#opening = false;
     if (this.#closed) return;
-    if (draft === 'unknown') { this.#halt = 'unavailable'; return this.#emit(); }
+    if (draft === 'unknown') { if (this.#halt !== 'unavailable') { this.#halt = 'unavailable'; this.#emit(); } return; }
     if (!draft) return;
     this.#halt = null;
     // Access was checked above; only now may kept work reach the screen.
@@ -187,8 +190,9 @@ export class DraftSession {
     await this.#flush();
   }
 
-  /** Bring in other people’s acknowledged work, and today’s access. While a save is outstanding, only looks for access that has gone. */
+  /** Bring in other people’s acknowledged work, and today’s access, or open a draft whose first read got no answer. While a save is outstanding, only looks for access that has gone. */
   async refresh(): Promise<void> {
+    if (this.#halt === 'unavailable') return this.#begin(true);
     if (this.#closed || this.#halt) return;
     const draft = await this.#read();
     if (!draft || draft === 'unknown' || !this.#take(draft)) return;
