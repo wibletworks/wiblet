@@ -567,6 +567,36 @@ async function twoCovers() {
   const alert = () => page.locator('.wb-strip[role=alert]').innerText();
   return { ...at, cell, kit, both, race, alert, focusAt: at0, cover: () => (tides.current('e-1').body as any).cover, saves: () => tides.edits.get('e-1')?.length };
 }
+for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once are compared and settled by keyboard, keeping ${keep}`, async () => {
+  const { page, pick, both, race, alert, focusAt, cover, errors, context } = await twoCovers();
+  await race();
+  assert.match(await alert(), /Two values, choose one.*Cover image/s, 'the alert names the field');
+  assert.equal(await focusAt(), 'Two values for Cover image', 'the keyboard goes to the choice that took the list’s place');
+  await shot(page, `cover-conflict-${keep}`);
+  const told = await both.ariaSnapshot();
+  assert.match(told, new RegExp(`button "${red.label}.*Use yours"`)); assert.match(told, new RegExp(`button "${river.label}, described as “A river” Keep Kit’s, already in the draft"`));
+  assert.match(await both.evaluate((e: Element) => document.getElementById(e.getAttribute('aria-describedby') ?? '')?.textContent ?? ''), /You and Kit both changed this/);
+  await page.keyboard.press('Enter'); await page.keyboard.press('Space'); await page.waitForTimeout(600);
+  assert.equal(await both.count(), 1, 'a key meant for the list chooses nothing');
+  assert.equal(cover().asset, river.value, 'and Kit’s stays in the draft until someone chooses');
+  await page.keyboard.press('Tab'); if (keep === 'theirs') await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await both.waitFor({ state: 'detached' }); await page.waitForTimeout(700); await saved(page);
+  assert.deepEqual([cover().asset, await pick.inputValue()], keep === 'mine' ? [red.value, red.value] : [river.value, river.value]);
+  assert.equal(await focusAt(), 'SELECT in cover');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the keyboard stays in the field when a cover conflict ends by itself', async () => {
+  const { page, both, race, kit, pick, focusAt, context } = await twoCovers();
+  await race(); await page.keyboard.press('Tab');
+  await kit({ asset: red.value });
+  await both.waitFor({ state: 'detached', timeout: 8000 });
+  assert.deepEqual([await focusAt(), await pick.inputValue()], ['SELECT in cover', red.value]);
+  await context.close();
+});
+
 test('a cover conflict takes nothing from someone writing in another field', async () => {
   const { page, race, both, alert, kit, pick, focusAt, context } = await twoCovers();
   const words = page.getByRole('textbox', { name: 'Description', exact: true });
@@ -576,6 +606,19 @@ test('a cover conflict takes nothing from someone writing in another field', asy
   assert.equal(await focusAt(), 'TEXTAREA in summary'); assert.match(await words.inputValue(), /^New words\. Forty/);
   await page.locator('.wb-strip').getByText(/Cover image/).waitFor(); assert.match(await alert(), /Two values/);
   assert.ok(race); await context.close();
+});
+
+test('a cover conflict shows nothing once the draft’s cover is out of reach', async () => {
+  const { page, both, race, cell, focusAt, context } = await twoCovers();
+  await race(); await page.keyboard.press('Tab');
+  library!['e-1'] = { cover: [lines], artist: [alex, noor] };
+  await both.waitFor({ state: 'detached', timeout: 8000 });
+  await cell.getByText('Not available to you').waitFor();
+  assert.equal(await focusAt(), 'P in cover');
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => document.body.innerHTML + JSON.stringify({ ...sessionStorage }));
+  for (const gone of [river.label, river.value, 'A river', red.label, 'Use yours']) assert.ok(!seen.includes(gone), gone);
+  await context.close();
 });
 
 test('an exhibition opened during an outage comes back with its lists, with nothing to press', async () => {

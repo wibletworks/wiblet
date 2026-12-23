@@ -88,12 +88,12 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const about = list && !(state.issues[field.id] && list.phase === 'ready') && choiceNote(list, namedBy(field, value), locked);
   const listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);
-  // A lock can land while someone is in the field. If that takes their control away, stay in this field.
+  // A lock or a second value can land while someone is in the field, or go again. If that takes their control away, stay in this field.
   const root = useRef<HTMLElement>(null), inside = useRef(false);
   useLayoutEffect(() => {
     const at = document.activeElement as HTMLSelectElement | null;
-    if (inside.current && access !== 'edit' && (at === document.body || at?.disabled)) root.current?.querySelector<HTMLElement>('[data-lock]')?.focus();
-  }, [access]);
+    if (inside.current && (at === document.body || at?.disabled)) root.current?.querySelector<HTMLElement>(access === 'edit' ? '[data-focus]' : '[data-lock]')?.focus();
+  }, [access, !conflict]);
   const watch = {
     onFocus: () => { inside.current = true; p.onCurrent(field.id); },
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target && !(e.target as HTMLSelectElement).disabled && e.target.isConnected) inside.current = false; },
@@ -172,11 +172,12 @@ function ImageValue({ field, value, missing, locked, common, set }: { field: Fie
 }
 
 function Choice({ field, mine, theirs, by, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; onKeep(k: 'mine' | 'theirs'): void }) {
-  const name = by ?? 'Someone else';
+  const name = by ?? 'Someone else', aboutId = useId();
+  // The group takes focus, not a button: a key meant for the control it replaced must not choose.
   return (
-    <div className="wb-choice" role="group" aria-label={`Two values for ${field.label}`}>
-      <p>You and {by ?? 'someone else'} both changed this. The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
-      <button type="button" data-focus="" onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
+    <div className="wb-choice" role="group" tabIndex={-1} data-focus="" aria-label={`Two values for ${field.label}`} aria-describedby={aboutId}>
+      <p id={aboutId}>You and {by ?? 'someone else'} both changed this. The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
+      <button type="button" onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
       <button type="button" onClick={() => onKeep('theirs')}><strong>{showValue(field, theirs)}</strong><span>Keep {by ? `${name}’s` : 'theirs'}, already in the draft</span></button>
     </div>
   );
