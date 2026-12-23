@@ -18,7 +18,7 @@ Stop with Ctrl+C. That also stops the database and keeps its contents, so a draf
 
 A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
 
-A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Until you run it, that copy lists no choices and stores any cover or artist it is sent.
+A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Stop `pnpm local` first. If it says `a draft already holds a value in this field that links to nothing`, nothing changed: start the server, choose a listed cover and artist in each exhibition, and run it again. Until then, that copy lists no choices and stores any cover or artist it is sent.
 
 `.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
 
@@ -79,6 +79,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
 - **A picture or artist they may not use** makes the whole save `denied`, whether it is hidden, on another site or not there at all. Any other shape is `invalid`, such as an extra `src`.
 - **If access to the current one ends,** the read leaves that field out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
+- **One refused choice stops the whole save,** including text sent with it. Offer only what this list holds.
 - **The list can be out of date** as soon as it arrives. After a `denied` save, read the draft and the choices again.
 
 Draft and choice results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:

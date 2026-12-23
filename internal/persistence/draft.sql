@@ -227,6 +227,24 @@ RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS 
   SELECT CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
     AND NOT EXISTS (SELECT FROM jsonb_each(value) f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string') ELSE false END;
 $fn$;
+-- A declaration is for good, and hides a value without a target from everyone. So refuse it while a
+-- draft on the site holds one, or holds something that is no link at all.
+CREATE OR REPLACE FUNCTION %1$I.check_link_field() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF EXISTS (
+    SELECT FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
+      CROSS JOIN LATERAL %1$I.linked(NEW.kind, d.body -> NEW.field) x(id)
+    WHERE m.site = NEW.site AND (NOT %1$I.link_shaped(NEW.kind, coalesce(d.body -> NEW.field, 'null')) -- a draft without the field is fine
+      OR x.id IS NOT NULL AND NOT EXISTS (SELECT FROM %1$I.link_targets t WHERE t.site = NEW.site AND t.kind = NEW.kind AND t.id = x.id))) THEN
+    RAISE EXCEPTION 'a draft already holds a value in this field that links to nothing';
+  END IF;
+  RETURN NEW;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER check_link_field BEFORE INSERT ON %1$I.link_fields
+  FOR EACH ROW EXECUTE FUNCTION %1$I.check_link_field();
+
 -- Whether this actor may use a target now. The row stays held until the transaction ends, so taking
 -- the grant away waits for a save that relies on it. It runs with its owner's rights to lock that row.
 CREATE OR REPLACE FUNCTION %1$I.hold_link(place text, what text, target text, who text)

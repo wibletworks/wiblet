@@ -132,14 +132,16 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 `null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`.
 
 - **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is `denied`, and nothing in that save is stored.
-- **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
-- **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order.
+- **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
+- **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
 - **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
 
 `link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
 
-Before you declare a link field on a site that has drafts, add a target for every ID they already hold. A draft that points at an ID with no target has that field withheld from everyone until the target and a grant exist. Setup declares nothing by itself, and an undeclared field is stored without these checks.
+**Declaring a field that drafts already use.** Stop the server first, because a save under way is not checked. The database refuses with `a draft already holds a value in this field that links to nothing` if any draft on that site has another shape there, or an ID with no target. Otherwise nobody could see that value again to correct it. Add the missing targets, or correct the drafts, then declare it. Someone who has no grant for the current target loses sight of the field from then on, so add grants in the same transaction.
+
+**An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
 Not built: uploads, image revisions and crops, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
 

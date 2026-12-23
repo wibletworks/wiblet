@@ -1114,6 +1114,36 @@ test('taking an image away takes turns with a save that uses it', { timeout: 600
   }
 });
 
+test('a field is not declared a link over a value that could never be seen again', () => {
+  for (const [i, value] of ['"Alex Lee"', '{"name":"Alex"}', '"alex"'].entries()) {
+    const site = `old-north-${i}`, declared = `INSERT INTO link_fields VALUES ('${site}','artist','artist')`;
+    declare(site, 'home', ['title', 'artist']);
+    declare(site, 'plain', ['title']); sql(`SELECT create_draft('${site}','bare')`); // Without the field there is nothing to refuse.
+    for (const action of ['read', 'save'] as const) allow('ed', site, 'home', action, ['title', 'artist']);
+    assert.equal(sql(`SELECT save_draft('${site}','home','ed','a',0,'{"title":null,"artist":${value}}')`), '1');
+    assert.throws(() => sql(declared), /already holds/);
+    // Still theirs to correct. Then it can be declared.
+    sql(`INSERT INTO link_targets VALUES ('${site}','artist','alex','Alex Lee',NULL)`);
+    if (i < 2) { assert.throws(() => sql(declared), /already holds/); assert.equal(sql(`SELECT save_draft('${site}','home','ed','b',1,'{"title":null,"artist":"alex"}')`), '2'); }
+    sql(declared);
+    permit('ed', site, 'artist:alex');
+    assert.match(sql(`SELECT body FROM load_draft('${site}','home','ed')`), /"artist": "alex"/);
+  }
+});
+
+test('access to an image that runs out hides the cover at once', { timeout: 40000 }, async t => {
+  gallery('lapse-north');
+  const ed = draftGateway(host(t), 'ed', 'lapse-north');
+  assert.deepEqual(await ed.save(edit('a', 0, { ...none, cover: tide })), saved(1));
+  sql("UPDATE link_grants SET expires_at = now() WHERE site='lapse-north' AND id='tide'");
+  assert.deepEqual(await ed.read('home'), holds(1, { title: null, artist: null }));
+  assert.deepEqual(await ed.save(edit('a', 0, { ...none, cover: tide })), denied);
+  // Given back, it returns, and a request that left it out is out of date.
+  sql("UPDATE link_grants SET expires_at = NULL WHERE site='lapse-north' AND id='tide'");
+  assert.deepEqual(await ed.save(edit('b', 1, { title: 'x', artist: null })), { status: 'stale' });
+  assert.deepEqual(await ed.read('home'), holds(1, { ...none, cover: tide }));
+});
+
 test('what an ID or a field links to never changes, and a grant names something real', () => {
   gallery('fixed-north');
   for (const change of ["UPDATE link_targets SET src='data:image/png,other'", "DELETE FROM link_targets WHERE site='fixed-north'", "UPDATE link_fields SET kind='artist'", 'DELETE FROM link_fields', 'TRUNCATE link_fields', 'TRUNCATE link_targets CASCADE']) {
