@@ -110,14 +110,16 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const width = WIDTH[p.fit] || room.w;
   const scale = p.fit === 'desktop' || p.fit === 'phone' ? Math.min(1, room.w / width || 1) : 1;
   const current = drawn?.key === `${p.recordId} ${p.path} ${wanted}`;
+  const nothing = p.mode === 'edit' && !shown.current.occurrences.length;
   return (
     <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
       <iframe key={session} ref={frame} title="Page preview" sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
         style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
+      {!failed && current && nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
       {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
-      {!failed && current && pointing && !matching().length && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
+      {!failed && current && !nothing && pointing && !matching().length && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
     </div>
   );
 }
