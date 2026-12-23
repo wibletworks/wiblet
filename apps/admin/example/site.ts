@@ -32,6 +32,8 @@ export function renderSite(path: string, records: Records, purpose: 'preview' | 
   };
   const part = (fieldId: string, text: string) =>
     `<time${purpose === 'preview' ? ` data-wb-part="${fieldId}"` : ''}>${esc(text)}</time>`;
+  /** A field left out of a draft isn’t empty. Say so instead of printing nothing, or worse, a value from elsewhere. */
+  const seen = (r: Body, f: string, text: () => string) => purpose === 'public' || Object.hasOwn(r, f) ? text() : 'Not shown to you';
   const image = (recordId: string, slot: string) => {
     const cover = records[recordId]!.cover as { asset?: string; alt?: string } | undefined;
     const src = assets.find(a => a.value === cover?.asset)?.src;
@@ -40,28 +42,28 @@ export function renderSite(path: string, records: Records, purpose: 'preview' | 
   const shows = Object.keys(records);
   const card = (id: string) => {
     const r = records[id]!;
-    return `<li><a href="/exhibitions/${id}">${image(id, 'card-cover')}<h2${at(id, 'card-title', 'title')}>${esc(r.title)}</h2></a>`
+    return `<li><a href="/exhibitions/${id}">${image(id, 'card-cover')}<h2${at(id, 'card-title', 'title')}>${seen(r, 'title', () => esc(r.title))}</h2></a>`
       // This list leads with the closing date. The detail page leads with the opening date.
-      + `<p${at(id, 'card-dates', 'opens', 'closes')}>Until ${part('closes', long(r.closes))}, from ${part('opens', long(r.opens, false))}</p></li>`;
+      + `<p${at(id, 'card-dates', 'opens', 'closes')}>Until ${part('closes', seen(r, 'closes', () => long(r.closes)))}, from ${part('opens', seen(r, 'opens', () => long(r.opens, false)))}</p></li>`;
   };
 
   let title = 'Page not found', main = '<h1>Page not found</h1>';
   const record = /^\/exhibitions\/([\w-]+)$/.exec(path)?.[1];
   if (record && records[record]) {
     const r = records[record]!;
-    title = String(r.title);
-    main = `<article>${image(record, 'cover')}<div><p class="kind">Exhibition</p><h1${at(record, 'title', 'title')}>${esc(r.title)}</h1>`
-      + `<p class="by"${at(record, 'artist', 'artist')}>${esc(artistName(r.artist))}</p>`
-      + `<p class="when"${at(record, 'dates', 'opens', 'closes')}>${part('opens', long(r.opens, String(r.opens).slice(0, 4) !== String(r.closes).slice(0, 4)))} – ${part('closes', long(r.closes))}</p>`
-      + `<p class="text"${at(record, 'summary', 'summary')}>${esc(r.summary)}</p></div></article>`;
+    title = seen(r, 'title', () => String(r.title));
+    main = `<article>${image(record, 'cover')}<div><p class="kind">Exhibition</p><h1${at(record, 'title', 'title')}>${seen(r, 'title', () => esc(r.title))}</h1>`
+      + `<p class="by"${at(record, 'artist', 'artist')}>${seen(r, 'artist', () => esc(artistName(r.artist)))}</p>`
+      + `<p class="when"${at(record, 'dates', 'opens', 'closes')}>${part('opens', seen(r, 'opens', () => long(r.opens, String(r.opens).slice(0, 4) !== String(r.closes).slice(0, 4))))} – ${part('closes', seen(r, 'closes', () => long(r.closes)))}</p>`
+      + `<p class="text"${at(record, 'summary', 'summary')}>${seen(r, 'summary', () => esc(r.summary))}</p></div></article>`;
   } else if (path === '/exhibitions') {
     title = 'Exhibitions';
     main = `<h1>Exhibitions</h1><ul class="list">${shows.map(card).join('')}</ul>`;
   } else if (path === '/') {
     const r = records.tides!;
     title = 'Alder Street Rooms';
-    main = `<h1>Two rooms and a yard.</h1><p class="next">Next: <a href="/exhibitions/tides"${at('tides', 'next-title', 'title')}>${esc(r.title)}</a>, `
-      + `<span${at('tides', 'next-opens', 'opens')}>${part('opens', long(r.opens))}</span></p>`;
+    main = `<h1>Two rooms and a yard.</h1><p class="next">Next: <a href="/exhibitions/tides"${at('tides', 'next-title', 'title')}>${seen(r, 'title', () => esc(r.title))}</a>, `
+      + `<span${at('tides', 'next-opens', 'opens')}>${part('opens', seen(r, 'opens', () => long(r.opens)))}</span></p>`;
   }
   const nav = [['/', 'Home'], ['/exhibitions', 'Exhibitions']].map(([href, label]) =>
     `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${label}</a>`).join('');

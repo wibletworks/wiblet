@@ -62,7 +62,8 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 - A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
 - A failed read changes nothing, except after a refused save. Then what we knew was wrong, so every field locks until a read succeeds.
 - An outstanding operation that names a field now hidden isn’t repeated, because the server refuses it either way and the kept copy holds that field’s text.
-- Show `withdrawn` and `uncleared`.
+- Show `withdrawn` and `uncleared`. `RecordEditor` shows both.
+- **The release service must hide the same fields.** `compare` and a fixed copy come from there, not from this session, and the stand-in for it doesn’t hide any yet.
 
 **What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
 
@@ -76,6 +77,7 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 **The integration must:**
 
+- Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
 - Use the renderer that serves visitors, and leave the marks out of public output. The preview must otherwise be the same HTML.
 - Return only occurrences the person may see and edit. The admin ignores anything not in the list.
 - Render a draft from the body it is given, and a served page from the destination’s own release.
@@ -110,6 +112,11 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 | **Two values, choose one** | You and someone else changed the same field. The draft has theirs | Choose **Use yours** or **Keep** theirs. Other fields keep saving |
 | **Not saved** | The server refused a value | Read the reason beside the field and change it |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
+| **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
+| **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
+| **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
+| **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
+| **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
 | **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
 
 **Release only that date**

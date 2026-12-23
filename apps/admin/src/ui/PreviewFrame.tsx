@@ -88,7 +88,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
 
   useEffect(() => { if (ready) send({ type: 'mode', mode: p.mode }); }, [ready, send, p.mode]);
 
-  const done = useRef({ reveal: 0, focus: 0 });
+  const done = useRef({ reveal: 0, focus: p.focus }); // A new frame never takes the keyboard by itself.
   const { pointing } = p;
   const matching = useCallback(() => {
     if (!pointing) return [];

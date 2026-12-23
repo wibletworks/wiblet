@@ -18,7 +18,7 @@ export function describeDraft(s: SessionState): DraftStatus {
     case 'denied': return { tone: 'stop', short: 'No access', detail: `You can’t open this draft now. Ask a site administrator.${s.uncleared ? ' A copy may still be in this browser. Close this tab and clear its site data.' : ''}` };
     case 'read-only': return s.unsaved.length
       ? { tone: 'stop', short: 'Not saved, read only', detail: `You can no longer change this draft. ${copy}`, retry: 'Check again' }
-      : { tone: 'stop', short: 'Read only', detail: 'You can read this draft but not change it.', retry: 'Check again' };
+      : { tone: 'stop', short: 'Read only', detail: !s.readOnly ? 'The server didn’t say what you may change, so nothing can be changed here.' : Object.keys(s.saved).length ? 'You can read this draft but not change it.' : 'There is nothing in this draft you can see or change.', retry: 'Check again' };
     case 'held': return s.unsaved.some(f => accessOf(s, f) === 'edit')
       ? { tone: 'stop', short: 'Not saved', detail: `Your access changed, so nothing is sent until you choose. Check your changes first. ${copy}`, retry: 'Save again' }
       : { tone: 'stop', short: 'Not all saved', detail: `You can no longer change something you edited, so that edit can’t be saved. ${copy}`, retry: 'Check again' };
