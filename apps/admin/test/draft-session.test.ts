@@ -190,7 +190,7 @@ test('a refusal shows only readable reasons about what was sent', async () => {
   };
   assert.deepEqual(await refusal({ summary: 'Too long.' }), { summary: 'Too long.' });
   assert.deepEqual(await refusal({ summary: 'Too long.', budget: 'Must be under $4,000.' }), { summary: 'Too long.' }, 'the person can’t see that field, so not its reason either');
-  for (const odd of [undefined, null, 'Too long.', ['Too long.'], { summary: { text: 'Too long.' } }, { summary: 4 }, { summary: null }]) assert.deepEqual(await refusal(odd), {}, JSON.stringify(odd));
+  for (const odd of [undefined, null, 'Too long.', ['Too long.'], { summary: { text: 'Too long.' } }, { summary: 4 }, { summary: null }, { summary: '' }, { summary: ' ' }]) assert.deepEqual(await refusal(odd), {}, JSON.stringify(odd));
 });
 
 test('losing write access keeps the unsent value to copy but stops sending', async () => {
