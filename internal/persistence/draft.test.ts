@@ -1370,3 +1370,18 @@ test('a repeat takes its turn before it looks for its first attempt', { timeout:
   assert.equal(await waiting, '2');
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
 });
+
+test('a delegation that runs out while a save waits for a picture stops that save', { timeout: 40000 }, async t => {
+  const id = gallery('lend-slow', ['asset:tide']), agent = lend('lend-slow', 'ed', "clock_timestamp() + interval '2500 milliseconds'");
+  for (const action of ['read', 'save'] as const) allow(agent, 'lend-slow', 'home', action, ['title', 'cover']);
+  permit(agent, 'lend-slow', 'asset:tide');
+  const [holder, saver] = [openSession(t), openSession(t)];
+  const [holderPid, saverPid] = [await holder.ask('SELECT pg_backend_pid()'), await saver.ask('SELECT pg_backend_pid()')];
+  await holder.ask(`BEGIN; UPDATE link_grants SET expires_at = NULL WHERE site='lend-slow' AND id='tide' AND actor='${agent}'; SELECT 'held'`);
+  const saving = saver.ask(`SELECT save_draft('lend-slow','home','${agent}','a',0,'{"title":null,"cover":{"asset":"tide"}}')`); saving.catch(() => {});
+  await untilBlocked(saverPid, holderPid);
+  await holder.ask(`SELECT 'waited' FROM delegations, pg_sleep(greatest(0, extract(epoch FROM expires_at - clock_timestamp())) + 0.1) WHERE actor='${agent}'`);
+  await holder.ask("COMMIT; SELECT 'done'");
+  assert.equal(await saving, 'denied');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
+});

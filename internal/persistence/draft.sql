@@ -493,6 +493,8 @@ BEGIN
       RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
     END IF;
   END LOOP;
+  -- That may have waited too, long enough for an agent's time to run out.
+  IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who AND d.expires_at <= clock_timestamp()) THEN RETURN 'denied'; END IF;
   IF prior.revision IS NOT NULL THEN RETURN prior.revision::text; END IF;
   reply := %1$I.save_edit(target, who, attempt, base, current || value);
   INSERT INTO %1$I.edit_requests (draft, revision, fields) VALUES (target, reply::bigint, named);
