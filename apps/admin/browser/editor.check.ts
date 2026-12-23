@@ -21,7 +21,7 @@ test('correct a date from the page with the keyboard only', async () => {
   assert.match(await row('Draft'), /Fri 12 Feb 2027/);
   assert.match(await row('Test site'), /Fri 5 Feb 2027/);
   await page.keyboard.press('Escape');
-  await frame.locator('[data-wb-occurrence^="dates:"]:focus').waitFor();
+  await frame.locator('[data-wb-occurrence^="dates:"] [data-wb-part=opens]:focus').waitFor();
   assert.equal((await stored()).at(-1)!.body.opens, '2027-02-12');
   assert.deepEqual(errors, []);
   await close();

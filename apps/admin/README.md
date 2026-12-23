@@ -78,6 +78,8 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. Never identify a field by its text or position. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.
 
+**By keyboard**, Tab moves through the page’s areas and Enter opens the field. Where an area has parts for two or more fields, each part is a stop of its own, in the order the page prints them, so Closes can be chosen as directly as Opens. Escape in the field, or **Done** on a phone, goes back to that same part. When the page is drawn again, focus follows the field.
+
 `browser/mapping.check.ts` proves it on a page whose template changes while the editor is open: the range is printed the other way round, the chosen end stays marked, and each end still opens and saves its own field. It draws the real editor on a page of its own, [`browser/mapping-page.tsx`](browser/mapping-page.tsx), with synthetic drafts in memory. It also reads every page of the test site over plain HTTP and finds no marks, field IDs or scripts.
 
 **The integration must:**
