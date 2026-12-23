@@ -30,6 +30,8 @@ export class ReleaseSession {
   readonly #listeners = new Set<() => void>();
   #state: ReleaseState = { phase: 'loading', candidate: null, fresh: false, doing: null, uncertain: null, refusal: null };
   #closed = false;
+  #asked = 0;
+  #answered = 0;
 
   constructor(options: ReleaseSessionOptions) { this.#o = options; }
 
@@ -46,7 +48,10 @@ export class ReleaseSession {
   }
 
   async refresh(): Promise<void> {
+    const turn = ++this.#asked;
     const r = await this.#o.gateway.candidate(this.#o.candidateId).catch(() => null);
+    if (turn < this.#answered) return; // A later read has answered. An older one could bring back what has since been taken away.
+    this.#answered = turn;
     if (!r) this.#set({ fresh: false, phase: this.#state.candidate ? 'ready' : 'unavailable' });
     else if (r.status === 'ok') this.#set({ phase: 'ready', candidate: r.candidate, fresh: true });
     else this.#set({ phase: r.status, candidate: null, fresh: false, refusal: null });
