@@ -1,10 +1,18 @@
 // Read and save for one signed-in actor on one site. The shapes match DraftGateway in
-// apps/admin/src/contracts.ts at 0b8c42c. Replace these copies once a shared contract is on this branch.
+// apps/admin/src/contracts.ts at 0b8c42c, plus `readOnly`. Replace these copies once a shared contract is on this branch.
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Body = { [fieldId: string]: Json };
 export interface SaveRequest { draftId: string; operationId: string; baseRevision: number; body: Body }
+export interface Draft {
+  draftId: string;
+  revision: number;
+  /** Only fields this actor may read. A missing key is withheld or has no value yet; the two look alike. */
+  body: Body;
+  /** Keys of `body` this actor may not save now, sorted. Advice for the screen: every save checks again. */
+  readOnly: string[];
+}
 export type ReadResult =
-  | { status: 'ok'; draft: { draftId: string; revision: number; body: Body } }
+  | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
 export type SaveResult =
   | { status: 'saved'; revision: number }
@@ -33,8 +41,12 @@ export function draftGateway(host: Host, actor: string, site: string) {
     async read(draftId: string): Promise<ReadResult> {
       if (!isId(draftId)) return { status: 'missing' }; // no draft can have this ID
       return limited(async value => {
-        const found = await value(
-          "SELECT json_build_object('revision', revision, 'body', body) FROM load_draft($1, $2, $3)", [site, draftId, actor]);
+        // One statement, so the body and what may be changed in it come from the same moment.
+        const found = await value(`
+          WITH may AS MATERIALIZED (SELECT granted_fields($1, $2, $3, 'save') AS save)
+          SELECT json_build_object('revision', d.revision, 'body', d.body, 'readOnly',
+            ARRAY(SELECT k FROM jsonb_object_keys(d.body) k WHERE k <> ALL (may.save) ORDER BY k COLLATE "C"))
+          FROM may, load_draft($1, $2, $3) d`, [site, draftId, actor]);
         return found === undefined ? { status: 'denied' } : { status: 'ok', draft: { draftId, ...JSON.parse(found) } };
       });
     },

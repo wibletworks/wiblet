@@ -506,7 +506,7 @@ function host(t: TestContext): Host {
 const edit = (operationId: string, baseRevision: number, body: Body, draftId = 'home') => ({ draftId, operationId, baseRevision, body });
 const denied = { status: 'denied' };
 const saved = (revision: number) => ({ status: 'saved', revision });
-const holds = (revision: number, body: Body, draftId = 'home') => ({ status: 'ok', draft: { draftId, revision, body } });
+const holds = (revision: number, body: Body, readOnly: string[] = [], draftId = 'home') => ({ status: 'ok', draft: { draftId, revision, body, readOnly } });
 
 test('the gateway acts only as the session’s actor on the session’s site', { timeout: 40000 }, async t => {
   const north = sql("SELECT create_draft('gate-north','home')");
@@ -533,7 +533,7 @@ test('the gateway acts only as the session’s actor on the session’s site', {
   for (const s of statements) sql(`PREPARE typed(${'text,'.repeat(s.match(/\$\d/g)!.length).slice(0, -1)}) AS ${s}`);
 
   const ana = draftGateway(h, 'ana', 'gate-north');
-  assert.deepEqual(await ana.read('home'), holds(1, { v: 'private' }));
+  assert.deepEqual(await ana.read('home'), holds(1, { v: 'private' }, ['v']));
   assert.deepEqual(await ana.save(edit('b', 1, { v: 'no' })), denied);
   // The same draft name on another site is a different draft. Hidden, absent and stored IDs look alike.
   assert.deepEqual(await draftGateway(h, 'bo', 'gate-south').read('home'), holds(0, {}));
@@ -570,6 +570,109 @@ test('the gateway edits a title beside a protected fee it neither shows nor lose
   assert.deepEqual(await save(edit('b', 2, { title: 'New', nothing: 'here' })), denied);
   assert.doesNotMatch(JSON.stringify(replies), /SECRET|fee/);
   assert.deepEqual(JSON.parse(sql(`SELECT body FROM read_draft('${id}')`)), { title: 'New', fee: 'SECRET' });
+});
+
+test('a read names the fields the actor can see but not save, and nothing else', { timeout: 60000 }, async t => {
+  const id = sql("SELECT create_draft('only-north','home')");
+  sql("SELECT create_draft('only-south','home')");
+  sql(`SELECT save_edit('${id}','owner','seed',0,'{"title":"Old","note":"","credit":null,"opens":"2027-02-12","__proto__":1,"fee":"SECRET"}')`);
+  allow('ed', 'only-north', 'home', 'read', ['title', 'note', 'credit', 'opens', '__proto__', 'unset', 'ready']);
+  // Saving the fee is granted but seeing it is not. The last two have no stored value.
+  allow('ed', 'only-north', 'home', 'save', ['title', 'note', 'fee', 'ready']);
+  allow('ed', 'only-south', 'home', 'save', ['opens']); // another site's grant changes nothing here
+  let asked = 0;
+  const h = host(t);
+  const ed = draftGateway({ transact: run => h.transact(value => run((statement, values) => {
+    if (values.length) asked++;
+    return value(statement, values);
+  })) }, 'ed', 'only-north');
+  const body: Body = JSON.parse('{"title":"Old","note":"","credit":null,"opens":"2027-02-12","__proto__":1}');
+  // Empty text and null are present. A field with no stored value is in neither place, like a withheld one.
+  assert.deepEqual(await ed.read('home'), holds(1, body, ['__proto__', 'credit', 'opens']));
+  assert.equal(asked, 1, 'body and readOnly must come from one statement, or a change between two could split them');
+
+  // What a read says matches what a save then does.
+  assert.deepEqual(await ed.save(edit('a', 1, { ...body, ['__proto__']: 1, credit: 'x' })), denied);
+  const next = JSON.parse(JSON.stringify(body).replace('Old', 'New').replace('"note":""', '"note":"x"')) as Body;
+  assert.deepEqual(await ed.save(edit('a', 1, next)), saved(2));
+  // The server accepts a first value for a granted field, though the read could not advertise it.
+  next.ready = 'first';
+  assert.deepEqual(await ed.save(edit('b', 2, next)), saved(3));
+  assert.deepEqual(await ed.read('home'), holds(3, next, ['__proto__', 'credit', 'opens']));
+
+  allow('viewer', 'only-north', 'home', 'read', ['title', 'note']);
+  assert.deepEqual(await draftGateway(h, 'viewer', 'only-north').read('home'), holds(3, { title: 'New', note: 'x' }, ['note', 'title']));
+  allow('owner', 'only-north', 'home', 'read', ['title']);
+  allow('owner', 'only-north', 'home', 'save', ['title']);
+  assert.deepEqual(await draftGateway(h, 'owner', 'only-north').read('home'), holds(3, { title: 'New' }, []));
+  assert.deepEqual(await draftGateway(h, 'ed', 'only-south').read('home'), denied);
+});
+
+test('after a denied save, a fresh read shows current access and nothing is resent for the person', { timeout: 60000 }, async t => {
+  const id = sql("SELECT create_draft('narrow-north','home')");
+  sql(`SELECT save_edit('${id}','owner','seed',0,'{"title":"Old","note":"n","fee":"SECRET"}')`);
+  for (const action of ['read', 'save'] as const) allow('ed', 'narrow-north', 'home', action, ['title', 'note']);
+  const h = host(t);
+  const ed = draftGateway(h, 'ed', 'narrow-north');
+  const lossy = draftGateway({ transact: async run => { await h.transact(run); throw new Error('reply lost'); } }, 'ed', 'narrow-north');
+  const replies: unknown[] = [];
+  const seen = async (reply: Promise<unknown>) => { replies.push(await reply); return replies.at(-1); };
+  const drop = (action: string, field: string) =>
+    sql(`DELETE FROM draft_grants WHERE site='narrow-north' AND actor='ed' AND action='${action}' AND field='${field}'`);
+  const edits = () => sql(`SELECT count(*) FROM edits WHERE draft='${id}'`);
+  assert.deepEqual(await seen(ed.read('home')), holds(1, { title: 'Old', note: 'n' }, []));
+
+  // One save lands but its reply is lost, then the note becomes read-only.
+  const both = edit('a', 1, { title: 'New', note: 'changed' });
+  await assert.rejects(lossy.save(both), /reply lost/);
+  drop('save', 'note');
+  assert.deepEqual(await seen(ed.save(both)), denied);
+  assert.deepEqual(await seen(ed.read('home')), holds(2, { title: 'New', note: 'changed' }, ['note']));
+  // Trimming the refused request to fit is a different intent, not a retry.
+  assert.deepEqual(await seen(ed.save(edit('a', 1, { title: 'New', note: 'n' }))), { status: 'mismatch' });
+
+  // A whole edit is refused when part of it is. The title does not slip through.
+  const mixed = edit('b', 2, { title: 'Newer', note: 'again' });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await seen(ed.save(mixed)), denied);
+  assert.equal(edits(), '2');
+  assert.deepEqual(await seen(ed.read('home')), holds(2, { title: 'New', note: 'changed' }, ['note']));
+  assert.deepEqual(await seen(ed.save(edit('c', 2, { title: 'Newer', note: 'changed' }))), saved(3));
+
+  // Losing sight of the note removes it from both places. Naming it is then refused like any guess.
+  drop('read', 'note');
+  assert.deepEqual(await seen(ed.save(edit('d', 3, { title: 'Last', note: 'changed' }))), denied);
+  assert.deepEqual(await seen(ed.save(edit('d', 3, { title: 'Last', invented: 1 }))), denied);
+  const narrowed = await seen(ed.read('home'));
+  assert.deepEqual(narrowed, holds(3, { title: 'Newer' }, []));
+  assert.doesNotMatch(JSON.stringify(narrowed), /note|invented/);
+
+  // Expiry counts at once, without anyone deleting a row.
+  sql("UPDATE draft_grants SET expires_at = clock_timestamp() WHERE site='narrow-north' AND actor='ed' AND action='save'");
+  assert.deepEqual(await seen(ed.save(edit('e', 3, { title: 'Late' }))), denied);
+  assert.deepEqual(await seen(ed.read('home')), holds(3, { title: 'Newer' }, ['title']));
+  drop('read', 'title');
+  assert.deepEqual(await seen(ed.save(edit('e', 3, { title: 'Late' }))), denied);
+  assert.deepEqual(await seen(ed.read('home')), denied);
+
+  // Access given back shows up in the next read, including fields never seen before.
+  allow('ed', 'narrow-north', 'home', 'read', ['title']);
+  assert.deepEqual(await seen(ed.read('home')), holds(3, { title: 'Newer' }, ['title']));
+  assert.doesNotMatch(JSON.stringify(replies), /fee|SECRET/);
+  allow('ed', 'narrow-north', 'home', 'read', ['fee']);
+  assert.deepEqual(await ed.read('home'), holds(3, { title: 'Newer', fee: 'SECRET' }, ['fee', 'title']));
+  assert.equal(edits(), '3');
+});
+
+test('a read during an uncommitted access change shows the old access whole', { timeout: 40000 }, async t => {
+  const c = await contest(t, 'half-north');
+  sql(`SELECT save_edit('${c.id}','owner','seed',0,'{"title":"x","note":"y"}')`);
+  allow('ed', 'half-north', 'home', 'read', ['note']);
+  const ed = draftGateway(host(t), 'ed', 'half-north');
+  // Editing moves from the title to the note in one transaction.
+  await c.revoker.ask(`BEGIN; UPDATE draft_grants SET field='note' WHERE site='half-north' AND action='save'; SELECT 'moved'`);
+  assert.deepEqual(await ed.read('home'), holds(1, { title: 'x', note: 'y' }, ['note']));
+  await c.revoker.ask("COMMIT; SELECT 'done'");
+  assert.deepEqual(await ed.read('home'), holds(1, { title: 'x', note: 'y' }, ['title']));
 });
 
 test('the gateway settles a lost reply and tells stale from reused operations', { timeout: 40000 }, async t => {
@@ -652,7 +755,7 @@ test('the gateway binds hostile text as data and refuses what cannot be stored',
     SELECT 'text-north', '${quoted}', 'hal', '${action}', jsonb_object_keys('${JSON.stringify(body).replaceAll("'", "''")}')`);
   assert.deepEqual(await hal.save(edit(id, 0, body, id)), saved(1));
   assert.deepEqual(await hal.save(edit(id, 0, body, id)), saved(1));
-  assert.deepEqual(await hal.read(id), holds(1, body, id));
+  assert.deepEqual(await hal.read(id), holds(1, body, [], id));
 
   // PostgreSQL would raise an error for these, which a client must treat as unknown and retry forever.
   const offline = draftGateway({ transact: () => { throw new Error('reached the database'); } }, 'hal', 'text-north');

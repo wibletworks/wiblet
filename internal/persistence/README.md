@@ -100,7 +100,7 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Reading and saving for a signed-in actor
 
-`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)` and `save(request)`. Results match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)` and `save(request)`. Results match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
 
 ```ts
 const drafts = draftGateway(host, session.actor, session.site);
@@ -131,11 +131,37 @@ A draft with nothing saved reads as revision `0` with body `{}`. Keep the text o
 
 If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every test that existed before the two-site one.
 
+### What a read says about each field
+
+```json
+{ "status": "ok", "draft": { "draftId": "home", "revision": 4,
+  "body": { "title": "Open day", "note": "", "credit": null, "opens": "2027-02-12" },
+  "readOnly": ["opens"] } }
+```
+
+| The field | What it means | Editor |
+| --- | --- | --- |
+| In `body`, not in `readOnly` | The actor may read and save it. `""` and `null` are real, empty values. | Editable |
+| In `body` and in `readOnly` | The actor may read it but not save it. | Show it locked. Send it back unchanged |
+| Not in `body` | Withheld, or no value stored yet. The server does not say which. | Locked. Never send it, and never show it as empty |
+
+`readOnly` is always present, and `[]` means every field in `body` may be saved. If a reply has no `readOnly`, the server did not say, so do not treat it as `[]`. The list never names a field outside `body`. It is advice: grants can change a moment later, and every save checks them again.
+
+**After `denied` on a save,** the reply says nothing more. Read the draft again:
+
+- `ok`: use the new `body` and `readOnly`. Keep the person's unsent text so they can copy it. Do not send the refused request again by itself, and do not trim it to the allowed fields and send that. Nothing from the refused request was saved now, including fields the actor may still change. An earlier attempt whose reply was lost may have been stored, and the new `body` shows it.
+- `denied`: the actor can no longer read anything here. Clear the draft.
+
+When the person chooses to save again, use a new operation ID and the new revision. The server cannot tell a person's choice from an automatic resend, so this rule is the client's to keep.
+
+**A field with no value yet cannot be offered for editing.** The read does not name it, even when the actor holds both grants. That includes every field of a newly created draft. The server accepts a first value from a client that already knows the field, and later reads then show it. An editor needs either drafts created with `null` in each field, or an agreed way to list empty editable fields. Neither is decided.
+
 When changing this code, refuse an actor without a `save` grant before locking the draft, ask for grants again after the lock and before the receipt lookup, and never add a denied result that depends on what is stored. Stay within ES2023, the library level the admin compiles against.
 
 ### Still open
 
-- **Showing field access in the editor.** The admin contract cannot say that a field is withheld or read-only. A person could type into an apparently empty field and be denied, and the reply cannot name it. If access to one field is narrowed while someone edits, the admin shows the whole draft as read-only until they retry. This needs a shared contract change.
+- **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
+- **Empty fields.** See the note above about fields with no value yet.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The server needs a role that can reach drafts only through `load_draft` and `save_draft`. These functions currently run with the caller's own rights, so that separation is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.
