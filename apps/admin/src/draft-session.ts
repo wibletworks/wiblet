@@ -77,6 +77,7 @@ export class DraftSession {
   #refused = false;
   /** A save was refused, or a locked field opened again. Unsent work waits for the person. */
   #held = false;
+  #refusals = 0;
   #withdrawn: string[] = [];
   /** The device may still hold text this person may no longer see. */
   #purge = false;
@@ -176,10 +177,11 @@ export class DraftSession {
     else void this.#flush();
   }
   async #askThenSend(): Promise<void> {
+    const refusals = this.#refusals;
     const draft = await this.#read();
     if (this.#closed || this.#inflight || this.#halt || !draft || draft === 'unknown') return;
     if (draft.revision >= this.#base.revision) this.#rebase(draft);
-    this.#held = false; // The person asked.
+    if (refusals === this.#refusals) this.#held = false; // The person asked, and nothing has been refused since.
     this.#persist(); this.#emit();
     await this.#flush();
   }
@@ -252,7 +254,7 @@ export class DraftSession {
       this.#done();
     } else if (result?.status === 'denied') {
       // Settled: it was refused. Never repeat it, whatever the read below says.
-      this.#held = true; this.#overlap = this.#asked;
+      this.#held = true; this.#refusals++; this.#overlap = this.#asked;
       this.#done(); this.#persist();
       const draft = await this.#read();
       if (this.#closed || !draft || this.#inflight) return;

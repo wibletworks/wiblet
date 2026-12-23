@@ -59,6 +59,7 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 | No `readOnly` at all | `read` for every field | The server didn’t say, so nothing can be changed |
 
 - An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date.
+- **Save again** covers only what had been refused when it was pressed. If something is refused after that, the work waits for another press.
 - A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
 - A failed read changes nothing, except after a refused save. Then what we knew was wrong, so every field locks until a read succeeds.
 - An outstanding operation that names a field now hidden isn’t repeated, because the server refuses it either way and the kept copy holds that field’s text.

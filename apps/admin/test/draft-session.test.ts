@@ -735,3 +735,25 @@ test('waiting for the person ends with the work it was about', async () => {
   await tick();
   assert.equal(db.current('tides').body.summary, 'Ink.');
 });
+
+test('pressing Save again twice doesn’t repeat what the first press had refused', async () => {
+  const db = drafts();
+  const { gateway: counted, sent } = counting(db.as('jo'));
+  const { gateway, reads, now } = slowReads(counted);
+  const { session, tick, settle, timers } = await opened(gateway);
+  db.access = 'read';
+  session.edit('opens', '2027-02-12'); await tick(); await settle();
+  db.access = 'write'; await session.refresh();
+  assert.equal(session.get().phase, 'held');
+  now.slow = true;
+  session.retry(); session.retry(); await breath();
+  db.access = 'read';
+  await reads[0]!(); await settle();
+  assert.equal(sent.length, 2, 'the first press');
+  db.access = 'write'; // Allowed again, a moment later.
+  await reads[2]!('fail'); await reads[1]!(); await reads[3]!(); await settle();
+  assert.equal(session.get().phase, 'held');
+  assert.equal(sent.length, 2, 'refused since the second press, so that needs a new choice');
+  assert.equal(timers.size, 0);
+  assert.equal(session.get().body.opens, '2027-02-12');
+});
