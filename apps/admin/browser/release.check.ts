@@ -201,6 +201,58 @@ test('leaving while a copy is being made doesn’t pull anyone back', async () =
   await close();
 });
 
+/** Another person takes one value live. */
+async function release(value: string, n: string) {
+  await example('example/actor', { name: 'Kit' }); await example('example/independent', { on: false });
+  const { serving } = await example('api/release/compare', { recordId: 'tides', destinationId: 'test' });
+  const made = await example('api/release/freeze', { operationId: `f${n}`, destinationId: 'test', expectedGeneration: serving.generation, note: '', changes: [{ recordId: 'tides', fieldId: 'opens', value }] });
+  const { candidate } = await example('api/release/candidate', { candidateId: made.candidateId });
+  const intent = { candidateId: candidate.id, digest: candidate.digest, destinationId: 'test', expectedGeneration: serving.generation, policyVersion: candidate.policyVersion };
+  assert.equal((await example('api/release/approve', { ...intent, operationId: `a${n}` })).status, 'applied');
+  assert.equal((await example('api/release/activate', { ...intent, operationId: `p${n}` })).status, 'applied');
+}
+
+test('a refusal stays readable after the comparison is refreshed', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await release('2027-02-12', '1');
+  await button(page, 'Send 1 change for approval').click();
+  await page.getByText(/built on t-2/).waitFor();
+  await page.getByRole('alert').getByText(/now serves t-2/).waitFor();
+  await close();
+});
+
+test('nothing can be sent from a comparison that couldn’t be refreshed', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.route('**/api/release/compare', (r: any) => r.abort());
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-05-01' });
+  await page.getByRole('alert').getByText(/Couldn’t compare/).waitFor({ timeout: 9000 });
+  assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
+  await page.unroute('**/api/release/compare');
+  await button(page, 'Compare again').click();
+  await page.getByRole('checkbox', { name: 'Closes' }).waitFor();
+  assert.equal(await button(page, 'Send 1 change for approval').isEnabled(), true);
+  await close();
+});
+
+test('a slow comparison doesn’t replace a newer one', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  let n = 0, read = () => {};
+  const old = new Promise<void>(go => { read = go; });
+  await page.route('**/api/release/compare', async (r: any) => { const slow = !n++; const response = await r.fetch(); if (slow) { read(); await new Promise(go => setTimeout(go, 6000)); } await r.fulfill({ response }).catch(() => {}); });
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-05-01' });
+  await old; // The slow answer now holds 1 May for certain.
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-06-01' });
+  await page.getByText('Tue 1 Jun 2027').waitFor({ timeout: 9000 });
+  await page.waitForTimeout(6000);
+  assert.equal(await page.getByText('Tue 1 Jun 2027').count(), 1);
+  await close();
+});
+
 test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
   const { page, close } = await open();
   await page.getByRole('link', { name: 'Review changes' }).first().click();
