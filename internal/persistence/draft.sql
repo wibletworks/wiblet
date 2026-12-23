@@ -199,6 +199,38 @@ RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path 
   WHERE cardinality(may.fields) > 0;
 $fn$;
 
+-- One row lets one actor create drafts on one site. It fixes the fields each new draft declares and
+-- the ones its creator may then read and save. Editing a draft does not include this right.
+CREATE TABLE IF NOT EXISTS %1$I.draft_creators (
+  site text NOT NULL CHECK (site <> ''),
+  actor text NOT NULL CHECK (actor <> ''),
+  declared text[] NOT NULL CHECK (cardinality(declared) > 0 AND array_position(declared, NULL) IS NULL AND '' <> ALL (declared)),
+  granted text[] NOT NULL CHECK (cardinality(granted) > 0 AND granted <@ declared),
+  expires_at timestamptz,
+  PRIMARY KEY (site, actor)
+);
+-- Gives the name clients use, or null if this actor may not create. It runs with its owner's rights,
+-- so a login that can call it still cannot create drafts or grants any other way.
+CREATE OR REPLACE FUNCTION %1$I.create_own_draft(place text, who text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  permit record;
+  label text := gen_random_uuid();
+BEGIN
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'create_own_draft requires READ COMMITTED';
+  END IF;
+  -- Holding the row makes taking this right away wait for us, and us for it.
+  SELECT * INTO permit FROM %1$I.draft_creators c WHERE c.site = place AND c.actor = who FOR SHARE;
+  IF NOT FOUND OR permit.expires_at <= clock_timestamp() THEN RETURN NULL; END IF;
+  PERFORM %1$I.create_draft(place, label, permit.declared);
+  INSERT INTO %1$I.draft_grants (site, name, actor, action, field, expires_at)
+    SELECT DISTINCT place, label, who, a, f, permit.expires_at FROM unnest('{read,save}'::text[]) a, unnest(permit.granted) f;
+  RETURN label;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.create_own_draft FROM PUBLIC;
+
 -- Which fields a save_draft request named. Its edit row also holds fields the sender could not see.
 CREATE TABLE IF NOT EXISTS %1$I.edit_requests (
   draft text NOT NULL,

@@ -44,6 +44,25 @@ Pass every field ID in the entry's schema, including those some people may not s
 
 **Do not use the two-argument form for an editor.** `create_draft('north', 'home')` is kept for storage tests and existing callers. It succeeds without a warning and the draft starts as `{}`, so the admin shows every field as unavailable and can save nothing. The database cannot tell that the list was forgotten. Refusing this form would change an existing contract and is not decided. Drafts that already exist keep that behaviour, with their edits and receipts, when setup runs again. `draft_fields` holds the list, and `empty_body` turns it into revision `0`.
 
+### Letting someone create drafts
+
+Being able to edit a draft does not include creating one. That takes a row in `draft_creators`:
+
+```sql
+INSERT INTO draft_creators (site, actor, declared, granted)
+  VALUES ('north', 'jo', ARRAY['title', 'opens', 'fee'], ARRAY['title', 'opens']);
+SELECT create_own_draft('north', 'jo'); -- a new random name, or NULL without the right
+```
+
+- **`declared`** is every field a new draft has. **`granted`** is the part its creator may read and save. Here `fee` exists, but `jo` is never shown it.
+- **Only the creator gets access.** Give anyone else their own [grants](#who-may-read-and-save).
+- **An expiry covers both:** the right to create, and the access given to each draft created under it.
+- **Removing the row** waits for a creation already under way, and stops any later one. It does not remove access to drafts that already exist.
+- **The name is chosen by the database,** so nobody can pick or guess one. It is not the stored ID.
+- **Call it once.** It has no operation ID, so repeating it after a lost reply can make a second draft. Look for the first one before trying again.
+
+`create_own_draft` runs with its owner's rights, and `PUBLIC` cannot call it. Give `EXECUTE` to the server's login and nothing more: not the table, not `create_draft`. The caller must pass the signed-in actor and its own site.
+
 A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
 
 ## Who may read and save
@@ -192,7 +211,7 @@ When changing this code, refuse an actor without a `save` grant before locking t
 
 - **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
 - **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, types or required values.
-- **Creating drafts through the gateway.** Only server code can create one, with SQL. Who may create is not decided.
+- **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`. Rights for a whole team or collection are not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The [local server](../../apps/server/README.md#how-access-is-decided) uses a login that cannot create drafts, change grants or rewrite edits, but it can still read a whole draft. Limiting it to `load_draft` and `save_draft` needs those functions to run with their owner's rights, which is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.

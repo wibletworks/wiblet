@@ -789,6 +789,45 @@ test('creating an editor draft without usable field declarations fails and creat
   assert.deepEqual(await ed.save(edit('a', 0, { title: 'Tides' }, 'spring')), saved(1));
 });
 
+test('creating a draft takes its own grant, and gives the creator only the fields that grant names', { timeout: 40000 }, async t => {
+  const create = (site: string, who: string) => sql(`SELECT create_own_draft('${site}','${who}')`);
+  const permit = (site: string, who: string, fields: string, granted: string, expires = 'NULL') =>
+    sql(`INSERT INTO draft_creators VALUES ('${site}','${who}','${fields}','${granted}',${expires})`);
+  permit('make-north', 'jo', '{title,opens,fee}', '{title,opens}');
+  permit('make-north', 'late', '{title}', '{title}', "now() - interval '1 second'");
+  // Editing an existing draft does not include making new ones.
+  declare('make-north', 'spring', ['title']);
+  for (const action of ['read', 'save'] as const) allow('ed', 'make-north', 'spring', action, ['title']);
+  const drafts = sql('SELECT count(*) FROM drafts');
+  for (const [site, who] of [['make-north', 'ed'], ['make-north', 'late'], ['make-south', 'jo'], ['make-north', 'nobody']]) assert.equal(create(site!, who!), '', `${site} ${who}`);
+  assert.equal(sql('SELECT count(*) FROM drafts'), drafts);
+
+  const [one, two] = [create('make-north', 'jo'), create('make-north', 'jo')];
+  assert.match(one, /^[0-9a-f-]{36}$/); assert.notEqual(one, two);
+  assert.equal(sql(`SELECT count(*) FROM site_drafts WHERE draft='${one}'`), '0', 'the ID clients use is not the stored one');
+  assert.equal(sql(`SELECT * FROM load_draft('make-north','${one}','jo')`), '0|{"opens": null, "title": null}');
+  assert.equal(sql(`SELECT body FROM site_drafts m, read_draft(m.draft) WHERE name='${one}'`), '{"fee": null, "opens": null, "title": null}');
+  assert.equal(sql(`SELECT * FROM load_draft('make-north','${one}','ed')`), '');
+  assert.equal(sql(`SELECT count(*), count(DISTINCT actor) FROM draft_grants WHERE name='${one}'`), '4|1');
+  // A grant that ends takes with it the access it gave.
+  sql("UPDATE draft_creators SET expires_at = now() + interval '1 hour' WHERE actor='jo'");
+  assert.equal(sql(`SELECT count(*) FROM draft_grants WHERE name='${create('make-north', 'jo')}' AND expires_at IS NULL`), '0');
+
+  for (const [fields, granted] of [['{}', '{}'], ['{title}', '{}'], ['{title}', '{title,fee}'], ['{title,NULL}', '{title}'], ['{title,""}', '{title}']]) {
+    assert.throws(() => permit('make-north', 'bad', fields!, granted!), /check constraint/, `${fields} ${granted}`);
+  }
+
+  // Taking the right away waits for a creation under way, and a later one waits for it.
+  const [maker, revoker] = [openSession(t), openSession(t)];
+  const [makerPid, revokerPid] = [await maker.ask('SELECT pg_backend_pid()'), await revoker.ask('SELECT pg_backend_pid()')];
+  await revoker.ask("BEGIN; DELETE FROM draft_creators WHERE actor='jo'; SELECT 'revoked'");
+  const making = maker.ask("SELECT coalesce(create_own_draft('make-north','jo'), 'refused')");
+  making.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(makerPid, revokerPid);
+  await revoker.ask("COMMIT; SELECT 'done'");
+  assert.equal(await making, 'refused');
+});
+
 test('declared fields are fixed at creation and leave other drafts alone', () => {
   const plain = sql("SELECT create_draft('declare-north','plain')");
   const id = declare('declare-north', 'spring', ['title', 'fee']);
