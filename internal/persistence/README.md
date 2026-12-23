@@ -106,7 +106,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 
 - **It may do only what both may do now.** Its own rows in `draft_grants` and `link_grants` are a ceiling. `granted_fields` also asks what the sponsor may do, so a right the sponsor lacks, or loses later, is no use to the agent. Being delegated grants nothing by itself.
 - **It works on that one site only,** whatever other rows name it.
-- **End it** with `UPDATE delegations SET expires_at = now() WHERE actor = …`. That waits for a save already under way, and later saves wait for it, with the [limits below](#taking-access-away). It needs no change to the grants. If you do both in one transaction, change the grants first, because saves lock in that order. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat. A save that waits past the end is `denied`. Taking a right from the sponsor takes turns with the agent's saves in the same way.
+- **End it** with `UPDATE delegations SET expires_at = now() WHERE actor = …`. That waits for a save already under way, and later saves wait for it, with the [limits below](#taking-access-away). It needs no change to the grants. If you do more in one transaction, change `draft_grants` first, then `delegations`, then `link_grants`, because saves lock in that order. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat. A save that waits past the end is `denied`. Taking a right from the sponsor takes turns with the agent's saves in the same way.
 - **It can only be shortened.** The database refuses to extend it, change who it names or delete it, because edits name the agent and this row says who stood behind them. To carry on, make a new one.
 - **An agent cannot lend or create drafts.** The database refuses an agent as a sponsor, and `create_own_draft` answers `NULL` for one, even with a row in `draft_creators`.
 
@@ -124,7 +124,7 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 
 ### Taking access away
 
-Delete the grant rows, or update them to narrow or expire them. The database makes the change wait for a save of that draft already in progress, and makes later saves wait for the change. When your transaction commits, no save that relied on the old grant can still land. Commit promptly: while it is open, saves to that draft wait.
+Delete the grant rows, or update them to narrow or expire them. The database makes the change wait for a save of that draft already in progress, and makes later saves wait for the change. When your transaction commits, no save that relied on the old grant can still land. A grant that expires by itself is checked again after the last wait, just before the save is written. Commit promptly: while it is open, saves to that draft wait.
 
 | What waited | Limit | After the limit |
 | --- | --- | --- |

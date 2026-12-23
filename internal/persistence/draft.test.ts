@@ -1385,3 +1385,19 @@ test('a delegation that runs out while a save waits for a picture stops that sav
   assert.equal(await saving, 'denied');
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
 });
+
+test('a grant that runs out while a save waits for a picture stops that save', { timeout: 60000 }, async t => {
+  for (const action of ['read', 'save'] as const) {
+    const site = `slow-${action}`, id = gallery(site, ['asset:tide']);
+    const [holder, saver] = [openSession(t), openSession(t)];
+    const [holderPid, saverPid] = [await holder.ask('SELECT pg_backend_pid()'), await saver.ask('SELECT pg_backend_pid()')];
+    await holder.ask(`BEGIN; UPDATE link_grants SET expires_at = NULL WHERE site='${site}' AND id='tide'; SELECT 'held'`);
+    sql(`UPDATE draft_grants SET expires_at = clock_timestamp() + interval '2 seconds' WHERE site='${site}' AND actor='ed' AND action='${action}' AND field='title'`);
+    const saving = saver.ask(`SELECT save_draft('${site}','home','ed','a',0,'{"title":"Late","cover":{"asset":"tide"},"artist":null}')`); saving.catch(() => {});
+    await untilBlocked(saverPid, holderPid);
+    await holder.ask(`SELECT 'waited' FROM pg_sleep(2.1)`);
+    await holder.ask("COMMIT; SELECT 'done'");
+    assert.equal(await saving, 'denied', action);
+    assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
+  }
+});
