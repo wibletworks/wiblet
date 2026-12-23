@@ -398,12 +398,15 @@ BEGIN
   IF EXISTS (SELECT FROM jsonb_each(value) f WHERE f.value IS DISTINCT FROM current -> f.key AND f.key <> ALL (savable)) THEN
     RETURN 'denied';
   END IF;
-  -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer.
-  FOR link IN SELECT l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
+  -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer, which
+  -- names the field the sender chose for. A retry may have been stored, so it is not told to choose again.
+  FOR link IN SELECT l.field, l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
       JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key
       WHERE f.value IS DISTINCT FROM current -> f.key ORDER BY l.kind, id LOOP
     IF prior.revision IS NULL AND NOT %1$I.link_shaped(link.kind, link.value) THEN RETURN 'invalid'; END IF;
-    IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN RETURN 'denied'; END IF;
+    IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN
+      RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
+    END IF;
   END LOOP;
   IF prior.revision IS NOT NULL THEN RETURN prior.revision::text; END IF;
   reply := %1$I.save_edit(target, who, attempt, base, current || value);

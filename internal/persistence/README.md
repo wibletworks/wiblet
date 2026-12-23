@@ -129,9 +129,9 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 | `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea." }`. The description belongs to this draft, not to the image |
 | Any other | The ID, such as `"alex"` |
 
-`null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`.
+`null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`, with no issue.
 
-- **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is `denied`, and nothing in that save is stored.
+- **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is refused in the same words, and nothing in that save is stored. `save_draft` answers `link cover`, and the gateway turns that into `invalid` with an issue for that field, so the screen can point at it. A retry of a save that was stored is `denied` instead.
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
@@ -171,7 +171,7 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Reading and saving for a signed-in actor
 
-`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId)`. Reads and saves match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId, fieldId)`. Reads and saves match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy`. `issues` is given only for a refused link. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
 
 ```ts
 const drafts = draftGateway(host, session.actor, session.site);
@@ -179,7 +179,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists, `denied` when the actor can see nothing in that draft, or `missing` for an ID no draft could have. Each choice has the `value` and `label` of an admin field option, and an image also has its `src`. It is advice, like `readOnly`.
+`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft or the field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice matches `Choice` in the admin's `contracts.ts` at `a0d9cb5`, without the optional `archived`. It is advice, like `readOnly`.
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 
@@ -189,9 +189,9 @@ The gateway gives each transaction 5 seconds. If a server stalls before committi
 
 | Result | When |
 | --- | --- |
-| `denied` | No current grant for this action, the body changes or names a field outside the actor's grants, or it links to something they may not use. Hidden and absent drafts look the same. A retry is denied too, without saying whether the first attempt was stored. |
+| `denied` | No current grant for this action, or the body changes or names a field outside the actor's grants. Hidden and absent drafts look the same. A retry is denied too, without saying whether the first attempt was stored. |
 | `missing` | No draft could have that ID, for example an empty one. An absent draft is `denied`. |
-| `invalid` | The operation ID, base revision or body cannot be stored, or a link has the wrong shape. |
+| `invalid` | The operation ID, base revision or body cannot be stored, or a link has the wrong shape. With `issues`, the link named there is not one this actor may use. Nothing was stored. |
 | `stale` | The draft moved on, or the body leaves out a field the actor can now read. Read again and reconcile. |
 | `saved`, `mismatch` | As in the storage contract. |
 | Rejected promise | Unknown outcome, including a timeout. Repeat the same save. |

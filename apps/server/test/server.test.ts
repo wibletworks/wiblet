@@ -341,7 +341,8 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
 
 const options = (id: string) => (schema.fields.find(f => f.id === id) as { options: { value: string }[] }).options;
 const byValue = (list: { value: string }[]) => [...list].sort((x, y) => x.value < y.value ? -1 : 1);
-const pick = (cookie: string | undefined, id: string) => http('GET', `/api/exhibitions/${id}/choices`, { cookie });
+const pick = (cookie: string | undefined, id: string, field = 'cover') => http('GET', `/api/exhibitions/${id}/choices/${field}`, { cookie });
+const refused = (field: string) => ({ status: 'invalid', issues: { [field]: 'This isn’t available to you. Choose another.' } });
 const open = async (cookie: string, id: string) => (await http('GET', at(id), { cookie })).json.draft;
 
 test('each exhibition keeps its own cover, chosen from what this person may use', { timeout: 120_000 }, async () => {
@@ -349,7 +350,7 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
   const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
   const offered = await pick(cookie, a);
   assert.deepEqual([offered.status, offered.json.status], [200, 'ok']);
-  assert.deepEqual(byValue(offered.json.choices.cover), byValue(options('cover')), 'exactly the shape the editor’s own field uses');
+  assert.deepEqual(byValue(offered.json.choices), byValue(options('cover')), 'exactly the shape the editor’s own field uses');
   const [red, green] = [{ asset: 'tide-lines-red', alt: 'Two dark lines above a red sea.' }, { asset: 'river-banks', alt: 'Two dark lines above a green bank.' }];
   const [one, two] = [{ ...blank, title: 'Tides', cover: red }, { ...blank, title: 'Banks', cover: green }];
   assert.deepEqual((await store(cookie, a, 'cover', 1, one)).json, { status: 'saved', revision: 2 });
@@ -366,11 +367,13 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
   // Present here but not theirs, on another site, and nowhere: one answer, for choosing and for listing.
   await admin.query("INSERT INTO link_targets VALUES ($1, 'asset', 'private', 'Private picture', 'data:image/svg+xml,private'), ('elsewhere', 'asset', 'theirs', 'theirs', 'data:image/svg+xml,theirs')", [SITE]);
   await admin.query("INSERT INTO link_grants VALUES ('elsewhere', 'asset', 'theirs', $1)", [jo]);
-  for (const asset of ['private', 'theirs', 'nowhere']) assert.deepEqual((await store(cookie, a, asset, 2, { ...one, title: 'Not this', cover: { asset, alt: '' } })).json, { status: 'denied' }, asset);
+  for (const asset of ['private', 'theirs', 'nowhere']) assert.deepEqual((await store(cookie, a, asset, 2, { ...one, title: 'Not this', cover: { asset, alt: '' } })).json, refused('cover'), asset);
   assert.deepEqual((await store(cookie, a, 'remote', 2, { ...one, cover: { asset: 'river-banks', src: 'https://example.test/x.png' } })).json, { status: 'invalid' });
   assert.doesNotMatch((await pick(cookie, a)).text, /private|theirs/i);
   assert.deepEqual([(await pick(other, a)).json, (await pick(other, 'absent')).json], [{ status: 'denied' }, { status: 'denied' }]);
-  assert.deepEqual([(await pick(undefined, a)).status, (await http('POST', `/api/exhibitions/${a}/choices`, { cookie, body: {} })).status], [401, 404]);
+  assert.deepEqual([(await pick(undefined, a)).status, (await http('POST', `/api/exhibitions/${a}/choices/cover`, { cookie, body: {} })).status], [401, 404]);
+  // Only a field that has no list is 404, and only to someone who may open the exhibition.
+  assert.deepEqual([(await pick(cookie, a, 'title')).status, (await pick(cookie, a, 'none')).status, (await pick(other, a, 'title')).json], [404, 404, { status: 'denied' }]);
   assert.equal((await open(cookie, a)).revision, 2);
 
   await running.stop(); compose(state, 'stop', 'db'); startDatabase(state); await setUp(database, state.secret);
@@ -393,8 +396,7 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
 test('exhibitions link to an artist this person may use, and can share one', async () => {
   const cookie = await cookieFor(login);
   const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
-  const offered = (await pick(cookie, a)).json.choices;
-  assert.deepEqual([byValue(offered.artist), Object.keys(offered).sort()], [byValue(options('artist')), ['artist', 'cover']]);
+  assert.deepEqual(byValue((await pick(cookie, a, 'artist')).json.choices), byValue(options('artist')));
   const [one, two] = [{ ...blank, title: 'Tides', artist: 'alex-lee' }, { ...blank, title: 'Banks', artist: 'alex-lee' }];
   assert.deepEqual([(await store(cookie, a, 'x', 1, one)).json, (await store(cookie, b, 'x', 1, two)).json], [{ status: 'saved', revision: 2 }, { status: 'saved', revision: 2 }]);
   assert.deepEqual((await store(cookie, b, 'y', 2, { ...two, artist: 'sam-ray' })).json, { status: 'saved', revision: 3 });
@@ -402,11 +404,11 @@ test('exhibitions link to an artist this person may use, and can share one', asy
 
   await admin.query("INSERT INTO link_targets VALUES ($1, 'artist', 'private', 'Private name'), ('elsewhere', 'artist', 'theirs', 'Their name')", [SITE]);
   // An image’s ID is no artist, even one this person may use.
-  for (const artist of ['private', 'theirs', 'nowhere', 'tide-lines']) assert.deepEqual((await store(cookie, a, artist, 2, { ...one, artist })).json, { status: 'denied' }, artist);
+  for (const artist of ['private', 'theirs', 'nowhere', 'tide-lines']) assert.deepEqual((await store(cookie, a, artist, 2, { ...one, artist })).json, refused('artist'), artist);
   assert.deepEqual((await store(cookie, a, 'name', 2, { ...one, artist: { name: 'Alex Lee' } })).json, { status: 'invalid' });
-  assert.doesNotMatch((await pick(cookie, a)).text, /Private name|Their name/);
+  assert.doesNotMatch((await pick(cookie, a, 'artist')).text, /Private name|Their name/);
   // Editing exhibitions is not editing artists: the name here is not the client’s to send.
-  assert.deepEqual((await pick(cookie, a)).json.choices.artist.find((x: { value: string }) => x.value === 'alex-lee'), { value: 'alex-lee', label: 'Alex Lee' });
+  assert.deepEqual((await pick(cookie, a, 'artist')).json.choices.find((x: { value: string }) => x.value === 'alex-lee'), { value: 'alex-lee', label: 'Alex Lee' });
   assert.equal((await open(cookie, a)).revision, 2);
 });
 

@@ -14,15 +14,17 @@ export interface Draft {
 export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
-/** One thing a link field can hold. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
+/** One thing a link field can hold, as in the admin's contracts.ts at a0d9cb5. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
 export interface Choice { value: string; label: string; src?: string }
 export type ChoicesResult =
-  /** Keyed by field ID, for every link field this actor can see. `[]` means there is nothing they may use. */
-  | { status: 'ok'; choices: { [fieldId: string]: Choice[] } }
-  | { status: 'missing' } | { status: 'denied' };
+  /** `[]` means there is nothing this actor may use. */
+  | { status: 'ok'; choices: Choice[] }
+  | { status: 'denied' }
+  /** This field is not a link on this site. */
+  | { status: 'unlisted' };
 export type SaveResult =
   | { status: 'saved'; revision: number }
-  | { status: 'stale' } | { status: 'mismatch' } | { status: 'invalid' } | { status: 'missing' } | { status: 'denied' };
+  | { status: 'stale' } | { status: 'mismatch' } | { status: 'invalid'; issues?: { [fieldId: string]: string } } | { status: 'missing' } | { status: 'denied' };
 
 /** Runs one statement with bound values. Gives the first column of the first row as text, if any. */
 export type Value = (statement: string, values: string[]) => Promise<string | undefined>;
@@ -57,12 +59,14 @@ export function draftGateway(host: Host, actor: string, site: string) {
         return found === undefined ? { status: 'denied' } : { status: 'ok', draft: { draftId, ...JSON.parse(found) } };
       });
     },
-    /** What this actor may choose now. Advice for the screen: every save checks again. */
-    async choices(draftId: string): Promise<ChoicesResult> {
-      if (!isId(draftId)) return { status: 'missing' };
+    /** What this actor may choose for one field now. Advice for the screen: every save checks again. */
+    async choices(draftId: string, fieldId: string): Promise<ChoicesResult> {
+      if (!isId(draftId) || !isId(fieldId)) return { status: 'denied' };
       return limited(async value => {
-        const found = await value('SELECT choices FROM link_choices($1, $2, $3)', [site, draftId, actor]);
-        return found === undefined ? { status: 'denied' } : { status: 'ok', choices: JSON.parse(found) };
+        const found = await value(`SELECT json_build_object('list', choices -> $4, 'link', EXISTS (SELECT FROM link_fields WHERE site = $1 AND field = $4))
+          FROM link_choices($1, $2, $3)`, [site, draftId, actor, fieldId]);
+        const { list, link } = found === undefined ? { list: null, link: true } : JSON.parse(found);
+        return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };
       });
     },
     async save(request: SaveRequest): Promise<SaveResult> {
@@ -75,6 +79,8 @@ export function draftGateway(host: Host, actor: string, site: string) {
       return limited(async value => {
         const reply = await value('SELECT save_draft($1, $2, $3, $4, $5::bigint, $6::jsonb)', values);
         if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
+        // The field is one the actor sent. Say nothing of whether its target exists.
+        if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
         if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
         return { status: 'saved', revision: Number(reply) };
       });

@@ -18,7 +18,7 @@ Stop with Ctrl+C. That also stops the database and keeps its contents, so a draf
 
 A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
 
-A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Stop `pnpm local` first. If it says `a draft already holds a value in this field that links to nothing`, nothing changed: start the server, choose a listed cover and artist in each exhibition, and run it again. Until then, that copy lists no choices and stores any cover or artist it is sent.
+A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Stop `pnpm local` first. If it says `a draft already holds a value in this field that links to nothing`, nothing changed: start the server, choose a listed cover and artist in each exhibition, and run it again. Until then, that copy answers `404` for choices and stores any cover or artist it is sent.
 
 `.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
 
@@ -43,7 +43,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions` with `{title}` | `201` and `{id, title}`. `403` without the right to create, `422` if the title is not allowed |
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
-| `GET /api/exhibitions/<id>/choices` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` like the draft |
+| `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't see that exhibition or field. `404` if the field has no list |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -67,20 +67,19 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 ### Choosing a cover and an artist
 
-`GET /api/exhibitions/tides/choices` lists what this person may use there now:
+`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now. `/choices/artist` is the same without `src`:
 
 ```json
-{ "status": "ok", "choices": { "cover": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ],
-  "artist": [ { "value": "alex-lee", "label": "Alex Lee" }, { "value": "sam-ray", "label": "Sam Ray" } ] } }
+{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] }
 ```
 
-- **Keys are field IDs.** Each list has the shape of that field's `options` in the admin, so it can replace them. A field this person can't see is left out, and `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
+- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
 - **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture.
 - **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
-- **A picture or artist they may not use** makes the whole save `denied`, whether it is hidden, on another site or not there at all. Any other shape is `invalid`, such as an extra `src`.
+- **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src`, is `invalid` without `issues`.
 - **If access to the current one ends,** the read leaves that field out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
 - **One refused choice stops the whole save,** including text sent with it. Offer only what this list holds.
-- **The list can be out of date** as soon as it arrives. After a `denied` save, read the draft and the choices again.
+- **The list can be out of date** as soon as it arrives. After a refused save, read the draft and the choices again.
 
 Draft and choice results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
 
