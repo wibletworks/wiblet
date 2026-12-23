@@ -14,13 +14,14 @@ function readBack({ state, pages }: Activation['check'], changed: PageLink[]) {
   const paths = (result: PageCheck['result']) => pages.filter(p => p.result === result).map(p => p.path);
   const matched = paths('matched'), wrong = paths('different'), silent = paths('unreachable');
   const missing = [...new Set([...changed, ...pages].map(p => p.path))].filter(p => ![...matched, ...wrong, ...silent].includes(p));
-  return { wrong, silent, missing, confirmed: state === 'matched' && matched.length > 0 && !wrong.length && !silent.length && !missing.length };
+  return { wrong, silent, missing, nothing: state === 'matched' && !pages.length && !changed.length, confirmed: state === 'matched' && matched.length > 0 && !wrong.length && !silent.length && !missing.length };
 }
 
 /** One line on the check. A page that didn’t answer isn’t known to be wrong, and one nobody read isn’t known to be right. */
 export function describeCheck(check: Activation['check'], changed: PageLink[]): string {
   if (check.state === 'not-checked') return 'Not yet';
-  const { wrong, silent, confirmed } = readBack(check, changed);
+  const { wrong, silent, nothing, confirmed } = readBack(check, changed);
+  if (nothing) return 'No page to check';
   if (confirmed) return 'Every page matches this copy';
   return wrong.length ? 'Not everything matches' : silent.length ? 'Not every page answered' : check.state === 'matched' ? 'Not every page was checked' : 'The check failed';
 }
@@ -50,7 +51,8 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
   if (a && now.generation !== a.generation) return { tone: 'busy', short: 'Replaced by a later release', detail: `This was published as ${a.releaseId}. ${place} now serves ${now.releaseId}. Nothing needs doing here.` };
   if (a) {
     if (s.doing === 'check') return { tone: 'busy', short: 'Published, checking the pages', detail: `${place} serves ${a.releaseId}.` };
-    const { wrong, silent, missing, confirmed } = readBack(a.check, c.pages);
+    const { wrong, silent, missing, nothing, confirmed } = readBack(a.check, c.pages);
+    if (nothing) return { tone: 'busy', short: 'Published, with no page to check', detail: `${place} serves ${a.releaseId}. This copy changes no page, so nothing was read back.` };
     if (confirmed) return { tone: 'ok', short: 'Published and checked', detail: `${place} serves ${a.releaseId}, and its pages match this copy.` };
     if (a.check.state === 'not-checked') return { tone: 'busy', short: 'Published, not checked yet', detail: `${place} serves ${a.releaseId}. Its pages haven’t been read back.` };
     const found = [wrong.length && `${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved.`, silent.length && `${silent.join(' and ')} didn’t answer, so we can’t tell what visitors get there.`, a.check.state === 'matched' && missing.length && `${missing.join(' and ')} ${missing.length === 1 ? 'wasn’t' : 'weren’t'} confirmed.`].filter(Boolean).join(' ');
