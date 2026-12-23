@@ -43,7 +43,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions` with `{title}` | `201` and `{id, title}`. `403` without the right to create, `422` if the title is not allowed |
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
-| `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't see that exhibition or field. `404` if the field has no list |
+| `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -131,12 +131,15 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 
 `test:journey` runs the fixture, `allow-create`, `add-choices` and start commands above, and uses the real Workbench in Chromium:
 
-1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and description of the cover. Leaving one straight after an edit waits for the save.
+1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist and cover. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
-3. It starts both again. Each exhibition is as it was stored, and the kept change doesn't appear in the other one. Reopening the first one brings the kept change back and saves it once.
-4. A new browser at phone width shows each exhibition's own page and cover.
-5. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
-6. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
+3. It starts both again and presses nothing. The open exhibition, both its lists and its page come back by themselves. Each exhibition is as it was stored, and the kept change doesn't appear in the other one. Reopening the first one brings the kept change back and saves it once, and a reload shows the same.
+4. It stops both again with an exhibition open. Both lists say they may be out of date, then recover the same way.
+5. A cover taken away after it was offered is refused beside its field, and nothing in that save is stored. Choosing the old one saves the words typed with it.
+6. Access to the cover in use ends. Its ID and description leave the answer, the screen, the page and the browser's storage, and other words still save. Given back, it is as it was.
+7. A new browser at phone width shows each exhibition's own page and cover.
+8. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
+9. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
 
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds two exhibitions there, and one that nobody can open. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
@@ -147,7 +150,7 @@ It does not cover power loss, other browsers, screen readers, or whether someone
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
-- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench still shows its own built-in lists, not these.
+- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
 - **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

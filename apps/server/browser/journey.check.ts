@@ -40,16 +40,17 @@ async function stop() {
 after(async () => { await browser?.close(); await stop(); });
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 
-test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 175_000 }, async () => {
+test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 200_000 }, async () => {
   const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
   await local('fixture');
   // A copy kept from before these existed needs them.
   await local('allow-create'); await local('add-choices');
   const dir = join(root, '.wiblet-local/journey/'), login = fixtureLogin(dir), stamp = Date.now();
   const url = await start('0'), hidden = `hidden-${stamp}`;
+  const settings = (await localState(dir)).database;
+  const asOwner = async (statement: string, values: string[]) => { const admin = adminPool(settings); try { return (await admin.query(statement, values)).rowCount; } finally { await admin.end(); } };
   // On this site, but nobody has access to it.
-  const admin = adminPool((await localState(dir)).database);
-  await admin.query("SELECT create_draft($1, $2, '{title}'::text[])", [SITE, hidden]).finally(() => admin.end());
+  await asOwner("SELECT create_draft($1, $2, '{title}'::text[])", [SITE, hidden]);
 
   browser = await chromium.launch();
   const problems: string[] = [];
@@ -69,6 +70,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const stored = (p: any, id: string) => p.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => ({ status: r.status, draft: (await r.json() as any).draft })), id);
   const page = await visit(1440, 900);
   const preview = page.frameLocator('iframe'), status = page.locator('.wb-status'), about = page.getByRole('textbox', { name: 'Description', exact: true });
+  const cover = page.locator('[data-field=cover]'), artist = page.locator('[data-field=artist]'), alt = cover.getByLabel('Description for people who can’t see it');
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
   const opened = (title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const shows = async (frame: any, x: { title: string; artist: string; alt: string }, words: string) => {
@@ -85,17 +87,19 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await signIn(page, login.password);
 
   // Two exhibitions, each with its own words.
-  const make = async (title: string, artist: string, asset: string, alt: string, words: string) => {
+  const make = async (title: string, artist: string, asset: string, described: string, words: string) => {
     await page.getByLabel('Title of the new exhibition').fill(title);
     await page.getByRole('button', { name: 'Create exhibition' }).click();
     await opened(title);
     const id: string = new URL(page.url()).hash.split('/').at(-1)!;
     await about.fill(words);
     await page.getByRole('combobox', { name: 'Artist' }).selectOption({ label: artist });
-    await page.locator('[data-field=cover] select').selectOption(asset);
-    await page.getByLabel('Description for people who can’t see it').fill(alt);
-    const src = await shows(preview, { title, artist, alt }, words);
-    return { id, title, artist, alt, src, cover: { asset, alt } };
+    await alt.fill(described); // Before there is a picture. It goes with the first one chosen.
+    await cover.locator('select').selectOption(asset);
+    assert.equal(await alt.inputValue(), described);
+    const src = await shows(preview, { title, artist, alt: described }, words);
+    assert.equal(await page.getByText('built-in examples').count(), 0, 'the choices are the server’s');
+    return { id, title, artist, alt: described, src, cover: { asset, alt: described } };
   };
   const low = await make(`Low water ${stamp}`, 'Alex Lee', 'tide-lines', 'Two dark lines above a blue sea.', 'Forty drawings of one shore.');
   // Leaving at once: the switch waits for the save, then happens by itself.
@@ -127,7 +131,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
 
   assert.equal(await start(new URL(url).port), url);
-  await page.getByRole('button', { name: 'Try again' }).click().catch(() => {}); // It may have asked again by itself.
+  // Nothing is pressed: the draft, both lists and the page come back by themselves.
   await opened(high.title); await shows(preview, high, 'Clay from three rivers.');
   assert.equal(await about.inputValue(), 'Clay from three rivers.', 'the kept change does not follow into the other exhibition');
   assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
@@ -137,11 +141,55 @@ test('create two exhibitions, edit both through an outage, start again and find 
   for (const until = Date.now() + 10_000; after.draft.revision === before.draft.revision && Date.now() < until; await delay(200)) after = await stored(page, low.id);
   assert.deepEqual(after.draft, { ...before.draft, revision: before.draft.revision + 1, body: { ...before.draft.body, summary: 'Changed during the outage.' } }, 'saved once, and nothing else changed');
   await status.getByText('Saved to draft').first().waitFor();
+  await page.reload(); await opened(low.title);
+  await shows(preview, low, 'Changed during the outage.');
+
+  // An outage with an exhibition open. Coming back to the window asks for both lists, which fail, and then return unasked.
+  await stop();
+  await page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
+  for (const cell of [cover, artist]) await cell.getByText('This list may be out of date.').waitFor();
+  await shot(page, 'connected-lists-out');
+  assert.equal(await start(new URL(url).port), url);
+  for (const cell of [cover, artist]) await cell.getByText('This list may be out of date.').waitFor({ state: 'detached' });
+  await shows(preview, low, 'Changed during the outage.');
+  assert.deepEqual(await stored(page, low.id), after);
+  await shot(page, 'connected-lists-back');
+
+  // A picture taken away after it was offered is refused beside its field, and nothing in that save is stored.
+  const taken = (asset: string) => asOwner('DELETE FROM link_grants WHERE site = $1 AND id = $2', [SITE, asset]);
+  assert.equal(await taken('tide-lines-red'), 1);
+  await about.fill('Typed beside a refused cover.');
+  await cover.locator('select').selectOption('tide-lines-red');
+  await cover.getByText('This isn’t available to you. Choose another.').waitFor();
+  await preview.getByText('This cover image isn’t available to you').waitFor();
+  await shot(page, 'connected-refused');
+  const now = await stored(page, low.id);
+  assert.deepEqual(now.draft.body.cover, low.cover);
+  await cover.locator('select').selectOption('tide-lines');
+  await shows(preview, low, 'Typed beside a refused cover.');
+  const settled = async (id: string, words: string) => {
+    for (const until = Date.now() + 10_000; Date.now() < until; await delay(200)) { const s = await stored(page, id); if (s.draft.body.summary === words) return s; }
+    return assert.fail(`“${words}” was never stored`);
+  };
+  assert.deepEqual((await settled(low.id, 'Typed beside a refused cover.')).draft.body.cover, low.cover, 'with the description it had');
+
+  // Access to the cover in use ends. It goes from the answer and the screen, and other words still save.
+  assert.equal(await taken('tide-lines'), 1);
+  await cover.getByText('Not available to you').waitFor();
+  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage })), /tide-lines|dark lines above a blue sea/);
+  assert.equal(await preview.locator('img').count(), 0);
+  await about.fill('Saved without seeing the cover.');
+  assert.ok(!('cover' in (await settled(low.id, 'Saved without seeing the cover.')).draft.body));
+  await shot(page, 'connected-withheld');
+  await local('add-choices'); // Given back, it is there as it was.
+  await shows(preview, low, 'Saved without seeing the cover.');
+  after = await stored(page, low.id);
+  assert.deepEqual(after.draft.body, { ...before.draft.body, summary: 'Saved without seeing the cover.' });
 
   // Another browser has nothing kept locally, so what it shows came from the database.
   const phone = await visit(390, 844);
   await signIn(phone, login.password);
-  for (const [x, words] of [[low, 'Changed during the outage.'], [high, 'Clay from three rivers.']] as const) {
+  for (const [x, words] of [[low, 'Saved without seeing the cover.'], [high, 'Clay from three rivers.']] as const) {
     await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
     assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
     await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
