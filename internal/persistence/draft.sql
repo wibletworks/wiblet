@@ -1,5 +1,6 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
 -- Apply this whole file in one transaction. It creates what is absent and never alters a table.
+-- The functions keep the search_path in force here, whatever their caller uses.
 DO $$ BEGIN
   -- IF NOT EXISTS alone can still fail when two first-time setups overlap.
   PERFORM pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
@@ -17,7 +18,7 @@ CREATE TABLE IF NOT EXISTS edits (
 
 -- At READ COMMITTED the statement following the lock sees the previous writer's commit.
 CREATE OR REPLACE FUNCTION save_edit(target text, editor text, attempt text, base bigint, value jsonb)
-RETURNS text LANGUAGE plpgsql AS $$
+RETURNS text LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
 DECLARE
   prior edits%ROWTYPE;
   latest bigint;
@@ -48,7 +49,7 @@ $$;
 -- No row: no such draft. Revision 0 with a null body: nothing saved yet.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
 CREATE OR REPLACE FUNCTION read_draft(target text)
-RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE AS $$
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path FROM CURRENT AS $$
   SELECT coalesce(latest.revision, 0), latest.body
   FROM drafts LEFT JOIN LATERAL (
     SELECT e.revision, e.body FROM edits e WHERE e.draft = drafts.id ORDER BY e.revision DESC LIMIT 1

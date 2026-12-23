@@ -113,6 +113,16 @@ test('setup can run again without losing edits', () => {
   assert.equal(sql("SELECT revision, body FROM edits WHERE draft='kept'"), '1|{"v": 1}');
 });
 
+test('a caller with another search path still reaches the installed tables', () => {
+  const other = schema + '_other';
+  sql("INSERT INTO drafts(id) VALUES ('path')");
+  sql(`CREATE SCHEMA ${other}; SET search_path TO ${other}; ${setup}; INSERT INTO drafts(id) VALUES ('path')`);
+  const elsewhere = `SET search_path TO ${other};`;
+  assert.equal(sql(`${elsewhere} SELECT ${schema}.save_edit('path','jo','a',0,'{"v":1}')`), '1');
+  assert.equal(sql(`${elsewhere} SELECT * FROM ${schema}.read_draft('path')`), '1|{"v": 1}');
+  assert.equal(sql(`SELECT count(*) FROM ${other}.edits`), '0');
+});
+
 test('two first-time setups at once both succeed', { timeout: 40000 }, async t => {
   const fresh = schema + '_fresh';
   sql(`CREATE SCHEMA ${fresh}`);
