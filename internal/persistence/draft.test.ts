@@ -272,6 +272,48 @@ test('the database ties each opaque draft ID to one site and name for good', () 
   assert.equal(sql("SELECT count(*) FROM drafts d WHERE NOT EXISTS (SELECT FROM site_drafts m WHERE m.draft = d.id) AND d.id ~ '^[0-9a-f]{8}-'"), '0');
 });
 
+/** Grants one action on named fields. A null expiry lasts until revoked. */
+const allow = (actor: string, site: string, name: string, action: 'read' | 'save', fields: string[], expires = 'NULL') =>
+  sql(`INSERT INTO draft_grants(site, name, actor, action, field, expires_at)
+    SELECT '${site}', '${name}', '${actor}', '${action}', unnest('{${fields}}'::text[]), ${expires}`);
+
+test('a read returns only the fields granted on that site now', () => {
+  const load = (site: string, name: string, actor: string) => sql(`SELECT * FROM load_draft('${site}','${name}','${actor}')`);
+  const north = sql("SELECT create_draft('read-north','home')");
+  sql("SELECT create_draft('read-south','home')");
+  allow('ed', 'read-north', 'home', 'read', ['title', 'opens']);
+  assert.equal(load('read-north', 'home', 'ed'), '0|{}');
+  sql(`SELECT save_edit('${north}','owner','a',0,'{"title":"Open day","fee":"SECRET","opens":null}')`);
+  assert.equal(load('read-north', 'home', 'ed'), '1|{"opens": null, "title": "Open day"}');
+
+  // No row in every case where nothing may be read, whether or not something is there.
+  allow('writer', 'read-north', 'home', 'save', ['title']);
+  allow('late', 'read-north', 'home', 'read', ['title'], "now() - interval '1 second'");
+  for (const [site, name, actor] of [['read-south', 'home', 'ed'], ['read-north', 'absent', 'ed'], ['read-north', north, 'ed'],
+    ['read-north', 'home', 'nobody'], ['read-north', 'home', 'writer'], ['read-north', 'home', 'late']]) {
+    assert.equal(load(site, name, actor), '', `${site} ${name} ${actor}`);
+  }
+  // A grant names a field that need not exist. The reader still learns nothing about the others.
+  allow('odd', 'read-north', 'home', 'read', ['nothing-here']);
+  assert.equal(load('read-north', 'home', 'odd'), '1|{}');
+
+  sql("DELETE FROM draft_grants WHERE actor='ed' AND field='opens'");
+  assert.equal(load('read-north', 'home', 'ed'), '1|{"title": "Open day"}');
+  sql("DELETE FROM draft_grants WHERE actor='ed'");
+  assert.equal(load('read-north', 'home', 'ed'), '');
+  // An older snapshot could still show a grant that has gone.
+  assert.throws(() => sql("BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT * FROM load_draft('read-north','home','writer'); COMMIT"), /READ COMMITTED/);
+});
+
+test('the database refuses a grant that is vague or points nowhere', () => {
+  sql("SELECT create_draft('grant-north','home')");
+  assert.throws(() => allow('ed', 'grant-south', 'home', 'read', ['title']), /foreign key/);
+  assert.throws(() => allow('ed', 'grant-north', 'absent', 'read', ['title']), /foreign key/);
+  assert.throws(() => allow('ed', 'grant-north', 'home', 'publish' as never, ['title']), /check constraint/);
+  assert.throws(() => allow('', 'grant-north', 'home', 'read', ['title']), /check constraint/);
+  assert.throws(() => allow('ed', 'grant-north', 'home', 'read', ['NULL']), /null value/);
+});
+
 // Synthetic stand-in for the host. Real grants, site mapping and a database driver are not decided here.
 function host(t: TestContext): Host {
   return {

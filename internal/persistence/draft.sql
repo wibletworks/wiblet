@@ -99,6 +99,44 @@ BEGIN
   RETURN fresh;
 END;
 $fn$;
+
+-- One row lets one actor read or save one field of one draft. There is no "all fields" grant, so a
+-- field added later starts closed. The site comes from the mapping and cannot disagree with it.
+CREATE TABLE IF NOT EXISTS %1$I.draft_grants (
+  site text NOT NULL,
+  name text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  action text NOT NULL CHECK (action IN ('read', 'save')),
+  field text NOT NULL,
+  expires_at timestamptz,
+  PRIMARY KEY (site, name, actor, action, field),
+  FOREIGN KEY (site, name) REFERENCES %1$I.site_drafts(site, name)
+);
+
+-- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
+CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)
+RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
+  END IF;
+  -- The clock now, not when the transaction began: a save may have waited past the expiry.
+  RETURN ARRAY(SELECT field FROM %1$I.draft_grants
+    WHERE site = place AND name = label AND actor = who AND action = act
+      AND (expires_at IS NULL OR expires_at > clock_timestamp()));
+END;
+$fn$;
+
+-- No row: nothing here for this actor, whether or not the draft exists. Withheld fields leave no trace.
+CREATE OR REPLACE FUNCTION %1$I.load_draft(place text, label text, who text)
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
+  SELECT d.revision, coalesce((SELECT jsonb_object_agg(f.key, f.value) FROM jsonb_each(d.body) f WHERE f.key = ANY (may.fields)), '{}')
+  FROM may
+  JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
+  CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
+  WHERE cardinality(may.fields) > 0;
+$fn$;
 $sql$, home);
 END;
 $setup$;

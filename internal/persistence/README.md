@@ -28,6 +28,24 @@ The database refuses a second draft with the same site and name, a stored draft 
 
 Drafts added straight to `drafts` have no mapping. Only storage tests do this.
 
+## Who may read and save
+
+`draft_grants` holds one row for each actor, site, draft, action (`read` or `save`) and field. The host adds and removes rows with ordinary SQL. Rows can carry an expiry.
+
+```sql
+INSERT INTO draft_grants (site, name, actor, action, field) VALUES ('north', 'home', 'ed', 'read', 'title');
+SELECT * FROM load_draft('north', 'home', 'ed'); -- 1 | {"title": "Open day"}
+```
+
+- Nothing is allowed without a row. There is no "all fields" grant, so a field added to a site later stays closed until someone grants it.
+- A grant cannot name a draft its site does not have.
+- `load_draft` returns the granted fields only. It gives no row when the actor may read nothing, and does not say whether the draft exists.
+- It does not mark that something was withheld. The revision number counts every edit, so a reader can tell that some field changed, but not which.
+
+`granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
+
+Not built: roles, teams, collection-wide grants, explicit restrictions, delegation from a person to an agent, and a record of who granted what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these. Until delegation exists, give an agent its own narrow rows.
+
 ## Storage contract
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.
