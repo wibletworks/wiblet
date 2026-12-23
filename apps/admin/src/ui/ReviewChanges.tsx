@@ -34,6 +34,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   /** Rows whose tick came off because the draft changed under it. */
   const [unticked, setUnticked] = useState<Difference[]>([]);
+  /** Asked for on arrival, but the draft and the destination have the same value. */
+  const [missing, setMissing] = useState<string[]>([]);
   const seen = useRef<Comparison | null>(null);
   const now = useRef({ picks, typing });
   now.current = { picks, typing };
@@ -55,13 +57,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setStale(null); setComparison(next);
     const before = seen.current;
     seen.current = next;
+    if (!before) setMissing(initial.current.filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))).map(i => i.fieldId));
     if (!before) return setPicks(Object.fromEntries(initial.current.flatMap(i => {
       const d = next.differences.find(x => keyOf(x) === keyOf(i));
       return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
     })));
     const carried = carry(before, next, now.current.picks ?? {}, now.current.typing);
     setPicks(carried.picks);
-    if (carried.untick.length) setUnticked(carried.untick);
+    if (carried.untick.length) setUnticked(u => [...u.filter(d => !carried.untick.some(x => keyOf(x) === keyOf(d))), ...carried.untick]);
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
 
@@ -94,7 +97,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
-  const set = (key: string, pick: Pick | null) => { setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
+  const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
@@ -117,7 +120,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
         <div className="wb-main">
           <h2 className="wb-heading">Choose what goes in</h2>
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
-          <div role="status">{unticked.length > 0 && <p className="wb-alert">{unticked.map(d => label(d.fieldId)).join(' and ')} changed in the draft after you ticked {unticked.length === 1 ? 'it, so it was' : 'them, so they were'} taken out. Look again and tick what should go.</p>}</div>
+          <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => `${d.recordTitle}: ${label(d.fieldId)}`).join(', ')}. Look again and tick what should go.</p>}
+            {missing.length > 0 && <p>{missing.map(label).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
           {records.map(id => {
             const rows = comparison.differences.filter(d => d.recordId === id);
