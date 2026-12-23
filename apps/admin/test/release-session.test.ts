@@ -91,6 +91,7 @@ test('if nobody can say whether it was published, it waits and offers nothing el
   await s.settle();
   assert.equal(s.get().uncertain, null);
   assert.equal(s.get().candidate!.activation!.releaseId, 't-2');
+  assert.equal(s.get().candidate!.activation!.check.state, 'matched', 'a publish found later is checked like any other');
 });
 
 test('stopping before the switch leaves the old release and says it didn’t happen', async () => {
