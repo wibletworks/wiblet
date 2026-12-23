@@ -7,3 +7,31 @@ Start with the [specification](docs/specification.md) and [current gate](docs/ro
 3. Run `git diff --check`, open changed Markdown in preview and follow its links. Describe the outcome and any unchecked claims in the review.
 
 When implementation starts, add source directories with working code and documented setup commands. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
+
+## Atomic commits and documentation
+
+**One reversible change per commit. No undocumented changes.** This applies from the first planning note to production maintenance, to people and agents alike. A fresh contributor must be able to continue from the repository without a conversation transcript.
+
+1. Before editing, read the owning guide and nearest instructions. Identify the intended outcome, affected readers, smallest check and failure that matters. Resolve a conflict with an accepted decision before changing behaviour.
+2. Finish one small outcome, check it and commit immediately, before starting another. Stage named paths or hunks and inspect `git diff --cached`. Split anything that could sensibly be reviewed or reverted independently. Separate unrelated cleanup, formatting, upgrades and fixes. Keep a change, its tests, necessary generated artefacts and documentation together. Each commit must leave the branch usable. Do not squash independent changes, rewrite shared history or commit broken checkpoints to hit a quota.
+3. Update the authoritative tracked guide in that commit. Never defer documentation to another commit, PR or release. A doc-only edit documents itself. For an internal change with no audience-facing difference, update the nearest maintainer note with the reason, invariant and regression check. Do not pad user guides, add empty edits or narrate every line. A chat, commit message or test alone is not a guide.
+4. Use an imperative subject naming the outcome. Explain why in the body. End with `Docs: <changed Markdown path>` and `Checks: <actual command or exercise and result>` on separate lines. Use one repository-relative path per Docs trailer; repeat for multiple guides. State missing evidence explicitly. Do not call a blocked check a pass.
+
+**Example:** fixing a lost save acknowledgement includes the retry logic, regression test and recovery guide. Renaming the save button and its guide is a separate commit if the fix works without it.
+
+## What to document
+
+| Change | Update alongside it |
+| --- | --- |
+| UI, content or workflow | Real labels, steps, permissions, saved versus live state, accessibility, errors and recovery. |
+| API, CLI, MCP, schema or plugin | Source contract, generated reference where applicable, working example, denied case, compatibility and migration. |
+| Architecture, config, dependency or operations | Decision and trade-off, setup, defaults, rights, diagnostics, rollback and failure test. Never include secrets. |
+| Refactor, tests, design or research | Owning module guide, test rationale or decision record. Include reproduction, limits and what remains unknown. |
+
+Link from the owning guide rather than duplicating contracts. Follow the [definition of done](docs/specification.md#10-documentation-and-definition-of-done). Run affected examples and check links at each change. Broader gate rehearsals do not replace that work.
+
+## Handover and review
+
+Use one driver per task and separate worktrees for parallel writers. On takeover, stop the previous writer first. Hand over branch, base and head, purpose, changed guides, checks and results, known gaps and the next safe step. Identify unfinished local paths explicitly if interrupted; never sweep in another writer’s changes. If the client cannot commit, pass one complete diff at a time to the authorised driver before continuing.
+
+Review each commit, not just the final branch diff. Reject mixed changes, stale guidance, cosmetic documentation, or steps a fresh reader cannot reproduce. Check the integrated workflow and record the exact reviewed revision before acceptance. Do not infer permission to push, merge or deploy.

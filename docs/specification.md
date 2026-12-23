@@ -267,7 +267,7 @@ Provide one [living installation manual](architecture/20a-installation-docs.md) 
 | Developers and agents | Working example, operation and event contracts, extension points, compatibility and migration notes | Run the example from a clean starter. Check the documented API, CLI and MCP results. |
 | Maintainers | Decision rationale, observable failure states, diagnostics, rollback and release notes | Rehearse the most harmful plausible failure and record the recovery evidence. |
 
-**Evidence by gate.** Keep feature guides and generated reference current in the same change. Through G2, collect broad evidence once per gate and rerun affected checks on changes. After G2 apply the full checklist per feature. Documentation is never a catch-up phase.
+**Evidence by gate.** Follow the [atomic commit and documentation rules](../CONTRIBUTING.md). Every change includes its documentation and affected tests in the same commit from day one, including internal tooling and maintenance. Through G2, collect broad evidence once per gate and rerun affected checks on changes. After G2 apply the full checklist per feature. Documentation is never a catch-up phase.
 
 **Applicable checks:** verify the human workflow, accessible interaction states, allowed and denied agent paths, concurrent edits, revision history, relevant stage isolation and failure recovery. Run examples and link checks. Review the UI and documentation in the same change. Record any genuinely inapplicable check with a reason. Missing relevant documentation means unfinished work.
 
