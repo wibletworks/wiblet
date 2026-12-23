@@ -10,7 +10,7 @@ const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what 
  * Sorts what reading the pages back found. `confirmed` needs more than the server’s own `matched`: at least one page was read,
  * every one matched, and every page this copy changes is among them. Otherwise a contradiction would read as success.
  */
-function readBack({ state, pages }: Activation['check'], changed: PageLink[]) {
+export function readBack({ state, pages }: Activation['check'], changed: PageLink[]) {
   const paths = (result: PageCheck['result']) => pages.filter(p => p.result === result).map(p => p.path);
   const matched = paths('matched'), wrong = paths('different'), silent = paths('unreachable');
   const missing = [...new Set([...changed, ...pages].map(p => p.path))].filter(p => ![...matched, ...wrong, ...silent].includes(p));

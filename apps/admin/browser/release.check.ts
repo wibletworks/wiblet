@@ -125,6 +125,23 @@ test('a page that didn’t change is named, and checking again is the only offer
   await close();
 });
 
+test('a copy that changes no page offers no check that can’t achieve anything', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  await page.route('**/api/release/candidate', async (r: any) => {
+    const response = await r.fetch(), body = await response.json();
+    body.candidate.pages = []; if (body.candidate.activation) body.candidate.activation.check.pages = [];
+    await r.fulfill({ response, json: body });
+  });
+  await button(page, 'Publish to Test site').press('Enter');
+  await status(page, 'Published, with no page to check');
+  await shot(page, 'no-page');
+  assert.equal(await button(page, /Check (again|the pages)|Checking/).count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2', 'the keyboard is on the result');
+  await close();
+});
+
 test('a different date can go out while the draft keeps its own, and the clash is raised later', async () => {
   const { page, frame, close } = await open();
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
