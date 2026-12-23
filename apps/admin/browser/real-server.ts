@@ -46,18 +46,31 @@ const signIn = async (page: any, password = login.password) => {
   await page.getByLabel('Email').fill(login.email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 };
+/** A server with a list gets a new exhibition through the screen. One without opens its only draft. Returns which it was. */
+const begin = async (page: any, title: string) => {
+  const create = page.getByRole('button', { name: 'Create exhibition' });
+  await create.or(field(page, 'Title')).first().waitFor();
+  const list = await create.isVisible();
+  if (list) { await page.getByLabel('Title of the new exhibition').fill(title); await create.click(); }
+  await field(page, 'Title').waitFor();
+  return list;
+};
 const field = (page: any, name: string) => page.getByRole('textbox', { name, exact: true });
 /** Settled, with nothing newer waiting. The line says “Saved” for a moment before an edit is noticed. */
 const saved = async (page: any) => { await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).waitFor(); };
 const shot = (page: any, name: string) => process.env.WIBLET_SHOTS && page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) });
 
 test('sign in, save, restart everything, and reopen the same draft and page', async () => {
-  const words = `Synthetic run ${new Date().toISOString()}`, later = `${words}, continued`;
+  const stamp = new Date().toISOString(), title = `Low water ${stamp}`;
+  const words = `Synthetic run ${stamp}`, later = `${words}, continued`;
   const { page, frame, errors, context } = await visit();
   await signIn(page, 'not the password');
   await page.getByText('That email and password don’t match an account.').waitFor();
   await signIn(page);
-  await field(page, 'Title').fill('Low water');
+  const list = await begin(page, title);
+  if (list) assert.equal(await field(page, 'Title').inputValue(), title, 'the stored title came back');
+  console.log(list ? 'Server with a list: created an exhibition' : 'Server with one draft');
+  await field(page, 'Title').fill(title);
   await field(page, 'Opens').fill('12 feb 2027'); await page.keyboard.press('Enter');
   await field(page, 'Closes').fill('4 apr 2027'); await page.keyboard.press('Enter');
   await page.getByRole('combobox', { name: 'Artist' }).selectOption('alex-lee');
@@ -75,7 +88,8 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
 
   const other = await visit();
   await signIn(other.page);
-  await other.frame.getByRole('heading', { name: 'Low water' }).waitFor();
+  if (list) await other.page.locator('.wb-list').getByRole('link', { name: title }).click();
+  await other.frame.getByRole('heading', { name: title }).waitFor();
   await other.frame.getByText('12 February').waitFor(); await other.frame.getByText('Alex Lee').waitFor();
   await other.frame.getByText(later).waitFor(); await other.frame.locator('img').waitFor();
   assert.equal(await field(other.page, 'Description').inputValue(), later);

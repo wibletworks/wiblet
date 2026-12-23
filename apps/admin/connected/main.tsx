@@ -1,31 +1,35 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { DraftLine, DraftSession, RecordEditor, Shell, type PreviewAdapter } from '../src/index.ts';
+import { DraftLine, DraftSession, RecordEditor, Shell, type PreviewAdapter, type SessionState } from '../src/index.ts';
 // The synthetic exhibition’s fields and page template. No other example data, and none of its stand-in servers.
 import { schema } from '../example/fixture.ts';
 import { pages, renderSite } from '../example/site.ts';
-import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Person } from './connection.ts';
+import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Person } from './connection.ts';
 
-/** The one synthetic record the server reads, and the site page it appears on. */
-const RECORD = 'tides';
-const preview: PreviewAdapter = {
-  pages: id => [`/exhibitions/${id}`, '/', '/exhibitions'].flatMap(path => pages.filter(p => p.path === path))
-    .map(p => p.path === `/exhibitions/${id}` ? { ...p, label: 'Its own page' } : p), // The example’s label is a title this draft may not have.
-  async render({ recordId, path, source }) {
-    if (source.kind !== 'draft') throw new Error('Only the draft can be shown here');
-    return renderSite(path, { [recordId]: source.body }, 'preview');
-  },
-  async showing({ recordId, fieldId, body }) {
-    return preview.pages(recordId).filter(l => renderSite(l.path, { [recordId]: body }, 'preview').occurrences.some(o => o.fieldIds.includes(fieldId)));
-  },
+/** What an older server’s single draft is called here. */
+const ONLY = 'tides';
+/** Drawn from the selected draft alone. The site’s home page names only its first exhibition, so others don’t appear there. */
+const previewOf = (id: string): PreviewAdapter => {
+  const own = `/exhibitions/${id}`;
+  const links = [{ path: own, label: 'Its own page' }, ...pages.filter(p => p.path === '/exhibitions' || (p.path === '/' && id === ONLY))];
+  return {
+    pages: () => links,
+    async render({ path, source }) {
+      if (source.kind !== 'draft') throw new Error('Only the draft can be shown here');
+      return renderSite(path, { [id]: source.body }, 'preview');
+    },
+    async showing({ fieldId, body }) {
+      return links.filter(l => renderSite(l.path, { [id]: body }, 'preview').occurrences.some(o => o.fieldIds.includes(fieldId)));
+    },
+  };
 };
 
 type Where =
   | { at: 'checking' | 'unreachable' | 'leaving' }
   | { at: 'out' | 'stuck'; note: string }
-  | { at: 'in'; person: Person; link: Connection; session: DraftSession };
+  | { at: 'in'; person: Person; link: Connection };
 
 const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t saved were removed from this browser.'
   : left === 'failed' ? ' This browser didn’t let us remove its copy of your unsaved changes. Close this tab and clear its site data.' : '';
@@ -34,12 +38,9 @@ function App() {
   const [where, setWhere] = useState<Where>({ at: 'checking' });
 
   const enter = (person: Person) => {
-    const link = connect({ person, onEnd: (why, left) => {
-      session.close();
-      setWhere({ at: 'out', note: (why === 'expired' ? 'Your session has ended. Sign in again to carry on.' : 'Someone else has signed in to this browser, so this tab was closed.') + lost(left) });
-    } });
-    const session = new DraftSession({ draftId: RECORD, ...link.open(null, RECORD) });
-    setWhere({ at: 'in', person, link, session });
+    const link = connect({ person, onEnd: (why, left) => setWhere({ at: 'out',
+      note: (why === 'expired' ? 'Your session has ended. Sign in again to carry on.' : 'Someone else has signed in to this browser, so this tab was closed.') + lost(left) }) });
+    setWhere({ at: 'in', person, link });
   };
   const check = async () => {
     setWhere({ at: 'checking' });
@@ -55,9 +56,7 @@ function App() {
   useEffect(() => { void check(); }, []);
 
   switch (where.at) {
-    case 'in': return <Workbench key={where.person.id} person={where.person} session={where.session} onSignOut={() => {
-      if (where.session.get().unsaved.length && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
-      where.session.close();
+    case 'in': return <Workbench key={where.person.id} person={where.person} link={where.link} onSignOut={() => {
       const left = where.link.leave();
       void leave(left === 'failed' ? lost(left).trim() : '');
     }} />;
@@ -100,24 +99,124 @@ function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
     </form></Door>;
 }
 
-function Workbench({ person, session, onSignOut }: { person: Person; session: DraftSession; onSignOut(): void }) {
-  const state = useSyncExternalStore(session.subscribe, session.get);
-  const list = useSyncExternalStore(go => { addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, () => location.hash) === '#/exhibitions';
-  const began = useRef(false);
+const LIST = '#/exhibitions';
+const addressOf = (id: string) => id ? `${LIST}/${id}` : LIST;
+const untitled = `Untitled ${schema.label.toLowerCase()}`;
+const nothing = { subscribe: () => () => {}, get: () => null };
+
+function Workbench({ person, link, onSignOut }: { person: Person; link: Connection; onSignOut(): void }) {
+  /** Undefined until it has been read once, null when the server has only its one draft. */
+  const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
+  const [unread, setUnread] = useState(false);
+  const asked = useRef(0), hasList = useRef(false);
+  /** Outlives the form, so leaving the list and coming back can’t send a second request. */
+  const [creating, setCreating] = useState(false);
+  const readList = useCallback(async () => {
+    const turn = ++asked.current;
+    try {
+      const list = await link.entries();
+      if (turn !== asked.current) return;
+      if (list) hasList.current = true;
+      else if (hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
+      setEntries(list); setUnread(false);
+    }
+    catch { if (turn === asked.current) setUnread(true); }
+  }, [link]);
+
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
+  /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the list. */
+  const wanted = entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const [shown, setShown] = useState<{ id: string; session: DraftSession | null } | null>(null);
+  const store = shown?.session ?? nothing;
+  const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get);
+  const open = useRef<DraftSession | null>(null);
+
+  const move = (id: string) => {
+    open.current?.close(); // Keeps unsent work in this tab and ignores late answers.
+    const session = open.current = id ? new DraftSession({ draftId: id, ...link.open(entries === null ? null : id, id) }) : null;
+    setShown({ id, session });
+    void session?.open();
+    if (shown && entries !== null) void readList(); // Titles may have changed.
+  };
+  const unsaved = !!state?.unsaved.length;
+  const ready = entries !== undefined;
+  useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
+  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
+  useEffect(() => { void readList(); return () => open.current?.close(); }, [readList]);
+
+  const atList = shown?.id === '';
   useEffect(() => {
-    if (!began.current) { began.current = true; void session.open(); document.getElementById('wb-main')?.focus(); }
-    const look = () => { if (document.visibilityState === 'visible') void session.refresh(); };
+    const look = () => { if (document.visibilityState === 'visible') void open.current?.refresh(); };
+    const back = () => { look(); if (atList && entries !== null) void readList(); };
     const every = setInterval(look, 4000);
-    addEventListener('focus', look); addEventListener('visibilitychange', look);
-    return () => { clearInterval(every); removeEventListener('focus', look); removeEventListener('visibilitychange', look); };
-  }, [session]);
+    addEventListener('focus', back); addEventListener('visibilitychange', look);
+    return () => { clearInterval(every); removeEventListener('focus', back); removeEventListener('visibilitychange', look); };
+  }, [atList, entries === null, readList]);
+
+  const titled = (id: string, title: string) => (shown?.id === id && state && Object.hasOwn(state.body, schema.titleField) ? String(state.body[schema.titleField] ?? '') : title) || untitled;
+  const listed = entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
+  const preview = useMemo(() => previewOf(shown?.id ?? ''), [shown?.id]);
+  const leaving = shown !== null && shown.id !== wanted && unsaved;
+  const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
+
   return <Shell site={{ name: 'Alder Street Rooms', address: 'Synthetic local site' }} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
-    account={<button type="button" className="wb-button" onClick={onSignOut}>Sign out</button>} status={<DraftLine state={state} served={[]} />}
-    sections={[{ label: 'Content', items: [{ label: 'Exhibitions', href: '#/exhibitions', current: true }] }]}>
-    {list ? <div className="wb-list"><h1>Exhibitions</h1><ul><li><a href={`#/exhibitions/${RECORD}`}>{String(state.body[schema.titleField] ?? '') || schema.label}<span>/exhibitions/{RECORD}</span></a></li></ul></div>
+    account={<button type="button" className="wb-button" onClick={() => {
+      if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
+      open.current?.close(); onSignOut();
+    }}>Sign out</button>}
+    status={state ? <DraftLine state={state} served={[]} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>}
+    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] }]}>
+    {leaving && state && <Leaving state={state} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
+    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
       // Nothing is published from here yet, so there is no served version to compare with.
-      : <RecordEditor recordId={RECORD} schema={schema} session={session} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: '#/exhibitions' }} />}
+      : <div className="wb-list"><h1>Exhibitions</h1>
+        {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
+        {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
+          {listed.length ? <ul>{listed.map(e => <li key={e.id}><a href={addressOf(e.id)}>{titled(e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no exhibitions yet.</p>}
+          {entries && <Create link={link} busy={creating} onBusy={setCreating} onUnsure={() => void readList()} onCreated={entry => {
+            asked.current++; // A list asked for before this may not have it.
+            setEntries(was => [...(was ?? []).filter(e => e.id !== entry.id), entry]);
+            location.hash = addressOf(entry.id);
+          }} />}</>}
+      </div>}
   </Shell>;
+}
+
+/** Shown while unsaved work holds a switch back. If saving finishes, the switch happens by itself. */
+function Leaving({ state, name, onStay, onLeave }: { state: SessionState; name: string; onStay(): void; onLeave(): void }) {
+  const fields = state.unsaved.map(f => schema.fields.find(x => x.id === f)?.label ?? f).join(', ');
+  const saving = ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
+  return <div className="wb-strip" role="alert"><p>{saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
+    ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</p>
+    <button type="button" className="wb-button" onClick={onStay}>Stay here</button>
+    <button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></div>;
+}
+
+function Create({ link, busy, onBusy, onCreated, onUnsure }: { link: Connection; busy: boolean; onBusy(busy: boolean): void; onCreated(entry: Entry): void; onUnsure(): void }) {
+  const [problem, setProblem] = useState('');
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const title = String(new FormData(e.currentTarget).get('title')).trim();
+    if (!title) return setProblem('Give it a title first. You can change it later.');
+    onBusy(true); setProblem('');
+    const said = await link.create(title).catch(() => null); // Null when the session ended, which has its own screen.
+    onBusy(false);
+    if (!said) return;
+    if (!here.current) return onUnsure(); // They have moved on, so don’t take them anywhere.
+    if (said.status === 'created') return onCreated(said.entry);
+    setProblem(said.status === 'refused' ? 'That title wasn’t accepted. Change it and try again.'
+      : said.status === 'denied' ? 'You don’t have permission to create an exhibition.'
+        : `The server didn’t give a clear answer, so “${title}” may or may not have been created. Check the list before you try again.`);
+    if (said.status === 'unknown') onUnsure();
+  };
+  return <form className="wb-create" onSubmit={e => void submit(e)}><h2>New exhibition</h2>
+    <label>Title of the new exhibition<input name="title" autoComplete="off" /></label>
+    <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Creating…' : 'Create exhibition'}</button>
+    <p role="alert">{problem}</p></form>;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -19,6 +19,8 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const people: { [email: string]: { id: string; name: string } } = { 'jo@example.test': { id: 'u-jo', name: 'Jo' }, 'kit@example.test': { id: 'u-kit', name: 'Kit' } };
 let db: MemoryDrafts, sessions: Map<string, string>, signOutFails = false, browser: any, url = '', stop = () => {};
 const posts: any[] = [];
+/** Null is the older server with one draft and no list. */
+let shelf: Map<string, MemoryDrafts> | null = null, creates: string[] = [], createSays: number | 'lose-reply' | null = null, listSays: number | null = null, createHeld: Promise<void> | null = null;
 
 before(async () => {
   const here = (f: string) => fileURLToPath(new URL(`../connected/${f}`, import.meta.url));
@@ -30,6 +32,21 @@ before(async () => {
     const body = text ? JSON.parse(text) : undefined;
     const cookie = /workbench=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
     const email = sessions.get(cookie);
+    const add = (title: string) => { const id = `e-${shelf!.size + 1}`; shelf!.set(id, new MemoryDrafts({ [id]: { ...blank, title } })); return { id, title }; };
+    if (shelf && req.url === '/api/exhibitions') {
+      if (!email) return send({}, 401);
+      if (req.method === 'GET') return listSays ? send({}, listSays) : send({ entries: [...shelf].map(([id, d]) => ({ id, title: String(d.current(id).body.title ?? '') })) });
+      creates.push(body.title); await createHeld;
+      if (createSays === 'lose-reply') { add(body.title); return send({}, 503); }
+      return createSays ? send({}, createSays) : send(add(body.title), 201);
+    }
+    const entry = shelf && /^\/api\/exhibitions\/([\w-]+)\/draft$/.exec(req.url!)?.[1];
+    if (entry) {
+      if (!email) return send({}, 401);
+      const drafts = shelf!.get(entry)?.as(people[email]!.name);
+      if (!drafts) return send({ status: 'missing' });
+      return send(await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry)));
+    }
     switch (`${req.method} ${req.url}`) {
       case 'GET /workbench/': return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page);
       case 'GET /workbench/main.js': case 'GET /workbench/main.css': {
@@ -56,7 +73,19 @@ before(async () => {
 });
 after(async () => { await browser?.close(); stop(); });
 
+const blank = Object.fromEntries(Object.keys(served.tides!).map(f => [f, null]));
+/** A server with a list: Tides is e-1 and Banks is e-2. */
+async function arriveAtList() {
+  const at = await arrive();
+  shelf = new Map([['e-1', new MemoryDrafts({ 'e-1': served.tides! })], ['e-2', new MemoryDrafts({ 'e-2': served.banks! })]]);
+  await enter(at.page); await at.page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  const row = (name: string) => at.page.locator('.wb-list').getByRole('link', { name });
+  const go = (name: string) => at.page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true }).click();
+  const heading = (name: string) => at.frame.getByRole('heading', { name, level: 1 }).waitFor();
+  return { ...at, row, go, heading, hash: () => new URL(at.page.url()).hash };
+}
 async function arrive(more = {}) {
+  shelf = null; creates = []; createSays = null; listSays = null; createHeld = null;
   db = new MemoryDrafts({ tides: served.tides! }); sessions = new Map(); signOutFails = false; posts.length = 0;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...more });
   const page = await context.newPage(); page.setDefaultTimeout(5000);
@@ -195,5 +224,171 @@ test('an exhibition with nothing in it yet can be filled in', async () => {
   await page.waitForTimeout(900); await saved(page); await shot(page, 'filled');
   assert.deepEqual(db.current('tides').body, { title: 'Low water', opens: '2027-02-12', closes: null, artist: 'sam-ray', cover: { asset: 'river-banks' }, summary: 'Synthetic words.' });
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const words = (page: any) => page.getByRole('textbox', { name: 'Description', exact: true });
+
+test('choose an exhibition, switch to another, and each keeps its own draft and page', async () => {
+  const { page, frame, errors, context, row, go, heading, hash } = await arriveAtList();
+  await shot(page, 'list');
+  await row('Tides').click(); await heading('Tides');
+  assert.equal(hash(), '#/exhibitions/e-1');
+  await words(page).fill('About water.'); await frame.getByText('About water.').waitFor(); await saved(page); await page.waitForTimeout(800); await saved(page);
+  await go('Banks'); await heading('Banks');
+  assert.equal(await words(page).inputValue(), served.banks!.summary);
+  assert.equal(await frame.getByText('About water.').count(), 0);
+  await page.getByRole('textbox', { name: 'Title' }).fill('River banks'); await heading('River banks'); await page.waitForTimeout(800); await saved(page);
+  await page.reload(); await heading('River banks');
+  assert.equal(hash(), '#/exhibitions/e-2');
+  await go('All exhibitions'); await row('River banks').waitFor();
+  assert.equal(shelf!.get('e-1')!.current('e-1').body.summary, 'About water.');
+  assert.equal(shelf!.get('e-1')!.current('e-1').body.title, 'Tides');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('create an exhibition, then find it by its own identity even when titles match', async () => {
+  const { page, heading, hash, go, context, errors } = await arriveAtList();
+  await page.getByLabel('Title of the new exhibition').fill('  Tides ');
+  await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await heading('Tides');
+  assert.equal(await words(page).inputValue(), '', 'the new one, not the other Tides');
+  assert.deepEqual(creates, ['Tides']);
+  await words(page).fill('The second.'); await page.waitForTimeout(800); await saved(page); await shot(page, 'created');
+  assert.equal(shelf!.get('e-1')!.current('e-1').revision, 0);
+  await go('All exhibitions');
+  await page.locator('.wb-list a').nth(2).waitFor();
+  assert.equal(await page.locator('.wb-list a').count(), 3);
+  assert.equal(hash(), '#/exhibitions');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a create that isn’t confirmed is never shown as done', async () => {
+  const { page, hash, context } = await arriveAtList();
+  const title = page.getByLabel('Title of the new exhibition'), press = () => page.getByRole('button', { name: 'Create exhibition' }).click();
+  for (const [says, text] of [[422, /wasn’t accepted/], [403, /don’t have permission/]] as const) {
+    createSays = says; await title.fill('Low water'); await press();
+    await page.getByRole('alert').getByText(text).waitFor();
+  }
+  assert.equal(await page.locator('.wb-list a').count(), 2);
+  assert.equal(await title.inputValue(), 'Low water', 'the title is still there');
+  createSays = 'lose-reply'; await press();
+  await page.getByRole('alert').getByText(/may or may not have been created/).waitFor();
+  await page.locator('.wb-list a').getByText('Low water').waitFor(); // The list was read again, and shows that it was.
+  assert.equal(creates.length, 3, 'nothing was sent twice');
+  assert.notEqual(hash(), '#/exhibitions/e-3');
+  await context.close();
+});
+
+test('switching waits for a save, then goes by itself', async () => {
+  const { page, row, go, heading, context } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  shelf!.get('e-1')!.latency = 400;
+  await words(page).fill('Typed just before leaving.'); await go('Banks');
+  await page.getByText(/Saving Tides before/).waitFor(); await shot(page, 'guard-saving');
+  await heading('Banks');
+  assert.equal(shelf!.get('e-1')!.current('e-1').body.summary, 'Typed just before leaving.');
+  await context.close();
+});
+
+test('work that can’t be saved stops a switch until the person chooses', async () => {
+  const { page, row, go, heading, hash, context, text } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  shelf!.get('e-1')!.offline = true;
+  await words(page).fill('Unsent words'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await go('Banks');
+  await page.getByText(/Description in Tides isn’t saved/).waitFor(); await shot(page, 'guard');
+  assert.equal(await words(page).inputValue(), 'Unsent words');
+  await page.getByRole('button', { name: 'Stay here' }).click();
+  assert.equal(hash(), '#/exhibitions/e-1');
+  assert.equal(await page.getByRole('button', { name: 'Stay here' }).count(), 0);
+  await page.goBack(); // Staying left this exhibition in the history twice, so the first Back goes nowhere.
+  await page.goBack(); // The browser’s own Back is guarded too.
+  await page.getByRole('button', { name: 'Leave anyway' }).waitFor();
+  assert.equal(await words(page).inputValue(), 'Unsent words');
+  await page.getByRole('button', { name: 'Leave anyway' }).click();
+  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  await row('Banks').click(); await heading('Banks');
+  await page.getByRole('textbox', { name: 'Title' }).fill('Banks!'); await page.waitForTimeout(800); await saved(page);
+  assert.match(await text(), /Unsent words/, 'saving Banks doesn’t remove what is kept for Tides');
+  shelf!.get('e-1')!.offline = false;
+  await go('Tides'); await heading('Tides');
+  assert.equal(await words(page).inputValue(), 'Unsent words');
+  await page.waitForTimeout(900); await saved(page);
+  assert.equal(shelf!.get('e-1')!.current('e-1').body.summary, 'Unsent words');
+  await context.close();
+});
+
+test('half a date stops a switch as well', async () => {
+  const { page, row, go, heading, context } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  await opens(page).fill('31 feb'); await go('Banks');
+  await page.getByText(/Opens in Tides isn’t saved/).waitFor();
+  await context.close();
+});
+
+test('signing out asks about work left behind in another exhibition', async () => {
+  const { page, row, go, heading, context, text } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  shelf!.get('e-1')!.offline = true;
+  await words(page).fill('Unsent words'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await go('Banks'); await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks');
+  let asked = 0; page.on('dialog', (d: any) => { asked++; void d.accept(); });
+  await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
+  assert.equal(asked, 1);
+  assert.doesNotMatch(await text(), /Unsent words/);
+  await context.close();
+});
+
+test('a slow answer for one exhibition never lands in another', async () => {
+  const { page, frame, row, go, heading, context } = await arriveAtList();
+  shelf!.get('e-1')!.latency = 1200;
+  await row('Tides').click(); await page.getByText('Opening the draft…').waitFor();
+  await go('Banks'); await heading('Banks');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.getByRole('textbox', { name: 'Title' }).inputValue(), 'Banks');
+  assert.equal(await frame.getByRole('heading', { name: 'Tides' }).count(), 0);
+  await context.close();
+});
+
+test('the list says when it can’t be read, and an ended session or missing exhibition is named', async () => {
+  const { page, row, context } = await arriveAtList();
+  listSays = 503; await page.reload();
+  await page.getByText('Can’t read the list of exhibitions.').waitFor();
+  assert.equal(await page.getByText(/no exhibitions yet/i).count(), 0);
+  listSays = null; await page.getByRole('button', { name: 'Try again' }).click(); await row('Tides').waitFor();
+  await page.evaluate(() => { location.hash = '#/exhibitions/gone'; });
+  await page.locator('.wb-strip').getByText('Draft not found').waitFor();
+  sessions.clear();
+  await page.getByRole('link', { name: 'All exhibitions' }).click();
+  await page.getByText(/Your session has ended/).waitFor();
+  await context.close();
+});
+
+test('a list that later answers 404 doesn’t become a server with one draft', async () => {
+  const { page, row, go, heading, hash, context } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  listSays = 404; await go('All exhibitions');
+  await page.getByText(/Can’t read the list of exhibitions\. What you see may be out of date\./).waitFor();
+  assert.equal(hash(), '#/exhibitions');
+  assert.equal(await page.locator('.wb-list li').count(), 2);
+  await context.close();
+});
+
+test('leaving the list while creating can’t start a second one', async () => {
+  const { page, row, go, heading, hash, context } = await arriveAtList();
+  let release = () => {}; createHeld = new Promise(r => { release = r; });
+  await page.getByLabel('Title of the new exhibition').fill('Low water');
+  await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
+  await page.getByLabel('Title of the new exhibition').fill('Low water');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  assert.deepEqual(creates, ['Low water']);
+  release();
+  await row('Low water').waitFor();
+  assert.equal(hash(), '#/exhibitions', 'and nobody is taken somewhere they had left');
+  await page.getByRole('button', { name: 'Create exhibition' }).waitFor();
   await context.close();
 });
