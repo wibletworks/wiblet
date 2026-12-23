@@ -35,3 +35,11 @@ Link from the owning guide rather than duplicating contracts. Follow the [defini
 Use one driver per task and separate worktrees for parallel writers. On takeover, stop the previous writer first. Hand over branch, base and head, purpose, changed guides, checks and results, known gaps and the next safe step. Identify unfinished local paths explicitly if interrupted; never sweep in another writer’s changes. If the client cannot commit, pass one complete diff at a time to the authorised driver before continuing.
 
 Review each commit, not just the final branch diff. Reject mixed changes, stale guidance, cosmetic documentation, or steps a fresh reader cannot reproduce. Check the integrated workflow and record the exact reviewed revision before acceptance. Do not infer permission to push, merge or deploy.
+
+## Check every commit before handover
+
+From the repository root with Git 2.43 and Python 3.12 (tested versions, no packages), run `python3 tools/check_docs.py HEAD^` after each commit. Before handover, replace `HEAD^` with the **agreed pre-task commit**, not the last commit on a longer branch. For this initial policy rollout use `86f1fda` as the exclusive baseline. Do not rewrite earlier published history. Run `python3 tools/test_check_docs.py` for the disposable Git fixtures.
+
+The checker reads committed history only. It rejects an unavailable, unrelated or empty range, merge commits on the topic branch, missing Docs or Checks trailers, and named guides that are not added or modified non-empty regular `.md` or `.mdx` files in that same commit. A later documentation dump cannot rescue an earlier undocumented change. Check linear work before integration. If blocked, report the offending revision and fix the series before sharing, without rewriting shared history. Never move the base just to get a pass.
+
+This local check does not install hooks or enforce remote branch protection. It cannot establish that the guide is relevant, the checks ran or the diff has one purpose. Those are required review decisions. Do not substitute a green script for reading the diff and following the guide.
