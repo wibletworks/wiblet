@@ -105,7 +105,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 
 1. Choose **Tides**. In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
 2. Click the date on the page, or Tab to it and press Enter. **Opens** takes focus.
-3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar.
+3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar. The text is selected again after Enter or Escape, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
 4. Wait for **Saved to draft** in the status line. The detail under the date shows the draft beside what Test site serves now. Visitors still get 5 February.
 5. Press Escape to return to the same place on the page.
 

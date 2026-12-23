@@ -141,6 +141,23 @@ test('on a phone, entering one of all the fields keeps the others there', async 
   await close();
 });
 
+for (const key of ['Enter', 'Escape']) test(`${key} in one date never pulls the keyboard back from the other`, async () => {
+  const { page, field, close } = await open();
+  await field('Opens').fill('12 feb 2027');
+  // Both in one frame, as a quick hand or a busy computer does it.
+  await page.evaluate(async (key: string) => {
+    document.querySelector('[data-field=opens] [data-focus]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await Promise.resolve(); // React draws the change before the next key, as it does for real ones.
+    document.querySelector<HTMLElement>('[data-field=closes] [data-focus]')!.focus();
+    await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  }, key);
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'closes');
+  await page.keyboard.type('11 apr 2027'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).drafts.current('tides').body.closes === '2027-04-11');
+  assert.equal(await page.evaluate(() => (window as any).drafts.current('tides').body.opens), key === 'Enter' ? '2027-02-12' : '2027-02-05');
+  await close();
+});
+
 test('nothing the test site serves carries the mapping', async () => {
   const { close } = await openExample(); // Resets the example, so its site serves its first release.
   for (const { path } of pages) {
