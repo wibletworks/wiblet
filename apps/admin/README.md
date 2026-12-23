@@ -159,6 +159,29 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 
 There is no restore yet. To undo a release, correct the field and send that for review.
 
+## The connected workbench
+
+[`connected/`](connected) is the admin on a real server: sign in, open the draft, save it, see the page. For local synthetic data only.
+
+### What the server provides
+
+[`connected/connection.ts`](connected/connection.ts) makes every request, all to its own origin with the session cookie. No request names a person or a site.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/auth/get-session` | `{ user: { id, name, email } }`, or `null` when nobody is signed in |
+| `POST /api/auth/sign-in/email` `{ email, password }` | 2xx and a cookie. 400, 401 or 422 reads as a wrong email or password, 429 as too many tries |
+| `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
+| `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
+| `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
+
+- **401 on `/api/draft` means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
+- Any other status, no answer in 8 seconds, or a body that isn’t one of those shapes is an unknown outcome. A save is then repeated unchanged, never reported as failed or saved.
+- `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
+- Each read and save also asks who is signed in, because another tab can change the cookie. If it is someone else, this tab closes. A save checks first and a read checks after. The cookie could still change between the check and the save, so the server’s record of who saved is the one that counts. Allow for these requests in any rate limit.
+
+Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<draft>:`. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
+
 ## Using the components
 
 `src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
