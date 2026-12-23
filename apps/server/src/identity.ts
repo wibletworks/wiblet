@@ -23,7 +23,7 @@ function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
     secret,
     emailAndPassword: { enabled: true, disableSignUp: !signUp, autoSignIn: false, minPasswordLength: 16 },
     // Twelve hours from sign-in, not extended. No cached copy, so ending a session takes effect at once.
-    session: { expiresIn: 12 * 60 * 60, cookieCache: { enabled: false } },
+    session: { expiresIn: 12 * 60 * 60, disableSessionRefresh: true, cookieCache: { enabled: false } },
     rateLimit: { enabled: true, storage: 'memory' },
     advanced: {
       cookiePrefix: 'wiblet',
@@ -31,6 +31,7 @@ function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS] },
     },
     telemetry: { enabled: false },
+    onAPIError: { throw: true }, // Otherwise its router prints the whole database error.
     // Its messages can include an email address.
     logger: { level: 'error', log: level => console.error(`identity: ${level}`) },
   } satisfies BetterAuthOptions;

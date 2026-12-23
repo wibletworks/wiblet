@@ -148,6 +148,19 @@ test('what can never be saved gets a final answer, not one to repeat', async () 
   assert.equal((await http('POST', '/api/draft', { cookie, body: '{}', 'content-type': 'text/plain' })).status, 415);
 });
 
+test('a sign-in the database cannot finish is unavailable, and the log names only the failure', async t => {
+  await admin.query(`CREATE FUNCTION identity.break() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''PRIVATE %'', NEW.token; END';
+    CREATE TRIGGER break BEFORE INSERT ON identity.session FOR EACH ROW EXECUTE FUNCTION identity.break()`);
+  const logged: unknown[] = [];
+  t.mock.method(console, 'error', (...parts: unknown[]) => { logged.push(...parts.map(p => p instanceof Error ? `${p.message} ${p.stack}` : p)); });
+  try {
+    const r = await signIn(login);
+    assert.deepEqual([r.status, r.json, r.headers['set-cookie']], [503, { error: 'unavailable' }, undefined]);
+    assert.ok(logged.length);
+    assert.doesNotMatch(logged.join('\n'), /PRIVATE/);
+  } finally { await admin.query('DROP FUNCTION identity.break CASCADE'); }
+});
+
 test('another site or host name cannot use the session', async () => {
   const cookie = await cookieFor(login), body = { draftId: DRAFT, operationId: 'csrf', baseRevision: 1, body: blank };
   for (const headers of [{ origin: 'http://127.0.0.1:1' }, { origin: 'null' }, { origin: null }, { host: 'evil.test' }, { host: 'localhost' }, { 'sec-fetch-site': 'same-site' }] as object[]) {
