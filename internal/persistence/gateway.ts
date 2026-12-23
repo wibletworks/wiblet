@@ -1,5 +1,5 @@
 // Read and save for one signed-in actor on one site. The shapes match DraftGateway in
-// apps/admin/src/contracts.ts at 0b8c42c, plus `readOnly`. Replace these copies once a shared contract is on this branch.
+// apps/admin/src/contracts.ts, where `readOnly` is optional. They are separate copies, so change both together.
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Body = { [fieldId: string]: Json };
 export interface SaveRequest { draftId: string; operationId: string; baseRevision: number; body: Body }

@@ -171,7 +171,7 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Reading and saving for a signed-in actor
 
-`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId, fieldId)`. Reads and saves match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy`. `issues` is given only for a refused link. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId, fieldId)`. Reads and saves match `DraftGateway` in the admin's [`contracts.ts`](../../apps/admin/src/contracts.ts), without the optional `changedBy`. `issues` is given only for a refused link. A read always has [`readOnly`](#what-a-read-says-about-each-field), which that contract leaves optional. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
 
 ```ts
 const drafts = draftGateway(host, session.actor, session.site);
@@ -179,7 +179,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft or the field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice matches `Choice` in the admin's `contracts.ts` at `a0d9cb5`, without the optional `archived`. It is advice, like `readOnly`.
+`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft, or can't see that link field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice matches `Choice` in the admin's `contracts.ts` at `a0d9cb5`, without the optional `archived`. It is advice, like `readOnly`.
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 
@@ -230,7 +230,7 @@ Their first save uses base revision `0` and repeats the locked field as it came:
 
 `readOnly` is always present, and `[]` means every field in `body` may be saved. If a reply has no `readOnly`, the server did not say, so do not treat it as `[]`. The list never names a field outside `body`. Do not rely on the order of either. It is advice: grants can change a moment later, and every save checks them again. A grant that expires during the read is reported as gone. If you change that statement, keep it a single one that asks about saving after it has the body.
 
-**Access can change while the revision stays the same.** Always take `body` and `readOnly` from the newest read, even if `revision` has not moved. The admin's `refresh()` skips such a read at `0b8c42c`.
+**Access can change while the revision stays the same.** Always take `body` and `readOnly` from the newest read, even if `revision` has not moved. The admin's `refresh()` does.
 
 **After `denied` on a save,** the reply says nothing more. Read the draft again:
 
@@ -245,7 +245,7 @@ When changing this code, refuse an actor without a `save` grant before locking t
 
 ### Still open
 
-- **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
+- **Losing access while a save is on its way.** If that save names a field that has just been withheld, the whole save is `denied`, other fields too. The admin keeps the text and offers **Save again**, which sends only what may still be saved.
 - **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, required values, or types other than links.
 - **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`, as the [local server](../../apps/server/README.md#exhibitions) does. Rights for a whole team or collection are not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
