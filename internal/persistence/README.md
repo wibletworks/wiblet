@@ -66,9 +66,9 @@ Nothing reaches a draft until `access` gives its stored ID. The test's `test_gra
 
 A draft with nothing saved reads as revision `0` with body `{}`. Keep the text of a rejected promise on the server: a database error can quote the body.
 
-**Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to the stored draft that `access` returned, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: `stale`, not `mismatch` or a replay. A denied call runs the access check and nothing else, so it cannot reveal the other site's content or receipts. This holds only if `access` gives each site's draft its own stored ID. The gateway cannot detect a host that returns one ID for two sites. The test proves this with synthetic grants, not with a real site mapping.
+**Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to the stored draft that `access` returned, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay. A denied call runs the access check and nothing else, so it cannot reveal the other site's content or receipts. This holds only if `access` gives each site's draft its own stored ID. The gateway cannot detect a host that returns one ID for two sites. The test proves this with synthetic grants, not with a real site mapping.
 
-If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on actor, draft and operation passed every earlier test.
+If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every earlier test.
 
 When changing the gateway, keep the access check before the receipt lookup, and never add a denied result that depends on whether the draft exists. Stay within ES2023, the library level the admin compiles against.
 
