@@ -168,7 +168,7 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
 
   const atList = shown?.id === '';
   useEffect(() => {
-    const look = () => { if (document.visibilityState === 'visible') void open.current?.session.refresh(); };
+    const look = () => { if (document.visibilityState !== 'visible') return; void open.current?.session.refresh(); open.current?.choices.recover(); };
     const back = () => { look(); void open.current?.choices.read(); if (atList && entries !== null) void readList(); };
     const every = setInterval(look, 4000);
     addEventListener('focus', back); addEventListener('visibilitychange', look);

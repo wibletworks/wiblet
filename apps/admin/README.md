@@ -203,7 +203,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 - A field left out of the answer offers nothing. If you can see the field, that copy’s fixture is probably older than its lists: run `pnpm local:add-choices` there.
 - **404 means a server without lists.** The fields then offer the built-in examples and say **so these are built-in examples. It doesn’t check your choice**. Once any lists have been read, a 404 is a failed read instead. A server with a single draft isn’t asked.
 
-[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else.
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else.
 
 ### Serve it
 

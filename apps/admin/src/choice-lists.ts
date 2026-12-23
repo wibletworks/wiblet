@@ -20,6 +20,7 @@ export class ChoiceLists {
   readonly #listeners = new Set<() => void>();
   readonly #sought = new Set<string>();
   #asked = 0;
+  #answered = 0;
   #state: ChoiceState;
   #closed = false;
 
@@ -37,10 +38,15 @@ export class ChoiceLists {
     const turn = ++this.#asked;
     const said = await this.#o.gateway.read().catch(() => null);
     if (this.#closed || turn !== this.#asked) return;
+    this.#answered = turn;
     const next = Object.fromEntries(this.#o.fields.map(f => [f.id, this.#next(f, said)]));
     if (same(next as unknown as Json, this.#state as unknown as Json)) return;
     this.#state = next;
     for (const l of [...this.#listeners]) l();
+  }
+  /** Ask again after a failure, unless a question is still out. Call it whenever the server may be back. */
+  recover(): void {
+    if (this.#asked === this.#answered && Object.values(this.#state).some(l => l.phase === 'failed')) void this.read();
   }
   #next(field: Field, said: ChoicesResult | null): ChoiceList {
     if (said && said.status !== 'ok') return { phase: said.status, choices: [] };

@@ -544,3 +544,15 @@ test('two people choosing different artists are both named before either is kept
   assert.equal(stored('e-1').artist, 'noor-vale');
   await context.close();
 });
+
+test('an exhibition opened during an outage gets its lists back with its draft, with nothing to press beside a field', async () => {
+  const { page, row, heading, cell, artistCell, draws, named, context } = await arriveWithChoices();
+  shelf!.get('e-1')!.offline = true; choicesSay = 503;
+  await row('Tides').click(); await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  shelf!.get('e-1')!.offline = false; choicesSay = null;
+  await page.getByRole('button', { name: 'Try again' }).click(); await heading('Tides'); await draws(lines); await named(alex);
+  choicesSay = 503; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await cell.getByText(/out of date/).waitFor(); await artistCell.getByText(/out of date/).waitFor();
+  choicesSay = null; await cell.getByText(/out of date/).waitFor({ state: 'detached' }); // Asked again by itself.
+  await context.close();
+});
