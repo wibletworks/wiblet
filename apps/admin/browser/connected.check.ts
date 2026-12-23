@@ -588,6 +588,19 @@ for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once 
   await context.close();
 });
 
+test('a cover that changes again while two are being compared is announced, and is what gets replaced', async () => {
+  const { page, both, race, kit, focusAt, cover, context } = await twoCovers();
+  await race(); await page.keyboard.press('Tab');
+  await kit({ asset: lines.value, alt: 'Newer lines' });
+  await both.getByRole('button', { name: /Newer lines/ }).waitFor({ timeout: 8000 });
+  assert.match(await both.getByRole('status').innerText(), /Kit changed this again.*Newer lines/s);
+  assert.equal(await focusAt(), 'BUTTON in cover');
+  await kit({ asset: river.value, alt: 'Newest river' }); await page.keyboard.press('Enter'); // Not seen here yet.
+  await both.getByRole('button', { name: /Newest river/ }).waitFor();
+  assert.deepEqual(cover(), { asset: river.value, alt: 'Newest river' }, 'a value nobody was shown is never replaced');
+  await context.close();
+});
+
 test('the keyboard stays in the field when a cover conflict ends by itself', async () => {
   const { page, both, race, kit, pick, focusAt, context } = await twoCovers();
   await race(); await page.keyboard.press('Tab');
