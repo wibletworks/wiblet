@@ -64,11 +64,31 @@ BEGIN
 END;
 $fn$;
 
--- No row: no such draft. Revision 0 with a null body: nothing saved yet.
+-- The field IDs a draft was created with. It holds names only, so creation cannot supply content.
+-- A draft without a row was created without a list.
+CREATE TABLE IF NOT EXISTS %1$I.draft_fields (
+  draft text PRIMARY KEY REFERENCES %1$I.drafts(id),
+  fields text[] NOT NULL CHECK (cardinality(fields) > 0 AND array_position(fields, NULL) IS NULL AND '' <> ALL (fields))
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_draft_fields() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'a draft''s declared fields cannot change'; -- a retry of the first edit is checked against them
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_draft_fields BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.draft_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_draft_fields();
+
+-- What revision 0 holds: null in every declared field, or null when none were declared.
+CREATE OR REPLACE FUNCTION %1$I.empty_body(target text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_object_agg(f, NULL) FROM %1$I.draft_fields d, unnest(d.fields) f WHERE d.draft = target;
+$fn$;
+
+-- No row: no such draft. Revision 0: nothing saved yet, and the body is empty_body.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
 CREATE OR REPLACE FUNCTION %1$I.read_draft(target text)
 RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(latest.revision, 0), latest.body
+  SELECT coalesce(latest.revision, 0), coalesce(latest.body, %1$I.empty_body(d.id))
   FROM %1$I.drafts d LEFT JOIN LATERAL (
     SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
   ) latest ON true
@@ -100,6 +120,16 @@ DECLARE
 BEGIN
   INSERT INTO %1$I.drafts (id) VALUES (fresh);
   INSERT INTO %1$I.site_drafts (site, name, draft) VALUES (place, label, fresh);
+  RETURN fresh;
+END;
+$fn$;
+-- The same, starting with these fields empty. It grants nobody access to them.
+CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text, declared text[])
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  fresh text := %1$I.create_draft(place, label);
+BEGIN
+  INSERT INTO %1$I.draft_fields (draft, fields) VALUES (fresh, declared);
   RETURN fresh;
 END;
 $fn$;
@@ -217,12 +247,11 @@ BEGIN
     IF prior.revision - 1 <> base OR value <> (
       SELECT coalesce(jsonb_object_agg(f.key, f.value), '{}') FROM jsonb_each(prior.body) f
       WHERE prior.fields IS NULL OR f.key = ANY (prior.fields)) THEN RETURN 'mismatch'; END IF;
-    SELECT e.body INTO current FROM %1$I.edits e WHERE e.draft = target AND e.revision = base;
+    current := coalesce((SELECT e.body FROM %1$I.edits e WHERE e.draft = target AND e.revision = base), %1$I.empty_body(target));
   ELSE
-    SELECT e.revision, e.body INTO latest, current FROM %1$I.edits e
-      WHERE e.draft = target ORDER BY e.revision DESC LIMIT 1;
+    SELECT d.revision, d.body INTO latest, current FROM %1$I.read_draft(target) d;
     -- A visible field left out means the sender's view is old, perhaps from before a grant. Never delete it.
-    IF coalesce(latest, 0) <> base OR EXISTS (
+    IF latest <> base OR EXISTS (
       SELECT FROM jsonb_object_keys(current) k WHERE k = ANY (readable) AND k <> ALL (named)) THEN RETURN 'stale'; END IF;
   END IF;
 

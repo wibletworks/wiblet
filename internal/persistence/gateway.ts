@@ -6,7 +6,7 @@ export interface SaveRequest { draftId: string; operationId: string; baseRevisio
 export interface Draft {
   draftId: string;
   revision: number;
-  /** Only fields this actor may read. A missing key is withheld or has no value yet; the two look alike. */
+  /** Only fields this actor may read. A missing key is withheld, or never declared or saved; these look alike. */
   body: Body;
   /** Keys of `body` this actor may not save now. Advice for the screen: every save checks again. */
   readOnly: string[];

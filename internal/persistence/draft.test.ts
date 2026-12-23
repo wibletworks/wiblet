@@ -270,9 +270,8 @@ test('the database ties each opaque draft ID to one site and name for good', () 
   // In a schema of its own, in case the refusal is missing.
   const other = schema + '_emptied';
   sql(`CREATE SCHEMA ${other}; SET search_path TO ${other}; ${setup}; SELECT create_draft('map-north','home')`);
-  for (const table of ['site_drafts', 'drafts']) {
-    assert.throws(() => sql(`TRUNCATE ${other}.${table} CASCADE`), /site mapping cannot change/);
-  }
+  assert.throws(() => sql(`TRUNCATE ${other}.site_drafts CASCADE`), /site mapping cannot change/);
+  assert.throws(() => sql(`TRUNCATE ${other}.drafts CASCADE`), /cannot change/); // more than one table refuses
   assert.equal(sql("SELECT site, name, draft FROM site_drafts WHERE site LIKE 'map-%' ORDER BY site"),
     `map-north|home|${north}\nmap-south|home|${south}`);
   assert.equal(sql("SELECT count(*) FROM drafts d WHERE NOT EXISTS (SELECT FROM site_drafts m WHERE m.draft = d.id) AND d.id ~ '^[0-9a-f]{8}-'"), '0');
@@ -690,6 +689,99 @@ test('a save grant that expires during a read is reported as gone', { timeout: 4
     return run(value);
   }) }, 'ed', 'slow');
   assert.deepEqual(await ed.read('home'), holds(1, { title: 'x' }, ['title']));
+});
+
+// Stable field IDs as a site might declare them for an exhibition. Synthetic; nothing installs them.
+const exhibition = ['title', 'opens', 'closes', 'artist', 'cover', 'summary', 'fee'];
+const declare = (site: string, name: string, fields: string[]) => sql(`SELECT create_draft('${site}','${name}','{${fields}}'::text[])`);
+
+test('a new draft shows its declared fields as empty from the first read', { timeout: 60000 }, async t => {
+  const id = declare('new-north', 'spring', exhibition);
+  allow('ed', 'new-north', 'spring', 'read', ['title', 'opens', 'cover', 'summary', 'undeclared']);
+  allow('ed', 'new-north', 'spring', 'save', ['title', 'summary', 'fee']);
+  const h = host(t);
+  const ed = draftGateway(h, 'ed', 'new-north');
+  const blank = { title: null, opens: null, cover: null, summary: null };
+  // The fee is withheld and `undeclared` does not exist. Neither is named.
+  assert.deepEqual(await ed.read('spring'), holds(0, blank, ['cover', 'opens'], 'spring'));
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0', 'creating a draft is not somebody’s edit');
+  allow('viewer', 'new-north', 'spring', 'read', ['title']);
+  assert.deepEqual(await draftGateway(h, 'viewer', 'new-north').read('spring'), holds(0, { title: null }, ['title'], 'spring'));
+  allow('writer', 'new-north', 'spring', 'save', ['title']);
+  for (const actor of ['writer', 'nobody']) assert.deepEqual(await draftGateway(h, actor, 'new-north').read('spring'), denied);
+  assert.deepEqual(await ed.read('absent'), denied);
+
+  // Access changes before the first edit, while the revision is still 0.
+  sql("DELETE FROM draft_grants WHERE site='new-north' AND actor='ed' AND (field='summary' AND action='save' OR field='cover')");
+  assert.deepEqual(await ed.read('spring'), holds(0, { title: null, opens: null, summary: null }, ['opens', 'summary'], 'spring'));
+});
+
+test('the first save of a new draft keeps to the same access and retry rules', { timeout: 60000 }, async t => {
+  const id = declare('first-edit', 'spring', exhibition);
+  allow('ed', 'first-edit', 'spring', 'read', ['title', 'opens', 'summary']);
+  allow('ed', 'first-edit', 'spring', 'save', ['title', 'summary', 'fee']);
+  const h = host(t);
+  const ed = draftGateway(h, 'ed', 'first-edit');
+  const send = (op: string, base: number, body: Body) => ed.save(edit(op, base, body, 'spring'));
+  const first = { title: 'Tides', opens: null, summary: null };
+
+  for (const opens of ['2027-02-05', '']) assert.deepEqual(await send('a', 0, { ...first, opens }), denied);
+  for (const extra of [{ fee: null }, { fee: 1 }, { artist: null }, { imaginary: null }]) assert.deepEqual(await send('a', 0, { ...first, ...extra }), denied);
+  assert.deepEqual(await send('a', 0, { title: 'Tides' }), { status: 'stale' });
+  assert.deepEqual(await send('a', 1, first), { status: 'stale' });
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
+
+  // A locked empty field goes back as null. Fields the editor never saw are stored as empty too.
+  assert.deepEqual(await send('a', 0, first), saved(1));
+  assert.deepEqual(JSON.parse(sql(`SELECT body FROM read_draft('${id}')`)),
+    { title: 'Tides', opens: null, closes: null, artist: null, cover: null, summary: null, fee: null });
+  assert.equal(sql(`SELECT actor, revision FROM edits WHERE draft='${id}'`), 'ed|1');
+  assert.deepEqual(await send('a', 0, first), saved(1));
+  assert.deepEqual(await send('a', 0, { ...first, title: 'Banks' }), { status: 'mismatch' });
+
+  // Another person who started from the same empty draft is told it moved on.
+  for (const action of ['read', 'save'] as const) allow('jo', 'first-edit', 'spring', action, ['opens']);
+  const jo = draftGateway(h, 'jo', 'first-edit');
+  assert.deepEqual(await jo.save(edit('a', 0, { opens: '2027-02-05' }, 'spring')), { status: 'stale' });
+  assert.deepEqual(await jo.save(edit('a', 1, { opens: '2027-02-05' }, 'spring')), saved(2));
+
+  // A late retry of the first save still gets its receipt, though `opens` is locked and has moved on.
+  assert.deepEqual(await send('a', 0, first), saved(1));
+  assert.deepEqual(await ed.read('spring'), holds(2, { ...first, opens: '2027-02-05' }, ['opens'], 'spring'));
+  // Losing a field the first save only repeated as empty does not end the retry. Losing one it set does.
+  sql("DELETE FROM draft_grants WHERE site='first-edit' AND actor='ed' AND action='save' AND field='summary'");
+  assert.deepEqual(await send('a', 0, first), saved(1));
+  sql("DELETE FROM draft_grants WHERE site='first-edit' AND actor='ed' AND action='save' AND field='title'");
+  allow('ed', 'first-edit', 'spring', 'save', ['summary']);
+  assert.deepEqual(await send('a', 0, first), denied);
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '2');
+});
+
+test('declared fields are fixed at creation and leave other drafts alone', () => {
+  const plain = sql("SELECT create_draft('declare-north','plain')");
+  const id = declare('declare-north', 'spring', ['title', 'fee']);
+  const rows = () => sql("SELECT m.name, d.* FROM site_drafts m, read_draft(m.draft) d WHERE site='declare-north' ORDER BY name");
+  assert.equal(rows(), 'plain|0|\nspring|0|{"fee": null, "title": null}');
+  assert.equal(sql(`SELECT count(*) FROM draft_grants WHERE site='declare-north'`), '0', 'declaring a field gives nobody access');
+
+  // A bad list or a taken name creates nothing at all.
+  const drafts = sql('SELECT count(*) FROM drafts');
+  for (const fields of ["'{}'", 'NULL', "'{title,NULL}'", `'{title,""}'`]) {
+    assert.throws(() => sql(`SELECT create_draft('declare-north','bad',${fields}::text[])`), /draft_fields/, fields);
+  }
+  assert.throws(() => declare('declare-north', 'spring', ['other']), /duplicate key/);
+  assert.throws(() => declare('declare-north', 'plain', ['other']), /duplicate key/);
+  assert.equal(sql('SELECT count(*) FROM drafts'), drafts);
+
+  // Changing the list later would change what revision 0 was.
+  for (const change of [`UPDATE draft_fields SET fields='{title}' WHERE draft='${id}'`, `DELETE FROM draft_fields WHERE draft='${id}'`, 'TRUNCATE draft_fields']) {
+    assert.throws(() => sql(change), /declared fields cannot change/);
+  }
+  sql(setup);
+  assert.equal(rows(), 'plain|0|\nspring|0|{"fee": null, "title": null}');
+  // A draft without a list keeps its old behaviour, including after its first edit.
+  sql(`SELECT save_edit('${plain}','owner','a',0,'{"title":"x"}')`);
+  assert.equal(rows(), 'plain|1|{"title": "x"}\nspring|0|{"fee": null, "title": null}');
 });
 
 test('the gateway settles a lost reply and tells stale from reused operations', { timeout: 40000 }, async t => {

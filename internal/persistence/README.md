@@ -26,6 +26,22 @@ Sign-in is not decided. Actors here are synthetic names. The sections below say 
 
 The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping, including `TRUNCATE`. Someone who owns the tables could still remove that protection. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
 
+### Starting a draft with empty fields
+
+```sql
+SELECT create_draft('north', 'spring', ARRAY['title', 'opens', 'closes', 'artist', 'cover', 'summary', 'fee']);
+```
+
+Pass every field ID in the entry's schema, including those some people may not see. The draft starts at revision `0` with `null` in each. An editor's first read can then offer the fields they may save, and show the others they may read as locked.
+
+- **It takes names only.** No title, default or sample content can be supplied, and Wiblet ships no list of its own. The IDs above are synthetic.
+- **It gives nobody access.** Add [grants](#who-may-read-and-save) in the same transaction. A field without a `read` grant is never named in a read.
+- **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see.
+- **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field added to the schema later is not added to existing drafts. That needs a migration, which does not exist yet.
+- **Mistakes create nothing.** An empty list or an empty or `NULL` name is refused, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
+
+`create_draft` does not check who is asking or whether an ID belongs to a schema. The server must do both. Without a list it works as before: the draft starts as `{}`. Drafts that already exist keep that behaviour, with their edits and receipts, when setup runs again. `draft_fields` holds the list, and `empty_body` turns it into revision `0`.
+
 A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
 
 ## Who may read and save
@@ -89,7 +105,7 @@ The tests discard a reply, verify a different PostgreSQL start time, retry, then
 | Result | Meaning |
 | --- | --- |
 | No row | The draft does not exist. |
-| Revision `0`, body null | The draft exists with nothing saved. Use base `0` for the first edit. |
+| Revision `0` | The draft exists with nothing saved. The body is `null` in every [declared field](#starting-a-draft-with-empty-fields), or null if none were declared. Use base `0` for the first edit. |
 | Revision `n`, body | Use `n` as the base for an edit to this body. |
 
 Revision and body come from one snapshot. A read does not wait for a writer and never shows its uncommitted edit. It can therefore be out of date as soon as it returns, so `save_edit` still checks the base.
@@ -125,7 +141,7 @@ The gateway gives each transaction 5 seconds. If a server stalls before committi
 
 `invalid` covers NUL characters, broken surrogate pairs, values JSON cannot hold, nesting beyond 100 levels and operation IDs that are empty or over 200 characters. PostgreSQL would raise an error for some of these. The client would have to treat that as unknown and repeat it forever. The gateway does not check field types or required fields.
 
-A draft with nothing saved reads as revision `0` with body `{}`. Keep the text of a rejected promise on the server: a database error can quote the body.
+A draft with nothing saved reads as revision `0`, with `null` in each declared field the actor may read, or `{}` if there are none. Keep the text of a rejected promise on the server: a database error can quote the body.
 
 **Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to one site's stored draft, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay.
 
@@ -143,7 +159,17 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 | --- | --- | --- |
 | In `body`, not in `readOnly` | The actor may read and save it. `""` and `null` are real, empty values. | Editable |
 | In `body` and in `readOnly` | The actor may read it but not save it. | Show it locked. Send it back unchanged |
-| Not in `body` | Withheld, or no value stored yet. The server does not say which. | Locked. Never send it, and never show it as empty |
+| Not in `body` | Withheld, or never declared or saved on this draft. The server does not say which. | Locked. Never send it, and never show it as empty |
+
+This holds from the first read. A new exhibition, for someone who may read three of its fields and save two:
+
+```json
+{ "status": "ok", "draft": { "draftId": "spring", "revision": 0,
+  "body": { "opens": null, "title": null, "summary": null },
+  "readOnly": ["opens"] } }
+```
+
+Their first save uses base revision `0` and repeats the locked field as it came: `{ "title": "Tides", "opens": null, "summary": null }`. Leaving out a field that was shown is `stale`, even while it is empty. Compare with `null`, not `""`: they are different values, and sending `""` for a locked `null` is `denied`.
 
 `readOnly` is always present, and `[]` means every field in `body` may be saved. If a reply has no `readOnly`, the server did not say, so do not treat it as `[]`. The list never names a field outside `body`. Do not rely on the order of either. It is advice: grants can change a moment later, and every save checks them again. A grant that expires during the read is reported as gone. If you change that statement, keep it a single one that asks about saving after it has the body.
 
@@ -156,14 +182,15 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 
 When the person chooses to save again, use a new operation ID and the new revision. The server cannot tell a person's choice from an automatic resend, so this rule is the client's to keep.
 
-**A field with no value yet cannot be offered for editing.** The read does not name it, even when the actor holds both grants. That includes every field of a newly created draft. The server accepts a first value from a client that already knows the field, and later reads then show it. An editor needs either drafts created with `null` in each field, or an agreed way to list empty editable fields. Neither is decided.
+**A field that was never declared or saved cannot be offered for editing.** The read does not name it, even when the actor holds both grants. This affects drafts created without a list, and fields added to a schema later. The server accepts a first value from a client that already knows the field, and later reads then show it.
 
 When changing this code, refuse an actor without a `save` grant before locking the draft, ask for grants again after the lock and before the receipt lookup, and never add a denied result that depends on what is stored. Stay within ES2023, the library level the admin compiles against.
 
 ### Still open
 
 - **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
-- **Empty fields.** See the note above about fields with no value yet.
+- **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, types or required values.
+- **Creating drafts through the gateway.** Only server code can create one, with SQL. Who may create is not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The server needs a role that can reach drafts only through `load_draft` and `save_draft`. These functions currently run with the caller's own rights, so that separation is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.
