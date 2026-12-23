@@ -25,7 +25,11 @@ export interface ReviewChangesProps {
 export function ReviewChanges(p: ReviewChangesProps) {
   const { gateway, recordId, destinationId, schema } = p;
   const [comparison, setComparison] = useState<Comparison | null>(null);
+  /** Why the last request didn’t go through. Kept apart from `stale`, so a refresh can’t wipe it. */
   const [trouble, setTrouble] = useState<string | null>(null);
+  /** Why what is shown may be old. Nothing is sent while this is set. */
+  const [stale, setStale] = useState<string | null>(null);
+  const asked = useRef(0);
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   const [note, setNote] = useState('');
@@ -38,9 +42,12 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const forget = () => { try { p.recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
 
   const compare = useCallback(async () => {
+    const turn = ++asked.current;
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
-    if (!next) return setTrouble(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now. Nothing has changed.');
-    setTrouble(null); setComparison(next);
+    if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
+    if (next === null) setComparison(null);
+    if (!next) return setStale(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now, so this list may be out of date.');
+    setStale(null); setComparison(next);
     setPicks(was => was ?? Object.fromEntries(initial.current.flatMap(i => {
       const d = next.differences.find(x => keyOf(x) === keyOf(i));
       return d ? [[keyOf(d), { value: i.value ?? d.draft }]] : [];
@@ -66,7 +73,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   }, []);
 
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
-  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{trouble ?? 'Comparing with what is served now…'} {trouble && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
+  if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
@@ -112,9 +119,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <section>
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
+            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" onClick={() => void compare()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" disabled={busy} onClick={() => void settle(lost)}>Find out</button></div>
-              : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
+              : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
           </section>

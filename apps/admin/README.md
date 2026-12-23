@@ -110,6 +110,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release. The new copy needs its own approval |
+| **Couldn’t compare with what is served now** | The list may be out of date, so nothing can be sent | **Compare again**. Your ticks and note stay |
 | **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back |
 | **Don’t know if it was published** | The reply was lost | **Find out**. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
