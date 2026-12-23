@@ -24,6 +24,8 @@ const posts: any[] = [];
 let shelf: Map<string, MemoryDrafts> | null = null, creates: string[] = [], createSays: number | 'lose-reply' | null = null, listSays: number | null = null, createHeld: Promise<void> | null = null;
 /** What this person may point each exhibition’s fields at now. Null is a server without lists. */
 let library: { [entry: string]: { cover: Choice[]; artist: Choice[] } } | null = null, choicesSay: number | null = null, choicesHeld: { [entry: string]: Promise<void> } = {};
+/** Holds an answer after it is worked out, as a slow network does. `refusal` is what every save is told. */
+let draftHeld: Promise<void> | null = null, listHeld: Promise<void> | null = null, refusal: unknown = null;
 const names = (body: any) => ({ cover: body.cover?.asset, artist: body.artist }) as { [field: string]: string | undefined };
 
 before(async () => {
@@ -39,7 +41,7 @@ before(async () => {
     const add = (title: string) => { const id = `e-${shelf!.size + 1}`; shelf!.set(id, new MemoryDrafts({ [id]: { ...blank, title } })); return { id, title }; };
     if (shelf && req.url === '/api/exhibitions') {
       if (!email) return send({}, 401);
-      if (req.method === 'GET') return listSays ? send({}, listSays) : send({ entries: [...shelf].map(([id, d]) => ({ id, title: String(d.current(id).body.title ?? '') })) });
+      if (req.method === 'GET') { const says = listSays, slow = listHeld; listHeld = null; await slow; return says ? send({}, says) : send({ entries: [...shelf].map(([id, d]) => ({ id, title: String(d.current(id).body.title ?? '') })) }); }
       creates.push(body.title); await createHeld;
       if (createSays === 'lose-reply') { add(body.title); return send({}, 503); }
       return createSays ? send({}, createSays) : send(add(body.title), 201);
@@ -63,7 +65,10 @@ before(async () => {
         const refused = body && Object.entries(names(body.body)).find(([f, id]) => id !== now[f] && out(f, id));
         if (refused) return send({ status: 'invalid', issues: { [refused[0]]: 'This isn’t available to you. Choose another.' } });
       }
-      return send(await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry)));
+      if (req.method === 'POST' && refusal) return send(refusal);
+      const said = await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry));
+      if (req.method === 'GET') await draftHeld;
+      return send(said);
     }
     switch (`${req.method} ${req.url}`) {
       case 'GET /workbench/': return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page);
@@ -103,7 +108,7 @@ async function arriveAtList() {
   return { ...at, row, go, heading, hash: () => new URL(at.page.url()).hash };
 }
 async function arrive(more = {}) {
-  shelf = null; library = null; choicesSay = null; choicesHeld = {}; creates = []; createSays = null; listSays = null; createHeld = null;
+  shelf = null; library = null; choicesSay = null; choicesHeld = {}; draftHeld = listHeld = null; refusal = null; creates = []; createSays = null; listSays = null; createHeld = null;
   db = new MemoryDrafts({ tides: served.tides! }); sessions = new Map(); signOutFails = false; posts.length = 0;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...more });
   const page = await context.newPage(); page.setDefaultTimeout(5000);
@@ -555,6 +560,54 @@ test('an exhibition opened during an outage comes back with its lists, with noth
   choicesSay = 503; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await cell.getByText(/out of date/).waitFor(); await artistCell.getByText(/out of date/).waitFor();
   choicesSay = null; await cell.getByText(/out of date/).waitFor({ state: 'detached' }); // Asked again by itself.
+  await context.close();
+});
+
+/** Tides has unsent words kept in this tab and was opened in an outage. The server is back, and the answer that would reopen it is on its way. */
+async function reopening() {
+  const at = await arriveWithChoices(), tides = shelf!.get('e-1')!;
+  const words = at.page.getByRole('textbox', { name: 'Description', exact: true });
+  await at.row('Tides').click(); await at.heading('Tides');
+  tides.offline = true; await words.fill('Unsent words');
+  await at.page.locator('.wb-status').getByText(/No answer/).waitFor();
+  at.page.on('dialog', (d: any) => d.accept());
+  await at.page.reload(); await at.page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  let release = () => {}; draftHeld = new Promise(r => { release = r; });
+  const asked = at.page.waitForRequest((r: any) => r.method() === 'GET' && r.url().endsWith('/e-1/draft'), { timeout: 8000 });
+  tides.offline = false; await asked;
+  // The first page asks every four seconds. What it says next is only this answer.
+  return { ...at, words, stored: () => tides.current('e-1').body.summary, answer: async () => { release(); draftHeld = null; await at.page.waitForTimeout(400); } };
+}
+test('a draft that reopens by itself after an outage brings its unsent words back and saves them', async () => {
+  const { page, words, answer, heading, stored, context } = await reopening();
+  await answer(); await heading('Tides'); await saved(page);
+  assert.deepEqual([await words.inputValue(), stored()], ['Unsent words', 'Unsent words']);
+  await context.close();
+});
+
+for (const [how, end] of [
+  ['signing out', async (at: any) => { await at.page.getByRole('button', { name: 'Sign out' }).click(); await door(at.page); }],
+  ['a sign-out the server didn’t confirm', async (at: any) => { signOutFails = true; await at.page.getByRole('button', { name: 'Sign out' }).click(); await at.page.getByRole('heading', { name: 'You may still be signed in' }).waitFor(); }],
+  ['the session ending', async (at: any) => { sessions.clear(); await at.focus(); await at.page.getByText(/Your session has ended/).waitFor(); }],
+] as const) test(`a draft on its way back after an outage doesn’t return after ${how}`, async () => {
+  const at = await reopening();
+  await end(at); await at.answer();
+  assert.doesNotMatch(await at.text(), /Unsent words|Tides|Forty drawings|wiblet:draft/);
+  assert.equal(await at.page.locator('iframe').count(), 0);
+  assert.match(at.stored(), /^Forty drawings/, 'and nothing was sent');
+  assert.deepEqual(at.errors, []);
+  await at.context.close();
+});
+
+test('a draft on its way back after an outage never lands in the exhibition opened instead', async () => {
+  const { page, frame, go, words, heading, answer, stored, text, context } = await reopening();
+  draftHeld = null; await go('Banks'); await heading('Banks'); await answer();
+  assert.equal(await page.getByRole('textbox', { name: 'Title' }).inputValue(), 'Banks');
+  assert.notEqual(await words.inputValue(), 'Unsent words');
+  assert.equal(await frame.getByRole('heading', { name: 'Tides' }).count(), 0);
+  assert.match(stored(), /^Forty drawings/); assert.match(await text(), /Unsent words/, 'kept for when Tides is opened again');
+  await go('Tides'); await heading('Tides'); await saved(page);
+  assert.deepEqual([await words.inputValue(), stored()], ['Unsent words', 'Unsent words']);
   await context.close();
 });
 
