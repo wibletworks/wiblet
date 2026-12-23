@@ -400,6 +400,70 @@ test('a grant that expires while a save waits stops that save', { timeout: 40000
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
 });
 
+/** Two connections to one draft that `ed` may read and save, for racing a save against a revocation. */
+async function contest(t: TestContext, site: string) {
+  const id = sql(`SELECT create_draft('${site}','home')`);
+  allow('ed', site, 'home', 'read', ['title']);
+  allow('ed', site, 'home', 'save', ['title']);
+  const [saver, revoker] = [openSession(t), openSession(t)];
+  return {
+    id, saver, revoker,
+    saverPid: await saver.ask('SELECT pg_backend_pid()'), revokerPid: await revoker.ask('SELECT pg_backend_pid()'),
+    save: `SELECT save_draft('${site}','home','ed','a',0,'{"title":"x"}')`,
+    revoke: `DELETE FROM draft_grants WHERE site='${site}' AND actor='ed' AND action='save'; SELECT 'revoked'`,
+    edits: () => sql(`SELECT count(*) FROM edits WHERE draft='${id}'`),
+  };
+}
+
+test('a revocation that starts first stops a waiting save', { timeout: 40000 }, async t => {
+  for (const [end, site] of [['COMMIT', 'first-north'], ['ROLLBACK', 'undone-north']]) {
+    const c = await contest(t, site!);
+    assert.equal(await c.revoker.ask(`BEGIN; ${c.revoke}`), 'revoked');
+    const saving = c.saver.ask(c.save);
+    saving.catch(() => {}); // still awaited below unless an earlier check fails
+    await untilBlocked(c.saverPid, c.revokerPid);
+    await c.revoker.ask(`${end}; SELECT 'done'`);
+    assert.equal(await saving, end === 'COMMIT' ? 'denied' : '1');
+    assert.equal(c.edits(), end === 'COMMIT' ? '0' : '1');
+  }
+});
+
+test('a revocation is not reported until a save already in progress has finished', { timeout: 40000 }, async t => {
+  // Narrowing a grant by any route must wait, not only deleting it.
+  for (const [i, change] of [null, 'UPDATE draft_grants SET expires_at = now()', "UPDATE draft_grants SET action='read', field='other'"].entries()) {
+    const c = await contest(t, `second-north-${i}`);
+    assert.equal(await c.saver.ask(`BEGIN; ${c.save}`), '1');
+    const revoke = change ? `${change} WHERE site='second-north-${i}' AND action='save'; SELECT 'revoked'` : c.revoke;
+    const revoking = c.revoker.ask(revoke);
+    revoking.catch(() => {});
+    await untilBlocked(c.revokerPid, c.saverPid);
+    await c.saver.ask("COMMIT; SELECT 'done'");
+    assert.equal(await revoking, 'revoked');
+    assert.equal(await c.saver.ask(c.save), 'denied');
+    assert.equal(c.edits(), '1');
+  }
+});
+
+test('a stuck transaction makes saves and revocations fail in bounded time', { timeout: 60000 }, async t => {
+  const c = await contest(t, 'stuck-north');
+  const holder = openSession(t);
+  await holder.ask(`BEGIN; SELECT id FROM drafts WHERE id='${c.id}' FOR UPDATE`);
+  const started = Date.now();
+  const saving = assert.rejects(c.saver.ask(c.save), /lock timeout/).then(() => Date.now() - started);
+  const revoking = assert.rejects(c.revoker.ask(c.revoke), /lock timeout/).then(() => Date.now() - started);
+  const saveTook = await saving;
+  await holder.ask("SELECT 'still here'");
+  const revokeTook = await revoking;
+  assert.ok(saveTook >= 2900 && saveTook < 6000, `save gave up after ${saveTook} ms`);
+  assert.ok(revokeTook >= 7900 && revokeTook > saveTook, `revocation gave up after ${revokeTook} ms`);
+  assert.equal(c.edits(), '0');
+  // A revocation that failed changed nothing. Its caller has the error and must try again.
+  await holder.ask("COMMIT; SELECT 'done'");
+  assert.equal(sql(c.save), '1');
+  sql(c.revoke);
+  assert.equal(sql(c.save), 'denied');
+});
+
 // Synthetic stand-in for the host. Real grants, site mapping and a database driver are not decided here.
 function host(t: TestContext): Host {
   return {

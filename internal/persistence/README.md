@@ -55,6 +55,19 @@ Leaving a field out never deletes it. Send `null` to clear one.
 
 A retry is checked against current grants before its receipt. It is `denied` if the actor can no longer read every field it named, or no longer save every field it changed. Otherwise it returns the original revision, even if the actor has gained fields since. `edit_requests` records which fields each request named, because the stored body also holds fields the sender never saw. Do not prune it.
 
+### Taking access away
+
+Delete the grant rows, or update them to narrow or expire them. The database makes the change wait for a save of that draft already in progress, and makes later saves wait for the change. When your transaction commits, no save that relied on the old grant can still land. Commit promptly: while it is open, saves to that draft wait.
+
+| What waited | Limit | After the limit |
+| --- | --- | --- |
+| A save | 3 seconds for the draft | An error, nothing saved. The client repeats the same request. |
+| A revocation | 8 seconds for each draft | An error and **access is unchanged**. Tell the person it has not taken effect and try again. |
+
+Repeat the whole revocation if it fails. One statement that covers several drafts changes all of them or none. The limits are provisional, to be reviewed against measured saves.
+
+A read does not wait. One that began before the revocation committed may still return what the actor could see then.
+
 `granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, delegation from a person to an agent, and a record of who granted what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these. Until delegation exists, give an agent its own narrow rows.

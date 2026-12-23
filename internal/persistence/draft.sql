@@ -113,6 +113,21 @@ CREATE TABLE IF NOT EXISTS %1$I.draft_grants (
   FOREIGN KEY (site, name) REFERENCES %1$I.site_drafts(site, name)
 );
 
+-- Taking a grant away waits its turn behind a save of that draft, and later saves wait behind it.
+-- Once the change commits, no save that relied on the old grant can still land. The wait is longer
+-- than a save may take, so one stuck save cannot defeat it.
+CREATE OR REPLACE FUNCTION %1$I.take_turn_with_saves() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
+BEGIN
+  PERFORM 1 FROM %1$I.drafts d JOIN %1$I.site_drafts m ON m.draft = d.id
+    WHERE m.site = OLD.site AND m.name = OLD.name FOR UPDATE OF d;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER take_turn_with_saves BEFORE UPDATE OR DELETE ON %1$I.draft_grants
+  FOR EACH ROW EXECUTE FUNCTION %1$I.take_turn_with_saves();
+
 -- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
 CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)
 RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -149,7 +164,7 @@ CREATE TABLE IF NOT EXISTS %1$I.edit_requests (
 
 -- The body is everything the actor can see, with their changes. What they cannot see is kept.
 CREATE OR REPLACE FUNCTION %1$I.save_draft(place text, label text, who text, attempt text, base bigint, value jsonb)
-RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   target text;
   readable text[];
