@@ -41,10 +41,11 @@ export async function signOut(send: Send = web): Promise<boolean> {
   try { return (await send('/api/auth/sign-out', options({}))).ok; } catch { return false; }
 }
 
+const keptUnder = (storage: Storage, prefix: string) => Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((k): k is string => !!k?.startsWith(prefix));
 /** Remove kept drafts, all of them or all but one person’s. */
 export function forget(storage: Storage, except?: string): Cleared {
   try {
-    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((k): k is string => !!k?.startsWith(KEPT) && !(except && k.startsWith(`${KEPT}${except}:`)));
+    const keys = keptUnder(storage, KEPT).filter(k => !(except && k.startsWith(`${KEPT}${except}:`)));
     for (const k of keys) storage.removeItem(k);
     return keys.length ? 'cleared' : 'none';
   } catch { return 'failed'; }
@@ -63,19 +64,32 @@ function saveResult(v: unknown): SaveResult {
   throw new Error('Unexpected save answer');
 }
 
+/** One exhibition in the list. The ID never changes; the title can, and need not be unique. */
+export interface Entry { id: string; title: string }
+/** `unknown`: it may exist. The request has no operation ID, so repeating it could make a second one. */
+export type Created = { status: 'created'; entry: Entry } | { status: 'refused' | 'denied' | 'unknown' };
+
+/** An ID becomes part of an address, so anything else is not one. */
+const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
+
 export interface Connection {
-  gateway: DraftGateway;
-  recovery: RecoveryStore;
+  /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
+  entries(): Promise<Entry[] | null>;
+  /** Asks once. Only `created` means it exists. */
+  create(title: string): Promise<Created>;
+  /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
+  open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore };
+  /** Whether unsent work in any entry is kept in this tab. */
+  hasKept(): boolean;
   /** Stop everything, ignore answers still on their way and clear kept work. */
   leave(): Cleared;
 }
 
 /** One person’s connection. It ends once, and then sends, keeps and returns nothing. */
-export function connect(o: { person: Person; recordId: string; onEnd(why: Ending, left: Cleared): void; send?: Send; storage?: Storage }): Connection {
+export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): void; send?: Send; storage?: Storage }): Connection {
   const send = o.send ?? web, storage = o.storage ?? sessionStorage;
+  const mine = `${KEPT}${o.person.id}:`;
   const stop = new AbortController();
-  /** What the server calls this draft. The admin calls it by its record. */
-  let name: string | null = null;
   forget(storage, o.person.id);
 
   const leave = () => { stop.abort(); return forget(storage); };
@@ -91,41 +105,71 @@ export function connect(o: { person: Person; recordId: string; onEnd(why: Ending
     live();
     if (now?.id !== o.person.id) end(now ? 'changed' : 'expired');
   };
-  const ask = async (body?: unknown): Promise<unknown> => {
+  const ask = async (path: string, body?: unknown): Promise<{ status: number; said: unknown }> => {
     live();
-    const r = await send('/api/draft', options(body, signal()));
+    const r = await send(path, options(body, signal()));
     live();
     if (r.status === 401) end('expired');
-    if (!r.ok) throw new Error(`Draft answered ${r.status}`);
-    const said: unknown = await r.json();
+    const said: unknown = r.ok ? await r.json() : undefined;
     live();
+    return { status: r.status, said };
+  };
+  const answered = async (path: string, body?: unknown): Promise<unknown> => {
+    const { status, said } = await ask(path, body);
+    if (said === undefined) throw new Error(`${path} answered ${status}`);
     return said;
   };
-  const key = (id: string) => `${KEPT}${o.person.id}:${name}:${id}`;
 
   return {
     leave,
-    gateway: {
-      async read() {
-        const result = readResult(await ask());
-        await stillUs(); // After, so an answer meant for someone else is never shown.
-        if (result.status !== 'ok') return result;
-        if (name !== null && result.draft.draftId !== name) throw new Error('The server answered with another draft');
-        name = result.draft.draftId;
-        return { status: 'ok', draft: { ...result.draft, draftId: o.recordId } };
-      },
-      async save(request) {
-        live();
-        if (name === null) throw new Error('Read the draft first');
-        await stillUs(); // Before, so nothing is saved in someone else’s name.
-        return saveResult(await ask({ ...request, draftId: name }));
-      },
+    hasKept: () => { try { return keptUnder(storage, mine).length > 0; } catch { return false; } },
+    async entries() {
+      const { status, said } = await ask('/api/exhibitions');
+      await stillUs();
+      if (status === 404) return null;
+      const list = plain(said) ? said.entries : undefined;
+      if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
+      return list.map(({ id, title }) => ({ id, title }));
     },
-    recovery: {
-      load: id => stop.signal.aborted || name === null ? null : storage.getItem(key(id)),
-      store: (id, value) => { if (!stop.signal.aborted && name !== null) storage.setItem(key(id), value); },
-      // Access can end before we learn the draft’s name, so clear all this person keeps here.
-      clear: () => { if (forget(storage) === 'failed') throw new Error('The browser kept its copy'); },
+    async create(title) {
+      live();
+      try {
+        await stillUs();
+        const { status, said } = await ask('/api/exhibitions', { title });
+        if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
+        return { status: status === 400 || status === 422 ? 'refused' : status === 403 ? 'denied' : 'unknown' };
+      } catch { live(); return { status: 'unknown' }; }
+    },
+    open(entry, recordId) {
+      const path = entry === null ? '/api/draft' : `/api/exhibitions/${encodeURIComponent(entry)}/draft`;
+      const here = `${mine}${entry ?? ''}:`;
+      /** What the server calls this draft. */
+      let name: string | null = null;
+      const key = (id: string) => `${here}${name}:${id}`;
+      return {
+        gateway: {
+          async read() {
+            const result = readResult(await answered(path));
+            await stillUs(); // After, so an answer meant for someone else is never shown.
+            if (result.status !== 'ok') return result;
+            if (name !== null && result.draft.draftId !== name) throw new Error('The server answered with another draft');
+            name = result.draft.draftId;
+            return { status: 'ok', draft: { ...result.draft, draftId: recordId } };
+          },
+          async save(request) {
+            live();
+            if (name === null) throw new Error('Read the draft first');
+            await stillUs(); // Before, so nothing is saved in someone else’s name.
+            return saveResult(await answered(path, { ...request, draftId: name }));
+          },
+        },
+        recovery: {
+          load: id => stop.signal.aborted || name === null ? null : storage.getItem(key(id)),
+          store: (id, value) => { if (!stop.signal.aborted && name !== null) storage.setItem(key(id), value); },
+          // Access can end before we learn the draft’s name, so clear all that is kept for this entry, and only this one.
+          clear: () => { for (const k of keptUnder(storage, here)) storage.removeItem(k); },
+        },
+      };
     },
   };
 }

@@ -34,11 +34,11 @@ function App() {
   const [where, setWhere] = useState<Where>({ at: 'checking' });
 
   const enter = (person: Person) => {
-    const link = connect({ person, recordId: RECORD, onEnd: (why, left) => {
+    const link = connect({ person, onEnd: (why, left) => {
       session.close();
       setWhere({ at: 'out', note: (why === 'expired' ? 'Your session has ended. Sign in again to carry on.' : 'Someone else has signed in to this browser, so this tab was closed.') + lost(left) });
     } });
-    const session = new DraftSession({ draftId: RECORD, gateway: link.gateway, recovery: link.recovery });
+    const session = new DraftSession({ draftId: RECORD, ...link.open(null, RECORD) });
     setWhere({ at: 'in', person, link, session });
   };
   const check = async () => {
