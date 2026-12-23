@@ -1,5 +1,5 @@
 import type { Body, Occurrence } from '../src/contracts.ts';
-import { assets, schema } from './fixture.ts';
+import { schema } from './fixture.ts';
 
 /** The customer’s site: one coded template, rendered the same way for preview and for visitors. */
 export type Records = { [recordId: string]: Body };
@@ -18,12 +18,18 @@ const long = (iso: unknown, year = true) => {
   if (Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(d);
 };
+/** Finds what a field names: something to draw, or words to show an editor in its place. */
+export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+const builtIn: Look = (fieldId, value) => {
+  const f = schema.fields.find(x => x.id === fieldId);
+  return (f && 'options' in f && f.options.find(o => o.value === value)) || '';
+};
 const artistName = (id: unknown) => {
   const f = schema.fields.find(x => x.id === 'artist');
   return (f?.type === 'choice' && f.options.find(o => o.value === id)?.label) || '';
 };
 
-export function renderSite(path: string, records: Records, purpose: 'preview' | 'public'): { html: string; occurrences: SiteOccurrence[] } {
+export function renderSite(path: string, records: Records, purpose: 'preview' | 'public', look: Look = builtIn): { html: string; occurrences: SiteOccurrence[] } {
   const occurrences: SiteOccurrence[] = [];
   const at = (recordId: string, slot: string, ...fieldIds: string[]) => {
     const id = `${slot}:${recordId}:${occurrences.length}`;
@@ -36,8 +42,10 @@ export function renderSite(path: string, records: Records, purpose: 'preview' | 
   const seen = (r: Body, f: string, text: () => string) => purpose === 'public' || Object.hasOwn(r, f) ? text() : 'Not shown to you';
   const image = (recordId: string, slot: string) => {
     const cover = records[recordId]!.cover as { asset?: string; alt?: string } | undefined;
-    const src = assets.find(a => a.value === cover?.asset)?.src;
-    return src ? `<img${at(recordId, slot, 'cover')} src="${esc(src)}" alt="${esc(cover?.alt)}" width="400" height="500">` : '';
+    if (!cover?.asset) return '';
+    const found = look('cover', cover.asset);
+    if (typeof found === 'string') return found && purpose === 'preview' ? `<p${at(recordId, slot, 'cover')}>${esc(found)}</p>` : '';
+    return found.src ? `<img${at(recordId, slot, 'cover')} src="${esc(found.src)}" alt="${esc(cover.alt)}" width="400" height="500">` : '';
   };
   const shows = Object.keys(records);
   const card = (id: string) => {

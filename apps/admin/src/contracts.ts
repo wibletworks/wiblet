@@ -55,6 +55,24 @@ export interface RecoveryStore {
   clear(draftId: string): void;
 }
 
+/** Something a field may point at. `value` is its stable ID, and what the draft stores. */
+export interface Choice {
+  value: string;
+  label: string;
+  /** A picture of it, as a `data:image/` URL: the preview frame may not fetch anything. */
+  src?: string;
+  /** Not for new use. Included only so that drafts already naming it can still show it. */
+  archived?: boolean;
+}
+export type ChoicesResult =
+  /** Everything this person may point the field at in this draft. What is left out may be missing or not theirs to see; the server doesn’t say which. */
+  | { status: 'ok'; choices: Choice[] }
+  | { status: 'denied' }
+  /** This server has no lists at all. */
+  | { status: 'unlisted' };
+/** One draft’s lists. A rejected promise means we don’t know. Being listed is advice: the server decides again on every save. */
+export interface ChoicesGateway { read(fieldId: string): Promise<ChoicesResult> }
+
 interface FieldBase { id: string; label: string; help?: string }
 export type Field =
   | (FieldBase & { type: 'text'; display?: 'title' })
@@ -62,7 +80,7 @@ export type Field =
   | (FieldBase & { type: 'date'; notBefore?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
   /** Value is `{ asset, alt }`. The placement owns its alt text; the asset is shared. */
-  | (FieldBase & { type: 'image'; options: { value: string; label: string; src: string }[] });
+  | (FieldBase & { type: 'image'; options: (Choice & { src: string })[] });
 
 export interface RecordSchema {
   /** What one of these is called, such as “Exhibition”. */

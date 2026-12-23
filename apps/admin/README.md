@@ -187,6 +187,29 @@ There is no restore yet. To undo a release, correct the field and send that for 
 
 Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition>:<draft>:`, so clearing one exhibition leaves the others. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
 
+### What a field may choose from
+
+**Proposed. No server answers this yet**, so only the stand-in in `browser/connected.check.ts` has been used with it. The types are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts). Used for the cover image.
+
+`GET /api/exhibitions/<id>/choices/<field ID>` answers 200 with one of:
+
+```json
+{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }] }
+{ "status": "denied" }
+```
+
+The server must:
+
+- **List only what this person may use in this field of this exhibition.** Leave out anything else without saying whether it exists. An exhibition they may not open is `denied`, like one that isn’t there.
+- **Decide again on every save.** The list is advice and can be out of date. Refuse a changed reference that isn’t allowed with `{ "status": "invalid", "issues": { "cover": "…" } }` and store nothing. Accept one the draft already holds, even if it is now archived or hidden from this person, or they couldn’t save anything else.
+- Give each choice a `value` that never changes and is never reused, unique in the list, and a `label`. The draft stores the `value` as it does now, as `asset` in `{ asset, alt }`. Nothing new is stored.
+- Send `src` for every image, as a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. An answer with any other `src` is refused whole.
+- Mark an archived choice `"archived": true`, and send it only where the draft already names it. It is shown there and not offered anywhere new.
+
+A 404 means the server has no lists. The field then offers the built-in examples and says **so these are built-in examples. It doesn’t check your choice**. After any list has been read, a 404 is a failed read instead. 401, other answers and the check of who is signed in are as above.
+
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refusal, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else, even if it can no longer be shown.
+
 ### Serve it
 
 Bundle [`connected/main.tsx`](connected/main.tsx), which mounts into `#root` and imports its own styles. From `apps/admin`:
@@ -198,7 +221,7 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
 
 ### Use it
 
@@ -212,6 +235,11 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
+| **What was chosen here isn’t available to you** | The image was removed, or you may not see it. The server doesn’t say which. The draft still names it, and the page says so in its place | Choose another, or ask a site administrator |
+| **Refused** beside **Cover image** | It was withdrawn after you opened the list. Nothing in that save was stored | Choose another. Your other changes are then saved with it |
+| **You can’t choose from this list** | You may not use this list. The draft keeps its image, and you can still correct its description | Ask a site administrator |
+| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
+| **These are built-in examples** | This server has no list | Nothing to do. Your choice is saved but not checked |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
 | **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
@@ -238,7 +266,7 @@ It fails without the fixture instead of creating one. If sign-in says there were
 
 ## Using the components
 
-`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. An image’s description belongs to that image: choosing another starts an empty one with a reminder, and going back brings the first one back while the editor stays open. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
+`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Pass `choices`, a `ChoiceLists`, when the server decides what a field may point at; without it the schema’s own options are offered. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. An image’s description belongs to that image: choosing another starts an empty one with a reminder, and going back brings the first one back while the editor stays open. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
 
 Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
 

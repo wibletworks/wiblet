@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
+import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
 import { accessOf, type DraftSession } from '../draft-session.ts';
 import { describeDraft } from '../status.ts';
 import { FieldSheet } from './FieldSheet.tsx';
@@ -13,6 +14,8 @@ export interface RecordEditorProps {
   schema: RecordSchema;
   session: DraftSession;
   preview: PreviewAdapter;
+  /** The server’s lists for fields that point at something. Leave out to use the schema’s own options. */
+  choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
   listing: { label: string; href: string };
@@ -23,9 +26,20 @@ export interface RecordEditorProps {
   onReview?(fieldId: string): void;
 }
 
+const noLists: ChoiceState = {};
+const none = { subscribe: () => () => {}, get: () => noLists };
+
 export function RecordEditor(p: RecordEditorProps) {
-  const { session, schema, preview, recordId } = p;
+  const { session, preview, recordId, choices } = p;
+  const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
+  const schema = useMemo(() => withChoices(p.schema, lists), [p.schema, lists]);
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
+  // The draft can name something newer than the list, and a refused choice means the list is out of date.
+  useEffect(() => {
+    for (const f of p.schema.fields) for (const from of [state.body, state.saved, { [f.id]: state.conflicts[f.id]?.theirs ?? null }]) choices?.see(f.id, namedBy(f, from[f.id]));
+  }, [choices, lists, p.schema, state.body, state.saved, state.conflicts]);
+  const refused = Object.keys(state.issues).filter(f => lists[f]).join('\n');
+  useEffect(() => { for (const f of refused.split('\n')) if (f) void choices?.read(f); }, [choices, refused]);
   // When a field goes out of sight, start the page afresh. Drawing it again can be slow or fail, and the old page would still show it.
   const keys = Object.keys(state.saved).sort().join('\n');
   const [sight, setSight] = useState({ keys, frame: 0 });
@@ -172,6 +186,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </header>}
             <div className="wb-scroll">
               <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
+                lists={lists} onReadList={id => void choices?.read(id)}
                 current={current} only={group}
                 onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
                 onLeave={leave} onReturn={go} onReview={p.onReview}

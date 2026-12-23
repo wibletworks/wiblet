@@ -6,7 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { served } from '../example/fixture.ts';
+import { assets, served } from '../example/fixture.ts';
+import type { Choice } from '../src/index.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 
 /**
@@ -21,6 +22,8 @@ let db: MemoryDrafts, sessions: Map<string, string>, signOutFails = false, brows
 const posts: any[] = [];
 /** Null is the older server with one draft and no list. */
 let shelf: Map<string, MemoryDrafts> | null = null, creates: string[] = [], createSays: number | 'lose-reply' | null = null, listSays: number | null = null, createHeld: Promise<void> | null = null;
+/** `<exhibition>/<field>`: what this person may choose, or how the server fails to say. Null is a server without lists. */
+let library: Map<string, Choice[] | 'denied' | number> | null = null, listHeld: { [at: string]: Promise<void> } = {};
 
 before(async () => {
   const here = (f: string) => fileURLToPath(new URL(`../connected/${f}`, import.meta.url));
@@ -39,6 +42,13 @@ before(async () => {
       creates.push(body.title); await createHeld;
       if (createSays === 'lose-reply') { add(body.title); return send({}, 503); }
       return createSays ? send({}, createSays) : send(add(body.title), 201);
+    }
+    const asks = shelf && /^\/api\/exhibitions\/([\w-]+)\/choices\/([\w-]+)$/.exec(req.url!);
+    if (asks) {
+      if (!email) return send({}, 401);
+      const at = `${asks[1]}/${asks[2]}`, choices = library?.get(at);
+      await listHeld[at];
+      return typeof choices === 'object' ? send({ status: 'ok', choices }) : choices === 'denied' ? send({ status: 'denied' }) : send({}, choices ?? 404);
     }
     const entry = shelf && /^\/api\/exhibitions\/([\w-]+)\/draft$/.exec(req.url!)?.[1];
     if (entry) {
@@ -85,7 +95,7 @@ async function arriveAtList() {
   return { ...at, row, go, heading, hash: () => new URL(at.page.url()).hash };
 }
 async function arrive(more = {}) {
-  shelf = null; creates = []; createSays = null; listSays = null; createHeld = null;
+  shelf = null; library = null; listHeld = {}; creates = []; createSays = null; listSays = null; createHeld = null;
   db = new MemoryDrafts({ tides: served.tides! }); sessions = new Map(); signOutFails = false; posts.length = 0;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...more });
   const page = await context.newPage(); page.setDefaultTimeout(5000);
@@ -390,5 +400,125 @@ test('leaving the list while creating can’t start a second one', async () => {
   await row('Low water').waitFor();
   assert.equal(hash(), '#/exhibitions', 'and nobody is taken somewhere they had left');
   await page.getByRole('button', { name: 'Create exhibition' }).waitFor();
+  await context.close();
+});
+
+const [lines, red, river] = assets as [Choice, Choice, Choice];
+/** As above, with lists. Tides may use two images and Banks one. The stand-in refuses a new choice that isn’t on its list, as a server must. */
+async function arriveWithImages() {
+  const at = await arriveAtList();
+  library = new Map<string, Choice[] | 'denied' | number>([['e-1/cover', [lines, red]], ['e-2/cover', [river]]]);
+  for (const [id, drafts] of shelf!) drafts.validate = body => {
+    const named = (b: any) => b.cover?.asset, list = library!.get(`${id}/cover`);
+    return !named(body) || named(body) === named(drafts.current(id).body) || (typeof list === 'object' && list.some(c => c.value === named(body) && !c.archived)) ? null : { cover: 'That image can’t be used. Choose another.' };
+  };
+  const cell = at.page.locator('[data-field=cover]'), pick = cell.locator('select');
+  return { ...at, cell, pick, alt: cell.getByLabel('Description for people who can’t see it'),
+    offers: () => pick.locator('option').allTextContents(), draws: (c: Choice) => at.frame.locator(`img[src="${c.src}"]`).waitFor(),
+    settled: async () => { await at.page.waitForTimeout(800); await saved(at.page); }, cover: (id: string) => shelf!.get(id)!.current(id).body.cover as any };
+}
+
+test('choose a cover from what this exhibition may use, see it on the page, and find it again after a switch', async () => {
+  const { page, row, go, heading, pick, alt, offers, draws, settled, cover, cell, errors, context } = await arriveWithImages();
+  await row('Tides').click(); await heading('Tides'); await draws(lines);
+  assert.deepEqual(await offers(), [lines.label, red.label]);
+  await pick.selectOption(red.value); await draws(red); await alt.fill('Red water.'); await settled(); await shot(page, 'cover');
+  assert.deepEqual(cover('e-1'), { asset: red.value, alt: 'Red water.' });
+  await go('Banks'); await heading('Banks'); await draws(river);
+  assert.deepEqual(await offers(), [river.label], 'the other exhibition’s images aren’t offered');
+  assert.equal(await alt.inputValue(), 'Two dark lines above a green bank.');
+  await go('Tides'); await heading('Tides'); await draws(red);
+  assert.equal(await pick.inputValue(), red.value); assert.equal(await alt.inputValue(), 'Red water.');
+  await page.reload(); await heading('Tides'); await draws(red);
+  assert.deepEqual(cover('e-2'), served.banks!.cover, 'and Banks was not touched');
+  assert.doesNotMatch(await cell.innerText(), /built-in/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('an unsent cover stays with its exhibition while another is open', async () => {
+  const { page, row, go, heading, pick, alt, draws, settled, cover, context } = await arriveWithImages();
+  await row('Tides').click(); await heading('Tides'); await draws(lines);
+  shelf!.get('e-1')!.offline = true;
+  await pick.selectOption(red.value); await alt.fill('Red water.'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await go('Banks'); await page.getByText(/Cover image in Tides isn’t saved/).waitFor();
+  await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks'); await draws(river);
+  assert.equal(await pick.inputValue(), river.value);
+  shelf!.get('e-1')!.offline = false;
+  await go('Tides'); await heading('Tides'); await draws(red); await settled();
+  assert.deepEqual(cover('e-1'), { asset: red.value, alt: 'Red water.' });
+  assert.deepEqual(cover('e-2'), served.banks!.cover);
+  await context.close();
+});
+
+test('a cover withdrawn since the list was read is refused, named, and never swapped for another', async () => {
+  const { page, frame, row, heading, cell, pick, alt, offers, draws, settled, cover, context } = await arriveWithImages();
+  await row('Tides').click(); await heading('Tides'); await draws(lines);
+  library!.set('e-1/cover', [lines]);
+  await pick.selectOption(red.value); await alt.fill('Red water.');
+  await cell.getByText('That image can’t be used. Choose another.').waitFor();
+  await cell.getByText(/isn’t available to you\. It may have been removed\. It stays until you choose another\./).waitFor(); await shot(page, 'cover-stale');
+  await frame.getByText('This cover image isn’t available to you').waitFor();
+  assert.equal(await pick.inputValue(), red.value, 'what they chose is still what the field says');
+  assert.deepEqual(await offers(), ['Not available', lines.label]);
+  assert.deepEqual(cover('e-1'), served.tides!.cover, 'nothing was stored');
+  await pick.selectOption(lines.value); await draws(lines);
+  assert.equal(await alt.inputValue(), 'Two dark lines above a blue sea.', 'its own words, not the withdrawn image’s');
+  await alt.fill('Back again.'); await settled();
+  assert.deepEqual(cover('e-1'), { asset: lines.value, alt: 'Back again.' });
+  await context.close();
+});
+
+test('a cover that is missing, archived or not theirs to see stays in the draft', async () => {
+  const { page, frame, row, go, heading, cell, pick, alt, offers, draws, settled, cover, context } = await arriveWithImages();
+  library!.set('e-1/cover', [red]); library!.set('e-2/cover', [lines, { ...river, archived: true }]);
+  await row('Tides').click(); await heading('Tides');
+  await cell.getByText(/isn’t available to you/).waitFor(); await frame.getByText('This cover image isn’t available to you').waitFor();
+  assert.doesNotMatch(await cell.innerText(), /tide-lines\b(?!-red)/, 'its name isn’t shown');
+  await alt.fill('Still two lines.'); await settled();
+  assert.deepEqual(cover('e-1'), { asset: lines.value, alt: 'Still two lines.' });
+  await go('Banks'); await heading('Banks'); await draws(river);
+  await cell.getByText(/^Archived\./).waitFor();
+  await pick.selectOption(lines.value); await settled();
+  assert.deepEqual(await offers(), [lines.label], 'once replaced and stored, it isn’t offered again');
+  await context.close();
+});
+
+test('no permission, no answer, nothing to choose from and no list at all each say so', async () => {
+  const { page, frame, row, go, heading, cell, pick, offers, draws, cover, context } = await arriveWithImages();
+  library!.set('e-1/cover', 'denied'); library!.set('e-2/cover', 503);
+  await row('Tides').click(); await heading('Tides');
+  await cell.getByText('You can’t choose from this list. Your draft keeps what it has.').waitFor(); await shot(page, 'cover-denied');
+  assert.deepEqual(await offers(), ['Not available']); assert.equal(await pick.inputValue(), lines.value);
+  await go('Banks'); await heading('Banks');
+  await cell.getByText(/Can’t read what you can choose here/).waitFor(); await frame.getByText('Can’t show this cover image now').waitFor();
+  library!.set('e-2/cover', [river]); await cell.getByRole('button', { name: 'Try again' }).click(); await draws(river);
+  library!.set('e-2/cover', 404); await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await cell.getByText(/This list may be out of date/).waitFor(); await draws(river);
+  assert.doesNotMatch(await cell.innerText(), /built-in/);
+  assert.deepEqual([cover('e-1'), cover('e-2')], [served.tides!.cover, served.banks!.cover]);
+  await context.close();
+
+  const older = await arriveAtList(); // A server that has never had lists.
+  await older.row('Tides').click(); await older.heading('Tides');
+  await older.page.locator('[data-field=cover]').getByText(/built-in examples\. It doesn’t check your choice/).waitFor();
+  assert.equal(await older.page.locator('[data-field=cover] option').count(), 3);
+  library = new Map([['e-1/cover', []]]);
+  await older.page.reload(); await older.page.locator('[data-field=cover]').getByText(/isn’t available to you/).waitFor();
+  await older.context.close();
+});
+
+test('a slow list for one exhibition never lands in another, and a colleague’s newer image is looked up', async () => {
+  const { page, row, go, heading, offers, draws, cell, context } = await arriveWithImages();
+  let release = () => {}; listHeld['e-1/cover'] = new Promise(r => { release = r; });
+  await row('Tides').click(); await heading('Tides'); await cell.getByText('Reading what you can choose…').waitFor();
+  await go('Banks'); await heading('Banks'); await draws(river);
+  release(); await page.waitForTimeout(400);
+  assert.deepEqual(await offers(), [river.label]);
+  library!.set('e-2/cover', [river, red]);
+  const banks = shelf!.get('e-2')!, now = banks.current('e-2');
+  await banks.as('Kit').save({ draftId: 'e-2', operationId: 'kit-1', baseRevision: now.revision, body: { ...now.body, cover: { asset: red.value, alt: 'Red.' } } });
+  await page.evaluate(() => dispatchEvent(new Event('visibilitychange'))); // Reads the draft, not the list.
+  await draws(red); assert.deepEqual(await offers(), [river.label, red.label]);
   await context.close();
 });
