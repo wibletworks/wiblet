@@ -24,8 +24,8 @@ before(async () => {
 });
 after(async () => { await pool?.end(); await admin?.end(); compose(state, 'stop', 'db'); });
 
-async function lend(fields: string[], site = SITE): Promise<string> {
-  const { actor } = (await admin.query("INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ($1, $2, 'Example agent', now() + interval '1 hour') RETURNING actor", [site, jo])).rows[0];
+async function lend(fields: string[]): Promise<string> {
+  const { actor } = (await admin.query("INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ($1, $2, 'Example agent', now() + interval '1 hour') RETURNING actor", [SITE, jo])).rows[0];
   await admin.query("INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest($4::text[]) field", [SITE, DRAFT, actor, fields]);
   return actor;
 }
@@ -63,6 +63,7 @@ test('a person, an unknown name or another site never passes as an agent', async
     for (const call of [() => bot.read(DRAFT), () => bot.choices(DRAFT, 'cover'), () => bot.setField(title('x', base, 'x'))]) await assert.rejects(call, NotAnAgent);
   }
   assert.throws(() => agentDrafts(pool, '', SITE));
+  assert.deepEqual((await admin.query('SELECT actor FROM delegated_saves WHERE operation = $1', ['x'])).rows, []);
   assert.equal(await head(), base);
 });
 

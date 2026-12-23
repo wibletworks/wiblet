@@ -118,6 +118,8 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_saves s JOIN delegations d USING (actor) ORDER BY s.id;
 ```
 
+**Anything that asks who contributed must join `delegations`.** An edit names only the agent, and its sponsor counts as a contributor too when a release needs an independent reviewer. The server's login adds these rows, as it adds edits, so the record is only as trustworthy as the server.
+
 `save_draft` adds that record around `decide_save`. Never call `decide_save` directly.
 
 ### Taking access away
