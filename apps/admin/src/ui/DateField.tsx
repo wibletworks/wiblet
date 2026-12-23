@@ -1,0 +1,136 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { addDays, addMonths, formatDate, isDate, monthGrid, monthName, parseDate, today, weekday } from '../dates.ts';
+import { CalendarIcon, NextIcon, PreviousIcon } from './icons.tsx';
+
+export interface DateFieldProps {
+  label: string;
+  labelId: string;
+  value: string;
+  /** Other end of a range, shaded in the calendar. */
+  other?: string;
+  order?: 'dmy' | 'mdy';
+  disabled?: boolean;
+  describedBy?: string;
+  onCommit(iso: string): void;
+  /** True while the box holds text that isn’t the stored value. */
+  onHold(holding: boolean): void;
+  onLeave?(): void;
+}
+
+export function DateField({ label, labelId, value, other, order = 'dmy', disabled, describedBy, onCommit, onHold, onLeave }: DateFieldProps) {
+  const [text, setText] = useState<string | null>(null);
+  const [calendar, setCalendar] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const hintId = useId();
+  const near = isDate(value) ? value : today();
+  const parsed = text === null ? null : text.trim() === '' && value === '' ? null : parseDate(text, { near, order });
+
+  const type = (next: string | null) => { setText(next); onHold(next !== null && next !== formatDate(value)); };
+  const commit = (iso: string) => { type(null); if (iso !== value) onCommit(iso); };
+  const finish = () => {
+    if (text === null) return;
+    if (text === formatDate(value)) type(null);
+    else if (parsed?.ok) commit(parsed.iso);
+  };
+  const failed = parsed && !parsed.ok ? parsed : null;
+  const [left, setLeft] = useState(false);
+  const problem = failed && left ? failed.reason : null;
+
+  return (
+    <div className="wb-date" ref={box}>
+      <input
+        ref={input} data-focus="" type="text" autoComplete="off" spellCheck={false} disabled={disabled}
+        aria-labelledby={labelId} aria-invalid={problem ? true : undefined}
+        aria-describedby={[hintId, describedBy].filter(Boolean).join(' ')}
+        value={text ?? formatDate(value)}
+        onFocus={e => { setLeft(false); e.currentTarget.select(); }}
+        onChange={e => type(e.currentTarget.value)}
+        onBlur={() => { setLeft(true); finish(); }}
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Enter') {
+            e.preventDefault(); setLeft(true); finish();
+            requestAnimationFrame(() => input.current?.select());
+          } else if (e.key === 'ArrowDown') { e.preventDefault(); setCalendar(true); }
+          else if (e.key === 'Escape') {
+            e.preventDefault(); e.stopPropagation();
+            if (text !== null) { type(null); requestAnimationFrame(() => input.current?.select()); } else onLeave?.();
+          }
+        }}
+      />
+      <button type="button" className="wb-square" disabled={disabled} aria-label={`Choose ${label} from a calendar`}
+        aria-haspopup="dialog" aria-expanded={calendar} onClick={() => setCalendar(c => !c)}><CalendarIcon /></button>
+      <p className={problem ? 'wb-hint wb-problem' : 'wb-hint'} id={hintId} role={problem ? 'alert' : undefined}>
+        {problem ? `${problem} Still ${formatDate(value) || 'empty'}.` : parsed?.ok ? `${formatDate(parsed.iso)}. Enter to use it.` : ''}
+      </p>
+      {calendar && <Calendar label={label} value={parsed?.ok ? parsed.iso : near} other={other} anchor={box}
+        onClose={() => { setCalendar(false); input.current?.focus(); }}
+        onDismiss={() => setCalendar(false)}
+        onPick={iso => { setCalendar(false); commit(iso); input.current?.focus(); }} />}
+    </div>
+  );
+}
+
+interface CalendarProps {
+  label: string; value: string; other: string | undefined; anchor: React.RefObject<HTMLElement | null>;
+  onPick(iso: string): void; onClose(): void; onDismiss(): void;
+}
+
+function Calendar({ label, value, other, anchor, onPick, onClose, onDismiss }: CalendarProps) {
+  const [day, setDay] = useState(value);
+  const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLTableElement>(null);
+  const titleId = useId();
+  const moveFocus = useRef(true);
+  const [low, high] = [value, other ?? value].sort() as [string, string];
+
+  useLayoutEffect(() => {
+    const el = panel.current!;
+    el.showPopover?.();
+    const a = anchor.current!.getBoundingClientRect(), p = el.getBoundingClientRect();
+    const below = a.bottom + 4 + p.height <= innerHeight;
+    el.style.left = `${Math.max(8, Math.min(a.left, innerWidth - p.width - 8))}px`;
+    el.style.top = `${Math.max(8, below ? a.bottom + 4 : a.top - p.height - 4)}px`;
+  }, [anchor]);
+  useEffect(() => {
+    if (moveFocus.current) grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+    moveFocus.current = true;
+  }, [day]);
+  useEffect(() => {
+    const outside = (e: PointerEvent) => { if (!anchor.current!.contains(e.target as Node)) onDismiss(); };
+    addEventListener('pointerdown', outside); addEventListener('blur', onDismiss);
+    return () => { removeEventListener('pointerdown', outside); removeEventListener('blur', onDismiss); };
+  });
+
+  const page = (months: number) => { moveFocus.current = false; setDay(d => addMonths(d, months)); };
+  const keys = (e: React.KeyboardEvent) => {
+    const weekStart = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const next: { [key: string]: () => string } = {
+      ArrowLeft: () => addDays(day, -1), ArrowRight: () => addDays(day, 1), ArrowUp: () => addDays(day, -7), ArrowDown: () => addDays(day, 7),
+      Home: () => addDays(day, -weekStart), End: () => addDays(day, 6 - weekStart),
+      PageUp: () => addMonths(day, e.shiftKey ? -12 : -1), PageDown: () => addMonths(day, e.shiftKey ? 12 : 1),
+    };
+    if (next[e.key]) { e.preventDefault(); setDay(next[e.key]!()); }
+  };
+  return (
+    <div ref={panel} popover="manual" className="wb-calendar" role="dialog" aria-labelledby={titleId}
+      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}
+      onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onDismiss(); }}>
+      <div className="wb-calendar-head">
+        <h3 id={titleId} aria-live="polite">{label}: {monthName(day)}</h3>
+        <button type="button" className="wb-square" aria-label="Previous month" onClick={() => page(-1)}><PreviousIcon /></button>
+        <button type="button" className="wb-square" aria-label="Next month" onClick={() => page(1)}><NextIcon /></button>
+      </div>
+      <table ref={grid} role="grid" aria-labelledby={titleId} onKeyDown={keys}>
+        <thead><tr>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <th key={d} scope="col">{d}</th>)}</tr></thead>
+        <tbody>{monthGrid(day).map(week => (
+          <tr key={week[0]}>{week.map(d => (
+            <td key={d} aria-selected={d === value} data-range={other && d >= low && d <= high ? '' : undefined} data-outside={d.slice(0, 7) !== day.slice(0, 7) ? '' : undefined}>
+              <button type="button" tabIndex={d === day ? 0 : -1} aria-label={`${weekday(d)} ${formatDate(d).slice(4)}`} onClick={() => onPick(d)}>{Number(d.slice(8))}</button>
+            </td>))}</tr>))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

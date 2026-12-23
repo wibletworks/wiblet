@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Occurrence, PreviewAdapter, PreviewSource } from '../contracts.ts';
+import { frameDocument, readFrameMessage, type ToFrame } from '../preview-bridge.ts';
+
+export type Fit = 'fill' | 'desktop' | 'desktop-actual' | 'phone';
+export interface Pointing { fieldIds: string[]; part: string | null }
+
+export interface PreviewFrameProps {
+  adapter: PreviewAdapter;
+  recordId: string;
+  path: string;
+  source: PreviewSource;
+  mode: 'edit' | 'browse';
+  fit: Fit;
+  pointing: Pointing | null;
+  label: string;
+  /** Changes when the page should bring the chosen part into view, or take keyboard focus. */
+  reveal: number;
+  focus: number;
+  onPoint(p: Pointing): void;
+  onBrowse(href: string): void;
+  onKey(key: 'Escape' | 'p'): void;
+}
+
+const WIDTH = { desktop: 1280, 'desktop-actual': 1280, phone: 390, fill: 0 };
+
+export function PreviewFrame(p: PreviewFrameProps) {
+  const [attempt, setAttempt] = useState(0);
+  // A new session per frame: anything a replaced or navigated frame sends is ignored.
+  const session = useMemo(() => crypto.randomUUID(), [attempt]);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const loads = useRef(0);
+  const asked = useRef(0);
+  const shown = useRef<{ generation: number; occurrences: Occurrence[] }>({ generation: 0, occurrences: [] });
+  const [drawn, setDrawn] = useState<{ generation: number; key: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [room, setRoom] = useState({ w: 0, h: 0 });
+  const latest = useRef(p); latest.current = p;
+  const send = useCallback((m: ToFrame) => frame.current?.contentWindow?.postMessage(m, '*'), []);
+
+  useEffect(() => {
+    const el = pane.current!;
+    const watch = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  useEffect(() => {
+    loads.current = 0; setReady(false);
+    const hear = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      const m = readFrameMessage(e.data, session);
+      if (!m) return;
+      if (m.type === 'ready') return setReady(true);
+      if (m.type === 'key') return latest.current.onKey(m.key);
+      if (m.generation !== shown.current.generation) return;
+      if (m.type === 'navigate') return latest.current.onBrowse(m.href);
+      const o = shown.current.occurrences.find(x => x.id === m.occurrence);
+      if (o) latest.current.onPoint({ fieldIds: o.fieldIds, part: m.part && o.fieldIds.includes(m.part) ? m.part : null });
+    };
+    addEventListener('message', hear);
+    return () => removeEventListener('message', hear);
+  }, [session]);
+
+  const wanted = p.source.kind === 'draft' ? 'draft' : `served:${p.source.destinationId}`;
+  useEffect(() => {
+    if (!ready) return;
+    const generation = ++asked.current;
+    const key = `${p.recordId} ${p.path} ${wanted}`;
+    p.adapter.render({ recordId: p.recordId, path: p.path, source: p.source }).then(r => {
+      // A slower, older render must not replace a newer one.
+      if (generation !== asked.current) return;
+      shown.current = { generation, occurrences: r.occurrences };
+      send({ type: 'render', generation, page: key, html: r.html });
+      setFailed(false); setDrawn({ generation, key });
+    }, () => { if (generation === asked.current) setFailed(true); });
+  }, [ready, send, p.adapter, p.recordId, p.path, p.source, wanted]);
+
+  useEffect(() => { if (ready) send({ type: 'mode', mode: p.mode }); }, [ready, send, p.mode]);
+
+  const done = useRef({ reveal: 0, focus: 0 });
+  const { pointing } = p;
+  const matching = useCallback(() => {
+    if (!pointing) return [];
+    const { occurrences } = shown.current;
+    const exact = occurrences.filter(o => o.fieldIds.length === pointing.fieldIds.length && o.fieldIds.every(f => pointing.fieldIds.includes(f)));
+    return exact.length ? exact : occurrences.filter(o => o.fieldIds.includes(pointing.part ?? pointing.fieldIds[0]!));
+  }, [pointing]);
+  useEffect(() => {
+    if (!drawn) return;
+    const occurrences = matching();
+    send({
+      type: 'select', occurrences: occurrences.map(o => o.id), part: pointing?.part ?? null, label: p.label,
+      reveal: done.current.reveal !== p.reveal, focus: done.current.focus !== p.focus,
+    });
+    if (done.current.focus !== p.focus) frame.current?.focus();
+    done.current = { reveal: p.reveal, focus: p.focus };
+  }, [drawn, matching, send, p.label, p.reveal, p.focus, pointing]);
+
+  const width = WIDTH[p.fit] || room.w;
+  const scale = p.fit === 'desktop' || p.fit === 'phone' ? Math.min(1, room.w / width || 1) : 1;
+  const current = drawn?.key === `${p.recordId} ${p.path} ${wanted}`;
+  return (
+    <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
+      <iframe key={session} ref={frame} title="Page preview" sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
+        style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
+        // One load is ours. Another means the frame went somewhere else, so stop talking to it.
+        onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
+      {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
+      {!failed && current && pointing && !matching().length && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
+    </div>
+  );
+}
