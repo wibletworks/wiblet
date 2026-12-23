@@ -241,6 +241,7 @@ test('nothing can be sent from a comparison that couldn’t be refreshed', async
   await page.route('**/api/release/compare', (r: any) => r.abort());
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-05-01' });
   await page.getByRole('alert').getByText(/Couldn’t compare/).waitFor({ timeout: 9000 });
+  await page.getByRole('alert').getByText(/This list may be out of date/).waitFor();
   await shot(page, 'stale');
   assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
   await page.unroute('**/api/release/compare');
@@ -365,6 +366,8 @@ test('Compare again keeps the keyboard until it works, and never takes it from s
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.getByLabel(/Note for the reviewer/).fill('Kept');
   const { how, press } = await comparing(page);
   how.fail = true;
   await elsewhere('2027-05-01');
@@ -381,6 +384,11 @@ test('Compare again hands the keyboard on when something else removes it', async
   await press('Compare again');
   await page.getByText('You can’t compare with this destination.').waitFor();
   assert.equal(await holding(page), 'Try again', 'access ended');
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), false, 'ticks don’t outlive access');
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Kept', 'the note does');
   await close();
 });
 
@@ -392,6 +400,7 @@ test('Try again keeps the keyboard until there is a list, then moves to it unles
   await button(page, 'Try again').waitFor();
   await press('Try again');
   assert.equal(await holding(page), 'Try again', 'failed again');
+  assert.doesNotMatch(await page.getByRole('main').innerText(), /this list/, 'there is no list to be out of date');
   how.fail = false; how.wait = 700;
   await press('Try again');
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();

@@ -53,7 +53,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
     if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
     if (next === null) { setComparison(null); setPicks(null); seen.current = null; }
-    if (!next) return setStale(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now, so this list may be out of date.');
+    if (!next) return setStale(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now.');
     setStale(null); setComparison(next);
     const before = seen.current;
     seen.current = next;
@@ -155,7 +155,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <section data-sending="" tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            {stale && <div className="wb-alert" role="alert"><p>{stale}</p><button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Compare again</button></div>}
+            {stale && <div className="wb-alert" role="alert"><p>{stale} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>

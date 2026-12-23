@@ -110,7 +110,11 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release. The new copy needs its own approval |
-| **Couldn’t compare with what is served now** | The list may be out of date, so nothing can be sent | **Compare again**. Your ticks and note stay |
+| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. Your ticks and note stay |
+| **You can’t compare with this destination** | You no longer have access. The list is removed | Ask a site administrator, then **Try again**. Your note stays; tick the changes again |
+| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again | Look at the new value and tick what should go |
+| **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value |
+| **The copy wasn’t made** | We looked it up: no copy exists and that request can’t make one later | Send again when you’re ready |
 | **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read |
 | **Don’t know if it was published** | The reply was lost | **Find out**. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
