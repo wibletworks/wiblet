@@ -179,22 +179,35 @@ export class DraftSession {
   async #askThenSend(): Promise<void> {
     const refusals = this.#refusals;
     const draft = await this.#read();
-    if (this.#closed || this.#inflight || this.#halt || !draft || draft === 'unknown') return;
-    if (draft.revision >= this.#base.revision) this.#rebase(draft);
+    if (!draft || draft === 'unknown') return;
+    this.#take(draft);
+    if (this.#closed || this.#inflight || this.#halt) return;
     if (refusals === this.#refusals) this.#held = false; // The person asked, and nothing has been refused since.
     this.#persist(); this.#emit();
     await this.#flush();
   }
 
-  /** Bring in other people’s acknowledged work, and today’s access. Does nothing while a save is outstanding. */
+  /** Bring in other people’s acknowledged work, and today’s access. While a save is outstanding, only looks for access that has gone. */
   async refresh(): Promise<void> {
-    if (this.#closed || this.#inflight || this.#halt) return;
+    if (this.#closed || this.#halt) return;
     const draft = await this.#read();
-    if (this.#closed || this.#inflight || this.#halt || !draft || draft === 'unknown' || draft.revision < this.#base.revision) return;
+    if (!draft || draft === 'unknown' || !this.#take(draft)) return;
+    this.#later(); this.#persist(); this.#emit();
+  }
+
+  /** Apply a read. False when it changes nothing. While a save is out, its reply settles everything but a hidden field. */
+  #take(draft: Draft): boolean {
+    if (this.#closed || this.#halt || draft.revision < this.#base.revision) return false;
+    if (this.#inflight) {
+      if (Object.keys(this.#inflight.body).every(f => Object.hasOwn(draft.body, f))) return false;
+      // It names a field now hidden, so a repeat would be refused. A later read shows whether it arrived.
+      this.#held = true; this.#refusals++; this.#done();
+    }
     // Access moves without the revision, so only an identical answer is nothing new.
     const { revision, body, readOnly } = this.#base;
-    if (draft.revision === revision && same(draft.body, body) && same(order(listed(draft)), order(readOnly)) && same(draft.changedBy ?? {}, this.#changedBy)) return;
-    this.#rebase(draft); this.#later(); this.#persist(); this.#emit();
+    if (draft.revision === revision && same(draft.body, body) && same(order(listed(draft)), order(readOnly)) && same(draft.changedBy ?? {}, this.#changedBy)) return false;
+    this.#rebase(draft);
+    return true;
   }
 
   /** Stops timers. Unsent work stays in the recovery store. */
@@ -257,13 +270,18 @@ export class DraftSession {
       this.#held = true; this.#refusals++; this.#overlap = this.#asked;
       this.#done(); this.#persist();
       const draft = await this.#read();
-      if (this.#closed || !draft || this.#inflight) return;
-      if (draft !== 'unknown') this.#rebase(draft);
+      if (this.#closed || !draft) return;
+      if (draft !== 'unknown') this.#take(draft); // Another save may be out by now, and this can still hide a field.
+      else if (this.#inflight) return;
       else if (!this.#halt) this.#base = { ...this.#base, readOnly: null }; // What we knew was wrong, and nothing has replaced it.
     } else if (result) {
       // Stale or mismatched: nothing was written. Find out what is there, and whether we may still look.
       const draft = await this.#read();
-      if (this.#closed || draft === null || this.#inflight !== op) return;
+      if (this.#closed || draft === null) return;
+      if (this.#inflight !== op) { // Another read ended this save. This one can still hide a field.
+        if (draft !== 'unknown' && this.#take(draft)) { this.#persist(); this.#emit(); }
+        return;
+      }
       if (draft === 'unknown') return this.#again();
       this.#done(); this.#rebase(draft);
       this.#later(this.#attempts ? backoff(this.#attempts) : 0);
