@@ -268,7 +268,7 @@ It fails without the fixture instead of creating one. If sign-in says there were
 
 Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
 
-Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. An open calendar follows its field when the sheet scrolls or the window changes size. Links in the bar above the page are at least 24px high, so they can be hit by touch.
+Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. **Show fields** brings up every field, and they all stay there while you move between them. An open calendar follows its field when the sheet scrolls or the window changes size. Links in the bar above the page are at least 24px high, so they can be hit by touch.
 
 **Keyboard focus on the review screen.** An answer may be slow, may fail, or may arrive because the list refreshed by itself. The rules hold for all three:
 
