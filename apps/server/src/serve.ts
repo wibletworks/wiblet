@@ -1,0 +1,147 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { draftGateway } from '../../../internal/persistence/gateway.ts';
+import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
+import { betterAuthIdentity, CLIENT_ADDRESS, type Session } from './identity.ts';
+
+export interface ServerSettings {
+  port: number;
+  secret: string;
+  database: DatabaseSettings;
+  /** The one site and draft this prototype serves. Never taken from a request. */
+  site: string;
+  draft: string;
+  /** The connected Workbench. It mounts itself into #root. */
+  entry?: string;
+}
+
+const LIMIT = 200_000;
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
+  + `<link rel="stylesheet" href="/workbench/app.css"><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
+// The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
+// inline script has to be allowed here. Nothing can be loaded from or sent to another origin.
+const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+  + "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+class Refused extends Error { status: number; constructor(status: number, reason: string) { super(reason); this.status = status; } }
+
+export async function serve(settings: ServerSettings) {
+  const workbench = await bundle(settings.entry ?? fileURLToPath(new URL('../../admin/connected/main.tsx', import.meta.url)));
+  const accounts = identityPool(settings.database), drafts = draftsPool(settings.database);
+  let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
+
+  const server = createServer((req, res) => {
+    const send = (status: number, type: string, body: string | Uint8Array, headers: Record<string, string | string[]> = {}) => {
+      res.writeHead(status, {
+        'content-type': type, 'cache-control': 'no-store', 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', ...headers,
+      }).end(body);
+    };
+    const reply = (value: unknown, status = 200, headers = {}) => send(status, 'application/json', JSON.stringify(value), headers);
+    answer(req, send, reply).catch(error => {
+      if (res.headersSent) return void res.destroy();
+      if (error instanceof SignedOut) return reply({ error: 'signed-out' }, 401);
+      if (error instanceof Refused) return reply({ error: error.message }, error.status);
+      // The outcome may be unknown. Never 401 here: that would clear someone's unsent work.
+      // Name the failure only. A database message can quote the draft.
+      console.error(`${req.method} ${pathOf(req)} failed: ${String(error?.code ?? error?.name).slice(0, 40)}`);
+      reply({ error: 'unavailable' }, 503);
+    });
+  });
+
+  type Send = (status: number, type: string, body: string | Uint8Array, headers?: Record<string, string>) => void;
+  type Reply = (value: unknown, status?: number, headers?: object) => void;
+  async function answer(req: IncomingMessage, send: Send, reply: Reply): Promise<void> {
+    // A page on another site, or a name that resolves here, must not be able to use this session.
+    if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
+    const from = req.headers['sec-fetch-site'];
+    const path = pathOf(req), route = `${req.method} ${path}`;
+    if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
+    if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
+
+    switch (route) {
+      case 'GET /': return send(302, 'text/plain', '', { location: '/workbench/' });
+      case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', PAGE) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
+      case 'GET /workbench/app.js': case 'GET /workbench/app.css': {
+        const file = workbench?.[path.endsWith('.js') ? 'js' : 'css'];
+        if (!file) throw new Refused(404, 'not-found');
+        return send(200, `text/${path.endsWith('.js') ? 'javascript' : 'css'}; charset=utf-8`, file);
+      }
+      case 'POST /api/auth/sign-in/email': {
+        const { email, password } = Object(parse(await body(req)));
+        return pass(req, reply, JSON.stringify({ email, password }));
+      }
+      case 'GET /api/auth/get-session': return pass(req, reply);
+      case 'POST /api/auth/sign-out': {
+        await body(req);
+        // Better Auth reports success even if it could not delete the session, so look before saying so.
+        const answered = await identity.handle(request(req, '{}'));
+        if (await identity.current(request(req).headers)) throw new Error('still signed in');
+        return pass(req, reply, undefined, answered);
+      }
+      case 'GET /api/draft': return reply(await (await gateway(req)).read(settings.draft));
+      case 'POST /api/draft': {
+        const drafts = await gateway(req);
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only');
+        // The client repeats a save that got no answer. What can never be saved needs a final one.
+        let input: unknown;
+        try { input = parse(await body(req)); } catch (error) { if (error instanceof Refused) return reply({ status: 'invalid' }); throw error; }
+        return reply(await drafts.save(input as Parameters<typeof drafts.save>[0]));
+      }
+      default: throw new Refused(404, 'not-found');
+    }
+  }
+
+  const request = (req: IncomingMessage, text?: string) => {
+    const headers = new Headers({ [CLIENT_ADDRESS]: req.socket.remoteAddress ?? '' });
+    for (const name of ['cookie', 'origin', 'user-agent', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest'] as const) if (req.headers[name]) headers.set(name, String(req.headers[name]));
+    if (text !== undefined) headers.set('content-type', 'application/json');
+    return new Request(origin + pathOf(req), { method: req.method!, headers, ...(text === undefined ? {} : { body: text }) });
+  };
+  async function pass(req: IncomingMessage, reply: Reply, text?: string, answered?: Response): Promise<void> {
+    const r = answered ?? await identity.handle(request(req, text));
+    if (r.status >= 500) throw new Error('identity unavailable');
+    const value = await r.json().catch(() => null) as { token?: unknown; session?: { token?: unknown } } | null;
+    // The cookie is the only credential. Scripts never see the token in it.
+    if (value && typeof value === 'object') { delete value.token; if (value.session) delete value.session.token; }
+    const cookies = r.headers.getSetCookie(), wait = r.headers.get('x-retry-after');
+    reply(value, r.status, { ...(cookies.length ? { 'set-cookie': cookies } : {}), ...(wait ? { 'retry-after': wait } : {}) });
+  }
+  async function gateway(req: IncomingMessage) {
+    const session: Session | null = await identity.current(request(req).headers);
+    if (!session) throw new SignedOut();
+    return draftGateway(sessionHost(drafts, session), session.actor, settings.site);
+  }
+
+  server.requestTimeout = 15_000;
+  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, '127.0.0.1', ok); });
+  origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  identity = betterAuthIdentity(accounts, origin, settings.secret);
+  return {
+    origin, workbench: Boolean(workbench),
+    async stop() {
+      server.closeIdleConnections();
+      await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
+      await Promise.all([accounts.end(), drafts.end()]);
+    },
+  };
+}
+
+const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
+function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
+async function body(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = []; let size = 0;
+  // Read a little past the limit so the client hears the answer instead of a dropped connection.
+  for await (const chunk of req) { if ((size += chunk.length) <= LIMIT) chunks.push(chunk); else if (size > 20 * LIMIT) break; }
+  if (size > LIMIT) throw new Refused(413, 'too-large');
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function bundle(entry: string): Promise<{ js: Uint8Array; css: Uint8Array | undefined } | null> {
+  if (!existsSync(entry)) return null;
+  const { outputFiles } = await build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
+  const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))?.contents;
+  return { js: file('.js')!, css: file('.css') };
+}

@@ -126,9 +126,9 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. No server does yet.
+The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 
-The `host` supplies `transact`, which runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. A test prepares each statement with one text type per distinct parameter; it does not stand in for a real driver. It resolves only after `COMMIT` is confirmed. The tests use `psql` for this. The database driver is not chosen.
+The `host` supplies `transact`, which runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. A test prepares each statement with one text type per distinct parameter; it does not stand in for a real driver. It resolves only after `COMMIT` is confirmed. The tests here use `psql` for this. The [local server](../../apps/server/README.md) uses `pg`. That is a prototype choice, not an adopted one.
 
 The gateway gives each transaction 5 seconds. If a server stalls before committing, PostgreSQL ends the transaction and nothing is saved, so a waiting revocation can finish.
 
@@ -194,9 +194,9 @@ When changing this code, refuse an actor without a `save` grant before locking t
 - **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, types or required values.
 - **Creating drafts through the gateway.** Only server code can create one, with SQL. Who may create is not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
-- **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The server needs a role that can reach drafts only through `load_draft` and `save_draft`. These functions currently run with the caller's own rights, so that separation is not built.
+- **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The [local server](../../apps/server/README.md#how-access-is-decided) uses a login that cannot create drafts, change grants or rewrite edits, but it can still read a whole draft. Limiting it to `load_draft` and `save_draft` needs those functions to run with their owner's rights, which is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.
-- **Request size.** The gateway sets no limit. The server must, because PostgreSQL refuses very large bodies with an error the client would repeat.
+- **Request size.** The gateway sets no limit. Each server must, because PostgreSQL refuses very large bodies with an error the client would repeat. The local server answers `invalid` above 200 kB.
 
 ## Repeatable setup
 

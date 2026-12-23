@@ -1,0 +1,60 @@
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { getMigrations } from 'better-auth/db/migration';
+import type { Pool } from 'pg';
+
+// The rest of the server knows only this interface. Better Auth is a private prototype behind it.
+export interface Session { id: string; actor: string; name: string }
+export interface Identity {
+  /** Answers sign-in, get-session and sign-out. The server decides which paths reach it. */
+  handle(request: Request): Promise<Response>;
+  /** Asks the database every time. Null means signed out; a rejection means it could not find out. */
+  current(headers: Headers): Promise<Session | null>;
+}
+
+/** The server sets this from the connection and drops any copy a client sends. */
+export const CLIENT_ADDRESS = 'x-wiblet-client-address';
+
+function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
+  return {
+    database: pool,
+    baseURL: origin,
+    basePath: '/api/auth',
+    trustedOrigins: [origin],
+    secret,
+    emailAndPassword: { enabled: true, disableSignUp: !signUp, autoSignIn: false, minPasswordLength: 16 },
+    // Twelve hours from sign-in, not extended. No cached copy, so ending a session takes effect at once.
+    session: { expiresIn: 12 * 60 * 60, cookieCache: { enabled: false } },
+    rateLimit: { enabled: true, storage: 'memory' },
+    advanced: {
+      cookiePrefix: 'wiblet',
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'strict' },
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS] },
+    },
+    telemetry: { enabled: false },
+    // Its messages can include an email address.
+    logger: { level: 'error', log: level => console.error(`identity: ${level}`) },
+  } satisfies BetterAuthOptions;
+}
+
+export function betterAuthIdentity(pool: Pool, origin: string, secret: string): Identity {
+  const auth = betterAuth(options(pool, origin, secret, false));
+  return {
+    handle: request => auth.handler(request),
+    async current(headers) {
+      const found = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+      return found && { id: found.session.id, actor: found.user.id, name: found.user.name };
+    },
+  };
+}
+
+/** Setup only: creates Better Auth's own tables in the pool's schema. */
+export async function createIdentityTables(pool: Pool, secret: string): Promise<void> {
+  await (await getMigrations(options(pool, 'http://127.0.0.1', secret, false))).runMigrations();
+}
+
+/** Setup only: there is no sign-up over HTTP. Returns the person's stable ID, which grants name. */
+export async function addPerson(pool: Pool, secret: string, person: { name: string; email: string; password: string }): Promise<string> {
+  const known = await pool.query('SELECT id FROM "user" WHERE email = $1', [person.email]);
+  if (known.rows[0]) return known.rows[0].id;
+  return (await betterAuth(options(pool, 'http://127.0.0.1', secret, true)).api.signUpEmail({ body: person })).user.id;
+}

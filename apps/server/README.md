@@ -1,0 +1,93 @@
+# Local server
+
+Signs a person in, serves the Workbench and saves one draft to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. It is not an installation, and the libraries below are not adopted for production.
+
+## Run it
+
+You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image named in [`compose.yaml`](compose.yaml) already loaded. From the repository root:
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm local:fixture   # once: an invented person and one empty exhibition
+pnpm local           # then open http://127.0.0.1:4320/workbench/
+```
+
+The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
+
+Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
+
+`.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
+
+| It says | Do this |
+| --- | --- |
+| `Command failed: docker compose …` | Docker is not running, or the image is not loaded. Nothing pulls it for you. |
+| `listen EADDRINUSE …` | Another program has the port. Set `PORT`. |
+| `This checkout has no connected Workbench yet` | `apps/admin/connected/main.tsx` is missing. The API still works. |
+
+## What it answers
+
+Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address |
+| `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
+| `POST /api/auth/sign-out` | `200` once the session is gone |
+| `GET /api/draft` | The admin's `ReadResult` for the one exhibition |
+| `POST /api/draft` with a `SaveRequest` | The admin's `SaveResult` |
+
+```json
+{ "status": "ok", "draft": { "draftId": "tides", "revision": 0,
+  "body": { "opens": null, "title": null, "closes": null, "artist": null, "cover": null, "summary": null }, "readOnly": [] } }
+```
+
+Draft results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
+
+| Status | Meaning | The client should |
+| --- | --- | --- |
+| `401` `signed-out` | The session ended or never existed | Clear the screen and ask for sign-in |
+| `403` | Wrong host name or another site's page | Nothing. This is not a person's request. |
+| `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
+
+An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed.
+
+## How access is decided
+
+- **The server decides who and where.** The actor is the signed-in person's ID, and the site and exhibition are fixed in `src/fixture.ts`. The same names in a request are ignored, and another `draftId` is `denied`.
+- **Being signed in grants nothing.** Every read and save asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session.
+- **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
+- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
+- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can create a draft or change a grant. Only the two commands use the administrator's password.
+
+The limited draft login can still read a whole draft if server code asks for it directly, so all code must go through `draftGateway`.
+
+## Libraries
+
+Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install script, which `--ignore-scripts` skips and it does not need. `pnpm audit --prod` reported nothing known.
+
+| Library | Licence | Why, and how to replace it |
+| --- | --- | --- |
+| `better-auth` 1.7.31 | MIT | Password hashing, sessions and rate limits. Only `src/identity.ts` knows it. A replacement provides `Identity`, and the database function `identity.hold_session(session, actor)`. Telemetry is off and no outside provider is configured. |
+| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. |
+| `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts. |
+| `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
+
+Better Auth's sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep that check.
+
+## Test it
+
+```sh
+pnpm typecheck
+pnpm test:server
+```
+
+The tests send real HTTP to a real server and database. They use their own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. They stop the database when they finish. Run one at a time per checkout. They need Linux, or another system that answers on all of `127.0.0.0/8`.
+
+## Not done
+
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
+- **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
+- **One person, one site, one exhibition.** Releases have no server, so nothing here can publish.
+- **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.
