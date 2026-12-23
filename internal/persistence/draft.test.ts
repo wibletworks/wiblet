@@ -342,6 +342,62 @@ test('the gateway settles a lost reply and tells stale from reused operations', 
   assert.equal(sql("SELECT count(*) FROM edits WHERE draft='replies'"), '3');
 });
 
+test('matching draft and operation IDs on two sites never share receipts or content', { timeout: 60000 }, async t => {
+  sql("INSERT INTO drafts(id) VALUES ('sam-north'), ('sam-south')");
+  grant('gw-sam', 'north', 'home', 'sam-north', 'read', 'save');
+  grant('gw-sam', 'south', 'home', 'sam-south', 'read', 'save');
+  grant('gw-tao', 'south', 'home', 'sam-south', 'read', 'save');
+  const h = host(t);
+  let touched = 0; // statements that reach a draft, as opposed to checking access
+  const watched: Host = { ...h, transact: run => h.transact(value => run((statement, values) => {
+    if (/save_edit|read_draft|edits|drafts/.test(statement)) touched++;
+    return value(statement, values);
+  })) };
+  const lossy: Host = { ...h, transact: async run => { await h.transact(run); throw new Error('reply lost'); } };
+  const north = draftGateway(watched, 'gw-sam', 'north');
+  const south = draftGateway(watched, 'gw-sam', 'south');
+  const saved = (revision: number) => ({ status: 'saved', revision });
+  const holds = (revision: number, body: Body) => ({ status: 'ok', draft: { draftId: 'home', revision, body } });
+  const rows = (stored: string) => sql(`SELECT revision, operation, body->>'v' FROM edits WHERE draft='${stored}' ORDER BY revision`);
+
+  // One request, identical in every part, is separate work on each site.
+  const same = edit('same', 0, { v: 'both' });
+  assert.deepEqual(await north.save(same), saved(1));
+  assert.deepEqual(await south.read('home'), holds(0, {}));
+  assert.deepEqual(await south.save(same), saved(1));
+
+  // Both sites lose the reply to the same operation ID, sent with different content.
+  const northern = edit('lost', 1, { v: 'north secret' });
+  const southern = edit('lost', 1, { v: 'south secret' });
+  await assert.rejects(draftGateway(lossy, 'gw-sam', 'north').save(northern), /reply lost/);
+  // South has no such receipt yet, so this is a new save and not a mismatch with north's.
+  await assert.rejects(draftGateway(lossy, 'gw-sam', 'south').save(southern), /reply lost/);
+  assert.deepEqual(await north.save(edit('later', 2, { v: 'north later' })), saved(3));
+  assert.deepEqual(await south.save(southern), saved(2));
+  assert.deepEqual(await north.save(northern), saved(2));
+  assert.deepEqual(await south.save(northern), { status: 'mismatch' }); // with south's own receipt
+  // An operation stored only on north is unknown on south: stale, neither replayed nor mismatched.
+  assert.deepEqual(await south.save(edit('later', 1, { v: 'north later' })), { status: 'stale' });
+  assert.deepEqual(await north.read('home'), holds(3, { v: 'north later' }));
+  assert.deepEqual(await south.read('home'), holds(2, { v: 'south secret' }));
+
+  // Neither someone never granted north nor someone who lost it learns what north holds.
+  sql("DELETE FROM test_grants WHERE actor='gw-sam' AND site='north'");
+  for (const actor of ['gw-sam', 'gw-tao']) {
+    const outside = draftGateway(watched, actor, 'north');
+    touched = 0;
+    for (const request of [same, northern, southern, edit('never-sent', 3, { v: 'x' }), { ...northern, draftId: 'absent' }]) {
+      assert.deepEqual(await outside.save(request), { status: 'denied' });
+      assert.deepEqual(await outside.read(request.draftId), { status: 'denied' });
+    }
+    assert.equal(touched, 0, 'a denied call must not look at any draft');
+  }
+  assert.deepEqual(await south.save(southern), saved(2)); // losing north leaves south alone
+  assert.ok(touched > 0, 'the counter must see an allowed call');
+  assert.equal(rows('sam-north'), '1|same|both\n2|lost|north secret\n3|later|north later');
+  assert.equal(rows('sam-south'), '1|same|both\n2|lost|south secret');
+});
+
 test('the gateway binds hostile text as data and refuses what cannot be stored', { timeout: 40000 }, async t => {
   const id = `it's "$1" \\ '); DROP TABLE edits; --`;
   const quoted = id.replaceAll("'", "''");
