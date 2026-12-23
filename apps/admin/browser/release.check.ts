@@ -566,6 +566,58 @@ test('a copy whose reply is lost as access ended stays an open question until it
   await close();
 });
 
+test('a copy refused as access ended says it wasn’t made, without the server’s reason', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await example('example/thread', { id: 'q9', recordId: 'tides', fieldId: 'summary', message: 'Which order do they hang in?' });
+  const { how, press, sent, reply } = await lostWhileSending(page);
+  reply('answer');
+  await page.getByText(/The copy wasn’t made/).waitFor();
+  await page.waitForTimeout(150);
+  await nothingShown(page);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.doesNotMatch(await main(page), /Which order/, 'nor does it come back');
+  assert.match(await main(page), /The copy wasn’t made/);
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Kept');
+  assert.equal(sent(), 1);
+  await close();
+});
+
+test('a refusal that arrives after access is back doesn’t bring the server’s old reason with it', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await example('example/thread', { id: 'q9', recordId: 'tides', fieldId: 'summary', message: 'Which order do they hang in?' });
+  const { how, press, sent, reply } = await lostWhileSending(page);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  reply('answer');
+  await page.getByText(/The copy wasn’t made/).waitFor();
+  assert.doesNotMatch(await main(page), /Which order/);
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 0);
+  assert.equal(sent(), 1);
+  await close();
+});
+
+test('a refusal already on screen goes when access does', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await example('example/thread', { id: 'q9', recordId: 'tides', fieldId: 'summary', message: 'Which order do they hang in?' });
+  await button(page, /^Send 1 change/).click();
+  await page.getByRole('alert').getByText(/Which order/).waitFor();
+  const { how, press } = await comparing(page);
+  await endAccess(page, how);
+  await nothingShown(page);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.doesNotMatch(await main(page), /Which order/);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
