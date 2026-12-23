@@ -636,10 +636,11 @@ test('two covers nobody can name are said to be alike, and the names come back b
   await context.close();
 });
 
-test('a list that answers without the cover is not later said to have given no answer', async () => {
+for (const asked of ['by itself', 'when asked'] as const) test(`a list that answers without the cover, ${asked}, is not later said to have given no answer`, async () => {
   const { page, both, why, again, told, focus, focusAt, context } = await unnamedCovers();
   await again.focus(); await page.keyboard.press('Enter'); await both.getByRole('status').getByText(/Still no answer/).waitFor();
   library!['e-1'] = { cover: [lines, river], artist: [alex, noor] }; choicesSay = null; // Kit’s can be used, Jo’s was removed.
+  if (asked === 'when asked') await page.keyboard.press('Enter');
   await both.getByText('Can’t show one of these. It may have been removed, or isn’t available to you. Kit’s is in the draft').waitFor({ timeout: 8000 });
   assert.deepEqual([await again.count(), await told(), await focusAt()], [0, '', 'Two values for Cover image']);
   choicesSay = 503; await focus(); await again.waitFor();
