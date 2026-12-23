@@ -1,4 +1,4 @@
-import type { Json, PageLink } from './contracts.ts';
+import type { Body, Json, PageLink } from './contracts.ts';
 
 export interface Destination { id: string; label: string; url: string }
 /** `generation` rises on every switch, including a return to an earlier release. */
@@ -23,6 +23,8 @@ export interface Comparison {
   serving: Serving;
   differences: Difference[];
   blockers: Blocker[];
+  /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
+  records: { [recordId: string]: Body };
 }
 
 /** What to change about the release being served now. The value is explicit, so it may differ from the draft. */

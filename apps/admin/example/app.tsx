@@ -91,12 +91,12 @@ function Editing({ id }: { id: string }) {
 }
 
 function Reviewing({ id, field }: { id: string; field: string | undefined }) {
-  const { state, served, line } = useDraft(id);
+  const { state, line } = useDraft(id);
   const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (field ? [{ recordId: id, fieldId: field }] : []); });
   const unsettled = { [id]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return <Frame current="review" status={line}>
-    {served && state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} initial={initial} unsettled={unsettled} live={{ [id]: served[0]!.body }}
-      draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={c => { location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Reading what is served now…</p>}
+    {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} initial={initial} unsettled={unsettled}
+      draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={c => { location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Opening the draft…</p>}
   </Frame>;
 }
 
