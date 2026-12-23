@@ -44,7 +44,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
           <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline}><Dot tone={status.tone} />{status.short}</h2><p className="wb-lede">{status.detail}</p></div>
           {state.refusal && <p className="wb-alert" role="alert">{state.refusal}</p>}
           {(state.phase === 'unavailable' || (c && !state.fresh) || (c && !c.serving)) && <p><button type="button" className="wb-button" onClick={() => void session.open()}>Look again</button></p>}
-          {uncertain && <p><button type="button" className="wb-button" disabled={!!doing} onClick={() => void session.settle()}>{doing ? 'Looking it up…' : 'Find out'}</button></p>}
+          {c && uncertain && <p><button type="button" className="wb-button" disabled={!!doing} onClick={() => void session.settle()}>{doing ? 'Looking it up…' : 'Find out'}</button></p>}
           {c && <>
             <ol className="wb-steps">
               <li><h3>Fixed copy</h3><p>{c.preparedBy} made this from {c.base.releaseId}, {when(c.preparedAt)}. Later edits to the draft don’t get in.</p>
