@@ -291,6 +291,10 @@ test('the list and addresses tell nobody what they may not see', async () => {
   assert.doesNotMatch(seen.text + (await http('GET', at(id), { cookie: other })).text, /Private|title":"P/);
   await admin.query("UPDATE draft_grants SET expires_at = NULL WHERE actor = $1 AND field = 'title' AND action = 'read'", [who]);
   assert.deepEqual(await list(other), [{ id, title: 'Private title' }]);
+  // A draft made some other way, whose name has no address here, is left out. One such entry would make a client refuse the list.
+  await admin.query("SELECT create_draft($1, 'no address', '{title}'::text[])", [SITE]);
+  await admin.query("INSERT INTO draft_grants VALUES ($1, 'no address', $2, 'read', 'title')", [SITE, who]);
+  assert.deepEqual(await list(other), [{ id, title: 'Private title' }]);
   await admin.query('DELETE FROM draft_grants WHERE actor = $1', [who]);
   assert.deepEqual(await list(other), []);
 

@@ -6,11 +6,11 @@ const TITLE = 'title';
 /** Every draft on this site is an exhibition. Access to each is decided where drafts are, never here. */
 export function exhibitions(host: Host, actor: string, site: string) {
   return {
-    /** Those this person may open. A title they may not see is empty, like one that is not set. */
+    /** Those this person may open at an address here. A title they may not see is empty, like one that is not set. */
     entries: (): Promise<Entry[]> => host.transact(async value => JSON.parse((await value(`
       SELECT coalesce(json_agg(json_build_object('id', name, 'title', title) ORDER BY lower(title), name), '[]') FROM (
         SELECT m.name, CASE jsonb_typeof(d.body -> $3) WHEN 'string' THEN d.body ->> $3 ELSE '' END AS title
-        FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read') m, load_draft($1, m.name, $2) d) e`, [site, actor, TITLE]))!)),
+        FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read' AND name ~ '^[A-Za-z0-9_-]{1,100}$') m, load_draft($1, m.name, $2) d) e`, [site, actor, TITLE]))!)),
 
     /** Creates it with its title, or changes nothing. The title is the creator's own first edit. */
     async create(given: unknown): Promise<Entry | 'denied' | 'title'> {

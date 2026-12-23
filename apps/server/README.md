@@ -54,9 +54,9 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 { "entries": [ { "id": "0b1f6a52-6c1e-4c53-9d0f-2f0c5a6f7e11", "title": "Low water" }, { "id": "tides", "title": "" } ] }
 ```
 
-- **The ID is the exhibition.** The database chooses it and it never changes. Titles can change and can repeat.
+- **The ID is the exhibition.** The database chooses it for each new one, and it never changes. Titles can change and can repeat.
 - **An empty title** means there is none yet, or this person may not see it. The reply does not say which.
-- **An exhibition this person may not open** is not listed. Reading or saving it is `denied`, exactly like one that does not exist.
+- **An exhibition this person may not open** is not listed. Neither is a draft made another way whose name is not 1 to 100 letters, digits, `_` or `-`, because it has no address here. Reading or saving it is `denied`, exactly like one that does not exist.
 - **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
 - **A title** has 1 to 200 characters on one line. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
