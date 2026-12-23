@@ -389,3 +389,20 @@ test('denied stays denied when a later read gets no answer, until a fresh one is
   await s.refresh();
   assert.equal(s.get().phase, 'ready');
 });
+
+test('not found, asked for before a denial, doesn’t replace it', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  const replies: ((r: Awaited<ReturnType<ReleaseGateway['candidate']>>) => void)[] = [];
+  let by = false;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, candidate: id => by ? new Promise(done => { replies.push(done); }) : gateway.candidate(id) });
+  by = true;
+  const first = s.refresh(), second = s.refresh();
+  replies[0]!({ status: 'denied' }); await first;
+  replies[1]!({ status: 'missing' });
+  await new Promise(done => setImmediate(done));
+  assert.equal(s.get().phase, 'denied');
+  assert.equal(replies.length, 3, 'asked for afresh');
+  replies[2]!({ status: 'missing' }); await second;
+  assert.equal(s.get().phase, 'missing');
+});
