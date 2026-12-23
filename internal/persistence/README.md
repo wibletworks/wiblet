@@ -22,7 +22,7 @@ Sign-in is not decided. Actors here are synthetic names. The sections below say 
 
 ## Which site a draft belongs to
 
-`SELECT create_draft('north', 'home')` creates an empty draft and returns its stored ID, a random UUID. `north` is the site and `home` is the ID clients use. The same name on another site is a separate draft. Never send the stored ID to a client.
+`create_draft` creates a draft and returns its stored ID, a random UUID. **For a draft people will edit, always pass its [field IDs](#starting-a-draft-with-empty-fields).** In `create_draft('north', 'spring', ARRAY['title'])`, `north` is the site and `spring` is the ID clients use. The same name on another site is a separate draft. Never send the stored ID to a client.
 
 The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping, including `TRUNCATE`. Someone who owns the tables could still remove that protection. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
 
@@ -38,9 +38,11 @@ Pass every field ID in the entry's schema, including those some people may not s
 - **It gives nobody access.** Add [grants](#who-may-read-and-save) in the same transaction. A field without a `read` grant is never named in a read.
 - **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see. `save_edit` does not: it stores exactly the body it is given, so server code calling it directly must send every declared field.
 - **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field added to the schema later is not added to existing drafts. That needs a migration, which does not exist yet.
-- **Mistakes create nothing.** An empty list or an empty or `NULL` name is refused, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
+- **Mistakes create nothing.** A `NULL`, empty or nested list is refused. So is an empty or `NULL` name in it, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
 
-`create_draft` does not check who is asking or whether an ID belongs to a schema. The server must do both. Without a list it works as before: the draft starts as `{}`. Drafts that already exist keep that behaviour, with their edits and receipts, when setup runs again. `draft_fields` holds the list, and `empty_body` turns it into revision `0`.
+`create_draft` does not check who is asking or whether an ID belongs to a schema. The server must do both, and take the IDs from its own copy of the schema, never from a request.
+
+**Do not use the two-argument form for an editor.** `create_draft('north', 'home')` is kept for storage tests and existing callers. It succeeds without a warning and the draft starts as `{}`, so the admin shows every field as unavailable and can save nothing. The database cannot tell that the list was forgotten. Refusing this form would change an existing contract and is not decided. Drafts that already exist keep that behaviour, with their edits and receipts, when setup runs again. `draft_fields` holds the list, and `empty_body` turns it into revision `0`.
 
 A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
 

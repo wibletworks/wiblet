@@ -774,6 +774,21 @@ test('two people making the first save at once get one save and one stale reply'
   assert.deepEqual(JSON.parse(sql(`SELECT body FROM read_draft('${id}')`)), { title: 'Tides', opens: '2027-02-05', fee: null });
 });
 
+test('creating an editor draft without usable field declarations fails and creates nothing', { timeout: 40000 }, async t => {
+  const drafts = sql('SELECT count(*) FROM drafts');
+  // What server code could pass by mistake. None may fall back to a draft no editor can use.
+  for (const list of ['NULL', "'{}'", "'{NULL}'", `'{""}'`, "'{{title,opens}}'"]) {
+    assert.throws(() => sql(`SELECT create_draft('editor-north','spring',${list})`), /draft_fields|multidimensional/, list);
+  }
+  assert.equal(sql('SELECT count(*) FROM drafts'), drafts);
+  // The name is still free, and a declared draft can take its first save through the gateway.
+  declare('editor-north', 'spring', ['title', 'fee']);
+  for (const action of ['read', 'save'] as const) allow('ed', 'editor-north', 'spring', action, ['title']);
+  const ed = draftGateway(host(t), 'ed', 'editor-north');
+  assert.deepEqual(await ed.read('spring'), holds(0, { title: null }, [], 'spring'));
+  assert.deepEqual(await ed.save(edit('a', 0, { title: 'Tides' }, 'spring')), saved(1));
+});
+
 test('declared fields are fixed at creation and leave other drafts alone', () => {
   const plain = sql("SELECT create_draft('declare-north','plain')");
   const id = declare('declare-north', 'spring', ['title', 'fee']);
