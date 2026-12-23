@@ -35,7 +35,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const [ready, setReady] = useState(false);
   const loads = useRef(0);
   const asked = useRef(0);
-  const shown = useRef<{ generation: number; occurrences: Occurrence[] }>({ generation: 0, occurrences: [] });
+  const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[] }>({ generation: 0, key: '', occurrences: [] });
+  // Kept through redraws of the same page, so a note about it isn’t announced again at every change.
+  const [marked, setMarked] = useState<{ key: string; ids: string[] } | null>(null);
   const [drawn, setDrawn] = useState<{ generation: number; key: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [room, setRoom] = useState({ w: 0, h: 0 });
@@ -63,6 +65,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       }
       if (m.type === 'key') return latest.current.onKey(m.key);
       if (m.generation !== shown.current.generation) return;
+      if (m.type === 'drawn') return setMarked({ key: shown.current.key, ids: m.occurrences });
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
       const o = shown.current.occurrences.find(x => x.id === m.occurrence);
       if (o) latest.current.onPoint({ fieldIds: o.fieldIds, part: m.part && o.fieldIds.includes(m.part) ? m.part : null });
@@ -80,7 +83,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
     p.adapter.render({ recordId: p.recordId, path: p.path, source }).then(r => {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
-      shown.current = { generation, occurrences: r.occurrences };
+      shown.current = { generation, key, occurrences: r.occurrences };
       send({ type: 'render', generation, page: key, html: r.html, names: Object.fromEntries(r.occurrences.map(o => [o.id, Object.fromEntries(o.fieldIds.map(f => [f, latest.current.nameFields([f])]))])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
@@ -109,17 +112,19 @@ export function PreviewFrame(p: PreviewFrameProps) {
 
   const width = WIDTH[p.fit] || room.w;
   const scale = p.fit === 'desktop' || p.fit === 'phone' ? Math.min(1, room.w / width || 1) : 1;
-  const current = drawn?.key === `${p.recordId} ${p.path} ${wanted}`;
-  const nothing = p.mode === 'edit' && !shown.current.occurrences.length;
+  const key = `${p.recordId} ${p.path} ${wanted}`;
+  const current = drawn?.key === key;
+  const told = !failed && current && marked?.key === key ? marked.ids : null;
+  const nothing = p.mode === 'edit' && told?.length === 0;
   return (
     <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
       <iframe key={session} ref={frame} title="Page preview" sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
         style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
-      {!failed && current && nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
+      {nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
       {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
-      {!failed && current && !nothing && pointing && !matching().length && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
+      {told && !nothing && pointing && !matching().some(o => told.includes(o.id)) && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
     </div>
   );
 }

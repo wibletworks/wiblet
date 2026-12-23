@@ -10,7 +10,7 @@ import { renderSite } from '../example/site.ts';
 const drafts = new MemoryDrafts({ tides: served.tides!, banks: served.banks! });
 const session = new DraftSession({ draftId: 'tides', gateway: drafts.as('Jo') });
 const range = /(<time data-wb-part="opens">[^<]*<\/time>)( – )(<time data-wb-part="closes">[^<]*<\/time>)/;
-export type Template = 'original' | 'reversed' | 'unmarked' | 'mistaken' | 'broken' | 'none';
+export type Template = 'original' | 'reversed' | 'unmarked' | 'unprinted' | 'mistaken' | 'undated' | 'broken' | 'none';
 const using = (template: Template): PreviewAdapter => ({
   pages: () => template === 'none' ? [] : [{ path: '/exhibitions/tides', label: 'Tides' }, { path: '/exhibitions', label: 'Exhibitions' }],
   async render({ path, source }) {
@@ -19,6 +19,9 @@ const using = (template: Template): PreviewAdapter => ({
     const mine = occurrences.filter(o => o.recordId === 'tides');
     if (template === 'reversed') return { html: html.replace(range, '$3$2$1'), occurrences: [...mine].reverse() };
     if (template === 'unmarked') return { html: html.replaceAll(/ data-wb-(occurrence|part)="[^"]*"/g, ''), occurrences: [] };
+    // The list says what should be there, but the template printed none of the marks, or not the dates’.
+    if (template === 'unprinted') return { html: html.replaceAll(/ data-wb-(occurrence|part)="[^"]*"/g, ''), occurrences: mine };
+    if (template === 'undated') return { html: html.replaceAll(/ data-wb-occurrence="dates:[^"]*"/g, ''), occurrences: mine };
     // The dates’ second part claims a field that isn’t in this area’s list.
     if (template === 'mistaken') return { html: html.replace('data-wb-part="closes"', 'data-wb-part="summary"'), occurrences: mine };
     return { html, occurrences: mine };
