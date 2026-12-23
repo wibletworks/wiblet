@@ -71,10 +71,11 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const page = await visit(1440, 900);
   const preview = page.frameLocator('iframe'), status = page.locator('.wb-status'), about = page.getByRole('textbox', { name: 'Description', exact: true });
   const cover = page.locator('[data-field=cover]'), artist = page.locator('[data-field=artist]'), alt = cover.getByLabel('Description for people who can’t see it');
+  const date = (name: string) => page.getByRole('textbox', { name, exact: true });
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
   const opened = (title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
-  const shows = async (frame: any, x: { title: string; artist: string; alt: string }, words: string) => {
-    for (const text of [x.title, x.artist, words]) await frame.getByText(text, { exact: true }).first().waitFor();
+  const shows = async (frame: any, x: { title: string; artist: string; alt: string; printed: readonly string[] }, words: string) => {
+    for (const text of [x.title, x.artist, ...x.printed, words]) await frame.getByText(text, { exact: true }).first().waitFor();
     const image = frame.getByRole('img', { name: x.alt, exact: true });
     await image.waitFor();
     assert.ok(await image.evaluate((i: any) => i.complete && i.naturalWidth > 0), 'the picture itself is drawn');
@@ -87,31 +88,41 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await signIn(page, login.password);
 
   // Two exhibitions, each with its own words.
-  const make = async (title: string, artist: string, asset: string, described: string, words: string) => {
+  const make = async (title: string, artist: string, asset: string, described: string, words: string, dates: { typed: readonly string[]; printed: readonly string[] }) => {
     await page.getByLabel('Title of the new exhibition').fill(title);
     await page.getByRole('button', { name: 'Create exhibition' }).click();
     await opened(title);
     const id: string = new URL(page.url()).hash.split('/').at(-1)!;
+    // One date straight after the other, by keyboard, without waiting for the first to be saved.
+    await date('Opens').focus(); await page.keyboard.type(dates.typed[0]!); await page.keyboard.press('Enter');
+    await date('Closes').focus(); await page.keyboard.type(dates.typed[1]!); await page.keyboard.press('Enter');
+    await delay(100); // Longer than a frame, in which the first box could take the keyboard back.
+    assert.equal(await date('Closes').evaluate((e: any) => e === e.ownerDocument.activeElement), true);
+    assert.deepEqual([await date('Opens').inputValue(), await date('Closes').inputValue()].map(d => d.slice(4).toLowerCase()), dates.typed); // After the weekday it adds.
     await about.fill(words);
     await page.getByRole('combobox', { name: 'Artist' }).selectOption({ label: artist });
     await alt.fill(described); // Before there is a picture. It goes with the first one chosen.
     await cover.locator('select').selectOption(asset);
     assert.equal(await alt.inputValue(), described);
-    const src = await shows(preview, { title, artist, alt: described }, words);
+    const src = await shows(preview, { title, artist, alt: described, printed: dates.printed }, words);
     assert.equal(await page.getByText('built-in examples').count(), 0, 'the choices are the server’s');
-    return { id, title, artist, alt: described, src, cover: { asset, alt: described } };
+    return { id, title, artist, alt: described, printed: dates.printed, src, cover: { asset, alt: described } };
   };
-  const low = await make(`Low water ${stamp}`, 'Alex Lee', 'tide-lines', 'Two dark lines above a blue sea.', 'Forty drawings of one shore.');
+  const low = await make(`Low water ${stamp}`, 'Alex Lee', 'tide-lines', 'Two dark lines above a blue sea.', 'Forty drawings of one shore.',
+    { typed: ['12 feb 2027', '11 apr 2027'], printed: ['12 February', '11 April 2027'] });
   // Leaving at once: the switch waits for the save, then happens by itself.
   await nav('All exhibitions').click();
   await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   const before = await stored(page, low.id);
+  assert.deepEqual([before.draft.body.opens, before.draft.body.closes], ['2027-02-12', '2027-04-11']);
   assert.deepEqual([before.draft.body.summary, before.draft.body.artist, before.draft.body.cover], ['Forty drawings of one shore.', 'alex-lee', low.cover]);
-  const high = await make(`High water ${stamp}`, 'Sam Ray', 'river-banks', 'Two dark lines above a green bank.', 'Clay from three rivers.');
+  const high = await make(`High water ${stamp}`, 'Sam Ray', 'river-banks', 'Two dark lines above a green bank.', 'Clay from three rivers.',
+    { typed: ['3 may 2027', '30 may 2027'], printed: ['3 May', '30 May 2027'] });
   assert.notEqual(high.id, low.id); assert.notEqual(high.src, low.src);
   await nav(low.title).click(); await opened(low.title);
   await shows(preview, low, 'Forty drawings of one shore.');
   const other = await stored(page, high.id);
+  assert.deepEqual([other.draft.body.opens, other.draft.body.closes], ['2027-05-03', '2027-05-30']);
   assert.deepEqual([other.draft.body.title, other.draft.body.summary, other.draft.body.artist, other.draft.body.cover], [high.title, 'Clay from three rivers.', 'sam-ray', high.cover]);
   assert.deepEqual(await stored(page, low.id), before, 'editing one leaves the other alone');
   await shot(page, 'connected-saved');
@@ -190,10 +201,26 @@ test('create two exhibitions, edit both through an outage, start again and find 
   after = await stored(page, low.id);
   assert.deepEqual(after.draft.body, { ...before.draft.body, summary: 'Saved without seeing the cover.' });
 
+  // The right to see one date ends. The date leaves the answer and the screen, the other end and other words still save, and nothing is lost.
+  assert.equal(await asOwner("DELETE FROM draft_grants WHERE site = $1 AND name = $2 AND field = 'closes'", [SITE, low.id]), 2);
+  await preview.locator('.when').getByText('Not shown to you').waitFor(); await date('Closes').waitFor({ state: 'detached' });
+  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
+    + (await page.locator('input').evaluateAll((all: any[]) => all.map(i => i.value))).join(), /2027-04-11|11 apr/i);
+  await date('Opens').fill('14 feb 2027'); await page.keyboard.press('Enter');
+  await about.fill('Saved without seeing when it closes.');
+  const partial = (await settled(low.id, 'Saved without seeing when it closes.')).draft;
+  assert.deepEqual([partial.body.opens, 'closes' in partial.body], ['2027-02-14', false]);
+  await shot(page, 'connected-hidden-date');
+  await asOwner(`INSERT INTO draft_grants (site, name, actor, action, field) SELECT $1, $2, id, action, 'closes' FROM identity."user", unnest('{read,save}'::text[]) action WHERE email = $3`, [SITE, low.id, login.email]);
+  low.printed = ['14 February', '11 April 2027'];
+  await shows(preview, low, 'Saved without seeing when it closes.');
+  after = await stored(page, low.id);
+  assert.deepEqual(after.draft.body, { ...before.draft.body, opens: '2027-02-14', summary: 'Saved without seeing when it closes.' });
+
   // Another browser has nothing kept locally, so what it shows came from the database.
   const phone = await visit(390, 844);
   await signIn(phone, login.password);
-  for (const [x, words] of [[low, 'Saved without seeing the cover.'], [high, 'Clay from three rivers.']] as const) {
+  for (const [x, words] of [[low, 'Saved without seeing when it closes.'], [high, 'Clay from three rivers.']] as const) {
     await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
     assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
     await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
