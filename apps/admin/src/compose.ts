@@ -3,8 +3,8 @@ import { isDate } from './dates.ts';
 import { same } from './json.ts';
 import type { Change, Comparison, Difference } from './release-contracts.ts';
 
-/** A ticked change and the value it goes out with. `decided` records a deliberate choice over a later live correction. */
-export interface Pick { value: Json; decided?: boolean }
+/** A ticked change and the value it goes out with. `decided` is the release whose correction someone chose to replace; it doesn’t cover a later one. */
+export interface Pick { value: Json; decided?: string }
 export const keyOf = (c: { recordId: string; fieldId: string }) => `${c.recordId}.${c.fieldId}`;
 
 export interface ComposeInput {
@@ -30,7 +30,7 @@ export function compose({ comparison, picks, schema, unsettled }: ComposeInput):
     const state = unsettled[d.recordId]?.[d.fieldId];
     if (state === 'conflict') say(`Choose between the two values for ${label(d.fieldId)} first.`);
     else if (state === 'unsaved') say(`${label(d.fieldId)} isn’t saved to the draft yet.`);
-    if (d.corrected && !pick.decided) say(`${place} was corrected in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
+    if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${place} was corrected in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
     else if (same(pick.value, d.live)) say(`${place} already has this value for ${label(d.fieldId)}.`);
     for (const b of comparison.blockers) if (keyOf(b) === key) say(b.message);
     changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value });
