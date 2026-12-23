@@ -1,0 +1,85 @@
+import type { Choice, ChoicesGateway, Field, Json, RecordSchema } from './contracts.ts';
+import { same } from './json.ts';
+
+/** `failed`: the last read had no usable answer, so `choices` may be out of date. `unlisted`: this server has no lists. */
+export interface ChoiceList { phase: 'reading' | 'ready' | 'failed' | 'denied' | 'unlisted'; choices: Choice[] }
+export type ChoiceState = { [fieldId: string]: ChoiceList };
+
+/** Fields whose value names something else. */
+export const pointsElsewhere = (f: Field) => f.type === 'image';
+/** What a field’s value names, or null when nothing is chosen. */
+export function namedBy(field: Field, value: Json | undefined): string | null {
+  const v = field.type === 'image' ? (value as { asset?: Json } | null | undefined)?.asset : value;
+  return typeof v === 'string' && v ? v : null;
+}
+
+/** What one draft’s fields may point at. It never changes a value: a choice that goes away stays in the draft until the person picks another. */
+export class ChoiceLists {
+  readonly #o: { fields: Field[]; gateway: ChoicesGateway };
+  readonly #listeners = new Set<() => void>();
+  readonly #turn = new Map<string, number>();
+  readonly #sought = new Set<string>();
+  #state: ChoiceState;
+  #closed = false;
+
+  constructor(o: { fields: Field[]; gateway: ChoicesGateway }) {
+    this.#o = o;
+    this.#state = Object.fromEntries(o.fields.map(f => [f.id, { phase: 'reading', choices: [] }]));
+  }
+  get = () => this.#state;
+  subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
+  close(): void { this.#closed = true; }
+
+  /** Ask again. What is on screen stays until the answer. */
+  async read(fieldId?: string): Promise<void> {
+    await Promise.all(this.#o.fields.filter(f => !fieldId || f.id === fieldId).map(f => this.#read(f)));
+  }
+
+  /** Someone else may have chosen something newer than this list. Look once for each value it doesn’t have. */
+  see(fieldId: string, value: string | null): void {
+    const list = this.#state[fieldId], key = `${fieldId}\n${value}`;
+    if (!value || list?.phase !== 'ready' || list.choices.some(c => c.value === value) || this.#sought.has(key)) return;
+    this.#sought.add(key);
+    void this.read(fieldId);
+  }
+
+  async #read(field: Field): Promise<void> {
+    if (this.#closed) return;
+    const turn = (this.#turn.get(field.id) ?? 0) + 1;
+    this.#turn.set(field.id, turn);
+    const said = await this.#o.gateway.read(field.id).catch(() => null);
+    if (this.#closed || turn !== this.#turn.get(field.id)) return;
+    const usable = said?.status !== 'ok' || field.type !== 'image' || said.choices.every(c => c.src);
+    const next: ChoiceList = !said || !usable ? { phase: 'failed', choices: this.#state[field.id]!.choices }
+      : said.status === 'ok' ? { phase: 'ready', choices: said.choices } : { phase: said.status, choices: [] };
+    if (same(next as unknown as Json, this.#state[field.id] as unknown as Json)) return;
+    this.#state = { ...this.#state, [field.id]: next };
+    for (const l of [...this.#listeners]) l();
+  }
+}
+
+/** The schema with the server’s lists in it. Its own options stand only where the server has no list. */
+export function withChoices(schema: RecordSchema, lists: ChoiceState): RecordSchema {
+  return { ...schema, fields: schema.fields.map(f => {
+    const list = lists[f.id];
+    return !list || list.phase === 'unlisted' || !('options' in f) ? f : { ...f, options: list.choices } as Field;
+  }) };
+}
+
+/** Archived choices are left out unless this field already names them. */
+export const offered = <C extends Choice>(choices: C[], inUse: (string | null)[]): C[] => choices.filter(c => !c.archived || inUse.includes(c.value));
+
+/** What to say beside the field, if anything. */
+export function choiceNote({ phase, choices }: ChoiceList, value: string | null, locked: boolean): { text: string; retry?: boolean } | null {
+  const now = choices.find(c => c.value === value);
+  if (phase === 'ready' && value && !now) return { text: `What was chosen here isn’t available to you. It may have been removed.${locked ? '' : ' It stays until you choose another.'}` };
+  if (locked) return null;
+  switch (phase) {
+    case 'reading': return { text: 'Reading what you can choose…' };
+    case 'failed': return { text: choices.length ? 'This list may be out of date. The server didn’t answer.' : 'Can’t read what you can choose here. Your draft keeps what it has.', retry: true };
+    case 'denied': return { text: 'You can’t choose from this list. Your draft keeps what it has.' };
+    case 'unlisted': return { text: 'This server has no list to choose from, so these are built-in examples. It doesn’t check your choice.' };
+  }
+  if (now?.archived) return { text: 'Archived. You can keep it here, but it isn’t offered anywhere new.' };
+  return offered(choices, [value]).length ? null : { text: 'There is nothing to choose from yet.' };
+}

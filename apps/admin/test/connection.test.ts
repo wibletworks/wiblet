@@ -237,3 +237,29 @@ test('an entry whose access ended before it was read still loses its kept copy',
   later.recovery.clear('e-1');
   assert.equal(kept.length, 0);
 });
+
+test('what a field may point at is asked for by exhibition and field, and checked before it is used', async () => {
+  const src = 'data:image/svg+xml,x', choices = [{ value: 'sea', label: 'sea.svg', src }, { value: 'old', label: 'old.svg', src, archived: true }];
+  const at = 'GET /api/exhibitions/e-1/choices/cover';
+  const ask = (answer: unknown) => { const l = linked({ [at]: () => answer }); return { ...l, said: l.whole.open('e-1', 'e-1').choices.read('cover') }; };
+  assert.deepEqual(await ask({ status: 'ok', choices: choices.map(c => ({ ...c, owner: 'private' })) }).said, { status: 'ok', choices });
+  assert.deepEqual(await ask({ status: 'denied' }).said, { status: 'denied' });
+  assert.deepEqual(await ask(404).said, { status: 'unlisted' });
+  for (const odd of [503, null, {}, { status: 'ok' }, { status: 'missing' }, { status: 'ok', choices: [choices[0], choices[0]] }, { status: 'ok', choices: [{ value: '', label: 'x' }] },
+    { status: 'ok', choices: [{ value: 'a' }] }, { status: 'ok', choices: [{ value: 'a', label: 'a', src: 'https://elsewhere.test/a.svg' }] }, { status: 'ok', choices: [{ value: 'a', label: 'a', archived: 'yes' }] }])
+    await assert.rejects(ask(odd).said, JSON.stringify(odd));
+  const gone = ask(401); await assert.rejects(gone.said); assert.deepEqual(gone.ended, [['expired', 'none']]);
+});
+
+test('a list meant for someone else is never returned, and one draft alone has no list to ask for', async () => {
+  const { whole, ended } = linked({ 'GET /api/auth/get-session': () => ({ user: { ...jo, id: 'u-kit' } }), 'GET /api/exhibitions/e-1/choices/cover': () => ({ status: 'ok', choices: [] }) });
+  await assert.rejects(whole.open('e-1', 'e-1').choices.read('cover')); assert.deepEqual(ended, [['changed', 'none']]);
+  const only = linked({}); assert.deepEqual(await only.link.choices.read('cover'), { status: 'unlisted' }); assert.equal(only.calls.length, 0);
+});
+
+test('once the server has answered with a list, a 404 anywhere is a failure and not a reason to use built-in examples', async () => {
+  const { whole } = linked({ 'GET /api/exhibitions/e-1/choices/cover': () => ({ status: 'ok', choices: [] }), 'GET /api/exhibitions/e-2/choices/cover': () => 404 });
+  assert.deepEqual(await whole.open('e-2', 'e-2').choices.read('cover'), { status: 'unlisted' });
+  await whole.open('e-1', 'e-1').choices.read('cover');
+  await assert.rejects(whole.open('e-2', 'e-2').choices.read('cover'));
+});

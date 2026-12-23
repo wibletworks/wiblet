@@ -2,26 +2,39 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { DraftLine, DraftSession, RecordEditor, Shell, type PreviewAdapter, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, pointsElsewhere, withChoices, type ChoiceState, type PreviewAdapter, type SessionState } from '../src/index.ts';
 // The synthetic exhibition’s fields and page template. No other example data, and none of its stand-in servers.
 import { schema } from '../example/fixture.ts';
-import { pages, renderSite } from '../example/site.ts';
+import { pages, renderSite, type Look } from '../example/site.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Person } from './connection.ts';
 
 /** What an older server’s single draft is called here. */
 const ONLY = 'tides';
+const pointing = schema.fields.filter(pointsElsewhere);
+/** Finds what the draft names in this exhibition’s own lists, and nowhere else. */
+const lookIn = (lists: ChoiceState): Look => {
+  const { fields } = withChoices(schema, lists);
+  return (fieldId, value) => {
+    const f = fields.find(x => x.id === fieldId), phase = lists[fieldId]?.phase;
+    const found = f && 'options' in f && f.options.find(o => o.value === value);
+    if (found) return found;
+    const name = f?.label.toLowerCase() ?? '';
+    return phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
+  };
+};
 /** Drawn from the selected draft alone. The site’s home page names only its first exhibition, so others don’t appear there. */
-const previewOf = (id: string): PreviewAdapter => {
+const previewOf = (id: string, lists: ChoiceState): PreviewAdapter => {
+  const look = lookIn(lists);
   const own = `/exhibitions/${id}`;
   const links = [{ path: own, label: 'Its own page' }, ...pages.filter(p => p.path === '/exhibitions' || (p.path === '/' && id === ONLY))];
   return {
     pages: () => links,
     async render({ path, source }) {
       if (source.kind !== 'draft') throw new Error('Only the draft can be shown here');
-      return renderSite(path, { [id]: source.body }, 'preview');
+      return renderSite(path, { [id]: source.body }, 'preview', look);
     },
     async showing({ fieldId, body }) {
-      return links.filter(l => renderSite(l.path, { [id]: body }, 'preview').occurrences.some(o => o.fieldIds.includes(fieldId)));
+      return links.filter(l => renderSite(l.path, { [id]: body }, 'preview', look).occurrences.some(o => o.fieldIds.includes(fieldId)));
     },
   };
 };
@@ -103,6 +116,8 @@ const LIST = '#/exhibitions';
 const addressOf = (id: string) => id ? `${LIST}/${id}` : LIST;
 const untitled = `Untitled ${schema.label.toLowerCase()}`;
 const nothing = { subscribe: () => () => {}, get: () => null };
+const noLists: ChoiceState = {};
+const unlisted = { subscribe: () => () => {}, get: () => noLists };
 
 function Workbench({ person, link, onSignOut }: { person: Person; link: Connection; onSignOut(): void }) {
   /** Undefined until it has been read once, null when the server has only its one draft. */
@@ -127,28 +142,33 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the list. */
   const wanted = entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
-  const [shown, setShown] = useState<{ id: string; session: DraftSession | null } | null>(null);
+  const [shown, setShown] = useState<{ id: string; session: DraftSession | null; choices: ChoiceLists | null } | null>(null);
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get);
-  const open = useRef<DraftSession | null>(null);
+  const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
+  const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
+  const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
 
   const move = (id: string) => {
-    open.current?.close(); // Keeps unsent work in this tab and ignores late answers.
-    const session = open.current = id ? new DraftSession({ draftId: id, ...link.open(entries === null ? null : id, id) }) : null;
-    setShown({ id, session });
-    void session?.open();
+    shut(); // Keeps unsent work in this tab and ignores late answers.
+    if (id) {
+      const { gateway, recovery, choices } = link.open(entries === null ? null : id, id);
+      open.current = { session: new DraftSession({ draftId: id, gateway, recovery }), choices: new ChoiceLists({ fields: pointing, gateway: choices }) };
+    }
+    setShown({ id, session: open.current?.session ?? null, choices: open.current?.choices ?? null });
+    void open.current?.session.open(); void open.current?.choices.read();
     if (shown && entries !== null) void readList(); // Titles may have changed.
   };
   const unsaved = !!state?.unsaved.length;
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
-  useEffect(() => { void readList(); return () => open.current?.close(); }, [readList]);
+  useEffect(() => { void readList(); return shut; }, [readList]);
 
   const atList = shown?.id === '';
   useEffect(() => {
-    const look = () => { if (document.visibilityState === 'visible') void open.current?.refresh(); };
-    const back = () => { look(); if (atList && entries !== null) void readList(); };
+    const look = () => { if (document.visibilityState === 'visible') void open.current?.session.refresh(); };
+    const back = () => { look(); void open.current?.choices.read(); if (atList && entries !== null) void readList(); };
     const every = setInterval(look, 4000);
     addEventListener('focus', back); addEventListener('visibilitychange', look);
     return () => { clearInterval(every); removeEventListener('focus', back); removeEventListener('visibilitychange', look); };
@@ -156,19 +176,19 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
 
   const titled = (id: string, title: string) => (shown?.id === id && state && Object.hasOwn(state.body, schema.titleField) ? String(state.body[schema.titleField] ?? '') : title) || untitled;
   const listed = entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
-  const preview = useMemo(() => previewOf(shown?.id ?? ''), [shown?.id]);
+  const preview = useMemo(() => previewOf(shown?.id ?? '', lists), [shown?.id, lists]);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
   return <Shell site={{ name: 'Alder Street Rooms', address: 'Synthetic local site' }} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
     account={<button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
-      open.current?.close(); onSignOut();
+      shut(); onSignOut();
     }}>Sign out</button>}
     status={state ? <DraftLine state={state} served={[]} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>}
     sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] }]}>
     {leaving && state && <Leaving state={state} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
-    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
+    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
       // Nothing is published from here yet, so there is no served version to compare with.
       : <div className="wb-list"><h1>Exhibitions</h1>
         {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}

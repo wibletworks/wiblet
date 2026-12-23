@@ -1,5 +1,6 @@
 export * from './contracts.ts';
 export { DraftSession, accessOf, type Phase, type SessionState } from './draft-session.ts';
+export { ChoiceLists, namedBy, pointsElsewhere, withChoices, type ChoiceState } from './choice-lists.ts';
 export { describeDraft } from './status.ts';
 export * from './release-contracts.ts';
 export { ReleaseSession, type ReleaseState } from './release-session.ts';

@@ -1,4 +1,4 @@
-import type { Draft, DraftGateway, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
 export interface Person { id: string; name: string; email: string }
@@ -64,6 +64,16 @@ function saveResult(v: unknown): SaveResult {
   throw new Error('Unexpected save answer');
 }
 
+/** Pictures come in the answer itself. An address would let a list make this browser fetch from anywhere. */
+const isChoice = (v: unknown): v is Choice => plain(v) && typeof v.value === 'string' && !!v.value && typeof v.label === 'string' && !!v.label
+  && (v.src === undefined || (typeof v.src === 'string' && v.src.startsWith('data:image/'))) && (v.archived === undefined || typeof v.archived === 'boolean');
+function choicesResult(v: unknown): ChoicesResult {
+  if (plain(v) && v.status === 'denied') return { status: 'denied' };
+  if (plain(v) && v.status === 'ok' && Array.isArray(v.choices) && v.choices.every(isChoice) && new Set(v.choices.map(c => c.value)).size === v.choices.length)
+    return { status: 'ok', choices: v.choices.map(({ value, label, src, archived }) => ({ value, label, ...(src === undefined ? {} : { src }), ...(archived ? { archived } : {}) })) };
+  throw new Error('Unexpected choices answer');
+}
+
 /** One exhibition in the list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
 /** `unknown`: it may exist. The request has no operation ID, so repeating it could make a second one. */
@@ -78,7 +88,7 @@ export interface Connection {
   /** Asks once. Only `created` means it exists. */
   create(title: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
-  open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore };
+  open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** Whether unsent work in any entry is kept in this tab. */
   hasKept(): boolean;
   /** Stop everything, ignore answers still on their way and clear kept work. */
@@ -91,6 +101,8 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   const mine = `${KEPT}${o.person.id}:`;
   const stop = new AbortController();
   forget(storage, o.person.id);
+  /** Once it has answered with choices, a 404 is a fault and not a server without them. */
+  let hasChoices = false;
 
   const leave = () => { stop.abort(); return forget(storage); };
   const end = (why: Ending): never => {
@@ -161,6 +173,18 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
             if (name === null) throw new Error('Read the draft first');
             await stillUs(); // Before, so nothing is saved in someone else’s name.
             return saveResult(await answered(path, { ...request, draftId: name }));
+          },
+        },
+        choices: {
+          async read(fieldId) {
+            live();
+            if (entry === null) return { status: 'unlisted' };
+            const { status, said } = await ask(`/api/exhibitions/${encodeURIComponent(entry)}/choices/${encodeURIComponent(fieldId)}`);
+            await stillUs();
+            if (status === 404 && !hasChoices) return { status: 'unlisted' };
+            const result = choicesResult(said);
+            hasChoices = true;
+            return result;
           },
         },
         recovery: {
