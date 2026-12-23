@@ -27,6 +27,10 @@ export interface SessionState {
   changedBy: NonNullable<Draft['changedBy']>;
   /** False when unsent work exists and this device could not keep a copy. */
   kept: boolean;
+  /** Unsent work from an earlier visit was found but couldn’t be read. */
+  lostCopy: boolean;
+  /** Access is gone, and this device refused to remove its copy. */
+  uncleared: boolean;
 }
 
 export interface SessionOptions {
@@ -42,7 +46,7 @@ const SETTLE_MS = 500;
 const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
 const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); return () => clearTimeout(t); };
 
-interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null }
+interface Kept { base: { revision: number; body: Body }; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts'] }
 
 /** Owns one draft’s unsent work. At most one save is outstanding, and its outcome is settled before the next. */
 export class DraftSession {
@@ -59,6 +63,9 @@ export class DraftSession {
   #attempts = 0;
   #closed = false;
   #kept = true;
+  #lostCopy = false;
+  #uncleared = false;
+  #opening = false;
   #conflicts: SessionState['conflicts'] = {};
   #issues: SessionState['issues'] = {};
   #changedBy: SessionState['changedBy'] = {};
@@ -75,8 +82,11 @@ export class DraftSession {
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
 
   async open(): Promise<void> {
+    if (this.#closed || this.#opening || (this.#halt !== 'loading' && this.#halt !== 'unavailable')) return;
+    this.#opening = true;
     this.#halt = 'loading'; this.#emit();
     const draft = await this.#read();
+    this.#opening = false;
     if (this.#closed) return;
     if (draft === 'unknown') { this.#halt = 'unavailable'; return this.#emit(); }
     if (!draft) return;
@@ -84,7 +94,7 @@ export class DraftSession {
     // Access was checked above; only now may kept work reach the screen.
     const kept = this.#load();
     if (!kept) { this.#adopt(draft); return this.#emit(); }
-    this.#base = kept.base; this.#local = kept.local; this.#inflight = kept.inflight;
+    this.#base = kept.base; this.#local = kept.local; this.#inflight = kept.inflight; this.#conflicts = kept.conflicts;
     if (this.#inflight) {
       await this.#send();
       return this.refresh();
@@ -116,6 +126,8 @@ export class DraftSession {
     this.#later(); this.#persist(); this.#emit();
   }
 
+  dismissLostCopy(): void { this.#lostCopy = false; this.#emit(); }
+
   /** Ask again now: reload, repeat the outstanding operation, or send what is waiting. */
   retry(): void {
     if (this.#closed) return;
@@ -125,11 +137,11 @@ export class DraftSession {
     void this.#flush();
   }
 
-  /** Bring in other people’s acknowledged work. Safe to call at any time. */
+  /** Bring in other people’s acknowledged work. Does nothing while a save is outstanding. */
   async refresh(): Promise<void> {
     if (this.#closed || this.#inflight || (this.#halt && this.#halt !== 'read-only')) return;
     const draft = await this.#read();
-    if (this.#closed || this.#inflight || !draft || draft === 'unknown' || draft.revision <= this.#base.revision) return;
+    if (this.#closed || this.#inflight || (this.#halt && this.#halt !== 'read-only') || !draft || draft === 'unknown' || draft.revision <= this.#base.revision) return;
     this.#rebase(draft); this.#later(); this.#persist(); this.#emit();
   }
 
@@ -169,7 +181,8 @@ export class DraftSession {
     const op = this.#inflight!;
     this.#sending = true; this.#emit();
     const result = await this.#o.gateway.save(op).catch(() => null);
-    if (this.#closed) return;
+    // The session may have been closed, or access lost, while this was out. Then the reply must change nothing.
+    if (this.#closed || this.#inflight !== op) return;
 
     if (result?.status === 'saved') {
       this.#base = { revision: result.revision, body: op.body };
@@ -184,7 +197,7 @@ export class DraftSession {
     } else if (result) {
       // Stale, mismatched or denied: nothing was written. Find out what is there, and whether we may still look.
       const draft = await this.#read();
-      if (this.#closed || draft === null) return;
+      if (this.#closed || draft === null || this.#inflight !== op) return;
       if (draft === 'unknown') return this.#again();
       if (result.status === 'denied') this.#halt = 'read-only';
       this.#done(); this.#rebase(draft);
@@ -243,7 +256,12 @@ export class DraftSession {
     this.#cancel?.(); this.#cancel = null;
     this.#base = { revision: 0, body: {} }; this.#local = {};
     this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#held.clear();
-    this.#done(); this.#persist(); this.#emit();
+    this.#done(); this.#uncleared = !this.#erase(); this.#emit();
+  }
+
+  #erase(): boolean {
+    try { this.#o.recovery?.clear(this.draftId); return true; } catch { /* Try to overwrite it instead. */ }
+    try { this.#o.recovery?.store(this.draftId, ''); return true; } catch { return false; }
   }
 
   #persist(): void {
@@ -251,7 +269,7 @@ export class DraftSession {
     try {
       if (!this.#inflight && !this.#dirty().length) this.#o.recovery.clear(this.draftId);
       else {
-        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight };
+        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts };
         this.#o.recovery.store(this.draftId, JSON.stringify(kept));
       }
       this.#kept = true;
@@ -259,14 +277,18 @@ export class DraftSession {
   }
 
   #load(): Kept | null {
+    let text: string | null = null;
     try {
-      const k = JSON.parse(this.#o.recovery?.load(this.draftId) ?? 'null') as Kept | null;
+      text = this.#o.recovery?.load(this.draftId) || null;
+      if (!text) return null;
+      const k = JSON.parse(text) as Kept;
       const plain = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
-      if (!k || !Number.isInteger(k.base?.revision) || !plain(k.base.body) || !plain(k.local)) return null;
       const op = k.inflight;
-      if (op && (op.draftId !== this.draftId || !op.operationId || !Number.isInteger(op.baseRevision) || !plain(op.body))) return null;
-      return k;
-    } catch { return null; }
+      if (Number.isInteger(k.base?.revision) && plain(k.base.body) && plain(k.local) && plain(k.conflicts) && Object.values(k.conflicts).every(plain)
+        && (op === null || (op.draftId === this.draftId && !!op.operationId && Number.isInteger(op.baseRevision) && plain(op.body)))) return k;
+    } catch { /* Unreadable: fall through and say so. */ }
+    this.#lostCopy = true;
+    return null;
   }
 
   #snapshot(): SessionState {
@@ -277,7 +299,7 @@ export class DraftSession {
     return {
       phase, body: this.#local, saved: this.#base.body, revision: this.#base.revision, unsaved,
       conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy,
-      kept: this.#kept || !unsaved.length,
+      kept: this.#kept || !unsaved.length, lostCopy: this.#lostCopy, uncleared: this.#uncleared,
     };
   }
   #emit(): void { this.#state = this.#snapshot(); for (const l of [...this.#listeners]) l(); }
