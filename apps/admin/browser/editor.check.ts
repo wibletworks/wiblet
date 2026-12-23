@@ -175,6 +175,38 @@ test('half-typed text survives leaving by a link and coming back', async () => {
   await close();
 });
 
+test('nothing is claimed about differences or the served site before it is known', async () => {
+  const { page, close } = await open();
+  await page.route('**/api/served', async (r: any) => { await new Promise(go => setTimeout(go, 1200)); await r.continue(); });
+  await page.reload();
+  await opens(page).click();
+  await says(page, 'Reading what is served');
+  assert.doesNotMatch(await page.locator('body').innerText(), /Can’t read what|differ from/);
+  await says(page, 'serves t-1');
+  await page.unroute('**/api/served');
+  await example('example/offline', { on: true });
+  await page.reload();
+  await says(page, 'Can’t open the draft');
+  await page.getByText('Any unsent work kept in this tab will come back').waitFor();
+  await says(page, 'serves t-1');
+  assert.doesNotMatch(await page.locator('body').innerText(), /differ from/);
+  await close();
+});
+
+test('an unknown address in the example goes to the list', async () => {
+  const { page, close } = await open();
+  await page.evaluate(() => { location.hash = '#/exhibitions/constructor'; });
+  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  await close();
+});
+
+test('the way back to the list is big enough to hit', async () => {
+  const { page, close } = await open();
+  const box = await page.locator('.wb-bar nav a').boundingBox();
+  assert.ok(box!.height >= 24, `the link is ${box!.height}px high`);
+  await close();
+});
+
 test('the calendar stays with its field when the sheet scrolls', async () => {
   const { page, close } = await open({ width: 1440, height: 620 });
   await opens(page).click(); await page.keyboard.press('ArrowDown');
@@ -187,26 +219,14 @@ test('the calendar stays with its field when the sheet scrolls', async () => {
   await close();
 });
 
-test('the way back to the list is big enough to hit', async () => {
-  const { page, close } = await open();
-  const box = await page.locator('.wb-bar nav a').boundingBox();
-  assert.ok(box!.height >= 24, `the link is ${box!.height}px high`);
-  await close();
-});
-
-test('an unknown address in the example goes to the list', async () => {
-  const { page, close } = await open();
-  await page.evaluate(() => { location.hash = '#/exhibitions/constructor'; });
-  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
-  await close();
-});
-
 test('losing access clears the draft from the screen and this tab', async () => {
+  // The counts beside it must go too.
   const { page, close } = await open();
   await example('example/access', { access: 'none' });
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
   await says(page, 'No access');
   assert.doesNotMatch(await page.locator('body').innerText(), /Feb 2027|Forty drawings/);
+  assert.doesNotMatch(await page.locator('body').innerText(), /differ from/);
   assert.equal(await page.locator('iframe').count(), 0);
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   await close();
