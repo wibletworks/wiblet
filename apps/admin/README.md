@@ -141,9 +141,10 @@ Layout follows the room, not the device. From 1000px of work area, fields sit be
 | **Compare again** | Keeps focus | The **Send for approval** section, or **Try again** if access has ended |
 | **Try again** | Keeps focus | The heading **Choose what goes in** |
 | **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
+| **Send … for approval** | Keeps focus, also when refused | The **Send for approval** section, where **Find out** appears if the reply was lost |
 | **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
 
-Someone who has moved to another control, or clicked elsewhere, stays where they are. In `ReviewChanges.tsx` a control that can vanish this way carries `data-keep`. Focus moves only if that control is removed while it has the keyboard, never because a request ended, so add the mark to any new one. While it works, use `aria-disabled`: `disabled` drops focus in Chromium.
+Someone who has moved to another control, or clicked elsewhere, stays where they are. If anything else they were using goes, focus moves to **Choose what goes in**, or to the message that replaced the list. `ReviewChanges.tsx` moves focus only when the control that has it is removed, never because a request ended. Mark a new control with `data-keep` if another can take its place, and `data-to="sending"` if it leads to the sending section. While one works or can’t be used, set `aria-disabled` and ignore the press: `disabled` drops focus in Chromium.
 
 ## Check it in a browser
 

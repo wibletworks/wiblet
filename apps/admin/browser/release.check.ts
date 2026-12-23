@@ -416,6 +416,38 @@ test('Try again keeps the keyboard until there is a list, then moves to it unles
   await close();
 });
 
+test('Send keeps the keyboard while it works and when it is refused', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  let sent = 0;
+  await page.route('**/api/release/freeze', async (r: any) => { sent++; await new Promise(go => setTimeout(go, 500)); await r.continue(); });
+  await example('example/thread', { id: 'q9', recordId: 'tides', fieldId: 'summary', message: 'Which order do they hang in?' });
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.match(await holding(page), /^Making a fixed copy/);
+  await page.keyboard.press('Enter'); await page.keyboard.press('Space');
+  await page.getByRole('alert').getByText(/Which order/).first().waitFor();
+  await page.waitForTimeout(150);
+  assert.match(await holding(page), /^Send 1 change/, 'refused');
+  assert.equal(sent, 1);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  assert.equal(sent, 1, 'blocked now, so it does nothing');
+  await close();
+});
+
+test('losing the list while writing the note leaves the keyboard on the reason', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  const { how } = await comparing(page);
+  how.denied = true;
+  await page.getByLabel(/Note for the reviewer/).focus();
+  await elsewhere('2027-05-01');
+  await button(page, 'Try again').waitFor({ timeout: 9000 });
+  assert.match(await holding(page), /^You can’t compare with this destination/);
+  await close();
+});
+
 test('Find out keeps the keyboard until it is answered', async () => {
   const { page, close } = await open();
   await toReview(page);
