@@ -957,6 +957,29 @@ test('an open question on a copy can be followed up once access is back, without
   await close();
 });
 
+test('Look again keeps the keyboard until the copy opens, then moves to its heading unless they left', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  for (const [answer, before] of [['denied', 'No access'], ['fail', 'Can’t open this copy']] as const) {
+    for (const leaves of [false, true]) {
+      await page.route('**/api/release/candidate', (r: any) => answer === 'fail' ? r.abort() : r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }));
+      await page.reload();
+      await status(page, before);
+      await button(page, 'Look again').press('Enter');
+      await page.waitForTimeout(150);
+      assert.equal(await holding(page), 'Look again', `${answer}, again`);
+      await page.unroute('**/api/release/candidate');
+      if (leaves) await page.route('**/api/release/candidate', async (r: any) => { await page.waitForTimeout(300); await r.continue(); });
+      await button(page, 'Look again').press('Enter');
+      if (leaves) await page.getByRole('link', { name: 'Back to the draft' }).focus();
+      await status(page, 'Waiting for approval');
+      assert.equal(await holding(page), leaves ? 'Back to the draft' : 'Waiting for approval', answer);
+      await page.unroute('**/api/release/candidate');
+    }
+  }
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);

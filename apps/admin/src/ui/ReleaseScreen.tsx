@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import type { Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
@@ -31,6 +31,13 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
     if (was.current && !doing && (document.activeElement === document.body || (document.activeElement as HTMLButtonElement | null)?.disabled)) headline.current?.focus();
     was.current = doing;
   }, [doing]);
+  // Look again goes when the copy opens. If it still had the keyboard, hand that to the result.
+  const look = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!look.current || look.current.isConnected) return;
+    look.current = null;
+    if (document.activeElement === document.body) headline.current?.focus();
+  });
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
   const a = c?.activation;
@@ -43,7 +50,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
         <div className="wb-main">
           <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline}><Dot tone={status.tone} />{status.short}</h2><p className="wb-lede">{status.detail}</p></div>
           {state.refusal && <p className="wb-alert" role="alert">{state.refusal}</p>}
-          {(state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving)) && <p><button type="button" className="wb-button" onClick={() => void session.open()}>Look again</button></p>}
+          {(state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving)) && <p><button type="button" className="wb-button" onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }} onClick={() => void session.open()}>Look again</button></p>}
           {c && uncertain && <p><button type="button" className="wb-button" disabled={!!doing} onClick={() => void session.settle()}>{doing ? 'Looking it up…' : 'Find out'}</button></p>}
           {c && <>
             <ol className="wb-steps">
