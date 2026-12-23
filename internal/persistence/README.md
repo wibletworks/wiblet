@@ -124,7 +124,7 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 
 ### Taking access away
 
-Delete the grant rows, or update them to narrow or expire them. The database makes the change wait for a save of that draft already in progress, and makes later saves wait for the change. When your transaction commits, no save that relied on the old grant can still land. A grant that expires by itself is checked again after the last wait, just before the save is written. Commit promptly: while it is open, saves to that draft wait.
+Delete the grant rows, or update them to narrow or expire them. The database makes the change wait for a save of that draft already in progress, and makes later saves wait for the change. When your transaction commits, no save that relied on the old grant can still land. A row in `draft_grants` that expires by itself is checked again after the last wait, just before the save is written, and so is an agent's end. A `link_grants` row is checked once, when its turn comes. If a save changes two links and waits up to 3 seconds for the second, the first may expire meanwhile and still be saved. Deleting it does wait for the save. Commit promptly: while it is open, saves to that draft wait.
 
 | What waited | Limit | After the limit |
 | --- | --- | --- |
