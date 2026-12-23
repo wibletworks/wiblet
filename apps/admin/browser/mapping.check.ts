@@ -42,6 +42,15 @@ async function open(template = 'original', size: object = { viewport: { width: 1
     reads: async (text: RegExp) => { await dates.getByText(/2027/).first().waitFor(); assert.match(await dates.innerText(), text); },
   };
 }
+/** Tab from the page’s first area to the element that has focus once `count` more presses are done. */
+const walk = async (page: any, frame: any, count: number) => {
+  const seen: string[] = [];
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press('Tab');
+    seen.push(await frame.locator('html').evaluate((h: Element) => { const e = h.ownerDocument.activeElement as HTMLElement; return e.dataset.wbPart ?? e.dataset.wbOccurrence?.split(':')[0] ?? e.tagName; }));
+  }
+  return seen;
+};
 
 test('a range stays tied to Opens and Closes when its template prints them the other way round', async () => {
   const { page, frame, dates, reads, change, in: into, end, field, errors, close } = await open();
@@ -60,6 +69,34 @@ test('a range stays tied to Opens and Closes when its template prints them the o
   const { opens, closes } = await page.evaluate(() => (window as any).drafts.current('tides').body);
   assert.deepEqual([opens, closes], ['2027-02-12', '2027-04-11']);
   assert.deepEqual(errors, []);
+  await close();
+});
+
+test('each end of a range can be chosen by keyboard, in the order the page prints them', async () => {
+  const { page, frame, end, change, in: into, close } = await open('reversed');
+  await page.getByRole('button', { name: /Hide fields/ }).click();
+  await frame.locator('.by').focus();
+  assert.deepEqual(await walk(page, frame, 3), ['closes', 'opens', 'summary']);
+  assert.equal(await end('closes').getAttribute('aria-description'), 'Press Enter to edit Closes');
+  await end('closes').focus(); await shot(page, 'range-keyboard'); await page.keyboard.press('Enter'); await into('closes');
+  await page.keyboard.press('Escape'); await frame.locator('[data-wb-part=closes]:focus').waitFor();
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await into('opens');
+  await page.keyboard.press('Escape'); await frame.locator('[data-wb-part=opens]:focus').waitFor();
+  await change('original'); await frame.locator('.when time').first().getByText('5 February').waitFor();
+  await frame.locator('[data-wb-part=opens]:focus').waitFor(); // Focus follows the field, not the place.
+  await close();
+});
+
+for (const template of ['reversed', 'original']) test(`on a phone, either end of a range (${template}) brings up both dates at the one chosen`, async () => {
+  const { page, frame, end, in: into, field, close } = await open(template, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  for (const [id, name] of [['closes', 'Closes'], ['opens', 'Opens']] as const) {
+    assert.equal(await field(name).isVisible(), false);
+    await end(id).tap(); await into(id);
+    assert.deepEqual(await Promise.all(['Opens', 'Closes', 'Title'].map(n => field(n).isVisible())), [true, true, false]);
+    await shot(page, `range-phone-${template}-${id}`);
+    await page.getByRole('button', { name: 'Done' }).click(); await field(name).waitFor({ state: 'hidden' });
+    await frame.locator(`[data-wb-part=${id}]:focus`).waitFor();
+  }
   await close();
 });
 

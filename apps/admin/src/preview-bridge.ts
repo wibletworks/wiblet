@@ -1,6 +1,6 @@
 /** Messages between the admin and the page it previews. The frame reports what was chosen; it never authorises a write. */
 export type ToFrame =
-  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** Field names by occurrence ID, for assistive technology. */ names: { [occurrence: string]: string } }
+  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** The fields each occurrence may lead to, by field ID, with their labels. */ names: { [occurrence: string]: { [fieldId: string]: string } } }
   | { type: 'mode'; mode: 'edit' | 'browse' }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean };
 export type FromFrame = { session: string; generation: number } & (
@@ -26,7 +26,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
 
 /** Runs inside the sandboxed frame, which has an opaque origin and no access to the admin. */
 function bridge(session: string) {
-  let generation = 0, mode = 'edit', page = '', names: { [id: string]: string } = {};
+  let generation = 0, mode = 'edit', page = '', names: Extract<ToFrame, { type: 'render' }>['names'] = {};
   // Content only ever comes over this channel. If the frame is taken elsewhere, the channel dies with this document.
   const { port1: port, port2: theirs } = new MessageChannel();
   let selection: { occurrences: string[]; part: string | null; label: string } = { occurrences: [], part: null, label: '' };
@@ -35,15 +35,25 @@ function bridge(session: string) {
   const tag = document.createElement('div');
   tag.id = 'wb-tag'; tag.setAttribute('aria-hidden', 'true');
 
+  const area = (e: Element) => names[(e as HTMLElement).dataset.wbOccurrence ?? ''] ?? {};
+  /** The parts that lead to a field of their own. With two or more, each is a keyboard stop in place of the whole area. */
+  const ends = (e: HTMLElement) => {
+    const parts = [...e.querySelectorAll<HTMLElement>('[data-wb-part]')].filter(p => p.closest('[data-wb-occurrence]') === e && Object.hasOwn(area(e), p.dataset.wbPart!));
+    return parts.length > 1 ? parts : [];
+  };
+  const place = (e: HTMLElement | undefined, part: string | null | undefined) => e && (ends(e).find(p => p.dataset.wbPart === part) ?? e);
+  const offer = (e: HTMLElement, label: string, stop: number) => {
+    if (mode === 'edit') { e.tabIndex = stop; e.setAttribute('aria-description', `Press Enter to edit ${label}`); }
+    else { e.removeAttribute('tabindex'); e.removeAttribute('aria-description'); }
+  };
   const chosen = () => all().filter(e => selection.occurrences.includes(e.dataset.wbOccurrence!));
   function paint() {
     document.documentElement.dataset.wbMode = mode;
     for (const e of all()) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
-      if (mode === 'edit') {
-        e.tabIndex = 0;
-        e.setAttribute('aria-description', `Press Enter to edit ${names[e.dataset.wbOccurrence!] ?? 'this'}`);
-      } else { e.removeAttribute('tabindex'); e.removeAttribute('aria-description'); }
+      const parts = ends(e);
+      offer(e, Object.values(area(e)).join(', ') || 'this', parts.length ? -1 : 0);
+      for (const p of parts) offer(p, area(e)[p.dataset.wbPart!]!, 0);
       for (const p of e.querySelectorAll<HTMLElement>('[data-wb-part]')) {
         p.toggleAttribute('data-wb-on', e.hasAttribute('data-wb-on') && p.dataset.wbPart === selection.part);
       }
@@ -63,7 +73,7 @@ function bridge(session: string) {
     if (m.type === 'render') {
       const next = new DOMParser().parseFromString(m.html, 'text/html');
       next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
-      const held = (document.activeElement as HTMLElement | null)?.dataset?.wbOccurrence;
+      const held = document.activeElement?.closest<HTMLElement>('[data-wb-occurrence]')?.dataset.wbOccurrence, part = (document.activeElement as HTMLElement | null)?.dataset.wbPart;
       const [x, y] = [scrollX, scrollY], samePage = page === m.page;
       document.querySelectorAll('head [data-wb-site]').forEach(n => n.remove());
       next.querySelectorAll('head style').forEach(n => { n.setAttribute('data-wb-site', ''); document.head.append(n); });
@@ -71,13 +81,13 @@ function bridge(session: string) {
       document.body.replaceChildren(...next.body.childNodes);
       generation = m.generation; page = m.page; names = m.names;
       paint(); scrollTo(samePage ? x : 0, samePage ? y : 0);
-      if (held) all().find(n => n.dataset.wbOccurrence === held)?.focus({ preventScroll: true });
+      if (held) place(all().find(n => n.dataset.wbOccurrence === held), part)?.focus({ preventScroll: true });
     } else if (m.type === 'mode') { mode = m.mode; paint(); }
     else if (m.type === 'select') {
       selection = m; paint();
       const first = chosen()[0];
       if (m.reveal) first?.scrollIntoView({ block: 'center' });
-      if (m.focus) { first?.focus({ preventScroll: true }); if (!first) document.body.focus(); }
+      if (m.focus) { place(first, m.part)?.focus({ preventScroll: true }); if (!first) document.body.focus(); }
     }
   };
   const pick = (target: EventTarget | null) => {
@@ -113,8 +123,8 @@ function bridge(session: string) {
 
 const marks = `#wb-tag{position:absolute;z-index:2147483647;padding:2px 7px;background:#214c91;color:#fff;font:13px/18px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
 [data-wb-mode=edit] [data-wb-occurrence]{cursor:pointer}[data-wb-mode=edit] [data-wb-occurrence]:hover{outline:1px solid #214c91;outline-offset:3px}
-[data-wb-mode=edit] [data-wb-occurrence]:focus-visible{outline:3px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff}
-[data-wb-mode=edit] [data-wb-on]{outline:2px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff,0 0 0 6px #fff}[data-wb-mode=edit] [data-wb-part][data-wb-on]{outline:0;box-shadow:0 3px 0 #214c91}`;
+[data-wb-mode=edit] [data-wb-occurrence]:focus-visible,[data-wb-mode=edit] [data-wb-part]:focus-visible{outline:3px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff}
+[data-wb-mode=edit] [data-wb-on]{outline:2px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff,0 0 0 6px #fff}[data-wb-mode=edit] [data-wb-part][data-wb-on]:not(:focus-visible){outline:0;box-shadow:0 3px 0 #214c91}`;
 
 // Some bundlers wrap named functions in a `__name` helper, which would not exist inside the frame.
 /** An empty page that waits for renders. The site’s own scripts never run in it and it can’t load anything remote. Its document never listens for window messages. */

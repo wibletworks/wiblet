@@ -81,7 +81,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
       shown.current = { generation, occurrences: r.occurrences };
-      send({ type: 'render', generation, page: key, html: r.html, names: Object.fromEntries(r.occurrences.map(o => [o.id, latest.current.nameFields(o.fieldIds)])) });
+      send({ type: 'render', generation, page: key, html: r.html, names: Object.fromEntries(r.occurrences.map(o => [o.id, Object.fromEntries(o.fieldIds.map(f => [f, latest.current.nameFields([f])]))])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, p.adapter, p.recordId, p.path, source, wanted]);
