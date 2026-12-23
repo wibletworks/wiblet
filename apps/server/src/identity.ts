@@ -1,4 +1,5 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { verifyPassword } from 'better-auth/crypto';
 import { getMigrations } from 'better-auth/db/migration';
 import type { Pool } from 'pg';
 
@@ -55,7 +56,10 @@ export async function createIdentityTables(pool: Pool, secret: string): Promise<
 
 /** Setup only: there is no sign-up over HTTP. Returns the person's stable ID, which grants name. */
 export async function addPerson(pool: Pool, secret: string, person: { name: string; email: string; password: string }): Promise<string> {
-  const known = await pool.query('SELECT id FROM "user" WHERE email = $1', [person.email]);
-  if (known.rows[0]) return known.rows[0].id;
+  const [known] = (await pool.query(`SELECT u.id, a.password FROM "user" u LEFT JOIN account a ON a."userId" = u.id AND a."providerId" = 'credential' WHERE u.email = $1`, [person.email])).rows;
+  if (known) {
+    if (known.password && await verifyPassword({ hash: known.password, password: person.password })) return known.id;
+    throw new Error('That person already exists with another password. Nothing was changed.');
+  }
   return (await betterAuth(options(pool, 'http://127.0.0.1', secret, true)).api.signUpEmail({ body: person })).user.id;
 }

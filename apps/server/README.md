@@ -20,7 +20,9 @@ Stop with Ctrl+C. That also stops the database and keeps its contents, so a draf
 
 | It says | Do this |
 | --- | --- |
-| `Command failed: docker compose …` | Docker is not running, or the image is not loaded. Nothing pulls it for you. |
+| `Command failed: docker compose …` | Docker is not running, the image is not loaded, or another program has the database port saved in `state.json`. Nothing pulls the image for you. |
+| `That person already exists with another password` | `fixture-login.json` was lost or changed. Put it back. There is no reset. |
+| `The database may still be running` | Stop it yourself, as above. |
 | `listen EADDRINUSE …` | Another program has the port. Set `PORT`. |
 | `This checkout has no connected Workbench yet` | `apps/admin/connected/main.tsx` is missing. The API still works. |
 
@@ -30,7 +32,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address |
+| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
 | `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
 | `POST /api/auth/sign-out` | `200` once the session is gone |
 | `GET /api/draft` | The admin's `ReadResult` for the one exhibition |
@@ -46,6 +48,7 @@ Draft results are always `200`, including `denied`. See [what each means](../../
 | Status | Meaning | The client should |
 | --- | --- | --- |
 | `401` `signed-out` | The session ended or never existed | Clear the screen and ask for sign-in |
+| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a save not sent as JSON, or an unknown path | Nothing. The Workbench never sends these. |
 | `403` | Wrong host name or another site's page | Nothing. This is not a person's request. |
 | `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
 
@@ -98,4 +101,5 @@ It does not cover power loss, other browsers, screen readers, or whether someone
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **One person, one site, one exhibition.** Releases have no server, so nothing here can publish.
+- **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

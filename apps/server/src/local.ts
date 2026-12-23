@@ -57,9 +57,11 @@ async function main(command: string | undefined) {
   const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });
   console.log(`Local Workbench: ${running.origin}/workbench/\n${running.workbench ? '' : 'This checkout has no connected Workbench entry yet, so only the API answers.\n'}Stop with Ctrl+C. Drafts are kept.`);
   let stopping = false;
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
     if (stopping) return; stopping = true;
-    void running.stop().finally(() => { compose(state, 'stop', 'db'); process.exit(0); });
+    void running.stop().then(() => compose(state, 'stop', 'db')).then(() => process.exit(0), () => {
+      console.error('The database may still be running.'); process.exit(1);
+    });
   });
 }
 

@@ -161,6 +161,12 @@ test('a sign-in the database cannot finish is unavailable, and the log names onl
   } finally { await admin.query('DROP FUNCTION identity.break CASCADE'); }
 });
 
+test('the fixture command refuses to promise a login that does not work', async () => {
+  await addFixture(database, state.secret, login);
+  await assert.rejects(addFixture(database, state.secret, { ...login, password: 'y'.repeat(32) }), /another password/);
+  assert.equal((await signIn(login)).status, 200);
+});
+
 test('another site or host name cannot use the session', async () => {
   const cookie = await cookieFor(login), body = { draftId: DRAFT, operationId: 'csrf', baseRevision: 1, body: blank };
   for (const headers of [{ origin: 'http://127.0.0.1:1' }, { origin: 'null' }, { origin: null }, { host: 'evil.test' }, { host: 'localhost' }, { 'sec-fetch-site': 'same-site' }] as object[]) {
