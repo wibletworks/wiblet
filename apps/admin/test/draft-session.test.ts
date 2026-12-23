@@ -757,3 +757,97 @@ test('pressing Save again twice doesn’t repeat what the first press had refuse
   assert.equal(timers.size, 0);
   assert.equal(session.get().body.opens, '2027-02-12');
 });
+
+for (const waiting of ['still out', 'unanswered'] as const) test(`access lost while a save is ${waiting} is noticed, and its late reply changes nothing`, async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const { session, tick, settle, timers } = await opened(h.gateway, store);
+  session.edit('opens', '2027-02-12'); session.edit('summary', 'Secret.'); await tick();
+  if (waiting === 'unanswered') { h.calls[0]!.lose(); await settle(); assert.equal(session.get().phase, 'unconfirmed'); }
+  lock(db, { hidden: ['summary'] });
+  await session.refresh();
+  assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Secret|Pencil/);
+  assert.deepEqual(session.get().withdrawn, ['summary']);
+  assert.equal(session.get().body.opens, '2027-02-12');
+  assert.equal(session.get().phase, 'held', 'whether it arrived isn’t known');
+  assert.equal(timers.size, 0, 'the request names a hidden field, so it isn’t repeated');
+  // It had arrived after all.
+  await db.as('ana').save({ draftId: 'tides', operationId: 'late', baseRevision: 0, body: { ...start, opens: '2027-02-12' } });
+  if (waiting === 'still out') { await h.calls[0]!.reply(); await settle(); assert.equal(session.get().phase, 'held'); }
+  await session.refresh();
+  assert.equal(session.get().phase, 'saved', 'the draft shows it did');
+  assert.equal(h.calls.length, 1);
+  session.edit('opens', '2027-02-13'); await tick();
+  db.access = 'none';
+  await session.refresh();
+  assert.equal(session.get().phase, 'denied');
+  assert.equal(store.value, null);
+});
+
+test('a read during a save that hides nothing leaves the save alone', async () => {
+  const db = drafts();
+  const h = held(db.as('jo'));
+  const { session, tick, settle } = await opened(h.gateway);
+  session.edit('opens', '2027-02-12'); await tick();
+  await session.refresh();
+  assert.equal(session.get().phase, 'saving');
+  await h.calls[0]!.reply(); await settle();
+  assert.equal(session.get().phase, 'saved');
+});
+
+test('a read started by Check again also notices a hidden field when a save has begun meanwhile', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const { gateway, reads, now } = slowReads(h.gateway);
+  const { session, tick } = await opened(gateway, store);
+  session.edit('opens', '2027-02-12');
+  lock(db, { locked: ['opens'] }); await session.refresh();
+  lock(db, { locked: ['opens'], hidden: ['summary'] });
+  now.slow = true;
+  session.retry(); await breath();
+  session.edit('cover', 'b.svg'); await tick();
+  assert.equal(session.get().phase, 'saving');
+  await reads[0]!();
+  assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Pencil/);
+  assert.equal(h.calls.length, 1, 'and the request that names it isn’t followed by another');
+});
+
+test('the read after a refused save still counts when another save has begun', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const { gateway, reads, now } = slowReads(h.gateway);
+  const { session, tick } = await opened(gateway, store);
+  session.edit('opens', '2027-02-12'); await tick();
+  lock(db, { locked: ['opens'], hidden: ['summary'] });
+  now.slow = true;
+  await h.calls[0]!.reply(); await breath();
+  session.discard('opens');
+  session.edit('cover', 'b.svg'); await tick();
+  assert.equal(session.get().phase, 'saving');
+  await reads[0]!();
+  assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Pencil/);
+});
+
+test('the read after a stale save still counts when another read has ended that save', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const { gateway, reads, now } = slowReads(h.gateway);
+  const { session, tick } = await opened(gateway, store);
+  session.edit('opens', '2027-02-12'); await tick();
+  await db.as('ana').save({ draftId: 'tides', operationId: 'a', baseRevision: 0, body: { ...start, cover: 'c.svg' } });
+  now.slow = true;
+  lock(db, { hidden: ['closes'] });
+  void session.refresh(); await breath();
+  lock(db, {}); // For a moment, so this save is stale rather than refused.
+  const reply = h.calls[0]!.reply();
+  lock(db, { hidden: ['closes', 'summary'] });
+  await reply; await breath();
+  await reads[0]!();
+  assert.doesNotMatch(JSON.stringify(session.get()), /2027-04-04/, 'the first read ended the save');
+  await reads[1]!();
+  assert.doesNotMatch(JSON.stringify(session.get()) + store.value, /Pencil/);
+});
