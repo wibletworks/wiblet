@@ -48,3 +48,48 @@ export interface RecoveryStore {
   store(draftId: string, value: string): void;
   clear(draftId: string): void;
 }
+
+interface FieldBase { id: string; label: string; help?: string }
+export type Field =
+  | (FieldBase & { type: 'text'; display?: 'title' })
+  | (FieldBase & { type: 'long-text' })
+  | (FieldBase & { type: 'date'; notBefore?: string })
+  | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
+  /** Value is `{ asset, alt }`. The placement owns its alt text; the asset is shared. */
+  | (FieldBase & { type: 'image'; options: { value: string; label: string; src: string }[] });
+
+export interface RecordSchema {
+  /** What one of these is called, such as “Exhibition”. */
+  label: string;
+  titleField: string;
+  fields: Field[];
+}
+
+/** One rendered appearance of one or more fields. Text and position never identify a field. */
+export interface Occurrence { id: string; fieldIds: string[] }
+export interface RenderedPage {
+  /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`. */
+  html: string;
+  occurrences: Occurrence[];
+}
+export interface PageLink { path: string; label: string }
+export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; destinationId: string };
+
+export interface PreviewAdapter {
+  /** Pages this record can appear on. The first is its own page. Empty when it has none. */
+  pages(recordId: string): PageLink[];
+  render(request: { recordId: string; path: string; source: PreviewSource }): Promise<RenderedPage>;
+  /** Pages that actually show this field in the given draft. */
+  showing(request: { recordId: string; fieldId: string; body: Body }): Promise<PageLink[]>;
+}
+
+/** What one destination serves now, read from the destination rather than from the draft. */
+export interface Served {
+  destination: { id: string; label: string; url: string };
+  releaseId: string;
+  activatedAt: string;
+  /** Whether the served pages were read back and matched the approved copy. */
+  check: 'matched' | 'failed' | 'unknown';
+  body: Body;
+}
+export interface PublishedGateway { served(recordId: string): Promise<Served[]> }

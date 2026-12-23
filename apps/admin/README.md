@@ -52,3 +52,17 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 ## Wording draft state
 
 [`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
+
+## Previewing the site
+
+The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. Never identify a field by its text or position. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.
+
+**The integration must:**
+
+- Use the renderer that serves visitors, and leave the marks out of public output. The preview must otherwise be the same HTML.
+- Return only occurrences the person may see and edit. The admin ignores anything not in the list.
+- Render a draft from the body it is given, and a served page from the destination’s own release.
+
+[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no network. The site’s scripts, embedded frames, forms and redirects don’t run. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
+
+The frame can only say what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. If the frame loads anything else, the admin replaces it.
