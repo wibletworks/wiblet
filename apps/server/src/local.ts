@@ -44,7 +44,8 @@ export function fixtureLogin(dir: string): { email: string; password: string } {
 
 async function main(command: string | undefined) {
   if (command !== 'start' && command !== 'fixture') throw new Error('use start or fixture');
-  const dir = fileURLToPath(new URL('../../../.wiblet-local/', import.meta.url));
+  // The browser check keeps its own copy beside this one.
+  const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}`, import.meta.url));
   const state = await localState(dir);
   startDatabase(state);
   await setUp(state.database, state.secret);

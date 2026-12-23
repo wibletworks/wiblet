@@ -82,7 +82,15 @@ pnpm typecheck
 pnpm test:server
 ```
 
-The tests send real HTTP to a real server and database. They use their own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. They stop the database when they finish. Run one at a time per checkout. They need Linux, or another system that answers on all of `127.0.0.0/8`.
+`test:server` sends real HTTP to a real server and database. It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
+```
+
+`test:journey` runs the two commands above and uses the real Workbench in Chromium. It is refused with a wrong password, signs in, edits an exhibition and sees it in the preview. Then it stops the server and PostgreSQL, starts both and finds the same draft, first in the same browser and then in a new one at phone width. Last, it signs out. It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+
+It does not cover power loss, other browsers, screen readers, or whether someone new understands the screen.
 
 ## Not done
 

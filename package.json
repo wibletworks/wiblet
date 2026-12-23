@@ -8,6 +8,7 @@
     "local:fixture": "node apps/server/src/local.ts fixture",
     "test": "node --test internal/persistence/*.test.ts",
     "test:server": "node --test apps/server/test/*.test.ts",
+    "test:journey": "node --test apps/server/browser/*.check.ts",
     "typecheck": "apps/server/node_modules/.bin/tsc -p apps/server"
   }
 }
