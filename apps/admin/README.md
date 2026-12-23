@@ -174,13 +174,18 @@ There is no restore yet. To undo a release, correct the field and send that for 
 | `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
 | `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
+| `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 means this server has just the one draft above |
+| `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
+| `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `missing`, not 404 |
 
-- **401 on `/api/draft` means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
+- **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
+- **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. An operation ID in that request would remove this.
+- **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
 - Any other status, no answer in 8 seconds, or a body that isn’t one of those shapes is an unknown outcome. A save is then repeated unchanged, never reported as failed or saved.
 - `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
 - Each read and save also asks who is signed in, because another tab can change the cookie. If it is someone else, this tab closes. A save checks first and a read checks after. The cookie could still change between the check and the save, so the server’s record of who saved is the one that counts. Allow for these requests in any rate limit.
 
-Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<draft>:`. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
+Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition>:<draft>:`, so clearing one exhibition leaves the others. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
 
 ### Serve it
 

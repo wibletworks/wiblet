@@ -26,8 +26,8 @@ const here = () => ({ session: {}, user: jo });
 function linked(answers: Parameters<typeof wire>[0], kept = storage(), person = jo) {
   const w = wire({ 'GET /api/auth/get-session': here, 'GET /api/draft': () => ({ status: 'ok', draft }), 'POST /api/draft': () => ({ status: 'saved', revision: 4 }), ...answers });
   const ended: unknown[] = [];
-  const link = connect({ person, recordId: 'tides', send: w.send, storage: kept, onEnd: (why, left) => ended.push([why, left]) });
-  return { ...w, link, kept, ended };
+  const whole = connect({ person, send: w.send, storage: kept, onEnd: (why, left) => ended.push([why, left]) });
+  return { ...w, whole, link: { ...whole, ...whole.open(null, 'tides') }, kept, ended };
 }
 const request = { draftId: 'tides', operationId: 'op-1', baseRevision: 3, body: { title: 'Tide' } };
 
@@ -165,4 +165,75 @@ test('a draft session over the connection reopens unsent work and settles the sa
   const two = run(); await two.session.open(); await settle();
   assert.equal(seen.length, 2);
   assert.deepEqual(seen[1], seen[0], 'the same operation, base and value');
+});
+
+const entries = [{ id: 'e-1', title: 'Tides' }, { id: 'e-2', title: '' }];
+
+test('the list holds what the server names, and an older server has none', async () => {
+  const list = (a: unknown) => linked({ 'GET /api/exhibitions': () => a }).whole.entries();
+  assert.deepEqual(await list({ entries: [{ ...entries[0], extra: 1 }, entries[1]] }), entries);
+  assert.deepEqual(await list({ entries: [] }), []);
+  assert.equal(await list(404), null, 'only the single draft is there');
+  for (const odd of [503, null, [], { entries: null }, { entries: [{ id: 'e-1' }] }, { entries: [{ id: '../draft', title: 'x' }] }, { entries: [entries[0], entries[0]] }])
+    await assert.rejects(list(odd), JSON.stringify(odd));
+  const gone = linked({ 'GET /api/exhibitions': () => 401 });
+  await assert.rejects(gone.whole.entries());
+  assert.deepEqual(gone.ended, [['expired', 'none']]);
+});
+
+test('a list answered for someone else is never used', async () => {
+  let user = jo;
+  const { whole, ended } = linked({ 'GET /api/auth/get-session': () => ({ user }), 'GET /api/exhibitions': () => { user = { ...jo, id: 'u-kit' }; return { entries }; } });
+  await assert.rejects(whole.entries());
+  assert.deepEqual(ended, [['changed', 'none']]);
+});
+
+test('creating sends a title once and never guesses that it worked', async () => {
+  const make = (a: unknown) => { const l = linked({ 'POST /api/exhibitions': () => a }); return { ...l, done: l.whole.create('Low water') }; };
+  const made = make({ id: 'e-3', title: 'Low water' });
+  assert.deepEqual(await made.done, { status: 'created', entry: { id: 'e-3', title: 'Low water' } });
+  assert.deepEqual(made.calls.filter(c => c.method === 'POST').map(c => [c.path, c.body]), [['/api/exhibitions', { title: 'Low water' }]]);
+  for (const [a, status] of [[422, 'refused'], [400, 'refused'], [403, 'denied'], [503, 'unknown'], [{}, 'unknown'], [{ id: '', title: 'x' }, 'unknown']] as const) {
+    const l = make(a);
+    assert.deepEqual(await l.done, { status }, JSON.stringify(a));
+    assert.equal(l.calls.filter(c => c.method === 'POST').length, 1, 'and never sends it again');
+  }
+  const gone = make(401);
+  await assert.rejects(gone.done);
+  assert.deepEqual(gone.ended, [['expired', 'none']]);
+});
+
+test('nothing is created as someone else', async () => {
+  const { whole, calls, ended } = linked({ 'GET /api/auth/get-session': () => ({ user: { ...jo, id: 'u-kit' } }), 'POST /api/exhibitions': () => entries[0] });
+  await assert.rejects(whole.create('Low water'));
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  assert.deepEqual(ended, [['changed', 'none']]);
+});
+
+test('each entry has its own address, draft name and kept work', async () => {
+  const draftOf = (id: string) => () => ({ status: 'ok', draft: { ...draft, draftId: `server-${id}` } });
+  const { whole, calls, kept } = linked({ 'GET /api/exhibitions/e-1/draft': draftOf('1'), 'GET /api/exhibitions/e-2/draft': draftOf('2'), 'POST /api/exhibitions/e-2/draft': () => ({ status: 'saved', revision: 4 }) });
+  const one = whole.open('e-1', 'e-1'), two = whole.open('e-2', 'e-2');
+  await one.gateway.read('e-1'); await two.gateway.read('e-2');
+  assert.deepEqual(await two.gateway.save({ ...request, draftId: 'e-2' }), { status: 'saved', revision: 4 });
+  assert.deepEqual(calls.filter(c => c.method === 'POST').map(c => [c.path, c.body.draftId]), [['/api/exhibitions/e-2/draft', 'server-2']]);
+  assert.equal(whole.hasKept(), false);
+  one.recovery.store('e-1', 'one'); two.recovery.store('e-2', 'two');
+  two.recovery.clear('e-2');
+  assert.equal(one.recovery.load('e-1'), 'one', 'clearing one entry leaves the other');
+  assert.equal(two.recovery.load('e-2'), null);
+  assert.equal(whole.hasKept(), true);
+  assert.equal(whole.leave(), 'cleared');
+  assert.equal(kept.length, 0);
+  assert.equal(whole.hasKept(), false);
+});
+
+test('an entry whose access ended before it was read still loses its kept copy', async () => {
+  const kept = storage();
+  const first = linked({ 'GET /api/exhibitions/e-1/draft': () => ({ status: 'ok', draft }) }, kept).whole.open('e-1', 'e-1');
+  await first.gateway.read('e-1'); first.recovery.store('e-1', 'one');
+  const later = linked({ 'GET /api/exhibitions/e-1/draft': () => ({ status: 'denied' }) }, kept).whole.open('e-1', 'e-1');
+  assert.deepEqual(await later.gateway.read('e-1'), { status: 'denied' });
+  later.recovery.clear('e-1');
+  assert.equal(kept.length, 0);
 });
