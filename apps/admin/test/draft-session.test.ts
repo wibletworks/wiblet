@@ -144,6 +144,19 @@ test('choosing the other person’s value writes nothing new', async () => {
   assert.equal(db.edits.get('tides')!.length, 1);
 });
 
+for (const when of ['before it is sent', 'while it is out'] as const) test(`a cover replaced again after mine was chosen, ${when}, asks again and overwrites nothing`, async () => {
+  const db = drafts(), jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));
+  ana.session.edit('cover', { asset: 'river', alt: 'A river' }); await ana.tick();
+  jo.session.edit('cover', { asset: 'red', alt: '' }); await jo.tick(); await jo.tick();
+  jo.session.resolve('cover', 'mine');
+  const newer = { asset: 'lines', alt: 'Newer lines' };
+  ana.session.edit('cover', newer); await ana.tick();
+  if (when === 'before it is sent') await jo.session.refresh();
+  await jo.tick(); await jo.tick();
+  assert.deepEqual(db.current('tides').body.cover, newer);
+  assert.deepEqual([jo.session.get().phase, jo.session.get().conflicts.cover], ['conflict', { mine: { asset: 'red', alt: '' }, theirs: newer, by: 'ana' }]);
+});
+
 test('a conflict that moves again shows the newest value', async () => {
   const db = drafts();
   const jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));

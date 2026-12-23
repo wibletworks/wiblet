@@ -552,10 +552,12 @@ test('two people choosing different artists are both named before either is kept
 });
 
 /** Jo picks another cover with the keyboard while Kit’s different one is being stored. What a screen reader is told is read from the page’s accessibility tree; nobody has listened to it. */
-async function twoCovers() {
+async function twoCovers(phone = false) {
   const at = await arriveWithChoices(), { page, cell } = at, tides = shelf!.get('e-1')!;
   library!['e-1'] = { cover: [lines, red, river], artist: [alex, noor] };
+  if (phone) await page.setViewportSize({ width: 390, height: 844 });
   await at.row('Tides').click(); await at.heading('Tides'); await at.draws(lines);
+  if (phone) await page.getByRole('button', { name: /Show fields/ }).click();
   let n = 0;
   const kit = async (cover: object) => { const now = tides.current('e-1'); const said = await tides.as('Kit').save({ draftId: 'e-1', operationId: `kit-${++n}`, baseRevision: now.revision, body: { ...now.body, cover } as any }); assert.equal(said.status, 'saved'); };
   const both = page.getByRole('group', { name: 'Two values for Cover image' });
@@ -586,6 +588,16 @@ for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once 
   assert.deepEqual([cover().asset, await pick.inputValue()], keep === 'mine' ? [red.value, red.value] : [river.value, river.value]);
   assert.equal(await focusAt(), 'SELECT in cover');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('two covers fit a phone, and are settled there by keyboard', async () => {
+  const { page, both, race, focusAt, cover, context } = await twoCovers(true);
+  await race(); assert.equal(await focusAt(), 'Two values for Cover image'); await shot(page, 'cover-conflict-phone');
+  for (const b of await both.getByRole('button').all()) { const r = await b.boundingBox(); assert.ok(r && r.height >= 44 && r.x >= 0 && r.x + r.width <= 390, JSON.stringify(r)); }
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+  assert.equal(await focusAt(), 'SELECT in cover');
+  await page.waitForTimeout(700); await saved(page); assert.equal(cover().asset, red.value);
   await context.close();
 });
 
