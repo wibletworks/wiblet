@@ -42,6 +42,19 @@ SELECT * FROM load_draft('north', 'home', 'ed'); -- 1 | {"title": "Open day"}
 - `load_draft` returns the granted fields only. It gives no row when the actor may read nothing, and does not say whether the draft exists.
 - It does not mark that something was withheld. The revision number counts every edit, so a reader can tell that some field changed, but not which.
 
+`save_draft(site, name, actor, operation, base, body)` saves on the same terms. Send every field the actor can read, with their changes:
+
+| The body | Result |
+| --- | --- |
+| Changes fields with a `save` grant | Saved. Fields the actor cannot read are kept as they are. |
+| Repeats a field that may be read but not saved | Allowed while the value is unchanged. Changing or adding it is `denied`. |
+| Names a field the actor cannot read | `denied`, whether the value is right, wrong or absent from the draft. This holds even with a `save` grant, so saving a field needs both grants. |
+| Leaves out a readable field that has a value | `stale`, nothing written. The sender's view is out of date, perhaps because access was just widened. Read again and retry. |
+
+Leaving a field out never deletes it. Send `null` to clear one.
+
+A retry is checked against current grants before its receipt. It is `denied` if the actor can no longer read every field it named, or no longer save every field it changed. Otherwise it returns the original revision, even if the actor has gained fields since. `edit_requests` records which fields each request named, because the stored body also holds fields the sender never saw. Do not prune it.
+
 `granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, delegation from a person to an agent, and a record of who granted what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these. Until delegation exists, give an agent its own narrow rows.

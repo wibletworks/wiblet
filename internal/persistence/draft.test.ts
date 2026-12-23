@@ -314,6 +314,92 @@ test('the database refuses a grant that is vague or points nowhere', () => {
   assert.throws(() => allow('ed', 'grant-north', 'home', 'read', ['NULL']), /null value/);
 });
 
+const store = (site: string, name: string, actor: string, op: string, base: number, body: Body) =>
+  sql(`SELECT save_draft('${site}','${name}','${actor}','${op}',${base},'${JSON.stringify(body)}')`);
+
+test('a save changes granted fields and keeps every other field intact', () => {
+  const id = sql("SELECT create_draft('save-north','home')");
+  const latest = () => JSON.parse(sql(`SELECT body FROM read_draft('${id}')`));
+  sql(`SELECT save_edit('${id}','owner','seed',0,'{"title":"Old","opens":"2027-02-12","fee":"SECRET"}')`);
+  allow('ed', 'save-north', 'home', 'read', ['title', 'opens', 'note']);
+  allow('ed', 'save-north', 'home', 'save', ['title', 'note', 'fee']);
+  const ed = (op: string, base: number, body: Body) => store('save-north', 'home', 'ed', op, base, body);
+
+  // The withheld fee is neither sent nor lost.
+  assert.equal(ed('a', 1, { title: 'New', opens: '2027-02-12' }), '2');
+  assert.deepEqual(latest(), { title: 'New', opens: '2027-02-12', fee: 'SECRET' });
+  // Readable but not savable: unchanged is fine, changed is not. An addition counts as a change.
+  assert.equal(ed('b', 2, { title: 'New', opens: '2027-03-01' }), 'denied');
+  // Naming a withheld field is refused alike for the right value, a wrong one and a field that is not there,
+  // even with a grant to save it. Otherwise the reply would confirm a guess.
+  for (const extra of [{ fee: 'SECRET' }, { fee: 'guess' }, { fee: null }, { imaginary: 1 }]) {
+    assert.equal(ed('c', 2, { title: 'New', opens: '2027-02-12', ...extra }), 'denied');
+    assert.equal(ed('a', 1, { title: 'New', opens: '2027-02-12', ...extra }), 'denied');
+  }
+  // Leaving out a readable field never deletes it. Clear a field by sending null.
+  assert.equal(ed('d', 2, { title: 'Newer' }), 'stale');
+  assert.equal(ed('d', 2, { title: null, opens: '2027-02-12', note: 'added' }), '3');
+  assert.deepEqual(latest(), { title: null, opens: '2027-02-12', note: 'added', fee: 'SECRET' });
+
+  // A change to a withheld field still moves the revision, and the next save builds on it.
+  sql(`SELECT save_edit('${id}','owner','fee',3,'{"title":null,"opens":"2027-02-12","note":"added","fee":"RAISED"}')`);
+  assert.equal(ed('e', 3, { title: 'Late', opens: '2027-02-12', note: 'added' }), 'stale');
+  assert.equal(ed('e', 4, { title: 'Late', opens: '2027-02-12', note: 'added' }), '5');
+  assert.equal(latest().fee, 'RAISED');
+  assert.equal(ed('f', 5, 7 as never), 'invalid');
+  assert.equal(ed('', 5, {}), 'invalid');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '5');
+});
+
+test('a retry needs the same current grants and settles by what was sent', () => {
+  const id = sql("SELECT create_draft('retry-north','home')");
+  sql(`SELECT save_edit('${id}','owner','seed',0,'{"title":"Old","fee":"SECRET"}')`);
+  allow('ed', 'retry-north', 'home', 'read', ['title', 'note']);
+  allow('ed', 'retry-north', 'home', 'save', ['title', 'note']);
+  const ed = (op: string, base: number, body: Body) => store('retry-north', 'home', 'ed', op, base, body);
+  assert.equal(ed('a', 1, { title: 'New', note: 'x' }), '2');
+  assert.equal(ed('b', 2, { title: 'Newest', note: 'x' }), '3');
+  assert.equal(ed('a', 1, { note: 'x', title: 'New' }), '2');
+  // Different intent, including one that only sends less.
+  for (const body of [{ title: 'New' }, { title: 'New', note: 'y' }] as Body[]) assert.equal(ed('a', 1, body), 'mismatch');
+  assert.equal(ed('a', 2, { title: 'New', note: 'x' }), 'mismatch');
+
+  // Gaining a field must not turn an old retry into something else, nor a stale screen into a deletion.
+  allow('ed', 'retry-north', 'home', 'read', ['fee']);
+  allow('ed', 'retry-north', 'home', 'save', ['fee']);
+  assert.equal(ed('a', 1, { title: 'New', note: 'x' }), '2');
+  assert.equal(ed('c', 3, { title: 'Next', note: 'x' }), 'stale');
+  assert.match(sql(`SELECT body FROM read_draft('${id}')`), /SECRET/);
+
+  // Losing the right to a field the attempt changed, or to see one it named, ends the retry.
+  sql("DELETE FROM draft_grants WHERE actor='ed' AND action='save' AND field='note'");
+  assert.equal(ed('a', 1, { title: 'New', note: 'x' }), 'denied');
+  assert.equal(ed('b', 2, { title: 'Newest', note: 'x' }), '3'); // b did not change the note
+  sql("DELETE FROM draft_grants WHERE actor='ed' AND action='read' AND field='note'");
+  assert.equal(ed('b', 2, { title: 'Newest', note: 'x' }), 'denied');
+  sql("DELETE FROM draft_grants WHERE actor='ed' AND action='save'");
+  assert.equal(ed('b', 2, { title: 'Newest' }), 'denied');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
+});
+
+test('a grant that expires while a save waits stops that save', { timeout: 40000 }, async t => {
+  const id = sql("SELECT create_draft('expire-north','home')");
+  allow('ed', 'expire-north', 'home', 'read', ['title']);
+  const holder = openSession(t);
+  const saver = openSession(t);
+  const holderPid = await holder.ask('SELECT pg_backend_pid()');
+  const saverPid = await saver.ask('SELECT pg_backend_pid()');
+  await holder.ask(`BEGIN; SELECT id FROM drafts WHERE id='${id}' FOR UPDATE`);
+  allow('ed', 'expire-north', 'home', 'save', ['title'], "clock_timestamp() + interval '1 second'");
+  const saving = saver.ask(`SELECT save_draft('expire-north','home','ed','a',0,'{"title":"x"}')`);
+  saving.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(saverPid, holderPid);
+  sql("SELECT pg_sleep_until((SELECT expires_at FROM draft_grants WHERE site='expire-north' AND action='save'))");
+  await holder.ask("COMMIT; SELECT 'done'");
+  assert.equal(await saving, 'denied');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
+});
+
 // Synthetic stand-in for the host. Real grants, site mapping and a database driver are not decided here.
 function host(t: TestContext): Host {
   return {

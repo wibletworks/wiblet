@@ -137,6 +137,72 @@ RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path 
   CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
   WHERE cardinality(may.fields) > 0;
 $fn$;
+
+-- Which fields a save_draft request named. Its edit row also holds fields the sender could not see.
+CREATE TABLE IF NOT EXISTS %1$I.edit_requests (
+  draft text NOT NULL,
+  revision bigint NOT NULL,
+  fields text[] NOT NULL,
+  PRIMARY KEY (draft, revision),
+  FOREIGN KEY (draft, revision) REFERENCES %1$I.edits(draft, revision)
+);
+
+-- The body is everything the actor can see, with their changes. What they cannot see is kept.
+CREATE OR REPLACE FUNCTION %1$I.save_draft(place text, label text, who text, attempt text, base bigint, value jsonb)
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  target text;
+  readable text[];
+  savable text[];
+  named text[];
+  prior record;
+  latest bigint;
+  current jsonb;
+  reply text;
+BEGIN
+  IF who IS NULL OR who = '' OR attempt IS NULL OR attempt = '' OR base IS NULL
+     OR value IS NULL OR jsonb_typeof(value) <> 'object' THEN
+    RETURN 'invalid';
+  END IF;
+  -- Refuse before touching the draft, or the time taken would show that it exists.
+  IF cardinality(%1$I.granted_fields(place, label, who, 'save')) = 0 THEN RETURN 'denied'; END IF;
+  SELECT m.draft INTO STRICT target FROM %1$I.site_drafts m WHERE m.site = place AND m.name = label;
+  PERFORM 1 FROM %1$I.drafts WHERE id = target FOR UPDATE;
+
+  -- Ask again. Grants may have gone while this waited for the lock.
+  readable := %1$I.granted_fields(place, label, who, 'read');
+  savable := %1$I.granted_fields(place, label, who, 'save');
+  named := ARRAY(SELECT jsonb_object_keys(value));
+  -- One answer for any field out of sight, present or not, so a guess learns nothing.
+  IF cardinality(savable) = 0 OR NOT named <@ readable THEN RETURN 'denied'; END IF;
+
+  SELECT e.revision, e.body, q.fields INTO prior
+    FROM %1$I.edits e LEFT JOIN %1$I.edit_requests q ON q.draft = e.draft AND q.revision = e.revision
+    WHERE e.draft = target AND e.actor = who AND e.operation = attempt;
+  IF FOUND THEN
+    -- No recorded fields: the edit came through save_edit, which takes the whole body.
+    IF prior.revision - 1 <> base OR value <> (
+      SELECT coalesce(jsonb_object_agg(f.key, f.value), '{}') FROM jsonb_each(prior.body) f
+      WHERE prior.fields IS NULL OR f.key = ANY (prior.fields)) THEN RETURN 'mismatch'; END IF;
+    SELECT e.body INTO current FROM %1$I.edits e WHERE e.draft = target AND e.revision = base;
+  ELSE
+    SELECT e.revision, e.body INTO latest, current FROM %1$I.edits e
+      WHERE e.draft = target ORDER BY e.revision DESC LIMIT 1;
+    -- A visible field left out means the sender's view is old, perhaps from before a grant. Never delete it.
+    IF coalesce(latest, 0) <> base OR EXISTS (
+      SELECT FROM jsonb_object_keys(current) k WHERE k = ANY (readable) AND k <> ALL (named)) THEN RETURN 'stale'; END IF;
+  END IF;
+
+  current := coalesce(current, '{}');
+  IF EXISTS (SELECT FROM jsonb_each(value) f WHERE f.value IS DISTINCT FROM current -> f.key AND f.key <> ALL (savable)) THEN
+    RETURN 'denied';
+  END IF;
+  IF prior.revision IS NOT NULL THEN RETURN prior.revision::text; END IF;
+  reply := %1$I.save_edit(target, who, attempt, base, current || value);
+  INSERT INTO %1$I.edit_requests (draft, revision, fields) VALUES (target, reply::bigint, named);
+  RETURN reply;
+END;
+$fn$;
 $sql$, home);
 END;
 $setup$;
