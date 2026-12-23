@@ -1,0 +1,9 @@
+# MCP stdio boundary
+
+`stdio.ts` implements a small line-delimited JSON-RPC MCP server for initialization, tool discovery, ping and the stable `core_entry_set_field_v1` tool name. The tool contract accepts one scalar value, a draft ID, base revision and operation ID; it rejects additional properties such as caller supplied actor or authority.
+
+The adapter currently returns `authority-unavailable` for every invocation. The server has no trusted MCP identity or delegation binding: its HTTP identity comes from a human session cookie, which must not be reused by an external agent. The public `draftGateway(host, actor, site)` already enforces current field grants, stale revisions, restricted links and scoped target access, but no server-owned MCP integration can bind an external principal to its own `Host`, actor and site. Wiring a fabricated actor, a supplied authority field or a human cookie would bypass the intended identity boundary.
+
+To complete backend integration, provide a server-owned workload identity verifier that establishes an actor and allowed site, checks expiration/revocation on each invocation, and obtains a least-privilege `Host` from the existing persistence service. Then construct `draftGateway` with those trusted values and call its `read` and `save` methods in one scoped operation. Keep the scalar merge logic in the adapter minimal: read the permitted body, preserve its other visible fields, change exactly the named scalar, and save with the requested base revision and operation ID. A result from the current protocol test proves JSON-RPC transport and fail-closed behavior only; it is not G1A MCP editing acceptance.
+
+Run the synthetic protocol test with `node --test apps/server/test/mcp/stdio.test.ts`. No real identity, database grant or persistence-policy acceptance is claimed.
