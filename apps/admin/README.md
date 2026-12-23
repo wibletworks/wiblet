@@ -49,6 +49,8 @@ A field waiting for a choice is sent with the stored value, so other fields can 
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
 
+**What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
+
 ## Wording draft state
 
 [`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
