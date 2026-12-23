@@ -82,7 +82,7 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
 
-The limited draft login can still read a whole draft if server code asks for it directly, so all code must go through `draftGateway`.
+The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor.
 
 ## Libraries
 
