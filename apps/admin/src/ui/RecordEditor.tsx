@@ -187,7 +187,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </header>}
             <div className="wb-scroll">
               <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
-                lists={lists} onReadLists={() => void choices?.read()}
+                lists={lists} onReadList={id => void choices?.read(id)}
                 current={current} only={group}
                 onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
                 onLeave={leave} onReturn={go} onReview={p.onReview}
