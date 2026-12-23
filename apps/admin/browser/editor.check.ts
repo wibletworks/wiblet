@@ -277,12 +277,14 @@ test('a perfect copy of the preview’s message is refused from any other window
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
   await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
   await page.waitForFunction((was: string) => ![...document.querySelectorAll('button')].some(b => b.innerText === was), before);
-  // Right window and session, but an older page.
+  // The right window, with one thing wrong at a time.
   await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
   await title.focus();
-  await inner.evaluate((m: object) => parent.postMessage(m, '*'), { ...real, generation: real.generation - 1 });
-  await page.waitForTimeout(100);
-  assert.equal(await focused(page), 'title');
+  for (const wrong of [{ generation: real.generation - 1 }, { session: crypto.randomUUID() }, { occurrence: 'dates:nowhere' }]) {
+    await inner.evaluate((m: object) => parent.postMessage(m, '*'), { ...real, ...wrong });
+    await page.waitForTimeout(100);
+    assert.equal(await focused(page), 'title', Object.keys(wrong)[0]);
+  }
   await close();
 });
 
