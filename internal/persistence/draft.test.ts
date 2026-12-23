@@ -280,7 +280,11 @@ test('the gateway acts only within the actor, site and action granted', { timeou
   grant('gw-ana', 'north', 'home', 'north-home', 'read');
   grant('gw-bo', 'south', 'home', 'south-home', 'read', 'save');
   const h = host(t);
-  const jo = draftGateway(h, 'gw-jo', 'north');
+  const statements = new Set<string>();
+  const jo = draftGateway({ ...h, transact: run => h.transact(value => run((statement, values) => {
+    if (statement.includes('_edit(') || statement.includes('_draft(')) statements.add(statement);
+    return value(statement, values);
+  })) }, 'gw-jo', 'north');
   const denied = { status: 'denied' };
 
   assert.deepEqual(await jo.read('home'), { status: 'ok', draft: { draftId: 'home', revision: 0, body: {} } });
@@ -288,6 +292,9 @@ test('the gateway acts only within the actor, site and action granted', { timeou
   const claimed = { ...edit('a', 0, { v: 'private' }), actor: 'gw-bo', site: 'south' };
   assert.deepEqual(await jo.save(claimed), { status: 'saved', revision: 1 });
   assert.equal(sql("SELECT actor, draft FROM edits WHERE operation='a' AND draft LIKE '%-home'"), 'gw-jo|north-home');
+  // Some drivers declare every value as text rather than leaving the type open.
+  assert.equal(statements.size, 2);
+  for (const s of statements) sql(`PREPARE typed(${'text,'.repeat(s.match(/\$\d/g)!.length).slice(0, -1)}) AS ${s}`);
 
   const ana = draftGateway(h, 'gw-ana', 'north');
   assert.deepEqual(await ana.read('home'), { status: 'ok', draft: { draftId: 'home', revision: 1, body: { v: 'private' } } });

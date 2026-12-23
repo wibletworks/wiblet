@@ -51,7 +51,7 @@ export function draftGateway(host: Host, actor: string, site: string) {
         // Before the receipt lookup, so a retry needs the same current access as a new save.
         const stored = await host.access(value, { actor, site, draftId, action: 'save' });
         if (typeof stored !== 'string') return { status: 'denied' };
-        const reply = await value('SELECT save_edit($1, $2, $3, $4, $5)', [stored, actor, ...intent]);
+        const reply = await value('SELECT save_edit($1, $2, $3, $4::bigint, $5::jsonb)', [stored, actor, ...intent]);
         if (reply === 'stale' || reply === 'mismatch' || reply === 'invalid' || reply === 'missing') return { status: reply };
         if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_edit gave an unexpected reply');
         return { status: 'saved', revision: Number(reply) };

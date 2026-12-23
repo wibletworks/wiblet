@@ -43,7 +43,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 
 This is not yet a working permission system. The `host` must supply two parts, and only synthetic versions exist, in `draft.test.ts`:
 
-- `transact` runs the work in one `READ COMMITTED` transaction with bound values. It resolves only after `COMMIT` is confirmed.
+- `transact` runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. It resolves only after `COMMIT` is confirmed.
 - `access` returns the stored draft ID for this actor, site, draft and action, or null. It runs inside that transaction and must lock what it relied on until the end, so a revocation takes effect before or after a save, never during it.
 
 Nothing reaches a draft until `access` gives its stored ID. Where grants live, how a site's draft maps to a stored ID and which database driver to use are open decisions. The test's `test_grants` table is not a proposal for them.
