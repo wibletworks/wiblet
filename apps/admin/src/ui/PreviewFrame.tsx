@@ -64,19 +64,20 @@ export function PreviewFrame(p: PreviewFrameProps) {
     return () => removeEventListener('message', hear);
   }, [session]);
 
-  const wanted = p.source.kind === 'draft' ? 'draft' : `served:${p.source.destinationId}`;
+  const { source } = p;
+  const wanted = source.kind === 'draft' ? 'draft' : source.kind === 'served' ? `served:${source.destinationId}` : `${source.candidateId}:${source.side}`;
   useEffect(() => {
     if (!ready) return;
     const generation = ++asked.current;
     const key = `${p.recordId} ${p.path} ${wanted}`;
-    p.adapter.render({ recordId: p.recordId, path: p.path, source: p.source }).then(r => {
+    p.adapter.render({ recordId: p.recordId, path: p.path, source }).then(r => {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
       shown.current = { generation, occurrences: r.occurrences };
       send({ type: 'render', generation, page: key, html: r.html });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
-  }, [ready, send, p.adapter, p.recordId, p.path, p.source, wanted]);
+  }, [ready, send, p.adapter, p.recordId, p.path, source, wanted]);
 
   useEffect(() => { if (ready) send({ type: 'mode', mode: p.mode }); }, [ready, send, p.mode]);
 

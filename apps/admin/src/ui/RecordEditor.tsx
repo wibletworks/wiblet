@@ -20,6 +20,7 @@ export interface RecordEditorProps {
   initialView?: 'page' | 'sheet';
   onView?(view: 'page' | 'sheet'): void;
   actions?: React.ReactNode;
+  onReview?(fieldId: string): void;
 }
 
 export function RecordEditor(p: RecordEditorProps) {
@@ -120,7 +121,7 @@ export function RecordEditor(p: RecordEditorProps) {
         {ready && pages.length > 0 && <div className="wb-segment" role="group" aria-label="View">
           {(['page', 'sheet'] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); p.onView?.(v); if (v === 'page') setFields(room === 'beside'); }}>{v === 'page' ? 'Page' : 'Sheet'}</button>)}
         </div>}
-        {ready && p.actions}
+        {ready && p.actions && <div className="wb-wide">{p.actions}</div>}
       </div>
       {status.tone === 'stop' && <div className="wb-strip" role="alert"><p><strong>{status.short}.</strong> {status.detail}</p>
         {status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}</div>}
@@ -165,7 +166,7 @@ export function RecordEditor(p: RecordEditorProps) {
               <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
                 current={current} only={group}
                 onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
-                onLeave={leave} onReturn={go}
+                onLeave={leave} onReturn={go} onReview={p.onReview}
                 onPage={(to, id) => { setPath(to); setView('page'); setPointing({ fieldIds: [id], part: id }); setReveal(r => r + 1); }} />
             </div>
           </section>

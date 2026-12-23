@@ -73,7 +73,9 @@ export interface RenderedPage {
   occurrences: Occurrence[];
 }
 export interface PageLink { path: string; label: string }
-export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; destinationId: string };
+export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; destinationId: string }
+  /** A fixed copy, or the release it was built on. */
+  | { kind: 'candidate'; candidateId: string; side: 'before' | 'after' };
 
 export interface PreviewAdapter {
   /** Pages this record can appear on. The first is its own page. Empty when it has none. */

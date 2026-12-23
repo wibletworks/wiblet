@@ -40,6 +40,8 @@ export interface FieldSheetProps {
   /** Put keyboard focus back in a field whose controls were just replaced. */
   onReturn(fieldId: string): void;
   onPage(path: string, fieldId: string): void;
+  /** Take only this field on to review. Leave out where releases aren’t available. */
+  onReview?: ((fieldId: string) => void) | undefined;
 }
 
 export function FieldSheet(p: FieldSheetProps) {
@@ -169,7 +171,9 @@ function Standing({ field, ...p }: FieldSheetProps & { field: Field }) {
             {pages.map(l => <button key={l.path} type="button" aria-current={l.path === p.path ? 'page' : undefined} onClick={() => p.onPage(l.path, field.id)}>{l.label}</button>)}</div>
         : <p>No page shows this field.</p>)}
       {different && state.phase !== 'read-only' && !state.conflicts[field.id] && (
-        <div className="wb-actions"><button type="button" className="wb-plain" onClick={() => p.session.edit(field.id, first.body[field.id] ?? null)}>Put back what {first.destination.label} serves</button></div>
+        <div className="wb-actions">
+          {p.onReview && <button type="button" className="wb-button" data-main="" disabled={unsaved} onClick={() => p.onReview!(field.id)}>Review just this change</button>}
+          <button type="button" className="wb-plain" onClick={() => p.session.edit(field.id, first.body[field.id] ?? null)}>Put back what {first.destination.label} serves</button></div>
       )}
     </div>
   );
