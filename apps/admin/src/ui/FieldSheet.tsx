@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Body, Field, Json, PageLink, PreviewAdapter, RecordSchema, Served } from '../contracts.ts';
-import { choiceNote, namedBy, offered, type ChoiceState } from '../choice-lists.ts';
+import { choiceNote, namedBy, type ChoiceState } from '../choice-lists.ts';
 import { formatDate, isDate } from '../dates.ts';
 import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
@@ -22,7 +22,7 @@ export function showValue(field: Field, value: Json | undefined): string {
 export function draftWarning(field: Field, body: Body, schema: RecordSchema): string | null {
   if (field.type === 'image') {
     const v = body[field.id] as { asset?: string; alt?: string } | null | undefined;
-    return v?.asset && !v.alt ? 'Describe this image for people who can’t see it.' : null;
+    return !v?.alt && field.options.some(o => o.value === v?.asset) ? 'Describe this image for people who can’t see it.' : null;
   }
   if (field.type !== 'date' || !field.notBefore) return null;
   const [a, b] = [body[field.notBefore], body[field.id]];
@@ -39,7 +39,7 @@ export interface FieldSheetProps {
   preview: PreviewAdapter;
   /** What the server says each field may point at. The schema already has the same options. */
   lists: ChoiceState;
-  onReadList(fieldId: string): void;
+  onReadLists(): void;
   current: string | null;
   /** When set, only these fields are visible. The others stay mounted so half-typed text survives. */
   only: string[] | null;
@@ -119,10 +119,10 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         ) : field.type === 'choice' ? (
           <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
             {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? missing : 'Choose'}</option>}
-            {offered(field.options, [namedBy(field, value), namedBy(field, state.saved[field.id])]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         ) : field.type === 'image' ? (
-          <ImageValue field={field} value={value} stored={state.saved[field.id]} missing={missing} locked={locked} common={common} set={set} />
+          <ImageValue field={field} value={value} missing={missing} locked={locked} common={common} set={set} />
         ) : field.type === 'long-text' ? (
           <textarea {...common} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
         ) : (
@@ -131,7 +131,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now, so your value isn’t saved: {mine}. The draft has {showValue(field, state.saved[field.id])}.</p>
         <button type="button" className="wb-plain" onClick={() => { session.discard(field.id); setDiscarded(n => n + 1); p.onReturn(field.id); }}>Discard my change</button></div>}
       <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
-      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => p.onReadList(field.id)}>Try again</button></>}</p>}
+      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={p.onReadLists}>Try again</button></>}</p>}
     </section>
   );
 }
@@ -143,7 +143,7 @@ function otherEnd(schema: RecordSchema, field: Field, body: Body): { other?: str
   return isDate(v) ? { other: v } : {};
 }
 
-function ImageValue({ field, value, stored, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; stored: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: object; set(v: Json): void }) {
+function ImageValue({ field, value, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: object; set(v: Json): void }) {
   const v = (value ?? {}) as { asset?: string; alt?: string };
   const altId = useId();
   // A description belongs to one image. Arrowing through the list must not carry it over, or lose it.
@@ -160,7 +160,7 @@ function ImageValue({ field, value, stored, missing, locked, common, set }: { fi
       <div>
         <select {...common} disabled={locked} value={v.asset ?? ''} onChange={e => replace(e.currentTarget.value)}>
           {!chosen && <option value={v.asset ?? ''}>{v.asset ? missing : 'Choose an image'}</option>}
-          {offered(field.options, [v.asset ?? null, namedBy(field, stored)]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <label htmlFor={altId}>Description for people who can’t see it</label>
         <input id={altId} type="text" readOnly={locked} value={v.alt ?? ''} onChange={e => set({ ...v, alt: e.currentTarget.value })} />

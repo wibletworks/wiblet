@@ -189,27 +189,21 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### What a field may choose from
 
-**Proposed. No server answers this yet**, so only the stand-in in `browser/connected.check.ts` has been used with it. The types are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts). Used for the cover image and the artist.
-
-`GET /api/exhibitions/<id>/choices/<field ID>` answers 200 with one of:
+`GET /api/exhibitions/<id>/choices` lists what this person may use for the cover and the artist. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. This side was written from its version at `f060a95`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
 
 ```json
-{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }] }
+{ "status": "ok", "choices": { "cover": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }], "artist": [{ "value": "alex-lee", "label": "Alex Lee" }] } }
 { "status": "denied" }
 ```
 
-The server must:
+- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt }`. There is no other request: choosing is an ordinary save.
+- **The list is advice.** The server decides on every save. If something can’t be used, the whole save is `denied` and nothing in it is stored. The workbench then reads the draft and the lists again, keeps everything typed, and sends nothing until **Save again**.
+- **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
+- **The answer is refused whole** if a list repeats a `value`, or a `src` isn’t a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. An image without a `src` spoils only its own list.
+- A field left out of the answer offers nothing. If you can see the field, that copy’s fixture is probably older than its lists: run `pnpm local:add-choices` there.
+- **404 means a server without lists.** The fields then offer the built-in examples and say **so these are built-in examples. It doesn’t check your choice**. Once any lists have been read, a 404 is a failed read instead. A server with a single draft isn’t asked.
 
-- **List only what this person may use in this field of this exhibition.** Leave out anything else without saying whether it exists. An exhibition they may not open is `denied`, like one that isn’t there.
-- **Decide again on every save.** The list is advice and can be out of date. Refuse a changed reference that isn’t allowed with `{ "status": "invalid", "issues": { "cover": "…" } }` and store nothing. Accept one the draft already holds, even if it is now archived or hidden from this person, or they couldn’t save anything else.
-- Give each choice a `value` that never changes and is never reused, unique in the list, and a `label`. The draft stores the `value` as it does now: `artist` itself, or `asset` in `cover`’s `{ asset, alt }`. Nothing new is stored.
-- **Say in an artist’s label only what this person may read.** The label is drawn on the preview page. Whether visitors may see that artist is a separate check, made when a copy is fixed and released.
-- Send `src` for every image, as a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. An answer with any other `src` is refused whole.
-- Mark an archived choice `"archived": true`, and send it only where the draft already names it. It is shown there and not offered anywhere new.
-
-A 404 means the server has no lists. The field then offers the built-in examples and says **so these are built-in examples. It doesn’t check your choice**. Each field stands alone, so a server can add one list first. After a list has been read for a field, a 404 for that field is a failed read instead. 401, other answers and the check of who is signed in are as above.
-
-[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refusal, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else, even if it can no longer be shown.
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else.
 
 ### Serve it
 
@@ -236,9 +230,9 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
-| **What was chosen here isn’t available to you** | The image or artist was removed, or you may not see it. The server doesn’t say which. The draft still names it, and the page says so in its place | Choose another, or ask a site administrator |
-| **Refused** beside **Cover image** or **Artist** | It was withdrawn after you opened the list. Nothing in that save was stored | Choose another. Your other changes are then saved with it |
-| **You can’t choose from this list** | You may not use this list. The draft keeps what it has, and you can still correct an image’s description | Ask a site administrator |
+| **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The save was refused, so the draft still has what it had | Choose another, then **Save again** |
+| **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
 | **These are built-in examples** | This server has no list | Nothing to do. Your choice is saved but not checked |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |

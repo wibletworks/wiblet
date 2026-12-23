@@ -38,8 +38,8 @@ export function RecordEditor(p: RecordEditorProps) {
   useEffect(() => {
     for (const f of p.schema.fields) for (const from of [state.body, state.saved, { [f.id]: state.conflicts[f.id]?.theirs ?? null }]) choices?.see(f.id, namedBy(f, from[f.id]));
   }, [choices, lists, p.schema, state.body, state.saved, state.conflicts]);
-  const refused = Object.keys(state.issues).filter(f => lists[f]).join('\n');
-  useEffect(() => { for (const f of refused.split('\n')) if (f) void choices?.read(f); }, [choices, refused]);
+  const refused = state.phase === 'held' || state.phase === 'rejected';
+  useEffect(() => { if (refused) void choices?.read(); }, [choices, refused]);
   // When a field goes out of sight, start the page afresh. Drawing it again can be slow or fail, and the old page would still show it.
   const keys = Object.keys(state.saved).sort().join('\n');
   const [sight, setSight] = useState({ keys, frame: 0 });
@@ -186,7 +186,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </header>}
             <div className="wb-scroll">
               <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
-                lists={lists} onReadList={id => void choices?.read(id)}
+                lists={lists} onReadLists={() => void choices?.read()}
                 current={current} only={group}
                 onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
                 onLeave={leave} onReturn={go} onReview={p.onReview}

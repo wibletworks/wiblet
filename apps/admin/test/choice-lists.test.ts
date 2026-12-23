@@ -1,20 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChoiceLists, choiceNote, offered, withChoices } from '../src/choice-lists.ts';
+import { ChoiceLists, choiceNote, withChoices } from '../src/choice-lists.ts';
 import type { Choice, ChoicesResult, RecordSchema } from '../src/index.ts';
 
 const src = 'data:image/svg+xml,x';
-const sea: Choice = { value: 'sea', label: 'sea.svg', src }, bank: Choice = { value: 'bank', label: 'bank.svg', src }, old: Choice = { value: 'old', label: 'old.svg', src, archived: true };
+const sea: Choice = { value: 'sea', label: 'sea.svg', src }, bank: Choice = { value: 'bank', label: 'bank.svg', src };
 const schema: RecordSchema = { label: 'Exhibition', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text' }, { id: 'cover', label: 'Cover image', type: 'image', options: [{ value: 'built-in', label: 'built-in.svg', src }] }] };
-const cover = schema.fields[1]!;
+const cover = schema.fields[1]!, artist = { id: 'artist', label: 'Artist', type: 'choice' as const, options: [] };
 /** Each read waits to be answered by hand. */
 function book() {
   const asks: { ok(r: ChoicesResult): void; no(e: Error): void }[] = [];
-  const lists = new ChoiceLists({ fields: [cover], gateway: { read: () => new Promise((ok, no) => asks.push({ ok, no })) } });
+  const lists = new ChoiceLists({ fields: [cover, artist], gateway: { read: () => new Promise((ok, no) => asks.push({ ok, no })) } });
   const settle = () => new Promise(r => setImmediate(r));
   return { lists, asks, now: () => lists.get().cover!, say: async (n: number, r: ChoicesResult | Error) => { if (r instanceof Error) asks[n]!.no(r); else asks[n]!.ok(r); await settle(); } };
 }
-const ok = (...choices: Choice[]): ChoicesResult => ({ status: 'ok', choices });
+const ok = (...choices: Choice[]): ChoicesResult => ({ status: 'ok', choices: { cover: choices, artist: [] } });
 
 test('a list is unread, then what the server said', async () => {
   const b = book(); void b.lists.read();
@@ -39,7 +39,7 @@ test('a failed read keeps the last list and says so, and a denial removes it', a
 
 test('images without a picture are not a list we can use', async () => {
   const b = book(); void b.lists.read(); await b.say(0, ok({ value: 'sea', label: 'sea.svg' }));
-  assert.equal(b.now().phase, 'failed');
+  assert.equal(b.now().phase, 'failed'); assert.equal(b.lists.get().artist!.phase, 'ready', 'the other field’s list is fine');
 });
 
 test('a value the list doesn’t have is looked for once', async () => {
@@ -66,9 +66,10 @@ test('the schema offers the server’s list, and its own only when the server ha
   for (const phase of ['ready', 'denied', 'failed', 'reading'] as const) assert.deepEqual(options(phase), [], phase);
 });
 
-test('an archived choice is offered only where it is already used', () => {
-  assert.deepEqual(offered([sea, old], ['sea', null]).map(c => c.value), ['sea']);
-  assert.deepEqual(offered([sea, old], ['sea', 'old']).map(c => c.value), ['sea', 'old']);
+test('a field the answer leaves out offers nothing, and never the built-in examples', async () => {
+  const b = book(); void b.lists.read(); await b.say(0, { status: 'ok', choices: { artist: [{ value: 'alex', label: 'Alex' }] } });
+  assert.deepEqual(b.now(), { phase: 'denied', choices: [] });
+  assert.equal(b.lists.get().artist!.phase, 'ready');
 });
 
 test('each state is named, and an unavailable value is never explained as deleted or forbidden', () => {
@@ -78,7 +79,6 @@ test('each state is named, and an unavailable value is never explained as delete
   assert.match(say('ready', [sea], 'gone')!.text, /isn’t available to you\. It may have been removed/);
   assert.match(say('ready', [sea], 'gone')!.text, /stays until you choose another/);
   assert.doesNotMatch(say('ready', [sea], 'gone', true)!.text, /choose another/);
-  assert.match(say('ready', [sea, old], 'old')!.text, /Archived/);
   assert.match(say('ready', [], null)!.text, /nothing to choose from/);
   assert.equal(say('failed', [], 'sea')!.retry, true);
   assert.match(say('failed', [sea], 'sea')!.text, /out of date/);
