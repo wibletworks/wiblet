@@ -42,6 +42,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   /** Asked for on arrival, but the draft and the destination have the same value. */
   const [missing, setMissing] = useState<{ recordId: string; fieldId: string }[]>([]);
   const seen = useRef<Comparison | null>(null);
+  const begun = useRef(false);
   const now = useRef({ picks, typing, unticked });
   now.current = { picks, typing, unticked };
   const [note, setNote] = useState('');
@@ -69,13 +70,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
     seen.current = next;
     setMissing(was => (before ? was : initial.current).filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))));
     if (!before) {
-      // First list, or access is back. A notice still applies only if there is something left to look at, and a field
-      // someone was told had changed waits for them to tick it.
-      const open = next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d)));
-      setUnticked(open.map(d => ({ ...named(d), recordTitle: d.recordTitle })));
-      return setPicks(Object.fromEntries(initial.current.flatMap(i => {
+      // First list, or access is back. A notice still applies only if there is something left to look at.
+      setUnticked(next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d))).map(d => ({ ...named(d), recordTitle: d.recordTitle })));
+      // Only the first list ticks anything. Values may have changed while access was gone, and what was seen isn’t kept to compare.
+      const first = !begun.current;
+      begun.current = true;
+      return setPicks(Object.fromEntries((first ? initial.current : []).flatMap(i => {
         const d = next.differences.find(x => keyOf(x) === keyOf(i));
-        return d && !open.includes(d) ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
+        return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
       })));
     }
     const carried = carry(before, next, now.current.picks ?? {}, now.current.typing);

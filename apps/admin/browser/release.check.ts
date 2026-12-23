@@ -467,6 +467,30 @@ test('regaining access keeps only the draft-change notices that still apply', as
   await close();
 });
 
+test('nothing is ticked for anyone after access was lost, so no unseen value can go out', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  const { how, press } = await comparing(page);
+  how.denied = true;
+  await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
+  await button(page, 'Try again').waitFor({ timeout: 9000 });
+  how.denied = false;
+  await press('Try again');
+  const box = page.getByRole('checkbox', { name: 'Opens' });
+  await box.waitFor();
+  assert.equal(await box.isChecked(), true, 'the first list ever shown still starts from what they came to send');
+  how.denied = true;
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await button(page, 'Try again').waitFor({ timeout: 9000 });
+  how.denied = false;
+  await press('Try again');
+  await box.waitFor();
+  assert.equal(await box.isChecked(), false);
+  assert.match(await page.getByRole('complementary', { name: 'This release' }).innerText(), /Going to Test site\s+Nothing yet/);
+  await button(page, /^Send 0 changes/).waitFor();
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
