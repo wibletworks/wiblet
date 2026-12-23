@@ -576,7 +576,8 @@ for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once 
   const told = await both.ariaSnapshot();
   assert.match(told, new RegExp(`button "${red.label}.*Use yours"`)); assert.match(told, new RegExp(`button "${river.label}, described as “A river” Keep Kit’s, already in the draft"`));
   assert.match(await both.evaluate((e: Element) => document.getElementById(e.getAttribute('aria-describedby') ?? '')?.textContent ?? ''), /You and Kit both changed this/);
-  await page.keyboard.press('Enter'); await page.keyboard.press('Space'); await page.waitForTimeout(600);
+  await page.keyboard.press('Enter'); await page.keyboard.press('Space'); await page.keyboard.press('p'); await page.waitForTimeout(600);
+  assert.equal(await both.isVisible(), true, 'nor closes the fields: P is also the first letter of a name someone may be typing');
   assert.equal(await both.count(), 1, 'a key meant for the list chooses nothing');
   assert.equal(cover().asset, river.value, 'and Kit’s stays in the draft until someone chooses');
   await page.keyboard.press('Tab'); if (keep === 'theirs') await page.keyboard.press('Tab');
