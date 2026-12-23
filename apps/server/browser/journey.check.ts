@@ -24,10 +24,11 @@ let server: ChildProcess | undefined, browser: any;
 
 async function start(port: string): Promise<string> {
   server = spawn('node', [command, 'start'], { cwd: root, env: { ...env, PORT: port } });
+  let now = ''; // From this process only, so an earlier address never counts as this start.
   server.stderr!.on('data', d => said.push(String(d)));
   return new Promise((ok, no) => {
     server!.once('close', code => no(new Error(`the server ended with ${code}: ${said.join('')}`)));
-    server!.stdout!.on('data', d => { said.push(String(d)); const url = /http:\/\/\S+/.exec(said.join('').split('Local Workbench').at(-1)!); if (url) ok(url[0]); });
+    server!.stdout!.on('data', d => { said.push(String(d)); now += d; const url = /Local Workbench: (http:\/\/\S+)\n/.exec(now); if (url) ok(url[1]!); });
   });
 }
 async function stop() {
@@ -117,11 +118,11 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await nav(high.title).click(); await held.waitFor();
   await page.getByRole('button', { name: 'Leave anyway' }).click();
   await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
-  assert.equal(await page.getByText('Changed during the outage.').count(), 0, 'nor is it shown under the other exhibition');
 
   assert.equal(await start(new URL(url).port), url);
   await page.getByRole('button', { name: 'Try again' }).click().catch(() => {}); // It may have asked again by itself.
   await opened(high.title); await shows(preview, high, 'Clay from three rivers.');
+  assert.equal(await about.inputValue(), 'Clay from three rivers.', 'the kept change does not follow into the other exhibition');
   assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
   await nav(low.title).click(); await opened(low.title);
   await shows(preview, low, 'Changed during the outage.');
