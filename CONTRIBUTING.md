@@ -1,6 +1,6 @@
 # Working on Wiblet
 
-Start with the [specification](docs/specification.md) and [current gate](docs/roadmap.md). At G0 the repository contains plans, not a runtime. Read the Markdown locally or on GitHub. No installation, secrets or cloud accounts are needed.
+Start with the [specification](docs/specification.md) and [current gate](docs/roadmap.md). G1A is local development only. Read the guides without installing anything. Exercise changes on isolated synthetic data; no production access is required.
 
 1. Work on a branch and keep each change to one decision or workflow. Use synthetic examples. Keep private site briefs and credentials out of the repository.
 2. Distinguish agreed product requirements from proposed mechanisms. For a technical choice, use the [decision register](docs/decisions/README.md). State the competing options and how someone else can reproduce the evidence.
