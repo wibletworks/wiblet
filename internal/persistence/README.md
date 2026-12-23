@@ -46,7 +46,13 @@ This is not yet a working permission system. The `host` must supply two parts, a
 - `transact` runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. It resolves only after `COMMIT` is confirmed.
 - `access` returns the stored draft ID for this actor, site, draft and action, or null. It runs inside that transaction and must lock what it relied on until the end, so a revocation takes effect before or after a save, never during it.
 
-Nothing reaches a draft until `access` gives its stored ID. Where grants live, how a site's draft maps to a stored ID and which database driver to use are open decisions. The test's `test_grants` table is not a proposal for them.
+Nothing reaches a draft until `access` gives its stored ID. The test's `test_grants` table is not a proposal. These need an owner's decision before a server uses the gateway:
+
+- **Where grants live.** The interface assumes they can be locked in the draft's own database transaction. A separate identity service could not promise that.
+- **How a revocation meets a waiting save.** With locked grants, a revocation waits for a save already in progress, including one queued behind another writer. The next call is denied. Decide whether that wait is acceptable and how long it may last.
+- **Field permissions.** `access` answers for the whole draft and never sees the body. A save replaces every field, so do not give it to anyone limited to certain fields.
+- **How a site's draft maps to a stored ID**, and which database driver to use.
+- **Request size.** The gateway sets no limit. The server must, because PostgreSQL refuses very large bodies with an error the client would repeat.
 
 | Result | When |
 | --- | --- |
