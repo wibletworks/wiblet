@@ -113,6 +113,12 @@ test('a page that didn’t change is named, and checking again is the only offer
   await page.getByText(/^Not everything matches, /).waitFor();
   await shot(page, 'mismatch');
   assert.equal(await button(page, /^Publish/).count(), 0);
+  // A server that contradicts itself must not turn this into a success.
+  await page.route('**/api/release/candidate', async (r: any) => { const response = await r.fetch(), body = await response.json(); body.candidate.activation.check.state = 'matched'; await r.fulfill({ response, json: body }); });
+  await page.reload();
+  await status(page, 'Published, but a page doesn’t match');
+  assert.equal(await page.getByText(/Published and checked|Every page matches/).count(), 0);
+  await page.unroute('**/api/release/candidate');
   await example('example/stuck', {});
   await button(page, 'Check again').click();
   await status(page, 'Published and checked');

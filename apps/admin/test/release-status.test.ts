@@ -9,7 +9,7 @@ const base: Candidate = {
   id: 'c-1', digest: 'sha256:0', destination: { id: 'test', label: 'Test site', url: '' }, base: on(1), preparedBy: 'Jo', preparedAt: '', note: '',
   included: [], leftOut: [], pages: [], policyVersion: 'p1', approval: null, blockers: [], activation: null, serving: on(1), may: { approve: true, publish: true },
 };
-const activation = (state: 'not-checked' | 'matched' | 'failed') => ({ operationId: 'o', releaseId: 't-2', generation: 2, by: 'Kit', at: '', check: { state, pages: [{ path: '/a', result: 'different' as const }] } });
+const activation = (state: 'not-checked' | 'matched' | 'failed') => ({ operationId: 'o', releaseId: 't-2', generation: 2, by: 'Kit', at: '', check: { state, pages: [{ path: '/a', result: state === 'matched' ? 'matched' as const : 'different' as const }] } });
 const say = (c: Partial<Candidate>, s: Partial<ReleaseState> = {}) => describeRelease({ phase: 'ready', candidate: { ...base, ...c }, fresh: true, doing: null, uncertain: null, refusal: null, ...s });
 const approval = { by: 'Kit', at: '' };
 
@@ -46,12 +46,35 @@ test('a page that didn’t answer isn’t called wrong', () => {
 });
 
 test('the record of a check says only what it found', () => {
-  const found = (state: 'not-checked' | 'matched' | 'failed', ...results: ('matched' | 'different' | 'unreachable')[]) => describeCheck({ state, pages: results.map(result => ({ path: '/a', result })) });
+  const found = (state: 'not-checked' | 'matched' | 'failed', ...results: ('matched' | 'different' | 'unreachable')[]) => describeCheck({ state, pages: results.map(result => ({ path: '/a', result })) }, []);
   assert.equal(found('not-checked'), 'Not yet');
   assert.equal(found('matched', 'matched'), 'Every page matches this copy');
   assert.equal(found('failed', 'matched', 'different', 'unreachable'), 'Not everything matches');
   assert.equal(found('failed', 'matched', 'unreachable'), 'Not every page answered');
   assert.equal(found('failed'), 'The check failed');
+});
+
+test('a check that says matched is believed only if its own pages agree and none is missing', () => {
+  type Result = 'matched' | 'different' | 'unreachable';
+  const expected = [{ path: '/a', label: 'A' }, { path: '/b', label: 'B' }];
+  const checked = (results: { [path: string]: Result }, pages = expected) => {
+    const check = { state: 'matched' as const, pages: Object.entries(results).map(([path, result]) => ({ path, result })) };
+    return { ...say({ approval, pages, serving: on(2), activation: { ...activation('matched'), check } }), line: describeCheck(check, pages) };
+  };
+  for (const [results, short, line] of [
+    [{ '/a': 'matched', '/b': 'different' }, 'Published, but a page doesn’t match', 'Not everything matches'],
+    [{ '/a': 'matched', '/b': 'unreachable' }, 'Published, but a page didn’t answer', 'Not every page answered'],
+    [{ '/a': 'matched' }, 'Published, but not fully checked', 'Not every page was checked'],
+    [{}, 'Published, but not fully checked', 'Not every page was checked'],
+    [{ '/a': 'matched', '/b': 'skipped' as Result }, 'Published, but not fully checked', 'Not every page was checked'],
+  ] as [{ [path: string]: Result }, string, string][]) {
+    const d = checked(results), why = JSON.stringify(results);
+    assert.deepEqual([d.tone, d.short, d.line], ['stop', short, line], why);
+    assert.doesNotMatch(d.detail, /pages match/, why);
+  }
+  assert.match(checked({ '/a': 'matched' }).detail, /\/b wasn’t confirmed/);
+  assert.equal(checked({}, []).tone, 'stop', 'nothing read back confirms nothing');
+  assert.deepEqual([checked({ '/a': 'matched', '/b': 'matched', '/c': 'matched' }).tone, checked({ '/a': 'matched', '/b': 'matched' }).line], ['ok', 'Every page matches this copy']);
 });
 
 test('an unknown publish claims neither success nor failure', () => {
