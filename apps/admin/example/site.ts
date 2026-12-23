@@ -28,7 +28,7 @@ const builtIn: Look = (fieldId, value) => {
 export function renderSite(path: string, records: Records, purpose: 'preview' | 'public', look: Look = builtIn): { html: string; occurrences: SiteOccurrence[] } {
   const occurrences: SiteOccurrence[] = [];
   const at = (recordId: string, slot: string, ...fieldIds: string[]) => {
-    const id = `${slot}:${recordId}:${occurrences.length}`;
+    const id = `${slot}:${recordId}`; // Never its position: that changes when something above it comes or goes.
     occurrences.push({ id, recordId, fieldIds });
     return purpose === 'preview' ? ` data-wb-occurrence="${esc(id)}"` : '';
   };
