@@ -1,48 +1,126 @@
-import { test } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 
 // Only the synthetic Compose service. Never accept a connection string or user input.
 const project = 'wiblet-test-' + createHash('sha256').update(process.cwd()).digest('hex').slice(0, 12);
 const schema = 'trial_' + randomUUID().replaceAll('-', '');
+const composeArgs = ['compose', '-p', project, '-f', 'compose.test.yaml'];
+// PostgreSQL enforces these even if the harness dies, so no lock or transaction outlives a run.
+const limits = `-c search_path=${schema} -c statement_timeout=10s -c idle_in_transaction_session_timeout=10s`;
+const psql = ['exec', '-T', '-e', `PGOPTIONS=${limits}`, 'db',
+  'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+
 function compose(...args: string[]) {
-  return execFileSync('docker', ['compose', '-p', project, '-f', 'compose.test.yaml', ...args],
-    { encoding: 'utf8', timeout: 60000 });
+  return execFileSync('docker', [...composeArgs, ...args], { encoding: 'utf8', timeout: 60000 });
 }
 function sql(statement: string) {
-  return compose('exec', '-T', 'db', 'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
-    '-c', `SET search_path TO ${schema}; ${statement}`).trim();
+  return compose(...psql, '-c', statement).trim();
 }
 
-test('a lost acknowledgement survives restart without replaying an edit', () => {
-  const ddl = readFileSync(new URL('./draft.sql', import.meta.url), 'utf8');
-  compose('up', '-d', '--wait', '--wait-timeout', '45');
-  try {
-    assert.equal(sql('SHOW listen_addresses'), '');
-    sql(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}; ${ddl}`);
-    sql("INSERT INTO drafts(id) VALUES ('one'), ('two')");
-    const save = `SELECT save_edit('one','jo','a',0,'{"opens":"2027-02-12"}')`;
-    sql(save); // client loses this reply
-    const read = 'SELECT revision, body FROM edits ORDER BY revision';
-    assert.equal(sql(`SELECT save_edit('one','jo','a',1,'{"opens":"2027-02-12"}')`), 'mismatch');
-    assert.equal(sql(`SELECT save_edit('one','jo','',1,'{}')`), 'invalid');
-    assert.equal(sql(`SELECT save_edit('absent','jo','a',0,'{}')`), 'missing');
-    assert.equal(sql(read), '1|{"opens": "2027-02-12"}');
-    const started = sql('SELECT pg_postmaster_start_time()');
-    compose('restart', 'db');
-    compose('up', '-d', '--wait', '--wait-timeout', '45');
-    assert.notEqual(sql('SELECT pg_postmaster_start_time()'), started);
-    assert.equal(sql(save), '1');
-    assert.equal(sql(`SELECT save_edit('one','jo','b',0,'{}')`), 'stale');
-    assert.equal(sql(`SELECT save_edit('one','jo','a',0,'{}')`), 'mismatch');
-    assert.equal(sql(read), '1|{"opens": "2027-02-12"}');
-    assert.equal(sql(`SELECT save_edit('one','ana','a',1,'{}')`), '2');
-    assert.equal(sql(save), '1');
-    assert.equal(sql(`SELECT save_edit('two','jo','a',0,'{}')`), '1');
-    assert.equal(sql("SELECT count(*) FROM edits WHERE draft='one'"), '2');
-  } finally {
-    compose('stop', 'db');
+// One live connection. Statements go through stdin: psql -c sends its whole string as one
+// message, and PostgreSQL may hold every reply until the last statement in it finishes.
+function openSession(t: TestContext) {
+  const child = spawn('docker', [...composeArgs, ...psql], { timeout: 30000 });
+  // Subscribe now. A process that ends before anyone waits must still be observable.
+  const closed = once(child, 'close');
+  closed.catch(() => {});
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let errors = '';
+  child.stderr.on('data', chunk => { errors += chunk; });
+  child.stdin.on('error', () => {}); // reported through closed
+  t.after(async () => { child.kill(); await closed; });
+  return {
+    // For statements that return exactly one row.
+    async ask(statement: string) {
+      child.stdin.write(statement + ';\n');
+      const { value, done } = await lines.next();
+      if (done) throw new Error(`session ended with ${(await closed)[0]}: ${errors}`);
+      return value as string;
+    },
+    async finish() {
+      child.stdin.end();
+      assert.equal((await closed)[0], 0, errors);
+    },
+  };
+}
+
+async function untilBlocked(waiter: string, holder: string) {
+  const deadline = Date.now() + 5000;
+  while (sql(`SELECT pg_blocking_pids(${waiter}) = ARRAY[${holder}]`) !== 't') {
+    assert.ok(Date.now() < deadline, `backend ${waiter} was never blocked by ${holder}`);
+    await delay(25);
   }
+}
+
+before(() => {
+  compose('up', '-d', '--wait', '--wait-timeout', '45');
+  sql(`CREATE SCHEMA ${schema}; ${readFileSync(new URL('./draft.sql', import.meta.url), 'utf8')}`);
+});
+after(() => { compose('stop', 'db'); });
+
+test('a lost acknowledgement survives restart without replaying an edit', () => {
+  assert.equal(sql('SHOW listen_addresses'), '');
+  sql("INSERT INTO drafts(id) VALUES ('one'), ('two')");
+  const save = `SELECT save_edit('one','jo','a',0,'{"opens":"2027-02-12"}')`;
+  sql(save); // client loses this reply
+  const read = "SELECT revision, body FROM edits WHERE draft='one' ORDER BY revision";
+  assert.equal(sql(`SELECT save_edit('one','jo','a',1,'{"opens":"2027-02-12"}')`), 'mismatch');
+  assert.equal(sql(`SELECT save_edit('one','jo','',1,'{}')`), 'invalid');
+  assert.equal(sql(`SELECT save_edit('absent','jo','a',0,'{}')`), 'missing');
+  assert.equal(sql(read), '1|{"opens": "2027-02-12"}');
+  const started = sql('SELECT pg_postmaster_start_time()');
+  compose('restart', 'db');
+  compose('up', '-d', '--wait', '--wait-timeout', '45');
+  assert.notEqual(sql('SELECT pg_postmaster_start_time()'), started);
+  assert.equal(sql(save), '1');
+  assert.equal(sql(`SELECT save_edit('one','jo','b',0,'{}')`), 'stale');
+  assert.equal(sql(`SELECT save_edit('one','jo','a',0,'{}')`), 'mismatch');
+  assert.equal(sql(read), '1|{"opens": "2027-02-12"}');
+  assert.equal(sql(`SELECT save_edit('one','ana','a',1,'{}')`), '2');
+  assert.equal(sql(save), '1');
+  assert.equal(sql(`SELECT save_edit('two','jo','a',0,'{}')`), '1');
+  assert.equal(sql("SELECT count(*) FROM edits WHERE draft='one'"), '2');
+});
+
+test('a session that ends early reports its error to a late caller', { timeout: 40000 }, async t => {
+  const session = openSession(t);
+  await assert.rejects(session.ask('SELECT 1/0'), /division by zero/);
+  await assert.rejects(session.ask('SELECT 1'), /session ended with 3/);
+});
+
+test('a writer blocked on the same draft becomes stale, then retries', { timeout: 40000 }, async t => {
+  sql("INSERT INTO drafts(id) VALUES ('race'), ('elsewhere')");
+  const winner = openSession(t);
+  const loser = openSession(t);
+  const winnerPid = await winner.ask('SELECT pg_backend_pid()');
+  const loserPid = await loser.ask('SELECT pg_backend_pid()');
+
+  assert.equal(await winner.ask(`BEGIN; SELECT save_edit('race','jo','left',0,'{"v":"left"}')`), '1');
+  const losing = loser.ask(`SELECT save_edit('race','ana','right',0,'{"v":"right"}')`);
+  losing.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(loserPid, winnerPid);
+  // Only this draft is locked, and the uncommitted edit is invisible.
+  assert.equal(sql(`SELECT save_edit('elsewhere','ana','right',0,'{}')`), '1');
+  const read = "SELECT revision, actor, body FROM edits WHERE draft='race' ORDER BY revision";
+  assert.equal(sql(read), '');
+
+  assert.equal(await winner.ask("COMMIT; SELECT 'committed'"), 'committed');
+  assert.equal(await losing, 'stale');
+  assert.equal(sql(read), '1|jo|{"v": "left"}');
+
+  // Reconciled: same operation, new base. A stale reply left no receipt to conflict with it.
+  const retry = `SELECT save_edit('race','ana','right',1,'{"v":"right"}')`;
+  assert.equal(await loser.ask(retry), '2');
+  assert.equal(await loser.ask(retry), '2');
+  // The operation now has a receipt at base 1, so its original base is changed intent.
+  assert.equal(await loser.ask(`SELECT save_edit('race','ana','right',0,'{"v":"right"}')`), 'mismatch');
+  assert.equal(sql(read), '1|jo|{"v": "left"}\n2|ana|{"v": "right"}');
+  await winner.finish();
+  await loser.finish();
 });

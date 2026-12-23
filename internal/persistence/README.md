@@ -13,4 +13,27 @@ With the image loaded, `node --test internal/persistence/draft.test.ts` also wor
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit.
 
-The test discards a reply, verifies a different PostgreSQL start time, retries, then checks the stored rows and actor/draft isolation. Normal restart is not a power-loss test. The test harness uses fixed SQL fixtures only. No public SQL access: integration still needs bound parameters, stable site-scoped draft IDs, current permissions, schema validation, migrations and concurrent writer tests. Do not prune receipt rows.
+The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs bound parameters, stable site-scoped draft IDs, current permissions, schema validation and migrations. Do not prune receipt rows.
+
+## Two writers on one draft
+
+The race test keeps two `psql` connections open. The winner saves inside an uncommitted transaction. The loser submits the same base revision. The test continues only once `pg_blocking_pids` names the winner's backend as the one blocking the loser, and checks that another draft still saves meanwhile. After the winner commits:
+
+| Step | Result |
+| --- | --- |
+| Loser's waiting save, base 0 | `stale`, no row written, winner's body unchanged |
+| Loser reconciles and retries the same operation at base 1 | `2`, and `2` again if repeated |
+| Loser resends that operation at base 0 | `mismatch`, because its receipt now records base 1 |
+
+A `stale` reply leaves no receipt, so a client keeps its unsaved body and may reuse the operation ID at the new base. This covers two connections on one server, not multiple management processes or a crash during commit.
+
+## Changing the test harness
+
+An earlier draft of this test hung. Keep these rules:
+
+- Do not find a session by searching `pg_stat_activity.query` for text in your own query. It counts itself, so that check passed only after the lock holder had finished and the writers never overlapped. Compare backend PIDs.
+- Send statements to a live session through stdin. `psql -c` sends one message, and PostgreSQL can buffer every reply until the final statement ends. A marker before a sleep is therefore not visible in time. `-q` is not the cause.
+- Subscribe to a child's output and `close` when spawning it. A listener added after exit never fires, so the test and its cleanup wait forever.
+- Bound every wait. PostgreSQL cancels statements and ends idle transactions after 10 seconds, child processes stop after 30, and session tests time out after 40. Cleanup belongs in test hooks, not after an await that might not settle.
+
+If a run fails, the hooks close its sessions and stop the service. A killed test process cannot run hooks: its sessions close, but the container stays up until you stop it as described above.
