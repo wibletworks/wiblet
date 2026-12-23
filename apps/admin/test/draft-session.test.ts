@@ -145,16 +145,17 @@ test('choosing the other person’s value writes nothing new', async () => {
 });
 
 for (const when of ['before it is sent', 'while it is out'] as const) test(`a cover replaced again after mine was chosen, ${when}, asks again and overwrites nothing`, async () => {
-  const db = drafts(), jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));
+  const db = drafts(), ana = await opened(db.as('ana')), { gateway, calls } = held(db.as('jo')), jo = await opened(gateway);
   ana.session.edit('cover', { asset: 'river', alt: 'A river' }); await ana.tick();
-  jo.session.edit('cover', { asset: 'red', alt: '' }); await jo.tick(); await jo.tick();
+  jo.session.edit('cover', { asset: 'red', alt: '' }); await jo.tick(); await calls[0]!.reply(); await jo.settle();
   jo.session.resolve('cover', 'mine');
   const newer = { asset: 'lines', alt: 'Newer lines' };
+  if (when === 'while it is out') { await jo.tick(); assert.deepEqual([calls.length, jo.session.get().phase], [2, 'saving']); }
   ana.session.edit('cover', newer); await ana.tick();
-  if (when === 'before it is sent') await jo.session.refresh();
-  await jo.tick(); await jo.tick();
+  if (when === 'while it is out') { await calls[1]!.reply(); await jo.settle(); } else await jo.session.refresh();
   assert.deepEqual(db.current('tides').body.cover, newer);
   assert.deepEqual([jo.session.get().phase, jo.session.get().conflicts.cover], ['conflict', { mine: { asset: 'red', alt: '' }, theirs: newer, by: 'ana' }]);
+  await jo.tick(); assert.equal(calls.length, when === 'while it is out' ? 2 : 1, 'and nothing more is sent');
 });
 
 test('a conflict that moves again shows the newest value', async () => {
