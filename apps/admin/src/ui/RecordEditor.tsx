@@ -52,7 +52,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [showing, setShowing] = useState('draft');
   const [fit, setFit] = useState<Fit | null>(null);
   const [pointing, setPointing] = useState<Pointing | null>(null);
-  const [everything, setEverything] = useState(false);
+  const [everything, setEverything] = useState(true); // On a phone, only choosing an area on the page narrows the fields to its own.
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
   const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number } | null>(null);
@@ -106,7 +106,7 @@ export function RecordEditor(p: RecordEditorProps) {
   }, [enter]);
 
   const toggle = useCallback(() => {
-    if (view === 'page') setFields(f => !f); else if (pages.length) { setView('page'); setFields(false); }
+    if (view === 'page') { setFields(f => !f); setEverything(true); } else if (pages.length) { setView('page'); setFields(false); }
   }, [view, pages.length]);
   const leave = useCallback(() => {
     if (view === 'sheet' && room === 'compact') return;

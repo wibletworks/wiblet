@@ -128,6 +128,19 @@ for (const template of ['reversed', 'original']) test(`on a phone, either end of
   await close();
 });
 
+test('on a phone, entering one of all the fields keeps the others there', async () => {
+  const { page, end, in: into, field, close } = await open('original', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const show = page.getByRole('button', { name: /Show fields/ }), seen = () => Promise.all(['Title', 'Opens', 'Closes'].map(n => field(n).isVisible()));
+  await show.tap(); await field('Opens').tap(); await into('opens'); await page.waitForTimeout(100);
+  assert.deepEqual(await seen(), [true, true, true]);
+  await page.getByRole('button', { name: 'Done' }).tap();
+  await end('closes').tap(); await into('closes');
+  assert.deepEqual(await seen(), [false, true, true], 'an area chosen on the page still brings only its own fields');
+  await page.getByRole('button', { name: 'Done' }).tap(); await show.tap();
+  assert.deepEqual(await seen(), [true, true, true], 'and Show fields brings them all back');
+  await close();
+});
+
 test('nothing the test site serves carries the mapping', async () => {
   const { close } = await openExample(); // Resets the example, so its site serves its first release.
   for (const { path } of pages) {
