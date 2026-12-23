@@ -873,3 +873,35 @@ test('a read that hides one field and shows another hides at once, even if the n
   await Promise.all([session.refresh(), breath().then(() => reads[3]!())]);
   assert.equal(accessOf(session.get(), 'cover'), 'edit');
 });
+
+test('work resumes by itself once a hidden field takes the last unsent edit with it', async () => {
+  const db = drafts();
+  const h = held(db.as('jo'));
+  const { gateway, reads, now } = slowReads(h.gateway);
+  const { session, tick } = await opened(gateway);
+  session.edit('summary', 'Mine.'); await tick();
+  await db.as('ana').save({ draftId: 'tides', operationId: 'a', baseRevision: 0, body: { ...start, cover: 'c.svg' } });
+  now.slow = true;
+  lock(db, { hidden: ['closes'] });
+  void session.refresh(); await breath();
+  lock(db, {});
+  const reply = h.calls[0]!.reply();
+  lock(db, { hidden: ['closes', 'summary'] });
+  await reply; await breath();
+  await reads[0]!(); await reads[1]!();
+  assert.deepEqual(session.get().unsaved, []);
+  session.edit('opens', '2027-02-12'); await tick();
+  assert.equal(session.get().phase, 'saving');
+});
+
+test('work resumes by itself when a refused save’s field is hidden', async () => {
+  const db = drafts();
+  const h = held(db.as('jo'));
+  const { session, tick } = await opened(h.gateway);
+  session.edit('summary', 'Mine.'); await tick();
+  lock(db, { hidden: ['summary'] });
+  await h.calls[0]!.reply(); await breath();
+  assert.deepEqual(session.get().unsaved, []);
+  session.edit('opens', '2027-02-12'); await tick();
+  assert.equal(session.get().phase, 'saving');
+});
