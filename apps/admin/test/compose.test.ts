@@ -5,14 +5,14 @@ import { compose, type Pick } from '../src/compose.ts';
 import type { Comparison } from '../src/release-contracts.ts';
 
 const comparison: Comparison = {
-  destination: { id: 'test', label: 'Test site', url: '' }, serving: { releaseId: 't-1', generation: 1 }, blockers: [],
+  destination: { id: 'test', label: 'Test site', url: '' }, serving: { releaseId: 't-1', generation: 1 }, blockers: [], records: { tides: served.tides! },
   differences: [
     { recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', live: '2027-02-05', draft: '2027-02-19', changedBy: 'Ana' },
     { recordId: 'tides', recordTitle: 'Tides', fieldId: 'summary', live: 'Old.', draft: 'New.' },
   ],
 };
 const run = (picks: { [key: string]: Pick }, more: Partial<Comparison> = {}, unsettled: { [f: string]: 'unsaved' | 'conflict' } = {}) =>
-  compose({ comparison: { ...comparison, ...more }, picks, schema, unsettled: { tides: unsettled }, live: { tides: served.tides! } });
+  compose({ comparison: { ...comparison, ...more }, picks, schema, unsettled: { tides: unsettled } });
 const messages = (r: ReturnType<typeof run>) => r.problems.map(p => p.message).join(' ');
 
 test('only what is ticked goes in, with the value shown', () => {

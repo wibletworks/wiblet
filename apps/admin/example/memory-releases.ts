@@ -104,7 +104,8 @@ export class MemoryReleases {
           ...(c && same(c.value, live[f]) && same(c.draft, body[f]) ? { corrected: { releaseId: c.releaseId } } : {}) });
       }
     }
-    return structuredClone({ destination: this.destination, serving: { releaseId: this.#live.id, generation: this.#generation }, differences, blockers: this.threads });
+    return structuredClone({ destination: this.destination, serving: { releaseId: this.#live.id, generation: this.#generation }, differences, blockers: this.threads,
+      records: Object.fromEntries(differences.map(d => [d.recordId, this.#live.records[d.recordId]!])) });
   }
 
   #blockers = (changes: { recordId: string; fieldId: string }[]) => this.threads.filter(t => changes.some(c => c.recordId === t.recordId && c.fieldId === t.fieldId));

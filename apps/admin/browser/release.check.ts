@@ -147,6 +147,24 @@ test('a different date can go out while the draft keeps its own, and the clash i
   await close();
 });
 
+/** The review screen with nothing ticked. */
+async function toReview(page: any) {
+  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+}
+
+test('losing sight of the live site keeps what was ticked and written', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.getByLabel(/Note for the reviewer/).fill('Before Friday, please.');
+  await page.route('**/api/served', (r: any) => r.abort());
+  await page.getByText('Can’t read what is served').waitFor({ timeout: 9000 });
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), true);
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Before Friday, please.');
+  await close();
+});
+
 test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
   const { page, close } = await open();
   await page.getByRole('link', { name: 'Review changes' }).first().click();

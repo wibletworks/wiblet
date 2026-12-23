@@ -1,4 +1,4 @@
-import type { Body, Json, RecordSchema } from './contracts.ts';
+import type { Json, RecordSchema } from './contracts.ts';
 import { isDate } from './dates.ts';
 import { same } from './json.ts';
 import type { Change, Comparison, Difference } from './release-contracts.ts';
@@ -13,18 +13,16 @@ export interface ComposeInput {
   schema: RecordSchema;
   /** Fields with unsent work or two values, by record. */
   unsettled: { [recordId: string]: { [fieldId: string]: 'unsaved' | 'conflict' } };
-  /** What is served now, for checks that need a whole record. */
-  live: { [recordId: string]: Body };
 }
 export interface Composed { changes: Change[]; leftOut: Difference[]; problems: { key: string | null; message: string }[] }
 
 /** Builds a release from what is live plus the ticked values. Catches early what the server will refuse anyway. */
-export function compose({ comparison, picks, schema, unsettled, live }: ComposeInput): Composed {
+export function compose({ comparison, picks, schema, unsettled }: ComposeInput): Composed {
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const problems: Composed['problems'] = [];
   const changes: Change[] = [];
   const leftOut: Difference[] = [];
-  const results = structuredClone(live);
+  const results = structuredClone(comparison.records);
   const place = comparison.destination.label;
   for (const d of comparison.differences) {
     const key = keyOf(d), pick = picks[key], say = (message: string) => problems.push({ key, message });

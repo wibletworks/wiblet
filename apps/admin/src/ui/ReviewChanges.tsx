@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Body, RecordSchema } from '../contracts.ts';
+import type { RecordSchema } from '../contracts.ts';
 import { compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
@@ -13,7 +13,6 @@ export interface ReviewChangesProps {
   /** Changes to tick at the start. Usually one field, or the contents of a copy being rebuilt. */
   initial: { recordId: string; fieldId: string; value?: Change['value'] }[];
   unsettled: ComposeInput['unsettled'];
-  live: { [recordId: string]: Body };
   /** Changes whenever the draft is saved, so the comparison is read again. */
   draftRevision: number;
   back: { label: string; href: string };
@@ -57,7 +56,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   if (!comparison || !picks) return <div className="wb-release">{heading}<p className="wb-loading" role="status">{trouble ?? 'Comparing with what is served now…'} {trouble && <button type="button" className="wb-button" onClick={() => void compare()}>Try again</button>}</p></div>;
 
   const place = comparison.destination.label;
-  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, live: p.live });
+  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const set = (key: string, pick: Pick | null) => setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; });
