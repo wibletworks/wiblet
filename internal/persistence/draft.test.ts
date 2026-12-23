@@ -75,10 +75,14 @@ test('a lost acknowledgement survives restart without replaying an edit', () => 
   assert.equal(sql(`SELECT save_edit('one','jo','',1,'{}')`), 'invalid');
   assert.equal(sql(`SELECT save_edit('absent','jo','a',0,'{}')`), 'missing');
   assert.equal(sql(read), '1|{"opens": "2027-02-12"}');
+  assert.equal(sql("SELECT * FROM read_draft('one')"), '1|{"opens": "2027-02-12"}');
+  // A commit may be read back or acknowledged only once it is on disk.
+  assert.equal(sql("SELECT current_setting('fsync'), current_setting('synchronous_commit')"), 'on|on');
   const started = sql('SELECT pg_postmaster_start_time()');
   compose('restart', 'db');
   compose('up', '-d', '--wait', '--wait-timeout', '45');
   assert.notEqual(sql('SELECT pg_postmaster_start_time()'), started);
+  assert.equal(sql("SELECT * FROM read_draft('one')"), '1|{"opens": "2027-02-12"}');
   assert.equal(sql(save), '1');
   assert.equal(sql(`SELECT save_edit('one','jo','b',0,'{}')`), 'stale');
   assert.equal(sql(`SELECT save_edit('one','jo','a',0,'{}')`), 'mismatch');
@@ -87,6 +91,17 @@ test('a lost acknowledgement survives restart without replaying an edit', () => 
   assert.equal(sql(save), '1');
   assert.equal(sql(`SELECT save_edit('two','jo','a',0,'{}')`), '1');
   assert.equal(sql("SELECT count(*) FROM edits WHERE draft='one'"), '2');
+});
+
+test('a read separates an absent draft, an unedited one and the latest edit', () => {
+  sql("INSERT INTO drafts(id) VALUES ('read')");
+  assert.equal(sql("SELECT count(*) FROM read_draft('absent')"), '0');
+  assert.equal(sql("SELECT revision, body IS NULL FROM read_draft('read')"), '0|t');
+  // Past nine edits, so ordering revisions as text would return the wrong one.
+  for (let base = 0; base < 10; base++) {
+    assert.equal(sql(`SELECT save_edit('read','jo','op${base}',${base},'{"n":${base + 1}}')`), `${base + 1}`);
+  }
+  assert.equal(sql("SELECT * FROM read_draft('read')"), '10|{"n": 10}');
 });
 
 test('setup can run again without losing edits', () => {
@@ -136,14 +151,16 @@ test('a writer blocked on the same draft becomes stale, then retries', { timeout
   const losing = loser.ask(`SELECT save_edit('race','ana','right',0,'{"v":"right"}')`);
   losing.catch(() => {}); // still awaited below unless an earlier check fails
   await untilBlocked(loserPid, winnerPid);
-  // Only this draft is locked, and the uncommitted edit is invisible.
+  // Only this draft is locked. A read does not wait and does not show the uncommitted edit.
   assert.equal(sql(`SELECT save_edit('elsewhere','ana','right',0,'{}')`), '1');
   const read = "SELECT revision, actor, body FROM edits WHERE draft='race' ORDER BY revision";
   assert.equal(sql(read), '');
+  assert.equal(sql("SELECT revision, body IS NULL FROM read_draft('race')"), '0|t');
 
   assert.equal(await winner.ask("COMMIT; SELECT 'committed'"), 'committed');
   assert.equal(await losing, 'stale');
   assert.equal(sql(read), '1|jo|{"v": "left"}');
+  assert.equal(await loser.ask("SELECT * FROM read_draft('race')"), '1|{"v": "left"}');
 
   // Reconciled: same operation, new base. A stale reply left no receipt to conflict with it.
   const retry = `SELECT save_edit('race','ana','right',1,'{"v":"right"}')`;

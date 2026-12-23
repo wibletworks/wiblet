@@ -15,9 +15,25 @@ At READ COMMITTED, lock one existing draft before looking up an attempt. A compl
 
 The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs bound parameters, stable site-scoped draft IDs, current permissions, schema validation and migrations. Do not prune receipt rows.
 
+## Reading a draft
+
+`SELECT * FROM read_draft('one')` returns the latest committed revision and its complete body. Check the caller may read this draft first: the function does no authorisation.
+
+| Result | Meaning |
+| --- | --- |
+| No row | The draft does not exist. |
+| Revision `0`, body null | The draft exists with nothing saved. Use base `0` for the first edit. |
+| Revision `n`, body | Use `n` as the base for an edit to this body. |
+
+Revision and body come from one snapshot. A read does not wait for a writer and never shows its uncommitted edit. It can therefore be out of date as soon as it returns, so `save_edit` still checks the base.
+
+Do not use a read to decide whether an unacknowledged save failed. The save may still be waiting to commit, or a later edit may have replaced its body as the latest. Repeat the same `save_edit` call instead: it returns the original revision or completes the save.
+
+An edit that can be read must also survive a restart. That needs `fsync` and `synchronous_commit` left `on`, which the restart test checks. It does not cover failed storage.
+
 ## Repeatable setup
 
-Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces `save_edit` with the version in the file. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
+Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces the functions with the versions in the file. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
 
 This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
 

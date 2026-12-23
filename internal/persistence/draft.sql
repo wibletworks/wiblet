@@ -44,3 +44,14 @@ BEGIN
   RETURN (latest + 1)::text;
 END;
 $$;
+
+-- No row: no such draft. Revision 0 with a null body: nothing saved yet.
+-- Revision and body come from one snapshot, so the revision is a valid base for that body.
+CREATE OR REPLACE FUNCTION read_draft(target text)
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE AS $$
+  SELECT coalesce(latest.revision, 0), latest.body
+  FROM drafts LEFT JOIN LATERAL (
+    SELECT e.revision, e.body FROM edits e WHERE e.draft = drafts.id ORDER BY e.revision DESC LIMIT 1
+  ) latest ON true
+  WHERE drafts.id = target;
+$$;
