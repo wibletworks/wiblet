@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Pool, type PoolConfig } from 'pg';
-import type { Host } from '../../../internal/persistence/gateway.ts';
+import type { Host, Value } from '../../../internal/persistence/gateway.ts';
 import { createIdentityTables, type Session } from './identity.ts';
 
 export interface DatabaseSettings {
@@ -29,7 +29,13 @@ export const draftsPool = (s: DatabaseSettings) => pool(s, 'wiblet_drafts', s.dr
 export class SignedOut extends Error {}
 
 /** One transaction per call, for as long as this session exists. */
-export function sessionHost(drafts: Pool, session: Session): Host {
+export const sessionHost = (drafts: Pool, session: Session): Host => draftsHost(drafts, async value => {
+  // Signing out waits for this transaction. A save that arrives after it finds no session.
+  if (await value('SELECT identity.hold_session($1, $2)', [session.id, session.actor]) !== 't') throw new SignedOut();
+});
+
+/** One transaction per call. `admit` runs first in each and throws to refuse it. */
+export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>): Host {
   return {
     async transact(run) {
       const client = await drafts.connect();
@@ -39,8 +45,7 @@ export function sessionHost(drafts: Pool, session: Session): Host {
       try {
         await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
         const value = async (statement: string, values: string[]) => (await client.query({ text: statement, values, rowMode: 'array' })).rows[0]?.[0] as string | undefined;
-        // Signing out waits for this transaction. A save that arrives after it finds no session.
-        if (await value('SELECT identity.hold_session($1, $2)', [session.id, session.actor]) !== 't') throw new SignedOut();
+        await admit(value);
         const result = await run(value);
         // COMMIT on a failed transaction succeeds and answers ROLLBACK.
         if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the transaction did not commit');

@@ -101,7 +101,38 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
 
-The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor.
+The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent.
+
+## Letting an external agent in
+
+**No agent can connect yet.** Nothing here listens for one, because how an agent proves who it is has not been decided. What exists is the part after that proof, in `src/agents.ts`:
+
+```ts
+const drafts = agentDrafts(pool, agent, site); // both from the server's own proof, never from the call
+await drafts.read('tides');
+await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Low water' });
+// { status: 'saved', revision: 5 }
+```
+
+`agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent): one agent, lent some of one person's access on one site until a set time. There is also `choices`. There is no whole-draft save, list or creation. Every call asks again what the agent and that person may do now, so ending either one's access works on an agent that is already connected.
+
+| `setField` gives | An adapter should |
+| --- | --- |
+| `saved` with `revision` | Report the draft was saved. Nothing is published |
+| `denied` | Say so and stop. It covers no right, ended access, and a draft or field that isn't there |
+| `stale` | Read again, then decide again. Never resend by itself with a newer revision |
+| `mismatch` | Say the operation ID was already used for something else |
+| `invalid`, sometimes with `issues` | Correct the value. `issues` names the field |
+| `missing` | Correct the draft ID. No draft could have that one |
+| It throws `NotAnAgent` | Refuse the call and look for a fault. The proof gave an ID that isn't an agent on this site, such as a person's |
+| It throws anything else | Say the outcome is unknown. Repeat exactly the same request, with the same operation ID. Don't pass the error on: it can quote the draft |
+
+- **Keep `actor`, `sponsor`, `site` and any permission out of a tool's arguments.** The binding ignores extra ones, and an adapter should refuse them.
+- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does.
+- **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the running server, which does the proof and the binding.
+- **Each answered save is on record** with the agent, its sponsor and the outcome. Reads, and calls refused before the binding, are not. Whatever checks the proof must record its own refusals.
+
+Still to decide: what an agent presents as proof, who may create and end a delegation and where, and how long one may last. The [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access) asks for named, short-lived, revocable connections and does not choose a mechanism.
 
 ## Libraries
 
@@ -123,7 +154,7 @@ pnpm typecheck
 pnpm test:server
 ```
 
-`test:server` sends real HTTP to a real server and database. It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
+`test:server` sends real HTTP to a real server and database. It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
 
 ```sh
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
