@@ -147,7 +147,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </div>
             <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : unsent ? `Draft r${state.revision}, with changes that aren’t saved yet` : `Draft r${state.revision}`}</p>
             <PreviewFrame adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
-              pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} reveal={reveal} focus={pageFocus}
+              pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href);

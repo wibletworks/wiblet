@@ -63,9 +63,9 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 - Return only occurrences the person may see and edit. The admin ignores anything not in the list.
 - Render a draft from the body it is given, and a served page from the destination’s own release.
 
-[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no network. The site’s scripts, embedded frames, forms and redirects don’t run. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
+[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
-The frame can only say what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. If the frame loads anything else, the admin replaces it.
+The frame can only say what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
 
 ## Edit an exhibition: the local example
 

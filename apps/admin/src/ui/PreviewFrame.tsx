@@ -14,6 +14,8 @@ export interface PreviewFrameProps {
   fit: Fit;
   pointing: Pointing | null;
   label: string;
+  /** Names fields for people who can’t see the outlines. */
+  nameFields(fieldIds: string[]): string;
   /** Changes when the page should bring the chosen part into view, or take keyboard focus. */
   reveal: number;
   focus: number;
@@ -38,7 +40,8 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const [failed, setFailed] = useState(false);
   const [room, setRoom] = useState({ w: 0, h: 0 });
   const latest = useRef(p); latest.current = p;
-  const send = useCallback((m: ToFrame) => frame.current?.contentWindow?.postMessage(m, '*'), []);
+  const port = useRef<MessagePort | null>(null);
+  const send = useCallback((m: ToFrame) => port.current?.postMessage(m), []);
 
   useEffect(() => {
     const el = pane.current!;
@@ -53,7 +56,11 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const m = readFrameMessage(e.data, session);
       if (!m) return;
-      if (m.type === 'ready') return setReady(true);
+      if (m.type === 'ready') {
+        if (port.current || !e.ports[0]) return;
+        port.current = e.ports[0];
+        return setReady(true);
+      }
       if (m.type === 'key') return latest.current.onKey(m.key);
       if (m.generation !== shown.current.generation) return;
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
@@ -61,7 +68,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (o) latest.current.onPoint({ fieldIds: o.fieldIds, part: m.part && o.fieldIds.includes(m.part) ? m.part : null });
     };
     addEventListener('message', hear);
-    return () => removeEventListener('message', hear);
+    return () => { removeEventListener('message', hear); port.current?.close(); port.current = null; };
   }, [session]);
 
   const { source } = p;
@@ -74,7 +81,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
       shown.current = { generation, occurrences: r.occurrences };
-      send({ type: 'render', generation, page: key, html: r.html });
+      send({ type: 'render', generation, page: key, html: r.html, names: Object.fromEntries(r.occurrences.map(o => [o.id, latest.current.nameFields(o.fieldIds)])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, p.adapter, p.recordId, p.path, source, wanted]);

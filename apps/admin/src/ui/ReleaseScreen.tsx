@@ -66,7 +66,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
                     {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</div></>}
               </li>
             </ol>
-            <Compare candidate={c} preview={preview} />
+            <Compare candidate={c} preview={preview} label={label} />
           </>}
         </div>
         {c && <aside className="wb-rail" aria-label="What this copy contains">
@@ -83,7 +83,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
   );
 }
 
-function Compare({ candidate: c, preview }: { candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {
+function Compare({ candidate: c, preview, label }: { label(id: string): string; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {
   const [path, setPath] = useState(() => {
     // Start on the record’s own page when it changes, not on whichever page sorts first.
     const own = c.included[0] ? preview.pages(c.included[0].recordId) : [];
@@ -103,7 +103,7 @@ function Compare({ candidate: c, preview }: { candidate: NonNullable<ReturnType<
         </div>
         <button type="button" className="wb-button" aria-pressed={phone} onClick={() => setPhone(x => !x)}>Phone size</button>
       </div>
-      <PreviewFrame adapter={preview} recordId={c.included[0]?.recordId ?? ''} path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" reveal={0} focus={0}
+      <PreviewFrame adapter={preview} recordId={c.included[0]?.recordId ?? ''} path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" nameFields={ids => ids.map(label).join(', ')} reveal={0} focus={0}
         onPoint={() => {}} onKey={() => {}} onBrowse={href => { if (c.pages.some(l => l.path === href)) setPath(href); }} />
     </section>
   );
