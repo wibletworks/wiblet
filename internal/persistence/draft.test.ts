@@ -1401,3 +1401,37 @@ test('a grant that runs out while a save waits for a picture stops that save', {
     assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '0');
   }
 });
+
+test('an artist whose grant runs out while the same save waits for a picture is refused, and nothing of it is stored or shown', { timeout: 60000 }, async t => {
+  // Whose grant runs out, and on what kind of request. Saves take links by kind, so the artist comes first.
+  for (const [site, lapses, repeat] of [['late-own', 'ed', false], ['late-sponsor', 'ed', false], ['late-agent', 'agent', false], ['late-repeat', 'ed', true]] as const) {
+    const id = gallery(site), who = site === 'late-own' || repeat ? 'ed' : lend(site, 'ed'), loser = lapses === 'agent' ? who : lapses;
+    if (who !== 'ed') {
+      for (const action of ['read', 'save'] as const) allow(who, site, 'home', action, ['title', 'cover', 'artist']);
+      permit(who, site, 'asset:tide'); permit(who, site, 'artist:alex');
+    }
+    // Someone else who can see everything here, looking before, during and after.
+    allow('peer', site, 'home', 'read', ['title', 'cover', 'artist']); permit('peer', site, 'asset:tide'); permit('peer', site, 'artist:alex');
+    const save = `SELECT save_draft('${site}','home','${who}','a',0,'{"title":"Late","cover":{"asset":"tide"},"artist":"alex"}')`;
+    if (repeat) assert.equal(sql(save), '1');
+    const seen = () => sql(`SELECT * FROM load_draft('${site}','home','peer')`), before = seen(), edits = repeat ? '1' : '0';
+
+    const [holder, saver] = [openSession(t), openSession(t)];
+    const [holderPid, saverPid] = [await holder.ask('SELECT pg_backend_pid()'), await saver.ask('SELECT pg_backend_pid()')];
+    await holder.ask(`BEGIN; UPDATE link_grants SET expires_at = NULL WHERE site='${site}' AND id='tide' AND actor='${who}'; SELECT 'held'`);
+    sql(`UPDATE link_grants SET expires_at = clock_timestamp() + interval '2 seconds' WHERE site='${site}' AND id='alex' AND actor='${loser}'`);
+    const saving = saver.ask(save); saving.catch(() => {});
+    await untilBlocked(saverPid, holderPid);
+    assert.equal(seen(), before);
+    await holder.ask("SELECT 'waited' FROM pg_sleep(2.1)");
+    await holder.ask("COMMIT; SELECT 'done'");
+    // The answer someone who never had it gets, about the field they sent. A repeat may have been stored, so it learns less.
+    assert.equal(await saving, repeat ? 'denied' : 'link artist', site);
+    assert.equal(sql(`SELECT count(*) || ' ' || (SELECT count(*) FROM edit_requests WHERE draft='${id}') FROM edits WHERE draft='${id}'`), `${edits} ${edits}`);
+    assert.equal(seen(), before);
+    if (who !== 'ed') {
+      assert.deepEqual(trail(who), ['a:link artist']);
+      assert.doesNotMatch(sql(`SELECT json_agg(s) FROM delegated_saves s WHERE actor='${who}'`), /alex|tide|Late/);
+    }
+  }
+});

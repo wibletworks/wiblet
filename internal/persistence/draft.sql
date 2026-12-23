@@ -485,15 +485,18 @@ BEGIN
   END IF;
   -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer, which
   -- names the field the sender chose for. A retry may have been stored, so it is not told to choose again.
-  FOR link IN SELECT l.field, l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
-      JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key
-      WHERE f.value IS DISTINCT FROM current -> f.key ORDER BY l.kind, id LOOP
-    IF prior.revision IS NULL AND NOT %1$I.link_shaped(link.kind, link.value) THEN RETURN 'invalid'; END IF;
-    IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN
-      RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
-    END IF;
+  -- Twice: waiting for one can outlast another's grant. By the second time every row is held, so nothing waits.
+  FOR turn IN 1..2 LOOP
+    FOR link IN SELECT l.field, l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
+        JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key
+        WHERE f.value IS DISTINCT FROM current -> f.key ORDER BY l.kind, id LOOP
+      IF prior.revision IS NULL AND NOT %1$I.link_shaped(link.kind, link.value) THEN RETURN 'invalid'; END IF;
+      IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN
+        RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
+      END IF;
+    END LOOP;
   END LOOP;
-  -- That may have waited too, long enough for a grant or an agent's time to run out. Ask once more.
+  -- The first time may also have outlasted a field's grant or an agent's time. Ask once more.
   savable := %1$I.granted_fields(place, label, who, 'save');
   IF NOT named <@ %1$I.granted_fields(place, label, who, 'read')
      OR EXISTS (SELECT FROM jsonb_each(value) f WHERE f.value IS DISTINCT FROM current -> f.key AND f.key <> ALL (savable)) THEN
