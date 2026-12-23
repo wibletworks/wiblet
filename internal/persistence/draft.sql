@@ -72,6 +72,33 @@ RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path 
   ) latest ON true
   WHERE d.id = target;
 $fn$;
+
+-- One stored draft per site and name, and one site and name per stored draft. The stored ID stays
+-- inside the server. Rows never change, so a check against this table cannot go out of date.
+CREATE TABLE IF NOT EXISTS %1$I.site_drafts (
+  site text NOT NULL CHECK (site <> ''),
+  name text NOT NULL CHECK (name <> ''),
+  draft text NOT NULL UNIQUE REFERENCES %1$I.drafts(id),
+  PRIMARY KEY (site, name)
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_site_draft() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'a draft''s site mapping cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_site_draft BEFORE UPDATE OR DELETE ON %1$I.site_drafts
+  FOR EACH ROW EXECUTE FUNCTION %1$I.keep_site_draft();
+
+CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text)
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  fresh text := gen_random_uuid();
+BEGIN
+  INSERT INTO %1$I.drafts (id) VALUES (fresh);
+  INSERT INTO %1$I.site_drafts (site, name, draft) VALUES (place, label, fresh);
+  RETURN fresh;
+END;
+$fn$;
 $sql$, home);
 END;
 $setup$;

@@ -9,6 +9,25 @@ pnpm test
 
 With the image loaded, `node --test internal/persistence/draft.test.ts` also works without pnpm. Run once at a time per checkout on a local, trusted Docker engine. The test uses a checkout-specific Compose project, a new schema per run and a retained test volume. It restarts and stops its own PostgreSQL service. No TCP listener, network or host port. Local trust inside this test container is for synthetic data only. Never use this configuration for an installation. If interrupted, check `docker compose ls`, match the project to this checkout and stop it with `docker compose -p <project> -f compose.test.yaml stop`. Keep the volume for diagnosis. If the image is missing, load the exact digest before retrying.
 
+## Access decisions
+
+The owner approved these for G1A on 23/12/2026:
+
+1. **Grants** live in the same PostgreSQL database as drafts, so one transaction can check a grant and save.
+2. **Draft IDs** inside the server are unique and opaque. The database enforces which site each belongs to.
+3. **Revocation** takes turns with saves. Every wait has a limit, and a timeout never saves or grants anything.
+4. **Field permissions** follow one policy. Admin, HTTP and MCP must all call it, with no separate rules of their own.
+
+Sign-in is not decided. Actors here are synthetic names. The sections below say which parts exist.
+
+## Which site a draft belongs to
+
+`SELECT create_draft('north', 'home')` creates an empty draft and returns its stored ID, a random UUID. `north` is the site and `home` is the ID clients use. The same name on another site is a separate draft. Never send the stored ID to a client.
+
+The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
+
+Drafts added straight to `drafts` have no mapping. Only storage tests do this.
+
 ## Storage contract
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.

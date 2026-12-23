@@ -250,6 +250,28 @@ test('a writer blocked on the same draft becomes stale, then retries', { timeout
   await loser.finish();
 });
 
+test('the database ties each opaque draft ID to one site and name for good', () => {
+  const make = (site: string, name: string) => sql(`SELECT create_draft('${site}','${name}')`);
+  const north = make('map-north', 'home');
+  const south = make('map-south', 'home');
+  for (const id of [north, south]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(north, south);
+  assert.throws(() => make('map-north', 'home'), /duplicate key/);
+  assert.throws(() => make('', 'home'), /violates check constraint/);
+  assert.throws(() => make('map-north', ''), /violates check constraint/);
+  // One stored draft cannot appear on a second site, or twice on one.
+  for (const site of ['map-south', 'map-north']) {
+    assert.throws(() => sql(`INSERT INTO site_drafts(site, name, draft) VALUES ('${site}','copy','${north}')`), /duplicate key/);
+  }
+  assert.throws(() => sql("INSERT INTO site_drafts(site, name, draft) VALUES ('map-south','ghost','no-such-draft')"), /foreign key/);
+  for (const change of ["UPDATE site_drafts SET site='map-south', name='moved'", "UPDATE site_drafts SET name='renamed'", 'DELETE FROM site_drafts']) {
+    assert.throws(() => sql(`${change} WHERE draft='${north}'`), /site mapping cannot change/);
+  }
+  assert.equal(sql("SELECT site, name, draft FROM site_drafts WHERE site LIKE 'map-%' ORDER BY site"),
+    `map-north|home|${north}\nmap-south|home|${south}`);
+  assert.equal(sql("SELECT count(*) FROM drafts d WHERE NOT EXISTS (SELECT FROM site_drafts m WHERE m.draft = d.id) AND d.id ~ '^[0-9a-f]{8}-'"), '0');
+});
+
 // Synthetic stand-in for the host. Real grants, site mapping and a database driver are not decided here.
 function host(t: TestContext): Host {
   return {
