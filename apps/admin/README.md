@@ -28,7 +28,7 @@ pnpm --filter @wiblet-internal/admin test
 | No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
 | `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
 | `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
-| `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, as a new operation. Closing and reopening doesn’t | `read-only` |
+| `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, after reading access again, as a new operation. Closing and reopening doesn’t | `held` if some fields can still be changed, otherwise `read-only` |
 | `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
 | `missing` | Stops sending. Keeps the unsent value on screen and on the device so it can be copied | `missing` |
 | No answer to the first read | Shows nothing and waits for `retry()`. Edits are not accepted | `unavailable` |
@@ -48,6 +48,21 @@ A field waiting for a choice is sent with the stored value, so other fields can 
 **Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
+
+**Following access.** `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
+
+| In the read | `accessOf` | What the session does |
+| --- | --- | --- |
+| In `body`, not in `readOnly` | `edit` | Takes edits. `null` and `''` are values |
+| In `body` and in `readOnly` | `read` | Takes no edits and sends the stored value back. An unsent edit stays to copy, and `discard()` drops it. Other fields keep saving |
+| Not in `body` | `none` | Never sends it. If it was visible before, its value and any unsent edit go from the screen and the device, and `withdrawn` names the field if there was one |
+| No `readOnly` at all | `read` for every field | The server didn’t say, so nothing can be changed |
+
+- An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date.
+- A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
+- A failed read changes nothing, except after a refused save. Then what we knew was wrong, so every field locks until a read succeeds.
+- An outstanding operation that names a field now hidden isn’t repeated, because the server refuses it either way and the kept copy holds that field’s text.
+- Show `withdrawn` and `uncleared`.
 
 **What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
 
