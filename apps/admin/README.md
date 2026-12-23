@@ -122,6 +122,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered |
 | **Don’t know if it was published** | The reply was lost | **Find out**. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
+| **No access** (on a copy) | You can’t see this copy now. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
 | **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
 | **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
 | **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check again**. Publishing again won’t help |
