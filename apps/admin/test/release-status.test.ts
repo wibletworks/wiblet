@@ -73,7 +73,8 @@ test('a check that says matched is believed only if its own pages agree and none
     assert.doesNotMatch(d.detail, /pages match/, why);
   }
   assert.match(checked({ '/a': 'matched' }).detail, /\/b wasn’t confirmed/);
-  assert.equal(checked({}, []).tone, 'stop', 'nothing read back confirms nothing');
+  const none = checked({}, []);
+  assert.deepEqual([none.tone, none.short, none.line], ['busy', 'Published, with no page to check', 'No page to check'], 'neither a success nor a fault that checking again could clear');
   assert.deepEqual([checked({ '/a': 'matched', '/b': 'matched', '/c': 'matched' }).tone, checked({ '/a': 'matched', '/b': 'matched' }).line], ['ok', 'Every page matches this copy']);
 });
 
