@@ -175,6 +175,18 @@ test('half-typed text survives leaving by a link and coming back', async () => {
   await close();
 });
 
+test('the calendar stays with its field when the sheet scrolls', async () => {
+  const { page, close } = await open({ width: 1440, height: 620 });
+  await opens(page).click(); await page.keyboard.press('ArrowDown');
+  const gap = () => page.evaluate(() => document.querySelector('.wb-calendar')!.getBoundingClientRect().top - document.querySelector('[data-field=opens] .wb-date')!.getBoundingClientRect().bottom);
+  await page.getByRole('dialog', { name: /Opens/ }).waitFor();
+  const before = await gap();
+  await page.locator('.wb-scroll').evaluate((e: Element) => { e.scrollTop = 60; });
+  await page.waitForTimeout(100);
+  assert.equal(Math.round(await gap()), Math.round(before));
+  await close();
+});
+
 test('losing access clears the draft from the screen and this tab', async () => {
   const { page, close } = await open();
   await example('example/access', { access: 'none' });

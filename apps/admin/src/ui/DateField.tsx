@@ -90,10 +90,15 @@ function Calendar({ label, value, other, anchor, onPick, onClose, onDismiss }: C
   useLayoutEffect(() => {
     const el = panel.current!;
     el.showPopover?.();
-    const a = anchor.current!.getBoundingClientRect(), p = el.getBoundingClientRect();
-    const below = a.bottom + 4 + p.height <= innerHeight;
-    el.style.left = `${Math.max(8, Math.min(a.left, innerWidth - p.width - 8))}px`;
-    el.style.top = `${Math.max(8, below ? a.bottom + 4 : a.top - p.height - 4)}px`;
+    const place = () => {
+      const a = anchor.current!.getBoundingClientRect(), p = el.getBoundingClientRect();
+      const below = a.bottom + 4 + p.height <= innerHeight;
+      el.style.left = `${Math.max(8, Math.min(a.left, innerWidth - p.width - 8))}px`;
+      el.style.top = `${Math.max(8, below ? a.bottom + 4 : a.top - p.height - 4)}px`;
+    };
+    place();
+    addEventListener('scroll', place, true); addEventListener('resize', place);
+    return () => { removeEventListener('scroll', place, true); removeEventListener('resize', place); };
   }, [anchor]);
   useEffect(() => {
     if (moveFocus.current) grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
