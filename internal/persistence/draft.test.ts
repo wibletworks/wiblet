@@ -1353,3 +1353,20 @@ test('an agent creates no drafts, even if someone gives it the right', () => {
   assert.equal(sql("SELECT count(*) FROM site_drafts WHERE site='lend-create'"), '0');
   assert.notEqual(sql("SELECT create_own_draft('lend-create','ed')"), '');
 });
+
+test('a repeat takes its turn before it looks for its first attempt', { timeout: 40000 }, async t => {
+  const id = sponsored('one-overlap');
+  const [first, repeat] = [openSession(t), openSession(t)];
+  const [firstPid, repeatPid] = [await first.ask('SELECT pg_backend_pid()'), await repeat.ask('SELECT pg_backend_pid()')];
+  const save = `SELECT save_field('one-overlap','home','ed','a',1,'title','"Mine"')`;
+  assert.equal(await first.ask(`BEGIN; ${save}`), '2');
+  const waiting = repeat.ask(save); waiting.catch(() => {});
+  await untilBlocked(repeatPid, firstPid);
+  // Having looked already, it could miss the first attempt, then build on a later edit and answer mismatch.
+  // That needs two commits between two of its statements, so check the order instead: a table it has read stays locked.
+  assert.equal(sql(`SELECT count(*) FROM pg_locks WHERE pid=${repeatPid} AND relation='edit_requests'::regclass`), '0');
+  assert.equal(await first.ask(`SELECT save_draft('one-overlap','home','owner','next',2,'{"title":"Mine","summary":"Theirs","fee":1}')`), '3');
+  await first.ask("COMMIT; SELECT 'done'");
+  assert.equal(await waiting, '2');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
+});

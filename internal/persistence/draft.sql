@@ -514,11 +514,16 @@ $fn$;
 -- One field, through save_draft, which decides. A first attempt sends what the actor sees now with this
 -- change. A repeat sends what the first attempt was made from, so edits since then don't alter it.
 CREATE OR REPLACE FUNCTION %1$I.save_field(place text, label text, who text, attempt text, base bigint, field text, value jsonb)
-RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   prior record;
   sent jsonb;
 BEGIN
+  -- Take the turn before looking, or a first attempt still under way could be missed and then mixed with
+  -- later edits. As in save_draft, someone who may not save never touches the draft.
+  IF %1$I.granted_fields(place, label, who, 'save') && %1$I.granted_fields(place, label, who, 'read') THEN
+    PERFORM 1 FROM %1$I.drafts d JOIN %1$I.site_drafts m ON m.draft = d.id WHERE m.site = place AND m.name = label FOR UPDATE OF d;
+  END IF;
   SELECT e.draft, e.revision, q.fields INTO prior FROM %1$I.site_drafts m
     JOIN %1$I.edits e ON e.draft = m.draft JOIN %1$I.edit_requests q ON q.draft = e.draft AND q.revision = e.revision
     WHERE m.site = place AND m.name = label AND e.actor = who AND e.operation = attempt;

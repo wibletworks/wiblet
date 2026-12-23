@@ -240,7 +240,7 @@ await drafts.setField({ draftId: 'home', operationId: 'edit-85', baseRevision: 4
 // { status: 'saved', revision: 5 }
 ```
 
-- **Don't build this from `read` and `save`.** A repeat after a lost reply would be made from the newest body. If anyone had edited since, it would be `mismatch` although the first attempt was stored. `save_field` finds what the first attempt was made from, so the repeat is `saved` with its original revision.
+- **Don't build this from `read` and `save`.** A repeat after a lost reply would be made from the newest body. If anyone had edited since, it would be `mismatch` although the first attempt was stored. `save_field` finds what the first attempt was made from, so the repeat is `saved` with its original revision. It waits its turn for the draft before looking, because the first attempt may still be under way.
 - **`baseRevision` covers the whole draft.** An edit to another field since that revision also makes it `stale`. Read again and decide again; don't just resend with a newer number.
 - **A cover can't be set this way,** because it is a picture and its description together: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
 
