@@ -87,6 +87,21 @@ test('each end of a range can be chosen by keyboard, in the order the page print
   await close();
 });
 
+test('an area of another record is not offered, and a part that isn’t in its area’s list leads nowhere of its own', async () => {
+  const { page, frame, in: into, change, close } = await open();
+  await page.getByLabel('Page to show').selectOption('/exhibitions'); await frame.getByRole('heading', { name: 'Banks' }).waitFor();
+  const banks = frame.locator('li', { hasText: 'Banks' });
+  assert.equal(await banks.locator('[tabindex], [aria-description]').count(), 0);
+  await banks.getByText('14 March 2027').click(); await page.waitForTimeout(200);
+  assert.equal(await page.locator('.wb-standing').count(), 0, 'and pressing it chooses nothing');
+  assert.equal(await frame.locator('li', { hasText: 'Tides' }).locator('time[tabindex]').count(), 2);
+  await page.getByLabel('Page to show').selectOption('/exhibitions/tides'); await change('mistaken');
+  await frame.locator('.when').getByText('4 April 2027').click(); await into('opens');
+  assert.equal(await page.locator('[data-field=summary][data-current]').count(), 0);
+  assert.equal(await frame.locator('[data-wb-part=summary]').count(), 0);
+  await close();
+});
+
 for (const template of ['reversed', 'original']) test(`on a phone, either end of a range (${template}) brings up both dates at the one chosen`, async () => {
   const { page, frame, end, in: into, field, close } = await open(template, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   for (const [id, name] of [['closes', 'Closes'], ['opens', 'Opens']] as const) {

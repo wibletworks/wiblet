@@ -37,7 +37,7 @@ test('clicking either end of a range opens that field, whichever order the page 
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
   await frame.locator('[data-wb-occurrence^="card-dates:tides"]').getByText('12 February').waitFor();
-  assert.match(await frame.locator('[data-wb-occurrence^="card-dates:banks"]').innerText(), /5 February/);
+  assert.match(await frame.locator('li', { hasText: 'Banks' }).innerText(), /5 February/);
   await close();
 });
 
