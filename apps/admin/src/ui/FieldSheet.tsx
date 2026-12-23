@@ -18,10 +18,10 @@ export function showValue(field: Field, value: Json | undefined): string {
 }
 
 /** Things worth saying before anyone sends this for review. They don’t stop a draft being saved. */
-export function draftWarning(field: Field, body: Body): string | null {
+export function draftWarning(field: Field, body: Body, schema: RecordSchema): string | null {
   if (field.type !== 'date' || !field.notBefore) return null;
   const [a, b] = [body[field.notBefore], body[field.id]];
-  return isDate(a) && isDate(b) && b < a ? `This is before ${formatDate(a)}, when it opens.` : null;
+  return isDate(a) && isDate(b) && b < a ? `This is before ${schema.fields.find(f => f.id === field.notBefore)?.label ?? 'the start'}, ${formatDate(a)}.` : null;
 }
 
 export interface FieldSheetProps {
@@ -70,7 +70,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const changed = live && !same(state.body[field.id], live.body[field.id]);
   const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? 'Not saved' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
   const locked = state.phase === 'read-only';
-  const note = state.issues[field.id] ?? draftWarning(field, state.body);
+  const note = state.issues[field.id] ?? draftWarning(field, state.body, p.schema);
   const set = (v: Json) => session.edit(field.id, v);
   const common = {
     'data-focus': '', 'aria-labelledby': labelId, 'aria-describedby': noteId,
