@@ -8,7 +8,7 @@ export interface Draft {
   revision: number;
   /** Only fields this actor may read. A missing key is withheld or has no value yet; the two look alike. */
   body: Body;
-  /** Keys of `body` this actor may not save now, sorted. Advice for the screen: every save checks again. */
+  /** Keys of `body` this actor may not save now. Advice for the screen: every save checks again. */
   readOnly: string[];
 }
 export type ReadResult =

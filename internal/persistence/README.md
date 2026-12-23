@@ -135,7 +135,7 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 
 ```json
 { "status": "ok", "draft": { "draftId": "home", "revision": 4,
-  "body": { "title": "Open day", "note": "", "credit": null, "opens": "2027-02-12" },
+  "body": { "note": "", "opens": "2027-02-12", "title": "Open day", "credit": null },
   "readOnly": ["opens"] } }
 ```
 
@@ -145,7 +145,9 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 | In `body` and in `readOnly` | The actor may read it but not save it. | Show it locked. Send it back unchanged |
 | Not in `body` | Withheld, or no value stored yet. The server does not say which. | Locked. Never send it, and never show it as empty |
 
-`readOnly` is always present, and `[]` means every field in `body` may be saved. If a reply has no `readOnly`, the server did not say, so do not treat it as `[]`. The list never names a field outside `body`. It is advice: grants can change a moment later, and every save checks them again. A grant that expires during the read is reported as gone. If you change that statement, keep it a single one that asks about saving after it has the body.
+`readOnly` is always present, and `[]` means every field in `body` may be saved. If a reply has no `readOnly`, the server did not say, so do not treat it as `[]`. The list never names a field outside `body`. Do not rely on the order of either. It is advice: grants can change a moment later, and every save checks them again. A grant that expires during the read is reported as gone. If you change that statement, keep it a single one that asks about saving after it has the body.
+
+**Access can change while the revision stays the same.** Always take `body` and `readOnly` from the newest read, even if `revision` has not moved. The admin's `refresh()` skips such a read at `0b8c42c`.
 
 **After `denied` on a save,** the reply says nothing more. Read the draft again:
 
