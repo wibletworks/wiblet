@@ -87,10 +87,15 @@ export interface RecordSchema {
   fields: Field[];
 }
 
-/** One rendered appearance of one or more fields. Text and position never identify a field. */
+/**
+ * One rendered appearance of one or more fields. Text and position never identify a field.
+ * `id` is used once on the page and stays the same from one drawing to the next, so build it from the slot and record, not a position.
+ * `fieldIds` are this record’s fields that the area may open. List only what the person may see and edit.
+ */
 export interface Occurrence { id: string; fieldIds: string[] }
 export interface RenderedPage {
-  /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`. */
+  /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`.
+   * A mark that isn’t in `occurrences`, or a part whose field isn’t in its area’s `fieldIds`, is removed before drawing and can’t be chosen. */
   html: string;
   occurrences: Occurrence[];
 }
