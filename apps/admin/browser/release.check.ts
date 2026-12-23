@@ -110,6 +110,7 @@ test('a page that didn’t change is named, and checking again is the only offer
   await button(page, 'Publish to Test site').click();
   await status(page, 'Published, but a page doesn’t match');
   await page.getByText(/The switch did happen/).waitFor();
+  await page.getByText(/^Not everything matches, /).waitFor();
   await shot(page, 'mismatch');
   assert.equal(await button(page, /^Publish/).count(), 0);
   await example('example/stuck', {});

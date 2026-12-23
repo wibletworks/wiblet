@@ -1,15 +1,23 @@
+import type { Activation } from './release-contracts.ts';
 import type { ReleaseState } from './release-session.ts';
 
 export interface ReleaseStatus { tone: 'ok' | 'busy' | 'stop'; short: string; detail: string }
 
 const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what === 'publish' ? 'published' : 'approved'}`;
 
+/** What reading the pages back found. A page that didn’t answer isn’t known to be wrong. */
+export function describeCheck({ state, pages }: Activation['check']): string {
+  if (state === 'not-checked') return 'Not yet';
+  if (state === 'matched') return 'Every page matches this copy';
+  return pages.some(p => p.result === 'different') ? 'Not everything matches' : pages.some(p => p.result === 'unreachable') ? 'Not every page answered' : 'The check failed';
+}
+
 /** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. */
 export function describeRelease(s: ReleaseState): ReleaseStatus {
   const c = s.candidate;
   const lost = s.uncertain && `The reply was lost, so your ${s.uncertain.what === 'publish' ? 'publish' : 'approval'} may or may not have happened.`;
   if (!c) {
-    if (lost && (s.phase === 'loading' || s.phase === 'unavailable')) return { tone: 'stop', short: unknown(s.uncertain!.what), detail: `${lost} We can’t open the copy to find out. Look again before you do anything else.` };
+    if (lost && (s.phase === 'loading' || s.phase === 'unavailable')) return { tone: 'stop', short: unknown(s.uncertain!.what), detail: s.phase === 'loading' ? `${lost} Opening the copy to find out.` : `${lost} We can’t open the copy to find out. Look again before you do anything else.` };
     const d = {
       loading: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
       unavailable: { tone: 'stop' as const, short: 'Can’t open this copy', detail: 'The server didn’t answer, so we can’t tell what has happened to it.' },

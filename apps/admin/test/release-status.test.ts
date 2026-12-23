@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Candidate } from '../src/release-contracts.ts';
 import type { ReleaseState } from '../src/release-session.ts';
-import { describeRelease } from '../src/release-status.ts';
+import { describeCheck, describeRelease } from '../src/release-status.ts';
 
 const on = (generation: number) => ({ releaseId: `t-${generation}`, generation });
 const base: Candidate = {
@@ -45,6 +45,15 @@ test('a page that didn’t answer isn’t called wrong', () => {
   assert.doesNotMatch(failed([]).detail, / {2}|aren’t/);
 });
 
+test('the record of a check says only what it found', () => {
+  const found = (state: 'not-checked' | 'matched' | 'failed', ...results: ('matched' | 'different' | 'unreachable')[]) => describeCheck({ state, pages: results.map(result => ({ path: '/a', result })) });
+  assert.equal(found('not-checked'), 'Not yet');
+  assert.equal(found('matched', 'matched'), 'Every page matches this copy');
+  assert.equal(found('failed', 'matched', 'different', 'unreachable'), 'Not everything matches');
+  assert.equal(found('failed', 'matched', 'unreachable'), 'Not every page answered');
+  assert.equal(found('failed'), 'The check failed');
+});
+
 test('an unknown publish claims neither success nor failure', () => {
   const d = say({ approval }, { uncertain: { what: 'publish', operationId: 'o' } });
   assert.match(d.detail, /may or may not/);
@@ -54,6 +63,7 @@ test('without the copy on screen it never says nothing happened', () => {
   const gone = (phase: ReleaseState['phase'], uncertain: ReleaseState['uncertain'] = null) => describeRelease({ phase, candidate: null, fresh: false, doing: null, uncertain, refusal: null });
   assert.doesNotMatch(gone('unavailable').detail, /nothing/i);
   for (const phase of ['loading', 'unavailable', 'missing', 'denied'] as const) assert.match(gone(phase, { what: 'publish', operationId: 'o' }).detail, /may or may not/, phase);
+  assert.doesNotMatch(gone('loading', { what: 'publish', operationId: 'o' }).detail, /can’t open/i, 'still trying');
   assert.equal(gone('denied', { what: 'publish', operationId: 'o' }).short, 'No access');
 });
 
