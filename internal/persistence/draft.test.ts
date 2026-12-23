@@ -1159,3 +1159,135 @@ test('what an ID or a field links to never changes, and a grant names something 
     assert.throws(() => sql(`INSERT INTO link_targets VALUES ('fixed-north',${row})`), /check constraint/, row);
   }
 });
+
+// Someone's agent. Its own grants are a ceiling; what its sponsor may do now is the other one.
+const lend = (site: string, sponsor: string, until = "now() + interval '1 hour'") =>
+  sql(`INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ('${site}','${sponsor}','Example agent',${until}) RETURNING actor`);
+const trail = (agent: string) => sql(`SELECT s.operation || ':' || s.outcome FROM delegated_saves s WHERE s.actor='${agent}' ORDER BY s.id`).split('\n').filter(Boolean);
+const words = { title: 'Open day', summary: 'Two rooms', fee: 12 };
+function sponsored(site: string) {
+  const id = declare(site, 'home', Object.keys(words));
+  for (const action of ['read', 'save'] as const) allow('ed', site, 'home', action, ['title', 'summary']);
+  allow('owner', site, 'home', 'read', Object.keys(words)); allow('owner', site, 'home', 'save', Object.keys(words));
+  assert.equal(store(site, 'home', 'owner', 'first', 0, words), '1');
+  return id;
+}
+
+test('an agent does only what both it and its sponsor may do now', { timeout: 60000 }, async t => {
+  sponsored('lend-north'); sponsored('lend-south');
+  const agent = lend('lend-north', 'ed'), h = host(t), bot = draftGateway(h, agent, 'lend-north');
+  assert.match(agent, /^[0-9a-f-]{36}$/);
+  // Being delegated grants nothing, and neither does being granted more than the sponsor has.
+  assert.deepEqual(await bot.read('home'), denied);
+  allow(agent, 'lend-north', 'home', 'read', ['title', 'fee']); allow(agent, 'lend-north', 'home', 'save', ['title', 'fee']);
+  assert.deepEqual(await bot.read('home'), holds(1, { title: 'Open day' }));
+  assert.deepEqual(await bot.save(edit('fee', 1, { title: 'Open day', fee: 0 })), denied);
+  assert.deepEqual(await bot.save(edit('summary', 1, { title: 'Open day', summary: 'x' })), denied);
+  assert.deepEqual(await bot.save(edit('title', 1, { title: 'Late opening' })), saved(2));
+  assert.equal(sql(`SELECT body FROM load_draft('lend-north','home','owner')`), '{"fee": 12, "title": "Late opening", "summary": "Two rooms"}');
+
+  // A delegation is for one site, whatever rows exist elsewhere.
+  allow(agent, 'lend-south', 'home', 'read', ['title']); allow(agent, 'lend-south', 'home', 'save', ['title']);
+  const south = draftGateway(h, agent, 'lend-south');
+  assert.deepEqual([await south.read('home'), await south.save(edit('x', 1, { title: 'x' }))], [denied, denied]);
+
+  // The sponsor losing a right ends it for the agent, in the same commit.
+  sql("DELETE FROM draft_grants WHERE site='lend-north' AND actor='ed' AND field='title' AND action='save'");
+  assert.deepEqual(await bot.read('home'), holds(2, { title: 'Late opening' }, ['title']));
+  assert.deepEqual(await bot.save(edit('again', 2, { title: 'x' })), denied);
+  assert.deepEqual(await bot.save(edit('title', 1, { title: 'Late opening' })), denied); // a retry too
+  sql("DELETE FROM draft_grants WHERE site='lend-north' AND actor='ed'");
+  assert.deepEqual(await bot.read('home'), denied);
+});
+
+test('an agent links only to what both it and its sponsor may use', { timeout: 60000 }, async t => {
+  gallery('lend-links', ['asset:tide', 'artist:alex']);
+  const agent = lend('lend-links', 'ed'), bot = draftGateway(host(t), agent, 'lend-links');
+  for (const action of ['read', 'save'] as const) allow(agent, 'lend-links', 'home', action, ['title', 'cover', 'artist']);
+  permit(agent, 'lend-links', 'asset:tide'); permit(agent, 'lend-links', 'asset:bank');
+  const picks = await bot.choices('home', 'cover');
+  assert.deepEqual(picks.status === 'ok' && picks.choices.map(c => c.value), ['tide']);
+  assert.deepEqual(await bot.save(edit('a', 0, { ...none, cover: { asset: 'bank' } })), refused('cover')); // its own, not its sponsor's
+  assert.deepEqual(await bot.save(edit('b', 0, { ...none, artist: 'alex' })), refused('artist')); // its sponsor's, not its own
+  assert.deepEqual(await bot.save(edit('c', 0, { ...none, cover: tide })), saved(1));
+  sql("DELETE FROM link_grants WHERE site='lend-links' AND id='tide' AND actor='ed'");
+  assert.deepEqual(await bot.read('home'), holds(1, { title: null, artist: null }));
+  assert.deepEqual(await bot.choices('home', 'cover'), denied);
+});
+
+test('ending a delegation takes turns with its saves, and cannot be undone', { timeout: 60000 }, async t => {
+  for (const first of ['save', 'end'] as const) {
+    const site = `lend-end-${first}`, id = sponsored(site), agent = lend(site, 'ed');
+    for (const action of ['read', 'save'] as const) allow(agent, site, 'home', action, ['title']);
+    const [saver, ender] = [openSession(t), openSession(t)];
+    const [saverPid, enderPid] = [await saver.ask('SELECT pg_backend_pid()'), await ender.ask('SELECT pg_backend_pid()')];
+    const save = `SELECT save_draft('${site}','home','${agent}','a',1,'{"title":"Agent"}')`;
+    const end = `UPDATE delegations SET expires_at = now() WHERE actor='${agent}'; SELECT 'ended'`;
+    if (first === 'save') {
+      assert.equal(await saver.ask(`BEGIN; ${save}`), '2');
+      const ending = ender.ask(end); ending.catch(() => {});
+      await untilBlocked(enderPid, saverPid);
+      await saver.ask("COMMIT; SELECT 'done'");
+      assert.equal(await ending, 'ended');
+    } else {
+      await ender.ask(`BEGIN; ${end}`);
+      const saving = saver.ask(save); saving.catch(() => {});
+      await untilBlocked(saverPid, enderPid);
+      await ender.ask("COMMIT; SELECT 'done'");
+      assert.equal(await saving, 'denied');
+    }
+    assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), first === 'save' ? '2' : '1');
+    assert.equal(await saver.ask(save), 'denied'); // even a retry of one that was stored
+    assert.equal(sql(`SELECT count(*) FROM load_draft('${site}','home','${agent}')`), '0');
+    assert.throws(() => sql(`UPDATE delegations SET expires_at = now() + interval '1 hour' WHERE actor='${agent}'`), /only be ended or shortened/);
+  }
+});
+
+test('a delegation that runs out while a save waits stops that save', { timeout: 40000 }, async t => {
+  const id = sponsored('lend-lapse'), agent = lend('lend-lapse', 'ed', "clock_timestamp() + interval '1500 milliseconds'");
+  for (const action of ['read', 'save'] as const) allow(agent, 'lend-lapse', 'home', action, ['title']);
+  const [holder, saver] = [openSession(t), openSession(t)];
+  const [holderPid, saverPid] = [await holder.ask('SELECT pg_backend_pid()'), await saver.ask('SELECT pg_backend_pid()')];
+  await holder.ask(`BEGIN; SELECT id FROM drafts WHERE id='${id}' FOR UPDATE`);
+  const saving = saver.ask(`SELECT save_draft('lend-lapse','home','${agent}','a',1,'{"title":"Late"}')`); saving.catch(() => {});
+  await untilBlocked(saverPid, holderPid);
+  await holder.ask(`SELECT 'waited' FROM pg_sleep(1.6)`);
+  await holder.ask("COMMIT; SELECT 'done'");
+  assert.equal(await saving, 'denied');
+});
+
+test('every save an agent tries is on record with who lent it the right, without what it wrote', { timeout: 60000 }, async t => {
+  sponsored('lend-trail');
+  const agent = lend('lend-trail', 'ed'), bot = draftGateway(host(t), agent, 'lend-trail');
+  for (const action of ['read', 'save'] as const) allow(agent, 'lend-trail', 'home', action, ['title']);
+  await bot.save(edit('good', 1, { title: 'Private words' }));
+  await bot.save(edit('good', 1, { title: 'Private words' }));
+  await bot.save(edit('good', 1, { title: 'Other words' }));
+  await bot.save(edit('old', 1, { title: 'Private words' }));
+  await bot.save(edit('hidden', 2, { title: 'x', fee: 1 }));
+  await bot.save(edit('absent', 0, { title: 'x' }, 'nowhere'));
+  sql(`UPDATE delegations SET expires_at = now() WHERE actor='${agent}'`);
+  await bot.save(edit('ended', 2, { title: 'x' }));
+  assert.deepEqual(trail(agent), ['good:2', 'good:2', 'good:mismatch', 'old:stale', 'hidden:denied', 'absent:denied', 'ended:denied']);
+  assert.equal(sql(`SELECT DISTINCT d.sponsor, d.client, s.site FROM delegated_saves s JOIN delegations d USING (actor) WHERE s.actor='${agent}'`), 'ed|Example agent|lend-trail');
+  assert.doesNotMatch(sql(`SELECT json_agg(s) FROM delegated_saves s WHERE actor='${agent}'`), /words/);
+  // A save that is undone leaves no record that it happened.
+  sql(`BEGIN; SELECT save_draft('lend-trail','home','${agent}','undone',2,'{}'); ROLLBACK`);
+  assert.equal(trail(agent).length, 7);
+  // People's saves are the edits themselves, as before.
+  assert.equal(sql("SELECT count(*) FROM delegated_saves WHERE actor IN ('ed','owner')"), '0');
+  for (const change of ["UPDATE delegated_saves SET outcome='9'", 'DELETE FROM delegated_saves', 'TRUNCATE delegated_saves']) assert.throws(() => sql(change), /record of what agents did/, change);
+});
+
+test('who an agent is and who lent it the right never change', () => {
+  const agent = lend('lend-fixed', 'ed');
+  // The database picks the name, so an agent can't be given a person's.
+  assert.notEqual(sql("INSERT INTO delegations (actor, site, sponsor, client, expires_at) VALUES ('owner','lend-fixed','ed','x',now() + interval '1 hour') RETURNING actor"), 'owner');
+  assert.throws(() => lend('lend-fixed', agent), /cannot lend/);
+  assert.throws(() => lend('lend-fixed', 'ed', 'NULL'), /not-null/);
+  assert.throws(() => lend('lend-fixed', 'ed', "'infinity'"), /check constraint/);
+  for (const change of [`UPDATE delegations SET sponsor='owner'`, `UPDATE delegations SET site='lend-other'`, `UPDATE delegations SET client='y'`, `UPDATE delegations SET actor='ed'`]) {
+    assert.throws(() => sql(`${change} WHERE actor='${agent}'`), /only be ended or shortened/, change);
+  }
+  for (const change of [`DELETE FROM delegations WHERE actor='${agent}'`, 'TRUNCATE delegations CASCADE']) assert.throws(() => sql(change), /only be ended or shortened/, change);
+});

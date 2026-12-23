@@ -99,7 +99,7 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
-- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor.
 
@@ -147,7 +147,7 @@ It does not cover power loss, other browsers, screen readers, or whether someone
 
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record of what people do, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.

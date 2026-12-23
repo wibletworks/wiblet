@@ -235,7 +235,8 @@ test('the running server’s database login cannot reach accounts, grants or his
   const drafts = draftsPool(database);
   try {
     for (const sql of ['SELECT * FROM identity.account', 'SELECT token FROM identity.session', "INSERT INTO draft_grants VALUES ('a','b','c','read','d')", 'DELETE FROM draft_grants',
-      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
+      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')",
+      "INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ('a','b','c',now())", 'UPDATE delegations SET expires_at = now()', 'DELETE FROM delegations', 'SELECT * FROM delegated_saves', 'DELETE FROM delegated_saves', "UPDATE delegated_saves SET outcome = '1'", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
       await assert.rejects(drafts.query(sql), { code: '42501' }, sql);
     }
   } finally { await drafts.end(); }

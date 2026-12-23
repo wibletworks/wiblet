@@ -80,14 +80,14 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
       REVOKE ALL ON FUNCTION identity.hold_session FROM PUBLIC;
       GRANT USAGE ON SCHEMA identity TO wiblet_drafts;
       GRANT EXECUTE ON FUNCTION identity.hold_session TO wiblet_drafts`);
-    // Enough to read and append edits. It cannot change grants or rewrite history, and
+    // Enough to read and append edits. It cannot change grants or delegations, or rewrite history, and
     // creates drafts only through the function that checks who may.
     // UPDATE (id) is what PostgreSQL asks for to lock a draft.
     await admin.query(`
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
-      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants TO wiblet_drafts;
-      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link TO wiblet_drafts;
-      GRANT INSERT ON drafts.edits, drafts.edit_requests TO wiblet_drafts;
+      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation TO wiblet_drafts;
+      GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }

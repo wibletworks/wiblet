@@ -174,6 +174,72 @@ $fn$;
 CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE OR DELETE ON %1$I.draft_grants
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
 
+-- An external agent, lent some of one person's access on one site until a set time. The agent has its
+-- own grants, which are a ceiling: it may do only what its sponsor may do now as well. A row holds no
+-- credential. Whatever proves which agent is calling belongs to the server, before anything here.
+CREATE TABLE IF NOT EXISTS %1$I.delegations (
+  actor text PRIMARY KEY,
+  site text NOT NULL CHECK (site <> ''),
+  sponsor text NOT NULL CHECK (sponsor <> ''),
+  client text NOT NULL CHECK (client <> ''),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  expires_at timestamptz NOT NULL CHECK (isfinite(expires_at))
+);
+CREATE OR REPLACE FUNCTION %1$I.start_delegation() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  NEW.actor := gen_random_uuid(); -- never a name someone else has
+  IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = NEW.sponsor) THEN
+    RAISE EXCEPTION 'an agent cannot lend what it was lent';
+  END IF;
+  RETURN NEW;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER start_delegation BEFORE INSERT ON %1$I.delegations
+  FOR EACH ROW EXECUTE FUNCTION %1$I.start_delegation();
+-- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move, nearer.
+CREATE OR REPLACE FUNCTION %1$I.keep_delegation() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.expires_at <= OLD.expires_at
+     AND (NEW.actor, NEW.site, NEW.sponsor, NEW.client, NEW.created_at) = (OLD.actor, OLD.site, OLD.sponsor, OLD.client, OLD.created_at) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'a delegation can only be ended or shortened';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_delegation BEFORE UPDATE OR DELETE ON %1$I.delegations
+  FOR EACH ROW EXECUTE FUNCTION %1$I.keep_delegation();
+CREATE OR REPLACE TRIGGER keep_delegations BEFORE TRUNCATE ON %1$I.delegations
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_delegation();
+CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE ON %1$I.delegations
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
+-- Holds an agent's delegation until the transaction ends, so ending it waits for a save under way. It
+-- decides nothing: granted_fields does, afterwards. It runs with its owner's rights to lock that row.
+CREATE OR REPLACE FUNCTION %1$I.hold_delegation(who text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT FROM %1$I.delegations d WHERE d.actor = who FOR SHARE;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.hold_delegation FROM PUBLIC;
+
+-- Every answered save an agent tried, refused ones too. Never what it wrote. The outcome is save_draft's reply.
+CREATE TABLE IF NOT EXISTS %1$I.delegated_saves (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL REFERENCES %1$I.delegations(actor),
+  site text,
+  name text,
+  operation text,
+  base bigint,
+  outcome text NOT NULL
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_delegated_saves() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'the record of what agents did cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_delegated_saves BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.delegated_saves
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_delegated_saves();
+
 -- What a draft field can point at: images of kind 'asset', and any other kind of record. An ID keeps
 -- its meaning for good, so a stored link never comes to show something else. Only bytes held here.
 CREATE TABLE IF NOT EXISTS %1$I.link_targets (
@@ -251,10 +317,11 @@ CREATE OR REPLACE FUNCTION %1$I.hold_link(place text, what text, target text, wh
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   until timestamptz;
+  behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
 BEGIN
   SELECT g.expires_at INTO until FROM %1$I.link_grants g
     WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = who FOR SHARE;
-  RETURN FOUND AND (until IS NULL OR until > clock_timestamp());
+  RETURN FOUND AND (until IS NULL OR until > clock_timestamp()) AND (behind IS NULL OR %1$I.hold_link(place, what, target, behind));
 END;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
@@ -262,14 +329,24 @@ REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
 -- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
 CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)
 RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  lent record;
+  sponsored text[];
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
+  END IF;
+  -- An agent has nothing outside its delegation, and never more than its sponsor has now.
+  SELECT d.site, d.sponsor, d.expires_at INTO lent FROM %1$I.delegations d WHERE d.actor = who;
+  IF FOUND THEN
+    IF lent.site <> place OR lent.expires_at <= clock_timestamp() THEN RETURN '{}'; END IF;
+    sponsored := %1$I.granted_fields(place, label, lent.sponsor, act);
   END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
   -- A field that links to something this actor may not see is out of sight with it.
   RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
     WHERE a.site = place AND a.name = label AND a.actor = who AND a.action = act
+      AND (sponsored IS NULL OR a.field = ANY (sponsored))
       AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
       AND NOT (act = 'read' AND EXISTS (
         SELECT FROM %1$I.link_fields l
@@ -300,7 +377,10 @@ RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, 
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
       SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', t.src)) ORDER BY t.label, t.id)
       FROM %1$I.link_targets t JOIN %1$I.link_grants g ON g.site = t.site AND g.kind = t.kind AND g.id = t.id
-      WHERE t.site = place AND t.kind = l.kind AND g.actor = who AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())), '[]'))
+      WHERE t.site = place AND t.kind = l.kind AND g.actor = who AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
+        AND NOT EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who AND NOT EXISTS (
+          SELECT FROM %1$I.link_grants s WHERE s.site = t.site AND s.kind = t.kind AND s.id = t.id AND s.actor = d.sponsor
+            AND (s.expires_at IS NULL OR s.expires_at > clock_timestamp())))), '[]'))
     FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
   FROM may WHERE cardinality(may.fields) > 0;
 $fn$;
@@ -347,7 +427,8 @@ CREATE TABLE IF NOT EXISTS %1$I.edit_requests (
 );
 
 -- The body is everything the actor can see, with their changes. What they cannot see is kept.
-CREATE OR REPLACE FUNCTION %1$I.save_draft(place text, label text, who text, attempt text, base bigint, value jsonb)
+-- Call save_draft, never this: it is the part that decides, without the record.
+CREATE OR REPLACE FUNCTION %1$I.decide_save(place text, label text, who text, attempt text, base bigint, value jsonb)
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   target text;
@@ -370,6 +451,8 @@ BEGIN
   END IF;
   SELECT m.draft INTO STRICT target FROM %1$I.site_drafts m WHERE m.site = place AND m.name = label;
   PERFORM 1 FROM %1$I.drafts WHERE id = target FOR UPDATE;
+
+  PERFORM %1$I.hold_delegation(who);
 
   -- Ask again. Grants may have gone while this waited for the lock.
   readable := %1$I.granted_fields(place, label, who, 'read');
@@ -411,6 +494,17 @@ BEGIN
   IF prior.revision IS NOT NULL THEN RETURN prior.revision::text; END IF;
   reply := %1$I.save_edit(target, who, attempt, base, current || value);
   INSERT INTO %1$I.edit_requests (draft, revision, fields) VALUES (target, reply::bigint, named);
+  RETURN reply;
+END;
+$fn$;
+CREATE OR REPLACE FUNCTION %1$I.save_draft(place text, label text, who text, attempt text, base bigint, value jsonb)
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  reply text := %1$I.decide_save(place, label, who, attempt, base, value);
+BEGIN
+  -- In the save's own transaction, so there is no edit by an agent without its record.
+  INSERT INTO %1$I.delegated_saves (actor, site, name, operation, base, outcome)
+    SELECT d.actor, place, label, attempt, base, reply FROM %1$I.delegations d WHERE d.actor = who;
   RETURN reply;
 END;
 $fn$;
