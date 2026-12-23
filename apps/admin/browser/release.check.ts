@@ -230,6 +230,7 @@ test('nothing can be sent from a comparison that couldn’t be refreshed', async
   await page.route('**/api/release/compare', (r: any) => r.abort());
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'closes', value: '2027-05-01' });
   await page.getByRole('alert').getByText(/Couldn’t compare/).waitFor({ timeout: 9000 });
+  await shot(page, 'stale');
   assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
   await page.unroute('**/api/release/compare');
   await button(page, 'Compare again').click();
@@ -250,6 +251,26 @@ test('a slow comparison doesn’t replace a newer one', async () => {
   await page.getByText('Tue 1 Jun 2027').waitFor({ timeout: 9000 });
   await page.waitForTimeout(6000);
   assert.equal(await page.getByText('Tue 1 Jun 2027').count(), 1);
+  await close();
+});
+
+test('ticks don’t follow a draft that changed, and a vanished row leaves nothing stuck', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Opens' }).check();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await page.getByRole('status').getByText(/Opens changed in the draft/).waitFor({ timeout: 9000 });
+  await shot(page, 'unticked');
+  assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), false);
+
+  await page.getByRole('checkbox', { name: 'Opens' }).check();
+  await button(page, /Send a different date/).click();
+  await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 fe');
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-05' });
+  await page.getByRole('checkbox', { name: 'Opens' }).waitFor({ state: 'detached', timeout: 9000 });
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  assert.equal(await button(page, 'Send 1 change for approval').isEnabled(), true);
   await close();
 });
 

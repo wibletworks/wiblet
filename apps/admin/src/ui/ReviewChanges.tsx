@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { RecordSchema, RecoveryStore } from '../contracts.ts';
-import { compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
+import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
 import { showValue } from './FieldSheet.tsx';
@@ -32,6 +32,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const asked = useRef(0);
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
+  /** Rows whose tick came off because the draft changed under it. */
+  const [unticked, setUnticked] = useState<Difference[]>([]);
+  const seen = useRef<Comparison | null>(null);
+  const now = useRef({ picks, typing });
+  now.current = { picks, typing };
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
@@ -45,13 +50,18 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const turn = ++asked.current;
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
     if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
-    if (next === null) setComparison(null);
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; }
     if (!next) return setStale(next === null ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now, so this list may be out of date.');
     setStale(null); setComparison(next);
-    setPicks(was => was ?? Object.fromEntries(initial.current.flatMap(i => {
+    const before = seen.current;
+    seen.current = next;
+    if (!before) return setPicks(Object.fromEntries(initial.current.flatMap(i => {
       const d = next.differences.find(x => keyOf(x) === keyOf(i));
-      return d ? [[keyOf(d), { value: i.value ?? d.draft }]] : [];
+      return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
     })));
+    const carried = carry(before, next, now.current.picks ?? {}, now.current.typing);
+    setPicks(carried.picks);
+    if (carried.untick.length) setUnticked(carried.untick);
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
 
@@ -79,7 +89,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
-  const set = (key: string, pick: Pick | null) => setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; });
+  const set = (key: string, pick: Pick | null) => { setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
@@ -102,6 +112,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
         <div className="wb-main">
           <h2 className="wb-heading">Choose what goes in</h2>
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
+          <div role="status">{unticked.length > 0 && <p className="wb-alert">{unticked.map(d => label(d.fieldId)).join(' and ')} changed in the draft after you ticked {unticked.length === 1 ? 'it, so it was' : 'them, so they were'} taken out. Look again and tick what should go.</p>}</div>
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
           {records.map(id => {
             const rows = comparison.differences.filter(d => d.recordId === id);
@@ -136,6 +147,10 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
   const field = schema.fields.find(f => f.id === d.fieldId);
   const id = useId(), valueId = useId();
   const [other, setOther] = useState(false);
+  // A row can vanish mid-word. What was being typed goes with it.
+  const typingEnds = useRef(onTyping);
+  typingEnds.current = onTyping;
+  useEffect(() => () => typingEnds.current(false), []);
   if (!field) return null;
   const custom = pick && (other || JSON.stringify(pick.value) !== JSON.stringify(d.draft));
   return (
