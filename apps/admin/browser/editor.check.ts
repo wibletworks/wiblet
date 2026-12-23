@@ -187,6 +187,13 @@ test('the calendar stays with its field when the sheet scrolls', async () => {
   await close();
 });
 
+test('the way back to the list is big enough to hit', async () => {
+  const { page, close } = await open();
+  const box = await page.locator('.wb-bar nav a').boundingBox();
+  assert.ok(box!.height >= 24, `the link is ${box!.height}px high`);
+  await close();
+});
+
 test('losing access clears the draft from the screen and this tab', async () => {
   const { page, close } = await open();
   await example('example/access', { access: 'none' });
