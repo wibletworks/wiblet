@@ -102,7 +102,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 1. Under the date choose **Review just this change**. **Opens** is ticked. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
 2. To send a date the draft doesn’t have, choose **Send a different date, and keep the draft’s**. The draft isn’t changed.
 3. Choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in.
-4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Visitors still get the old date.
+4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Your approval covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends. Visitors still get the old date.
 5. Choose **Publish to Test site**. It switches, reads the pages back, and says **Published and checked** only if they match.
 6. **Open Test site** shows what a visitor gets. **Back to the draft** returns to the unfinished work.
 
