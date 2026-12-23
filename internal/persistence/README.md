@@ -211,7 +211,7 @@ When changing this code, refuse an actor without a `save` grant before locking t
 
 - **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
 - **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, types or required values.
-- **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`. Rights for a whole team or collection are not decided.
+- **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`, as the [local server](../../apps/server/README.md#exhibitions) does. Rights for a whole team or collection are not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The [local server](../../apps/server/README.md#how-access-is-decided) uses a login that cannot create drafts, change grants or rewrite edits, but it can still read a whole draft. Limiting it to `load_draft` and `save_draft` needs those functions to run with their owner's rights, which is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.

@@ -2,16 +2,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { draftGateway } from '../../../internal/persistence/gateway.ts';
+import { draftGateway, type SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
-import { betterAuthIdentity, CLIENT_ADDRESS, type Session } from './identity.ts';
+import { exhibitions } from './exhibitions.ts';
+import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 
 export interface ServerSettings {
   port: number;
   secret: string;
   database: DatabaseSettings;
-  /** The one site and draft this prototype serves. Never taken from a request. */
+  /** The one site this prototype serves. Never taken from a request. */
   site: string;
+  /** The draft at /api/draft. */
   draft: string;
   /** The connected Workbench. It mounts itself into #root. */
   entry?: string;
@@ -29,7 +31,7 @@ class Refused extends Error { status: number; constructor(status: number, reason
 
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL('../../admin/connected/main.tsx', import.meta.url)));
-  const accounts = identityPool(settings.database), drafts = draftsPool(settings.database);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
   const server = createServer((req, res) => {
@@ -81,17 +83,28 @@ export async function serve(settings: ServerSettings) {
         if (await identity.current(request(req).headers)) throw new Error('still signed in');
         return pass(req, reply, undefined, answered);
       }
-      case 'GET /api/draft': return reply(await (await gateway(req)).read(settings.draft));
-      case 'POST /api/draft': {
-        const drafts = await gateway(req);
-        if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only');
-        // The client repeats a save that got no answer. What can never be saved needs a final one.
-        let input: unknown;
-        try { input = parse(await body(req)); } catch (error) { if (error instanceof Refused) return reply({ status: 'invalid' }); throw error; }
-        return reply(await drafts.save(input as Parameters<typeof drafts.save>[0]));
+      case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
+      case 'POST /api/exhibitions': {
+        const here = await signedIn(req);
+        jsonOnly(req);
+        let text: string;
+        try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
+        const made = await here.create(Object(parse(text)).title);
+        if (typeof made === 'string') throw new Refused(made === 'denied' ? 403 : 422, made);
+        return reply(made, 201);
       }
-      default: throw new Refused(404, 'not-found');
     }
+    const id = path === '/api/draft' ? settings.draft : /^\/api\/exhibitions\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
+    if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
+    const { drafts } = await signedIn(req);
+    if (req.method === 'GET') return reply(await drafts.read(id));
+    jsonOnly(req);
+    // The client repeats a save that got no answer. What can never be saved needs a final one.
+    let input: SaveRequest;
+    try { input = parse(await body(req)) as SaveRequest; } catch (error) { if (error instanceof Refused) return reply({ status: 'invalid' }); throw error; }
+    // The address says which draft. One that names another is refused, even if this person may edit both.
+    if (typeof input?.draftId === 'string' && input.draftId !== id) return reply({ status: 'denied' });
+    return reply(await drafts.save(input));
   }
 
   const request = (req: IncomingMessage, text?: string) => {
@@ -109,10 +122,11 @@ export async function serve(settings: ServerSettings) {
     const cookies = r.headers.getSetCookie(), wait = r.headers.get('x-retry-after');
     reply(value, r.status, { ...(cookies.length ? { 'set-cookie': cookies } : {}), ...(wait ? { 'retry-after': wait } : {}) });
   }
-  async function gateway(req: IncomingMessage) {
-    const session: Session | null = await identity.current(request(req).headers);
+  async function signedIn(req: IncomingMessage) {
+    const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
-    return draftGateway(sessionHost(drafts, session), session.actor, settings.site);
+    const host = sessionHost(pool, session);
+    return { drafts: draftGateway(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
   }
 
   server.requestTimeout = 15_000;
@@ -124,12 +138,13 @@ export async function serve(settings: ServerSettings) {
     async stop() {
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
-      await Promise.all([accounts.end(), drafts.end()]);
+      await Promise.all([accounts.end(), pool.end()]);
     },
   };
 }
 
 const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
+function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []; let size = 0;

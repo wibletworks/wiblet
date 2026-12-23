@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setUp, type DatabaseSettings } from './database.ts';
-import { addFixture, DRAFT, SITE } from './fixture.ts';
+import { addFixture, allowCreating, DRAFT, SITE } from './fixture.ts';
 import { serve } from './serve.ts';
 
 interface State { project: string; secret: string; database: DatabaseSettings }
@@ -43,7 +43,7 @@ export function fixtureLogin(dir: string): { email: string; password: string } {
 }
 
 async function main(command: string | undefined) {
-  if (command !== 'start' && command !== 'fixture') throw new Error('use start or fixture');
+  if (command !== 'start' && command !== 'fixture' && command !== 'allow-create') throw new Error('use start, fixture or allow-create');
   // The browser check keeps its own copy beside this one.
   const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}`, import.meta.url));
   const state = await localState(dir);
@@ -52,6 +52,11 @@ async function main(command: string | undefined) {
   if (command === 'fixture') {
     await addFixture(state.database, state.secret, fixtureLogin(dir));
     console.log(`Synthetic person and empty exhibition ready. Sign-in details: ${join(dir, 'fixture-login.json')}`);
+    return;
+  }
+  if (command === 'allow-create') {
+    await allowCreating(state.database, fixtureLogin(dir).email);
+    console.log('The synthetic person can create exhibitions.');
     return;
   }
   const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });

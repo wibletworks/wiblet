@@ -1,6 +1,6 @@
 # Local server
 
-Signs a person in, serves the Workbench and saves one draft to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. It is not an installation, and the libraries below are not adopted for production.
+Signs a person in, serves the Workbench and saves exhibition drafts to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. It is not an installation, and the libraries below are not adopted for production.
 
 ## Run it
 
@@ -15,6 +15,8 @@ pnpm local           # then open http://127.0.0.1:4320/workbench/
 The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
 
 Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
+
+A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
 
 `.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
 
@@ -35,33 +37,50 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
 | `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
 | `POST /api/auth/sign-out` | `200` once the session is gone |
-| `GET /api/draft` | The admin's `ReadResult` for the one exhibition |
-| `POST /api/draft` with a `SaveRequest` | The admin's `SaveResult` |
+| `GET /api/exhibitions` | `{entries: [{id, title}]}`, the ones this person may open |
+| `POST /api/exhibitions` with `{title}` | `201` and `{id, title}`. `403` without the right to create, `422` if the title is not allowed |
+| `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
+| `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
+| `GET` and `POST /api/draft` | The same for the first exhibition, `tides` |
 
 ```json
 { "status": "ok", "draft": { "draftId": "tides", "revision": 0,
   "body": { "opens": null, "title": null, "closes": null, "artist": null, "cover": null, "summary": null }, "readOnly": [] } }
 ```
 
+### Exhibitions
+
+```json
+{ "entries": [ { "id": "0b1f6a52-6c1e-4c53-9d0f-2f0c5a6f7e11", "title": "Low water" }, { "id": "tides", "title": "" } ] }
+```
+
+- **The ID is the exhibition.** The database chooses it and it never changes. Titles can change and can repeat.
+- **An empty title** means there is none yet, or this person may not see it. The reply does not say which.
+- **An exhibition this person may not open** is not listed. Reading or saving it is `denied`, exactly like one that does not exist.
+- **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
+- **A title** has 1 to 200 characters on one line. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
+- **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
+- **Do not repeat a creation that got no answer.** The request has no operation ID, so a second try can make a second exhibition. Read the list first.
+
 Draft results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
 
 | Status | Meaning | The client should |
 | --- | --- | --- |
 | `401` `signed-out` | The session ended or never existed | Clear the screen and ask for sign-in |
-| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a save not sent as JSON, or an unknown path | Nothing. The Workbench never sends these. |
-| `403` | Wrong host name or another site's page | Nothing. This is not a person's request. |
+| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a body not sent as JSON, or an unknown path | Nothing. The Workbench never sends these. |
+| `403` | Wrong host name or another site's page, except `denied` when creating | Nothing. This is not a person's request. |
 | `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
 
 An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed.
 
 ## How access is decided
 
-- **The server decides who and where.** The actor is the signed-in person's ID, and the site and exhibition are fixed in `src/fixture.ts`. The same names in a request are ignored, and another `draftId` is `denied`.
-- **Being signed in grants nothing.** Every read and save asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session.
+- **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
+- **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
-- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can create a draft or change a grant. Only the two commands use the administrator's password.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
 
 The limited draft login can still read a whole draft if server code asks for it directly, so all code must go through `draftGateway`.
 
@@ -100,6 +119,6 @@ It does not cover power loss, other browsers, screen readers, or whether someone
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
-- **One person, one site, one exhibition.** Releases have no server, so nothing here can publish.
+- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { adminPool, draftsPool, identityPool, setUp } from '../src/database.ts';
-import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
+import { addFixture, allowCreating, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
 import { serve, type ServerSettings } from '../src/serve.ts';
@@ -123,7 +123,7 @@ test('without a session there is no draft and no save', async () => {
 test('a person saves and reads one draft, as themselves only', async () => {
   const cookie = await cookieFor(login);
   assert.deepEqual((await read(cookie)).json, { status: 'ok', draft: { draftId: DRAFT, revision: 0, body: blank, readOnly: [] } });
-  const next = { ...blank, title: 'Tides “ü” <b>', opens: '2027-02-05' };
+  const next = { ...blank, title: 'Tides', opens: '2027-02-05', summary: '“ü” <b>' };
   // Names inside the request change nothing.
   assert.deepEqual((await save(cookie, 'first', 0, next, { actor: 'sam', site: 'elsewhere' })).json, { status: 'saved', revision: 1 });
   assert.deepEqual((await save(cookie, 'first', 0, next)).json, { status: 'saved', revision: 1 });
@@ -137,6 +137,11 @@ test('a person saves and reads one draft, as themselves only', async () => {
   const other = await cookieFor(sam);
   assert.deepEqual([(await read(other)).status, (await read(other)).json], [200, { status: 'denied' }]);
   assert.deepEqual((await save(other, 'sam', 1, next)).json, { status: 'denied' });
+});
+
+test('lists synthetic exhibitions visible to the signed-in editor', async () => {
+  const cookie = await cookieFor(login);
+  assert.deepEqual((await http('GET', '/api/exhibitions', { cookie })).json, { entries: [{ id: DRAFT, title: 'Tides' }] });
 });
 
 test('what can never be saved gets a final answer, not one to repeat', async () => {
@@ -229,17 +234,111 @@ test('the running server’s database login cannot reach accounts, grants or his
   const drafts = draftsPool(database);
   try {
     for (const sql of ['SELECT * FROM identity.account', 'SELECT token FROM identity.session', "INSERT INTO draft_grants VALUES ('a','b','c','read','d')", 'DELETE FROM draft_grants',
-      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
+      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
       await assert.rejects(drafts.query(sql), { code: '42501' }, sql);
     }
   } finally { await drafts.end(); }
 });
 
+const create = (cookie: string | undefined, title: unknown, more: object = {}) => http('POST', '/api/exhibitions', { cookie, body: { title }, ...more });
+const at = (id: string) => `/api/exhibitions/${id}/draft`;
+const list = async (cookie: string) => (await http('GET', '/api/exhibitions', { cookie })).json.entries as { id: string; title: string }[];
+const drafts = async () => (await admin.query('SELECT count(*)::int AS n FROM drafts')).rows[0].n as number;
+const store = (cookie: string, id: string, operationId: string, baseRevision: number, body: object, path = at(id)) =>
+  http('POST', path, { cookie, body: { draftId: id, operationId, baseRevision, body } });
+
+test('a new exhibition is its own draft, even with the same title', async () => {
+  const cookie = await cookieFor(login), tides = (await read(cookie)).json.draft;
+  const [one, two] = [await create(cookie, '  Low “water” <b> '), await create(cookie, 'Low “water” <b>')];
+  assert.deepEqual([one.status, two.status], [201, 201]);
+  assert.deepEqual(one.json, { id: one.json.id, title: 'Low “water” <b>' });
+  assert.match(one.json.id, /^[\w-]{1,100}$/); assert.notEqual(one.json.id, two.json.id);
+  assert.deepEqual((await list(cookie)).map(e => e.id).sort(), [DRAFT, one.json.id, two.json.id].sort());
+
+  const a = one.json.id, b = two.json.id, first = { ...blank, title: 'Low “water” <b>' };
+  assert.deepEqual((await http('GET', at(a), { cookie })).json, { status: 'ok', draft: { draftId: a, revision: 1, body: first, readOnly: [] } });
+  // The same operation ID on each is separate work.
+  assert.deepEqual((await store(cookie, a, 'same', 1, { ...first, title: 'High water' })).json, { status: 'saved', revision: 2 });
+  assert.deepEqual((await store(cookie, a, 'same', 1, { ...first, title: 'High water' })).json, { status: 'saved', revision: 2 });
+  assert.deepEqual((await http('GET', at(b), { cookie })).json.draft, { draftId: b, revision: 1, body: first, readOnly: [] });
+  assert.deepEqual((await store(cookie, b, 'same', 1, { ...first, opens: '2027-03-01' })).json, { status: 'saved', revision: 2 });
+  assert.deepEqual((await read(cookie)).json.draft, tides);
+  assert.deepEqual((await http('GET', at(DRAFT), { cookie })).json, (await read(cookie)).json, 'the original address still names the first one');
+  // A save must name the draft at its own address, or a mix-up would land in the wrong exhibition.
+  for (const path of [at(b), at(DRAFT), '/api/draft']) assert.deepEqual((await store(cookie, a, 'crossed', 2, first, path)).json, { status: 'denied' });
+  assert.equal((await http('GET', at(a), { cookie })).json.draft.body.title, 'High water');
+  assert.deepEqual((await list(cookie)).find(e => e.id === a), { id: a, title: 'High water' });
+  assert.deepEqual((await admin.query('SELECT DISTINCT actor FROM edits')).rows, [{ actor: jo }]);
+});
+
+test('the list and addresses tell nobody what they may not see', async () => {
+  const cookie = await cookieFor(login), other = await cookieFor(sam), { id } = (await create(cookie, 'Private title')).json;
+  assert.deepEqual(await list(other), []);
+  // Hidden and absent look alike, for reading and saving.
+  for (const x of [id, DRAFT, 'absent', '00000000-0000-4000-8000-000000000000']) {
+    assert.deepEqual([(await http('GET', at(x), { cookie: other })).json, (await store(other, x, 'x', 1, { title: 'x' })).json], [{ status: 'denied' }, { status: 'denied' }], x);
+  }
+  // Someone who may open it but not see its title is told only that it is there.
+  const who = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [sam.email])).rows[0].id;
+  const allow = (action: string, field: string, expires: string | null = null) => admin.query('INSERT INTO draft_grants VALUES ($1, $2, $3, $4, $5, $6)', [SITE, id, who, action, field, expires]);
+  await allow('save', 'title');
+  assert.deepEqual(await list(other), []);
+  await allow('read', 'title', '2020-01-01');
+  assert.deepEqual(await list(other), [], 'an expired grant shows nothing');
+  await allow('read', 'opens');
+  const seen = await http('GET', '/api/exhibitions', { cookie: other });
+  assert.deepEqual(seen.json, { entries: [{ id, title: '' }] });
+  assert.doesNotMatch(seen.text + (await http('GET', at(id), { cookie: other })).text, /Private|title":"P/);
+  await admin.query("UPDATE draft_grants SET expires_at = NULL WHERE actor = $1 AND field = 'title' AND action = 'read'", [who]);
+  assert.deepEqual(await list(other), [{ id, title: 'Private title' }]);
+  await admin.query('DELETE FROM draft_grants WHERE actor = $1', [who]);
+  assert.deepEqual(await list(other), []);
+
+  for (const r of [await http('GET', '/api/exhibitions'), await create(undefined, 'x'), await http('GET', at(id)), await http('POST', at(id), { body: {} })]) assert.deepEqual([r.status, r.json], [401, { error: 'signed-out' }]);
+  assert.equal((await create(cookie, 'x', { origin: 'http://127.0.0.1:1' })).status, 403);
+  assert.equal((await http('GET', '/api/exhibitions', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403);
+  for (const path of ['/api/exhibitions/', `/api/exhibitions/${id}`, '/api/exhibitions//draft', '/api/exhibitions/%74ides/draft', `/api/exhibitions/${'x'.repeat(101)}/draft`]) assert.equal((await http('GET', path, { cookie })).status, 404, path);
+});
+
+test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, async () => {
+  const cookie = await cookieFor(login), other = await cookieFor(sam), count = await drafts();
+  for (const title of ['', '   ', null, 7, ['x'], 'x'.repeat(201), 'two\nlines', 'nul\0', '\ud800', 'x'.repeat(250_000)]) assert.equal((await create(cookie, title)).status, 422, JSON.stringify(title)?.slice(0, 20));
+  assert.equal((await http('POST', '/api/exhibitions', { cookie, body: '{' })).status, 400);
+  assert.deepEqual([(await create(other, 'Mine')).status, (await create(other, 'Mine')).json], [403, { error: 'denied' }]);
+
+  const permit = (await admin.query('SELECT * FROM draft_creators WHERE actor = $1', [jo])).rows[0];
+  const holder = await admin.connect();
+  try {
+    // The database fails after the draft exists but before its title does.
+    await admin.query(`CREATE FUNCTION drafts.break() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''broken''; END'; CREATE TRIGGER break BEFORE INSERT ON edits FOR EACH ROW EXECUTE FUNCTION drafts.break()`);
+    try { assert.equal((await create(cookie, 'Half made')).status, 503); } finally { await admin.query('DROP FUNCTION drafts.break CASCADE'); }
+    // A creator who may not set the title cannot create an unnamed one.
+    await admin.query("UPDATE draft_creators SET granted = '{opens}' WHERE actor = $1", [jo]);
+    assert.equal((await create(cookie, 'No title')).status, 403);
+    // The right goes while a request waits for it.
+    await holder.query('BEGIN'); await holder.query('DELETE FROM draft_creators WHERE actor = $1', [jo]);
+    const late = create(cookie, 'Too late');
+    await untilWaiting();
+    await holder.query('COMMIT');
+    assert.equal((await late).status, 403);
+    assert.equal(await drafts(), count);
+    // The fixture command does not give it back. The command for that does.
+    await addFixture(database, state.secret, login);
+    assert.equal((await create(cookie, 'Still not')).status, 403);
+    await allowCreating(database, login.email);
+    assert.equal((await create(cookie, 'Again')).status, 201);
+  } finally {
+    await holder.query('ROLLBACK'); holder.release();
+    await admin.query('DELETE FROM draft_creators'); await admin.query('INSERT INTO draft_creators VALUES ($1, $2, $3, $4, $5)', [permit.site, permit.actor, permit.declared, permit.granted, permit.expires_at]);
+  }
+});
+
 test('an outage is never mistaken for signing out, and work is there afterwards', { timeout: 120_000 }, async () => {
   const cookie = await cookieFor(login), before = (await read(cookie)).json;
+  const made = (await create(cookie, 'Before the restart')).json, entries = await list(cookie);
   compose(state, 'stop', 'db');
   // A 401 or a null session here would clear someone's unsent work. A cheerful sign-out would leave a live session.
-  for (const r of [await read(cookie), await save(cookie, 'lost', 0, blank), await http('GET', '/api/auth/get-session', { cookie }), await http('POST', '/api/auth/sign-out', { cookie, body: {} })]) {
+  for (const r of [await read(cookie), await save(cookie, 'lost', 0, blank), await http('GET', '/api/auth/get-session', { cookie }), await http('POST', '/api/auth/sign-out', { cookie, body: {} }), await http('GET', '/api/exhibitions', { cookie }), await create(cookie, 'Lost'), await http('GET', at(made.id), { cookie })]) {
     assert.deepEqual([r.status, r.json, r.headers['set-cookie']], [503, { error: 'unavailable' }, undefined]);
   }
   startDatabase(state);
@@ -248,6 +347,8 @@ test('an outage is never mistaken for signing out, and work is there afterwards'
   await setUp(database, state.secret);
   running = await serve(settings);
   assert.deepEqual((await read(cookie)).json, before, 'a new server and repeated setup keep the session and draft');
+  assert.deepEqual(await list(cookie), entries);
+  assert.equal((await http('GET', at(made.id), { cookie })).json.draft.body.title, 'Before the restart');
   assert.deepEqual((await save(cookie, 'reopened', before.draft.revision, { ...before.draft.body, summary: 'Reopened' })).json, { status: 'saved', revision: before.draft.revision + 1 });
 });
 
