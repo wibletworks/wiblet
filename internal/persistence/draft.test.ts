@@ -464,7 +464,7 @@ test('a stuck transaction makes saves and revocations fail in bounded time', { t
   assert.equal(sql(c.save), 'denied');
 });
 
-// Synthetic stand-in for the host. Real grants, site mapping and a database driver are not decided here.
+// Synthetic stand-in for the host's database driver, which is not decided here.
 function host(t: TestContext): Host {
   return {
     async transact(run) {
@@ -476,103 +476,104 @@ function host(t: TestContext): Host {
         return result;
       } finally { session.abandon(); }
     },
-    access: async (value, r) => await value(
-      'SELECT stored FROM test_grants WHERE actor = $1 AND site = $2 AND draft = $3 AND action = $4 FOR SHARE',
-      [r.actor, r.site, r.draftId, r.action]) ?? null,
   };
 }
-function grant(actor: string, site: string, draft: string, stored: string, ...actions: string[]) {
-  sql(`CREATE TABLE IF NOT EXISTS test_grants (actor text, site text, draft text, action text, stored text);
-    INSERT INTO test_grants SELECT '${actor}', '${site}', '${draft}', unnest('{${actions}}'::text[]), '${stored}'`);
-}
-const revoke = (actor: string, action: string) => `DELETE FROM test_grants WHERE actor='${actor}' AND action='${action}'`;
 const edit = (operationId: string, baseRevision: number, body: Body, draftId = 'home') => ({ draftId, operationId, baseRevision, body });
+const denied = { status: 'denied' };
+const saved = (revision: number) => ({ status: 'saved', revision });
+const holds = (revision: number, body: Body, draftId = 'home') => ({ status: 'ok', draft: { draftId, revision, body } });
 
-test('the gateway acts only within the actor, site and action granted', { timeout: 40000 }, async t => {
-  sql("INSERT INTO drafts(id) VALUES ('north-home'), ('south-home')");
-  grant('gw-jo', 'north', 'home', 'north-home', 'read', 'save');
-  grant('gw-ana', 'north', 'home', 'north-home', 'read');
-  grant('gw-bo', 'south', 'home', 'south-home', 'read', 'save');
+test('the gateway acts only as the session’s actor on the session’s site', { timeout: 40000 }, async t => {
+  const north = sql("SELECT create_draft('gate-north','home')");
+  const south = sql("SELECT create_draft('gate-south','home')");
+  for (const action of ['read', 'save'] as const) {
+    allow('jo', 'gate-north', 'home', action, ['v']);
+    allow('bo', 'gate-south', 'home', action, ['v']);
+  }
+  allow('ana', 'gate-north', 'home', 'read', ['v']);
   const h = host(t);
   const statements = new Set<string>();
-  const jo = draftGateway({ ...h, transact: run => h.transact(value => run((statement, values) => {
-    if (statement.includes('_edit(') || statement.includes('_draft(')) statements.add(statement);
+  const jo = draftGateway({ transact: run => h.transact(value => run((statement, values) => {
+    if (statement.includes('$')) statements.add(statement);
     return value(statement, values);
-  })) }, 'gw-jo', 'north');
-  const denied = { status: 'denied' };
+  })) }, 'jo', 'gate-north');
 
-  assert.deepEqual(await jo.read('home'), { status: 'ok', draft: { draftId: 'home', revision: 0, body: {} } });
+  assert.deepEqual(await jo.read('home'), holds(0, {}));
   // A name in the request is not an identity.
-  const claimed = { ...edit('a', 0, { v: 'private' }), actor: 'gw-bo', site: 'south' };
-  assert.deepEqual(await jo.save(claimed), { status: 'saved', revision: 1 });
-  assert.equal(sql("SELECT actor, draft FROM edits WHERE operation='a' AND draft LIKE '%-home'"), 'gw-jo|north-home');
+  const claimed = { ...edit('a', 0, { v: 'private' }), actor: 'bo', site: 'gate-south' };
+  assert.deepEqual(await jo.save(claimed), saved(1));
+  assert.equal(sql(`SELECT actor, draft FROM edits WHERE draft IN ('${north}','${south}')`), `jo|${north}`);
   // Some drivers declare every value as text rather than leaving the type open.
   assert.equal(statements.size, 2);
   for (const s of statements) sql(`PREPARE typed(${'text,'.repeat(s.match(/\$\d/g)!.length).slice(0, -1)}) AS ${s}`);
 
-  const ana = draftGateway(h, 'gw-ana', 'north');
-  assert.deepEqual(await ana.read('home'), { status: 'ok', draft: { draftId: 'home', revision: 1, body: { v: 'private' } } });
+  const ana = draftGateway(h, 'ana', 'gate-north');
+  assert.deepEqual(await ana.read('home'), holds(1, { v: 'private' }));
   assert.deepEqual(await ana.save(edit('b', 1, { v: 'no' })), denied);
-  // The same draft name on another site is a different draft. Hidden and absent look alike.
-  assert.deepEqual(await draftGateway(h, 'gw-bo', 'south').read('home'), { status: 'ok', draft: { draftId: 'home', revision: 0, body: {} } });
-  const elsewhere = draftGateway(h, 'gw-jo', 'south');
-  for (const id of ['home', 'south-home', 'north-home', 'absent']) {
+  // The same draft name on another site is a different draft. Hidden, absent and stored IDs look alike.
+  assert.deepEqual(await draftGateway(h, 'bo', 'gate-south').read('home'), holds(0, {}));
+  const elsewhere = draftGateway(h, 'jo', 'gate-south');
+  for (const id of ['home', south, north, 'absent']) {
     assert.deepEqual(await elsewhere.read(id), denied);
     assert.deepEqual(await elsewhere.save(edit('a', 0, { v: 'private' }, id)), denied);
   }
 
   // Losing the right to save also ends retries, without saying whether the edit was stored.
-  sql(revoke('gw-jo', 'save'));
+  sql("DELETE FROM draft_grants WHERE actor='jo' AND action='save'");
   assert.deepEqual(await jo.save(edit('a', 0, { v: 'private' })), denied);
   assert.deepEqual(await jo.save(edit('a', 0, { v: 'other' })), denied);
   assert.equal((await jo.read('home')).status, 'ok');
-  sql(revoke('gw-jo', 'read'));
+  sql("DELETE FROM draft_grants WHERE actor='jo'");
   assert.deepEqual(await jo.read('home'), denied);
-  assert.equal(sql("SELECT count(*) FROM edits WHERE draft IN ('north-home','south-home')"), '1');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft IN ('${north}','${south}')`), '1');
+});
+
+test('the gateway edits a title beside a protected fee it neither shows nor loses', { timeout: 40000 }, async t => {
+  const id = sql("SELECT create_draft('fee-north','home')");
+  sql(`SELECT save_edit('${id}','owner','seed',0,'{"title":"Old","fee":"SECRET"}')`);
+  allow('ed', 'fee-north', 'home', 'read', ['title']);
+  allow('ed', 'fee-north', 'home', 'save', ['title']);
+  const replies: unknown[] = [];
+  const gate = draftGateway(host(t), 'ed', 'fee-north');
+  const save = async (r: ReturnType<typeof edit>) => { const reply = await gate.save(r); replies.push(reply); return reply; };
+  const seen = await gate.read('home');
+  replies.push(seen);
+  assert.deepEqual(seen, holds(1, { title: 'Old' }));
+  assert.deepEqual(await save(edit('a', 1, { title: 'New' })), saved(2));
+  assert.deepEqual(await save(edit('a', 1, { title: 'New' })), saved(2));
+  assert.deepEqual(await save(edit('b', 2, { title: 'New', fee: 'SECRET' })), denied);
+  assert.deepEqual(await save(edit('b', 2, { title: 'New', nothing: 'here' })), denied);
+  assert.doesNotMatch(JSON.stringify(replies), /SECRET|fee/);
+  assert.deepEqual(JSON.parse(sql(`SELECT body FROM read_draft('${id}')`)), { title: 'New', fee: 'SECRET' });
 });
 
 test('the gateway settles a lost reply and tells stale from reused operations', { timeout: 40000 }, async t => {
-  sql("INSERT INTO drafts(id) VALUES ('replies')");
-  grant('gw-ria', 'north', 'home', 'replies', 'read', 'save');
-  grant('gw-ria', 'north', 'unmade', 'never-created', 'read', 'save');
+  const id = sql("SELECT create_draft('reply-north','home')");
+  for (const action of ['read', 'save'] as const) allow('ria', 'reply-north', 'home', action, ['a', 'b']);
   const h = host(t);
-  const ria = draftGateway(h, 'gw-ria', 'north');
-  const lossy = draftGateway({ ...h, transact: async run => { await h.transact(run); throw new Error('reply lost'); } }, 'gw-ria', 'north');
+  const ria = draftGateway(h, 'ria', 'reply-north');
+  const lossy = draftGateway({ transact: async run => { await h.transact(run); throw new Error('reply lost'); } }, 'ria', 'reply-north');
   await assert.rejects(lossy.save(edit('a', 0, { a: 1, b: 2 })), /reply lost/);
-  assert.deepEqual(await ria.save(edit('b', 1, { a: 2 })), { status: 'saved', revision: 2 });
-  assert.deepEqual(await ria.save(edit('a', 0, { b: 2, a: 1 })), { status: 'saved', revision: 1 }); // key order is not intent
-  assert.deepEqual(await ria.save(edit('a', 0, { a: 3 })), { status: 'mismatch' });
-  assert.deepEqual(await ria.save(edit('c', 1, { a: 3 })), { status: 'stale' });
-  assert.deepEqual(await ria.save(edit('c', 2, { a: 3 })), { status: 'saved', revision: 3 });
-  assert.deepEqual(await ria.read('unmade'), { status: 'missing' });
-  assert.deepEqual(await ria.save(edit('a', 0, {}, 'unmade')), { status: 'missing' });
-
-  // If the check itself fails, the outcome is a rejection and nothing is stored.
-  const broken = draftGateway({ ...h, access: async () => { throw new Error('grants unavailable'); } }, 'gw-ria', 'north');
-  await assert.rejects(broken.save(edit('d', 3, {})), /grants unavailable/);
-  await assert.rejects(broken.read('home'), /grants unavailable/);
-  const vague = draftGateway({ ...h, access: async () => undefined as never }, 'gw-ria', 'north');
-  assert.deepEqual(await vague.save(edit('d', 3, {})), { status: 'denied' });
-  assert.equal(sql("SELECT count(*) FROM edits WHERE draft='replies'"), '3');
+  assert.deepEqual(await ria.save(edit('b', 1, { a: 2, b: 2 })), saved(2));
+  assert.deepEqual(await ria.save(edit('a', 0, { b: 2, a: 1 })), saved(1)); // key order is not intent
+  assert.deepEqual(await ria.save(edit('a', 0, { a: 3, b: 2 })), { status: 'mismatch' });
+  assert.deepEqual(await ria.save(edit('c', 1, { a: 3, b: 2 })), { status: 'stale' });
+  assert.deepEqual(await ria.save(edit('c', 2, { a: 3, b: 2 })), saved(3));
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
 });
 
 test('matching draft and operation IDs on two sites never share receipts or content', { timeout: 60000 }, async t => {
-  sql("INSERT INTO drafts(id) VALUES ('sam-north'), ('sam-south')");
-  grant('gw-sam', 'north', 'home', 'sam-north', 'read', 'save');
-  grant('gw-sam', 'south', 'home', 'sam-south', 'read', 'save');
-  grant('gw-tao', 'south', 'home', 'sam-south', 'read', 'save');
+  const stored = { north: sql("SELECT create_draft('twin-north','home')"), south: sql("SELECT create_draft('twin-south','home')") };
+  for (const action of ['read', 'save'] as const) {
+    allow('sam', 'twin-north', 'home', action, ['v']);
+    allow('sam', 'twin-south', 'home', action, ['v']);
+    allow('tao', 'twin-south', 'home', action, ['v']);
+  }
   const h = host(t);
-  let touched = 0; // statements that reach a draft, as opposed to checking access
-  const watched: Host = { ...h, transact: run => h.transact(value => run((statement, values) => {
-    if (/save_edit|read_draft|edits|drafts/.test(statement)) touched++;
-    return value(statement, values);
-  })) };
-  const lossy: Host = { ...h, transact: async run => { await h.transact(run); throw new Error('reply lost'); } };
-  const north = draftGateway(watched, 'gw-sam', 'north');
-  const south = draftGateway(watched, 'gw-sam', 'south');
-  const saved = (revision: number) => ({ status: 'saved', revision });
-  const holds = (revision: number, body: Body) => ({ status: 'ok', draft: { draftId: 'home', revision, body } });
-  const rows = (stored: string) => sql(`SELECT revision, operation, body->>'v' FROM edits WHERE draft='${stored}' ORDER BY revision`);
+  const lossy: Host = { transact: async run => { await h.transact(run); throw new Error('reply lost'); } };
+  const north = draftGateway(h, 'sam', 'twin-north');
+  const south = draftGateway(h, 'sam', 'twin-south');
+  const rows = (id: string) => sql(`SELECT revision, operation, body->>'v' FROM edits WHERE draft='${id}' ORDER BY revision`);
 
   // One request, identical in every part, is separate work on each site.
   const same = edit('same', 0, { v: 'both' });
@@ -583,9 +584,9 @@ test('matching draft and operation IDs on two sites never share receipts or cont
   // Both sites lose the reply to the same operation ID, sent with different content.
   const northern = edit('lost', 1, { v: 'north secret' });
   const southern = edit('lost', 1, { v: 'south secret' });
-  await assert.rejects(draftGateway(lossy, 'gw-sam', 'north').save(northern), /reply lost/);
+  await assert.rejects(draftGateway(lossy, 'sam', 'twin-north').save(northern), /reply lost/);
   // South has no such receipt yet, so this is a new save and not a mismatch with north's.
-  await assert.rejects(draftGateway(lossy, 'gw-sam', 'south').save(southern), /reply lost/);
+  await assert.rejects(draftGateway(lossy, 'sam', 'twin-south').save(southern), /reply lost/);
   assert.deepEqual(await north.save(edit('later', 2, { v: 'north later' })), saved(3));
   assert.deepEqual(await south.save(southern), saved(2));
   assert.deepEqual(await north.save(northern), saved(2));
@@ -595,37 +596,41 @@ test('matching draft and operation IDs on two sites never share receipts or cont
   assert.deepEqual(await north.read('home'), holds(3, { v: 'north later' }));
   assert.deepEqual(await south.read('home'), holds(2, { v: 'south secret' }));
 
-  // Neither someone never granted north nor someone who lost it learns what north holds.
-  sql("DELETE FROM test_grants WHERE actor='gw-sam' AND site='north'");
-  for (const actor of ['gw-sam', 'gw-tao']) {
-    const outside = draftGateway(watched, actor, 'north');
-    touched = 0;
+  // Neither someone never granted north nor someone who lost it learns what north holds. Its draft
+  // stays locked throughout, so a denied call that looked at it for saving would wait and fail.
+  sql("DELETE FROM draft_grants WHERE actor='sam' AND site='twin-north'");
+  const holder = openSession(t);
+  for (const actor of ['sam', 'tao']) {
+    await holder.ask(`BEGIN; SELECT id FROM drafts WHERE id='${stored.north}' FOR UPDATE`);
+    const outside = draftGateway(h, actor, 'twin-north');
     for (const request of [same, northern, southern, edit('never-sent', 3, { v: 'x' }), { ...northern, draftId: 'absent' }]) {
-      assert.deepEqual(await outside.save(request), { status: 'denied' });
-      assert.deepEqual(await outside.read(request.draftId), { status: 'denied' });
+      assert.deepEqual(await outside.save(request), denied);
+      assert.deepEqual(await outside.read(request.draftId), denied);
     }
-    assert.equal(touched, 0, 'a denied call must not look at any draft');
+    await holder.ask("COMMIT; SELECT 'done'");
   }
+  for (const actor of ['sam', 'tao']) assert.deepEqual(await draftGateway(h, actor, 'twin-south').read('home'), holds(2, { v: 'south secret' }));
   assert.deepEqual(await south.save(southern), saved(2)); // losing north leaves south alone
-  assert.ok(touched > 0, 'the counter must see an allowed call');
-  assert.equal(rows('sam-north'), '1|same|both\n2|lost|north secret\n3|later|north later');
-  assert.equal(rows('sam-south'), '1|same|both\n2|lost|south secret');
+  assert.equal(rows(stored.north), '1|same|both\n2|lost|north secret\n3|later|north later');
+  assert.equal(rows(stored.south), '1|same|both\n2|lost|south secret');
 });
 
 test('the gateway binds hostile text as data and refuses what cannot be stored', { timeout: 40000 }, async t => {
   const id = `it's "$1" \\ '); DROP TABLE edits; --`;
   const quoted = id.replaceAll("'", "''");
-  sql(`INSERT INTO drafts(id) VALUES ('${quoted}')`);
-  grant('gw-hal', 'north', quoted, quoted, 'read', 'save');
+  sql(`SELECT create_draft('text-north','${quoted}')`);
   const h = host(t);
-  const hal = draftGateway(h, 'gw-hal', 'north');
+  const hal = draftGateway(h, 'hal', 'text-north');
   const body: Body = JSON.parse(String.raw`{"text":"'; \\ \"$1\" \n\t\u0001 \\u0000 é 🎨","__proto__":{"x":[1.5,-1e21,true,null,{}]},"":""}`);
-  assert.deepEqual(await hal.save(edit(id, 0, body, id)), { status: 'saved', revision: 1 });
-  assert.deepEqual(await hal.save(edit(id, 0, body, id)), { status: 'saved', revision: 1 });
-  assert.deepEqual(await hal.read(id), { status: 'ok', draft: { draftId: id, revision: 1, body } });
+  body[id] = 'a hostile field name';
+  for (const action of ['read', 'save']) sql(`INSERT INTO draft_grants(site, name, actor, action, field)
+    SELECT 'text-north', '${quoted}', 'hal', '${action}', jsonb_object_keys('${JSON.stringify(body).replaceAll("'", "''")}')`);
+  assert.deepEqual(await hal.save(edit(id, 0, body, id)), saved(1));
+  assert.deepEqual(await hal.save(edit(id, 0, body, id)), saved(1));
+  assert.deepEqual(await hal.read(id), holds(1, body, id));
 
   // PostgreSQL would raise an error for these, which a client must treat as unknown and retry forever.
-  const offline = draftGateway({ ...h, transact: () => { throw new Error('reached the database'); } }, 'gw-hal', 'north');
+  const offline = draftGateway({ transact: () => { throw new Error('reached the database'); } }, 'hal', 'text-north');
   let deep: Body = {};
   for (let i = 0; i < 10000; i++) deep = { deep };
   const bodies: unknown[] = [{ v: '\0' }, { 'k\0': 1 }, { v: [{ w: 'a\0b' }] }, { v: '\ud800' }, { v: NaN }, { v: Infinity },
@@ -644,34 +649,32 @@ test('the gateway binds hostile text as data and refuses what cannot be stored',
     assert.deepEqual(await offline.save(edit('a', 0, {}, bad as string)), { status: 'missing' });
   }
   for (const who of ['', 'a\0']) {
-    assert.throws(() => draftGateway(h, who, 'north'), /actor and site/);
-    assert.throws(() => draftGateway(h, 'gw-hal', who), /actor and site/);
+    assert.throws(() => draftGateway(h, who, 'text-north'), /actor and site/);
+    assert.throws(() => draftGateway(h, 'hal', who), /actor and site/);
   }
 });
 
-test('access revoked while a save waits applies from the next call', { timeout: 40000 }, async t => {
-  sql("INSERT INTO drafts(id) VALUES ('contended')");
-  grant('gw-kit', 'north', 'home', 'contended', 'read', 'save');
-  const kit = draftGateway(host(t), 'gw-kit', 'north');
-  const winner = openSession(t);
-  const revoker = openSession(t);
-  const winnerPid = await winner.ask('SELECT pg_backend_pid()');
-  const revokerPid = await revoker.ask('SELECT pg_backend_pid()');
-  assert.equal(await winner.ask(`BEGIN; SELECT save_edit('contended','jo','left',0,'{"v":"left"}')`), '1');
-  const saving = kit.save(edit('right', 0, { v: 'right' }));
-  saving.catch(() => {}); // still awaited below unless an earlier check fails
-  const waiterOf = (pid: string) => sql(`SELECT pid FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid))`);
-  const deadline = Date.now() + 5000;
-  let saverPid = '';
-  while (!(saverPid = waiterOf(winnerPid))) { assert.ok(Date.now() < deadline, 'the save never waited'); await delay(25); }
-  const revoking = revoker.ask(`${revoke('gw-kit', 'save')}; SELECT 'revoked'`);
-  revoking.catch(() => {});
-  await untilBlocked(revokerPid, saverPid);
-
-  await winner.ask("COMMIT; SELECT 'committed'");
-  assert.deepEqual(await saving, { status: 'stale' });
+test('a save stuck before its commit cannot outlast a revocation', { timeout: 40000 }, async t => {
+  const c = await contest(t, 'hung-north');
+  let ran = (_pid: string) => {};
+  const stuck = new Promise<string>(resolve => { ran = resolve; });
+  // A host that stops after saving and never commits.
+  const hung = draftGateway({ async transact(run) {
+    const session = openSession(t);
+    const pid = await session.ask('BEGIN; SELECT pg_backend_pid()');
+    await run((statement, values) => session.value(statement, values));
+    ran(pid);
+    await delay(7000);
+    await session.ask("COMMIT; SELECT 'committed'");
+    throw new Error('a stuck save committed');
+  } }, 'ed', 'hung-north');
+  const saving = assert.rejects(hung.save(edit('a', 0, { title: 'x' })), /transaction timeout/);
+  const stuckPid = await stuck;
+  const revoking = c.revoker.ask(c.revoke);
+  revoking.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(c.revokerPid, stuckPid);
   assert.equal(await revoking, 'revoked');
-  assert.deepEqual(await kit.read('home'), { status: 'ok', draft: { draftId: 'home', revision: 1, body: { v: 'left' } } });
-  assert.deepEqual(await kit.save(edit('right', 1, { v: 'right' })), { status: 'denied' });
-  assert.equal(sql("SELECT count(*) FROM edits WHERE draft='contended'"), '1');
+  await saving;
+  assert.equal(c.edits(), '0');
+  assert.deepEqual(await draftGateway(host(t), 'ed', 'hung-north').save(edit('a', 0, { title: 'x' })), denied);
 });

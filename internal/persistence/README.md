@@ -76,7 +76,7 @@ Not built: roles, teams, collection-wide grants, explicit restrictions, delegati
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.
 
-The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs stored site mapping and grants, field schema validation and migrations. Do not prune receipt rows.
+The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs a database driver, field schema validation and migrations. Do not prune receipt rows.
 
 ## Reading a draft
 
@@ -104,36 +104,37 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-This is not yet a working permission system. The `host` must supply two parts, and only synthetic versions exist, in `draft.test.ts`:
+The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. No server does yet.
 
-- `transact` runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. It resolves only after `COMMIT` is confirmed.
-- `access` returns the stored draft ID for this actor, site, draft and action, or null. It runs inside that transaction and must lock what it relied on until the end, so a revocation takes effect before or after a save, never during it.
+The `host` supplies `transact`, which runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. It resolves only after `COMMIT` is confirmed. The tests use `psql` for this. The database driver is not chosen.
 
-Nothing reaches a draft until `access` gives its stored ID. The test's `test_grants` table is not a proposal. These need an owner's decision before a server uses the gateway:
-
-- **Where grants live.** The interface assumes they can be locked in the draft's own database transaction. A separate identity service could not promise that.
-- **How a revocation meets a waiting save.** With locked grants, a revocation waits for a save already in progress, including one queued behind another writer. The next call is denied. Decide whether that wait is acceptable and how long it may last.
-- **Field permissions.** `access` answers for the whole draft and never sees the body. A save replaces every field, so do not give it to anyone limited to certain fields.
-- **How a site's draft maps to a stored ID**, and which database driver to use.
-- **Request size.** The gateway sets no limit. The server must, because PostgreSQL refuses very large bodies with an error the client would repeat.
+The gateway gives each transaction 5 seconds. If a server stalls before committing, PostgreSQL ends the transaction and nothing is saved, so a waiting revocation can finish.
 
 | Result | When |
 | --- | --- |
-| `denied` | No current grant for this action. Hidden and absent drafts look the same. An exact retry is denied too, without saying whether the first attempt was stored. |
-| `missing` | Access is granted but the draft does not exist, or no draft could have that ID. |
+| `denied` | No current grant for this action, or the body changes or names a field outside the actor's grants. Hidden and absent drafts look the same. A retry is denied too, without saying whether the first attempt was stored. |
+| `missing` | No draft could have that ID, for example an empty one. An absent draft is `denied`. |
 | `invalid` | The operation ID, base revision or body cannot be stored. Decided before the database is asked. |
-| `saved`, `stale`, `mismatch` | As in the storage contract. |
-| Rejected promise | Unknown outcome. Repeat the same save. |
+| `stale` | The draft moved on, or the body leaves out a field the actor can now read. Read again and reconcile. |
+| `saved`, `mismatch` | As in the storage contract. |
+| Rejected promise | Unknown outcome, including a timeout. Repeat the same save. |
 
 `invalid` covers NUL characters, broken surrogate pairs, values JSON cannot hold, nesting beyond 100 levels and operation IDs that are empty or over 200 characters. PostgreSQL would raise an error for some of these. The client would have to treat that as unknown and repeat it forever. The gateway does not check field types or required fields.
 
 A draft with nothing saved reads as revision `0` with body `{}`. Keep the text of a rejected promise on the server: a database error can quote the body.
 
-**Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to the stored draft that `access` returned, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay. A denied call runs the access check and nothing else, so it cannot reveal the other site's content or receipts. This holds only if `access` gives each site's draft its own stored ID. The gateway cannot detect a host that returns one ID for two sites. The test proves this with synthetic grants, not with a real site mapping.
+**Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to one site's stored draft, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay.
 
-If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every earlier test.
+If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every test that existed before the two-site one.
 
-When changing the gateway, keep the access check before the receipt lookup, and never add a denied result that depends on whether the draft exists. Stay within ES2023, the library level the admin compiles against.
+When changing this code, refuse an actor without a `save` grant before locking the draft, ask for grants again after the lock and before the receipt lookup, and never add a denied result that depends on what is stored. Stay within ES2023, the library level the admin compiles against.
+
+### Still open
+
+- **Showing field access in the editor.** The admin contract cannot say that a field is withheld or read-only. A person could type into an apparently empty field and be denied, and the reply cannot name it. This needs a shared contract change.
+- **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
+- **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The server needs a role that can reach drafts only through `load_draft` and `save_draft`. These functions currently run with the caller's own rights, so that separation is not built.
+- **Request size.** The gateway sets no limit. The server must, because PostgreSQL refuses very large bodies with an error the client would repeat.
 
 ## Repeatable setup
 
