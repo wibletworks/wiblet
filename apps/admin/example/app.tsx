@@ -44,9 +44,10 @@ const useHash = () => useSyncExternalStore(go => { addEventListener('hashchange'
 let rebuild: Change[] | null = null;
 
 function App() {
-  const [, screen, id, field] = useHash().split('/');
-  if (screen === 'exhibitions' && id && servedRecords[id]) return <Editing key={id} id={id} />;
-  if (screen === 'review' && id && servedRecords[id]) return <Reviewing key={id + field} id={id} field={field} />;
+  const [, screen, id = '', field] = useHash().split('/');
+  const known = Object.hasOwn(servedRecords, id);
+  if (screen === 'exhibitions' && known) return <Editing key={id} id={id} />;
+  if (screen === 'review' && known) return <Reviewing key={id + field} id={id} field={field} />;
   if (screen === 'releases' && id) return <Releasing key={id} id={id} />;
   return <Frame current="exhibitions" status={<span>Synthetic example. Choose an exhibition.</span>}>
     <div className="wb-list"><h1>Exhibitions</h1><ul>{Object.entries(servedRecords).map(([k, r]) => <li key={k}><a href={`#/exhibitions/${k}`}>{String(r.title)}<span>/exhibitions/{k}</span></a></li>)}</ul></div>

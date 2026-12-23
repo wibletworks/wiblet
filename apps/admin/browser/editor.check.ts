@@ -194,6 +194,13 @@ test('the way back to the list is big enough to hit', async () => {
   await close();
 });
 
+test('an unknown address in the example goes to the list', async () => {
+  const { page, close } = await open();
+  await page.evaluate(() => { location.hash = '#/exhibitions/constructor'; });
+  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  await close();
+});
+
 test('losing access clears the draft from the screen and this tab', async () => {
   const { page, close } = await open();
   await example('example/access', { access: 'none' });
