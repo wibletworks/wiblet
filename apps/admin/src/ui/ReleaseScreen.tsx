@@ -43,7 +43,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
         <div className="wb-main">
           <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline}><Dot tone={status.tone} />{status.short}</h2><p className="wb-lede">{status.detail}</p></div>
           {state.refusal && <p className="wb-alert" role="alert">{state.refusal}</p>}
-          {(state.phase === 'unavailable' || (c && !state.fresh) || (c && !c.serving)) && <p><button type="button" className="wb-button" onClick={() => void session.open()}>Look again</button></p>}
+          {(state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving)) && <p><button type="button" className="wb-button" onClick={() => void session.open()}>Look again</button></p>}
           {c && uncertain && <p><button type="button" className="wb-button" disabled={!!doing} onClick={() => void session.settle()}>{doing ? 'Looking it up…' : 'Find out'}</button></p>}
           {c && <>
             <ol className="wb-steps">

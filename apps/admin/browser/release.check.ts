@@ -935,6 +935,28 @@ test('Send stays where it is when a comparison starts, is retried and ends', asy
   await close();
 });
 
+test('an open question on a copy can be followed up once access is back, without a reload', async () => {
+  const { page, close } = await open();
+  await toCopy(page);
+  let sent = 0;
+  await page.route('**/api/release/approve', async (r: any) => { sent++; await r.fetch(); await r.abort(); });
+  await page.route('**/api/release/operation', (r: any) => r.abort());
+  await button(page, /^Approve/).click();
+  await status(page, 'Don’t know if it was approved');
+  await page.route('**/api/release/candidate', (r: any) => r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }));
+  await page.reload();
+  await status(page, 'No access');
+  await page.getByText(/may or may not have happened/).waitFor();
+  await button(page, 'Look again').click();
+  await page.waitForTimeout(150);
+  await status(page, 'No access');
+  await page.unroute('**/api/release/candidate'); await page.unroute('**/api/release/operation');
+  await button(page, 'Look again').click();
+  await status(page, 'Approved, not published');
+  assert.equal(sent, 1);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
