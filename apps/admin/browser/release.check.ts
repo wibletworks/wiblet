@@ -649,6 +649,34 @@ test('being told sending isn’t allowed checks at once whether the list still i
   await close();
 });
 
+test('after a refusal nothing more is sent until the list has been read again', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const { how } = await comparing(page);
+  let sent = 0, go = () => {};
+  const held = new Promise<void>(done => { go = done; });
+  await page.route('**/api/release/freeze', (r: any) => { sent++; return r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }); });
+  await page.route('**/api/release/compare', async (r: any) => { await held; await r.fallback(); });
+  how.denied = true;
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.getByText(/don’t have permission to prepare/).waitFor();
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.equal(sent, 1, 'the old list can’t be sent');
+  assert.match(await main(page), /Reading the list again/);
+  go();
+  await button(page, 'Try again').waitFor();
+  await nothingShown(page);
+  how.denied = false;
+  await button(page, 'Try again').click();
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await button(page, /^Send 1 change/).click();
+  await page.waitForTimeout(150);
+  assert.equal(sent, 2, 'and sending works again after a fresh list');
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
