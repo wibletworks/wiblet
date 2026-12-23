@@ -48,3 +48,7 @@ A field waiting for a choice is sent with the stored value, so other fields can 
 **Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
+
+## Wording draft state
+
+[`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
