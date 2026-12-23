@@ -1,4 +1,5 @@
 import type { RecoveryStore } from './contracts.ts';
+import { readBack } from './release-status.ts';
 import type { ActResult, Candidate, Intent, ReleaseGateway } from './release-contracts.ts';
 
 type What = 'approve' | 'publish';
@@ -60,7 +61,8 @@ export class ReleaseSession {
     return {
       approve: open && !c.approval && c.may.approve === true,
       publish: open && !!c.approval && c.may.publish === true,
-      check: !!c.activation && c.serving.generation === c.activation.generation,
+      // Once a check has finished with no page to read, another can’t find out more.
+      check: !!c.activation && c.serving.generation === c.activation.generation && !readBack(c.activation.check, c.pages).nothing,
       rebuild: !onBase && !c.activation,
     };
   }

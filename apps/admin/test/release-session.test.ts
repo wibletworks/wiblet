@@ -304,3 +304,22 @@ test('nothing is offered from a copy that is old, unplaceable or not theirs to p
   change = c => ({ ...c, may: { ...c.may, publish: 'A publisher needs to do this.' } }); await s.refresh();
   assert.deepEqual(s.can(), none, 'someone else publishes');
 });
+
+test('a finished check with no page to read isn’t offered again, but an unfinished or failed one is', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let checks = 0, state: 'matched' | 'failed' | 'not-checked' = 'matched', pages: Candidate['pages'] = [];
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, check: r => (checks++, gateway.check(r)), candidate: async id => {
+    const r = await gateway.candidate(id);
+    if (r.status !== 'ok' || !r.candidate.activation || !checks) return r;
+    return { ...r, candidate: { ...r.candidate, pages, activation: { ...r.candidate.activation, check: { state, pages: [] } } } };
+  } });
+  await s.approve(); await s.publish();
+  assert.equal(checks, 1);
+  assert.equal(s.can().check, false);
+  await s.check();
+  assert.equal(checks, 1);
+  for (const next of ['failed', 'not-checked'] as const) { state = next; await s.refresh(); assert.equal(s.can().check, true, next); }
+  state = 'matched'; pages = [{ path: page, label: 'Tides' }]; await s.refresh();
+  assert.equal(s.can().check, true, 'a changed page that nobody read');
+});
