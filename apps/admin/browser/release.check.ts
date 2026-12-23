@@ -491,6 +491,81 @@ test('nothing is ticked for anyone after access was lost, so no unseen value can
   await close();
 });
 
+/**
+ * Send Description, hold the reply after the server has acted, and end access to the comparison meanwhile.
+ * `reply` lets it through; `sent` counts what left the browser.
+ */
+async function lostWhileSending(page: any) {
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.getByLabel(/Note for the reviewer/).fill('Kept');
+  const access = await comparing(page);
+  let sent = 0, reply = (_: 'answer' | 'nothing') => {};
+  const held = new Promise<'answer' | 'nothing'>(go => { reply = go; });
+  let acted = () => {};
+  const arrived = new Promise<void>(go => { acted = go; });
+  await page.route('**/api/release/freeze', async (r: any) => {
+    sent++;
+    const response = await r.fetch(); acted();
+    await (await held === 'answer' ? r.fulfill({ response }) : r.abort()).catch(() => {});
+  });
+  await button(page, /^Send 1 change/).press('Enter');
+  await arrived;
+  await endAccess(page, access.how);
+  return { ...access, sent: () => sent, reply };
+}
+/** The next look at the draft finds a change, and the comparison that follows is refused. */
+async function endAccess(page: any, how: { denied: boolean }) {
+  how.denied = true;
+  await elsewhere(`2027-05-${String(++day).padStart(2, '0')}`);
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await button(page, 'Try again').waitFor();
+}
+let day = 0;
+const main = (page: any) => page.getByRole('main').innerText();
+const nothingShown = async (page: any) => assert.doesNotMatch(await main(page), /Tides|Description|Forty|2027|Which order|serves|t-1/, 'nothing of the comparison');
+
+test('a copy made as access ended: the reply arrives after access is back', async () => {
+  const { page, close } = await open();
+  const { how, press, sent, reply } = await lostWhileSending(page);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 0, 'no selection comes back');
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isDisabled(), true);
+  await button(page, /^Making a fixed copy/).press('Enter');
+  await page.waitForTimeout(100);
+  assert.equal(sent(), 1);
+  reply('answer');
+  await status(page, 'Waiting for approval');
+  assert.equal(sent(), 1);
+  assert.equal((await example('api/release/candidate', { candidateId: 'c-2' })).status, 'missing');
+  await close();
+});
+
+test('a copy whose reply is lost as access ended stays an open question until it is answered', async () => {
+  const { page, close } = await open();
+  await page.route('**/api/release/operation', (r: any) => r.abort());
+  const { how, press, sent, reply } = await lostWhileSending(page);
+  reply('nothing');
+  await button(page, 'Find out').waitFor();
+  await nothingShown(page);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  await page.getByText(/may or may not have been made/).waitFor();
+  assert.equal(await button(page, /^Send/).count(), 0, 'no second copy is offered');
+  await endAccess(page, how);
+  await page.reload();
+  await button(page, 'Find out').waitFor();
+  await page.unroute('**/api/release/operation');
+  await button(page, 'Find out').click();
+  await status(page, 'Waiting for approval');
+  assert.equal(sent(), 1);
+  assert.equal((await example('api/release/candidate', { candidateId: 'c-2' })).status, 'missing');
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
