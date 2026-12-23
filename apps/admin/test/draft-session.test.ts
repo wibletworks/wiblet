@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 import type { Body, DraftGateway, RecoveryStore, SaveRequest, SaveResult } from '../src/contracts.ts';
-import { DraftSession } from '../src/draft-session.ts';
+import { DraftSession, accessOf } from '../src/draft-session.ts';
 
 const start = { opens: '2027-02-05', closes: '2027-04-04', summary: 'Pencil on card.', cover: 'a.svg' };
 const drafts = () => new MemoryDrafts({ tides: start });
@@ -431,4 +431,307 @@ test('a refused save is not sent by reopening the draft', async () => {
   again.session.retry(); await again.settle();
   assert.equal(sent.length, 1);
   assert.equal(again.session.get().phase, 'saved');
+});
+
+const lock = (db: MemoryDrafts, limits: { hidden?: string[]; locked?: string[] }) => db.limits.set('jo', limits);
+
+test('access is taken from the newest read even when the revision has not moved', async () => {
+  const db = drafts();
+  const { session } = await opened(db.as('jo'));
+  assert.equal(accessOf(session.get(), 'opens'), 'edit');
+  lock(db, { locked: ['opens'], hidden: ['summary'] });
+  await session.refresh();
+  assert.equal(session.get().revision, 0);
+  assert.equal(accessOf(session.get(), 'opens'), 'read');
+  assert.equal(accessOf(session.get(), 'summary'), 'none');
+  assert.equal('summary' in session.get().body, false);
+  session.edit('opens', '2027-02-12'); session.hold('opens', '12 f'); session.edit('summary', 'x'); session.hold('summary', 'x');
+  assert.deepEqual(session.get().unsaved, [], 'neither takes an edit');
+  lock(db, {});
+  await session.refresh();
+  assert.equal(accessOf(session.get(), 'opens'), 'edit');
+  assert.equal(session.get().body.summary, 'Pencil on card.');
+});
+
+test('a read that changes nothing leaves the state alone', async () => {
+  const db = drafts();
+  const { session } = await opened(db.as('jo'));
+  const before = session.get();
+  await session.refresh();
+  assert.equal(session.get(), before);
+});
+
+test('null and an empty text are values; a field left out is not', async () => {
+  const db = new MemoryDrafts({ tides: { ...start, credit: null, note: '' } });
+  lock(db, { hidden: ['summary'] });
+  const { session, tick } = await opened(db.as('jo'));
+  assert.equal(accessOf(session.get(), 'credit'), 'edit');
+  assert.equal(accessOf(session.get(), 'note'), 'edit');
+  assert.equal(accessOf(session.get(), 'summary'), 'none');
+  assert.equal(session.get().body.credit, null);
+  session.edit('credit', 'Jo'); session.edit('note', null); await tick();
+  assert.equal(session.get().phase, 'saved');
+  assert.deepEqual(db.edits.get('tides')![0]!.asked, { opens: start.opens, closes: start.closes, cover: start.cover, credit: 'Jo', note: null }, 'the hidden field isn’t named');
+  assert.equal(db.current('tides').body.summary, 'Pencil on card.');
+});
+
+test('without readOnly nothing may be changed, because the server didn’t say', async () => {
+  const db = drafts();
+  const server = db.as('jo');
+  let quiet = true;
+  const { session } = await opened({ save: server.save, read: async id => { const r = await server.read(id); if (quiet && r.status === 'ok') delete r.draft.readOnly; return r; } });
+  assert.equal(session.get().phase, 'read-only');
+  assert.equal(session.get().body.opens, '2027-02-05', 'it can still be read');
+  session.edit('opens', '2027-02-12');
+  assert.equal(session.get().body.opens, '2027-02-05');
+  quiet = false;
+  await session.refresh();
+  assert.equal(session.get().phase, 'saved');
+  assert.equal(accessOf(session.get(), 'opens'), 'edit');
+});
+
+test('an unsent edit to a field that becomes locked is kept, not sent, while others still save', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { session, tick, settle, timers } = await opened(db.as('jo'), store);
+  session.edit('opens', '2027-02-12'); session.edit('summary', 'Ink.');
+  lock(db, { locked: ['opens'] });
+  await session.refresh();
+  assert.equal(session.get().body.opens, '2027-02-12');
+  assert.equal(session.get().saved.opens, '2027-02-05');
+  await tick();
+  assert.equal(db.current('tides').body.summary, 'Ink.');
+  assert.equal(db.current('tides').body.opens, '2027-02-05', 'sent back unchanged');
+  assert.equal(session.get().phase, 'held');
+  assert.deepEqual(session.get().unsaved, ['opens']);
+  assert.equal(timers.size, 0);
+  assert.match(store.value!, /2027-02-12/);
+  // Being allowed again doesn’t send it. The person does.
+  lock(db, {});
+  await session.refresh(); await tick();
+  assert.equal(session.get().phase, 'held');
+  assert.equal(db.current('tides').revision, 1);
+  session.retry(); await settle();
+  assert.equal(session.get().phase, 'saved');
+  assert.equal(db.current('tides').body.opens, '2027-02-12');
+});
+
+test('a value kept for a locked field can be let go', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { session, tick } = await opened(db.as('jo'), store);
+  session.edit('opens', '2027-02-12'); session.hold('closes', '11 ap');
+  lock(db, { locked: ['opens', 'closes'] });
+  await session.refresh();
+  await db.as('ana').save({ draftId: 'tides', operationId: 'a', baseRevision: 0, body: { ...start, opens: '2027-02-19' } });
+  await session.refresh();
+  assert.equal(session.get().conflicts.opens?.theirs, '2027-02-19');
+  session.resolve('opens', 'mine');
+  assert.ok(session.get().conflicts.opens, 'theirs can’t be replaced');
+  session.discard('opens'); session.discard('closes'); await tick();
+  assert.equal(session.get().body.opens, '2027-02-19');
+  assert.equal(session.get().phase, 'saved');
+  assert.equal(store.value, null);
+  assert.equal(db.current('tides').revision, 1);
+});
+
+test('losing sight of a field removes its value and any unsent edit from the screen and the device', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { session, tick } = await opened(db.as('jo'), store);
+  session.edit('summary', 'Pencil on card, and a secret.'); session.edit('opens', '2027-02-12'); session.hold('closes', '11 ap');
+  assert.match(store.value!, /Pencil/);
+  lock(db, { hidden: ['summary', 'closes'] });
+  await session.refresh();
+  const s = session.get();
+  assert.doesNotMatch(JSON.stringify(s), /Pencil|secret|2027-04-04|11 ap/);
+  assert.doesNotMatch(store.value!, /Pencil|secret|2027-04-04|11 ap/);
+  assert.deepEqual(s.conflicts, {}, 'nothing is offered as an empty value of theirs');
+  assert.deepEqual([...s.withdrawn].sort(), ['closes', 'summary'], 'the person is told which edits went');
+  assert.equal(s.body.opens, '2027-02-12');
+  await tick();
+  assert.equal(session.get().phase, 'saved');
+  assert.equal(db.current('tides').body.summary, 'Pencil on card.');
+  session.dismissWithdrawn();
+  assert.deepEqual(session.get().withdrawn, []);
+});
+
+test('says so when a hidden field’s text could not be removed from the device', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { session } = await opened(db.as('jo'), store);
+  session.edit('summary', 'Secret.');
+  const { store: write, clear } = store;
+  store.store = () => { throw new Error('Full'); };
+  lock(db, { hidden: ['summary'] });
+  await session.refresh();
+  assert.equal(store.value, null, 'removing it is enough');
+  assert.equal(session.get().uncleared, false);
+  store.store = write;
+  lock(db, {}); await session.refresh();
+  session.edit('summary', 'Secret.');
+  store.store = store.clear = () => { throw new Error('Blocked'); };
+  lock(db, { hidden: ['summary'] });
+  await session.refresh();
+  assert.equal(session.get().uncleared, true);
+  store.store = write; store.clear = clear;
+  session.edit('opens', '2027-02-12');
+  assert.equal(session.get().uncleared, false, 'a later write replaced it');
+  assert.doesNotMatch(store.value!, /Secret/);
+});
+
+test('a save refused because access narrowed keeps everything and sends nothing until asked', async () => {
+  const db = drafts();
+  const { gateway, sent } = counting(db.as('jo'));
+  const { session, tick, settle, timers } = await opened(gateway);
+  session.edit('opens', '2027-02-12'); session.edit('summary', 'Ink.');
+  lock(db, { locked: ['opens'] });
+  await tick();
+  assert.equal(session.get().phase, 'held');
+  assert.equal(accessOf(session.get(), 'summary'), 'edit', 'the rest stays open');
+  assert.deepEqual([...session.get().unsaved].sort(), ['opens', 'summary']);
+  session.edit('summary', 'Ink on card.');
+  assert.equal(timers.size, 0, 'typing isn’t choosing to send');
+  await session.refresh(); await tick();
+  assert.equal(sent.length, 1);
+  session.retry(); await settle();
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[1]!.operationId, sent[0]!.operationId);
+  assert.equal(db.current('tides').body.summary, 'Ink on card.');
+  assert.equal(db.current('tides').body.opens, '2027-02-05');
+});
+
+test('reopening shows no kept text for a field that is now hidden, and doesn’t send a request that names it', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const first = await opened(h.gateway, store);
+  first.session.edit('summary', 'Secret.'); first.session.edit('opens', '2027-02-12'); await first.tick();
+  h.calls[0]!.lose(); await first.settle();
+  first.session.close();
+  assert.match(store.value!, /Secret/);
+  lock(db, { hidden: ['summary'] });
+  const { gateway, sent } = counting(db.as('jo'));
+  const again = open(gateway, store);
+  const shown: string[] = [];
+  again.session.subscribe(() => shown.push(JSON.stringify(again.session.get())));
+  await again.session.open(); await again.tick();
+  assert.doesNotMatch(shown.join(), /Secret|Pencil/, 'not even for a moment');
+  assert.doesNotMatch(store.value!, /Secret|Pencil/);
+  assert.equal(sent.length, 0);
+  assert.equal(again.session.get().body.opens, '2027-02-12');
+  assert.equal(again.session.get().phase, 'held');
+  again.session.retry(); await again.settle();
+  assert.equal(db.current('tides').body.opens, '2027-02-12');
+  assert.equal(db.current('tides').body.summary, 'Pencil on card.');
+});
+
+test('a kept edit to a field that was locked waits for the person when the draft is reopened', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const first = await opened(db.as('jo'), store);
+  first.session.edit('opens', '2027-02-12');
+  lock(db, { locked: ['opens'] });
+  await first.session.refresh();
+  first.session.close();
+  lock(db, {});
+  const again = await opened(db.as('jo'), store);
+  await again.tick();
+  assert.equal(again.session.get().phase, 'held');
+  assert.equal(db.current('tides').revision, 0);
+});
+
+/** Every read waits for the test. What it says is fixed when it was asked for. */
+function slowReads(server: DraftGateway) {
+  const reads: ((answer?: 'fail') => Promise<void>)[] = [];
+  const now = { slow: false };
+  const gateway: DraftGateway = { save: server.save, read: async id => {
+    const r = await server.read(id);
+    if (!now.slow) return r;
+    return new Promise((ok, no) => reads.push(async answer => { answer ? no(new Error('No connection')) : ok(r); await new Promise(go => setImmediate(go)); }));
+  } };
+  return { gateway, reads, now };
+}
+const breath = () => new Promise(go => setImmediate(go));
+
+test('an older read can’t give back what a newer one took away', async () => {
+  const db = drafts();
+  const { gateway, reads, now } = slowReads(db.as('jo'));
+  const { session } = await opened(gateway);
+  now.slow = true;
+  void session.refresh(); await breath();
+  lock(db, { hidden: ['summary'], locked: ['opens'] });
+  void session.refresh(); await breath();
+  await reads[1]!(); await reads[0]!();
+  assert.equal(accessOf(session.get(), 'summary'), 'none');
+  assert.equal(accessOf(session.get(), 'opens'), 'read');
+});
+
+test('wider access is believed only from a read asked for after the narrower answer', async () => {
+  const db = drafts();
+  const { gateway, reads, now } = slowReads(db.as('jo'));
+  const { session } = await opened(gateway);
+  now.slow = true;
+  lock(db, { hidden: ['summary'] });
+  void session.refresh(); await breath();
+  lock(db, {});
+  void session.refresh(); await breath();
+  await reads[0]!();
+  assert.equal(accessOf(session.get(), 'summary'), 'none');
+  await reads[1]!();
+  assert.equal(accessOf(session.get(), 'summary'), 'none', 'the two were out together');
+  assert.equal(reads.length, 3, 'so it is asked for once more');
+  await reads[2]!();
+  assert.equal(accessOf(session.get(), 'summary'), 'edit');
+  assert.equal(reads.length, 3);
+});
+
+test('a read that fails changes no access, and a denial still clears everything', async () => {
+  const db = drafts();
+  const { gateway, reads, now } = slowReads(db.as('jo'));
+  const { session } = await opened(gateway);
+  lock(db, { hidden: ['summary'], locked: ['opens'] });
+  await session.refresh();
+  const before = session.get();
+  now.slow = true;
+  void session.refresh(); await breath(); await reads[0]!('fail');
+  assert.equal(session.get(), before);
+  void session.refresh(); await breath();
+  db.access = 'none';
+  void session.refresh(); await breath();
+  await reads[2]!(); await reads[1]!();
+  assert.equal(session.get().phase, 'denied');
+  assert.deepEqual(session.get().body, {});
+});
+
+test('a read asked for before a save was refused can’t reopen a field', async () => {
+  const db = drafts();
+  const { gateway, reads, now } = slowReads(db.as('jo'));
+  const { session, tick, settle } = await opened(gateway);
+  now.slow = true;
+  void session.refresh(); await breath();
+  session.edit('opens', '2027-02-12');
+  db.access = 'read';
+  await tick(); await settle();
+  await reads[1]!('fail');
+  assert.equal(session.get().phase, 'read-only');
+  await reads[0]!();
+  assert.equal(session.get().phase, 'read-only');
+  assert.equal(reads.length, 3);
+  await reads[2]!();
+  assert.equal(session.get().phase, 'read-only');
+});
+
+test('waiting for the person ends with the work it was about', async () => {
+  const db = drafts();
+  const { session, tick } = await opened(db.as('jo'));
+  lock(db, { locked: ['opens'] });
+  session.edit('opens', '2027-02-12'); await tick();
+  assert.equal(session.get().phase, 'held');
+  session.discard('opens');
+  assert.equal(session.get().phase, 'saved');
+  session.edit('summary', 'Ink.');
+  assert.equal(session.get().phase, 'waiting');
+  await tick();
+  assert.equal(db.current('tides').body.summary, 'Ink.');
 });

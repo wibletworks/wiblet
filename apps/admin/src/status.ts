@@ -1,4 +1,4 @@
-import type { SessionState } from './draft-session.ts';
+import { accessOf, type SessionState } from './draft-session.ts';
 
 export interface DraftStatus {
   tone: 'ok' | 'busy' | 'stop';
@@ -19,6 +19,9 @@ export function describeDraft(s: SessionState): DraftStatus {
     case 'read-only': return s.unsaved.length
       ? { tone: 'stop', short: 'Not saved, read only', detail: `You can no longer change this draft. ${copy}`, retry: 'Check again' }
       : { tone: 'stop', short: 'Read only', detail: 'You can read this draft but not change it.', retry: 'Check again' };
+    case 'held': return s.unsaved.some(f => accessOf(s, f) === 'edit')
+      ? { tone: 'stop', short: 'Not saved', detail: `Your access changed, so nothing is sent until you choose. Check your changes first. ${copy}`, retry: 'Save again' }
+      : { tone: 'stop', short: 'Not all saved', detail: `You can no longer change something you edited, so that edit can’t be saved. ${copy}`, retry: 'Check again' };
     case 'saved': return { tone: 'ok', short: 'Saved to draft', detail: '' };
     case 'waiting': return { tone: 'busy', short: 'Not saved yet', detail: s.kept ? '' : copy };
     case 'saving': return { tone: 'busy', short: 'Saving to draft', detail: s.kept ? '' : copy };

@@ -4,9 +4,9 @@ import type { Phase, SessionState } from '../src/draft-session.ts';
 import { describeDraft } from '../src/status.ts';
 
 const state = (phase: Phase, more: Partial<SessionState> = {}): SessionState => ({
-  phase, body: {}, saved: {}, revision: 7, unsaved: phase === 'saved' ? [] : ['opens'], conflicts: {}, issues: {}, changedBy: {}, typed: {}, kept: true, lostCopy: false, uncleared: false, ...more,
+  phase, body: {}, saved: {}, revision: 7, unsaved: phase === 'saved' ? [] : ['opens'], conflicts: {}, issues: {}, changedBy: {}, typed: {}, readOnly: [], withdrawn: [], kept: true, lostCopy: false, uncleared: false, ...more,
 });
-const phases: Phase[] = ['loading', 'unavailable', 'missing', 'denied', 'read-only', 'saved', 'waiting', 'saving', 'unconfirmed', 'rejected', 'conflict'];
+const phases: Phase[] = ['loading', 'unavailable', 'missing', 'denied', 'read-only', 'saved', 'waiting', 'saving', 'unconfirmed', 'rejected', 'conflict', 'held'];
 
 test('only an acknowledged draft is called saved', () => {
   for (const phase of phases) {
