@@ -779,6 +779,25 @@ test('a comparison overtaken by a later answer changes nothing, whatever it says
   await close();
 });
 
+test('nothing is sent while a comparison is out, even one nobody asked for', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const sent = await refusing(page);
+  const { asks, until } = await asking(page);
+  await draftMoves(page); await until(1);
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.equal(sent.n, 0);
+  assert.match(await main(page), /Reading the list again/);
+  await asks[0]!('ok');
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), true);
+  await button(page, /^Send 1 change/).press('Enter');
+  await until(2);
+  assert.equal(sent.n, 1);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
