@@ -601,6 +601,65 @@ test('two covers fit a phone, and are settled there by keyboard', async () => {
   await context.close();
 });
 
+/** Neither cover has a description, and the page was loaded again while the lists can’t be read, so nothing can name either one. */
+async function unnamedCovers() {
+  const at = await twoCovers(), { page, both } = at;
+  await at.race({ asset: river.value }); await page.waitForTimeout(100);
+  choicesSay = 503; page.on('dialog', (d: any) => d.accept()); await page.reload(); await both.waitFor();
+  const why = both.getByText(/Can’t show either of these now/), again = both.getByRole('button', { name: 'Try again' });
+  await why.waitFor();
+  /** Everything on screen or offered to a screen reader, in the admin and in the page it previews. */
+  const offered = async () => await page.locator('body').ariaSnapshot() + await page.evaluate(() => document.body.innerHTML) + await at.frame.locator('body').innerHTML();
+  return { ...at, why, again, offered, told: () => both.getByRole('status').innerText() as Promise<string>, saved0: at.saves() };
+}
+test('two covers nobody can name are said to be alike, and the names come back by keyboard with nothing lost', async () => {
+  const { page, both, why, again, offered, told, focusAt, cover, saves, saved0, errors, context } = await unnamedCovers();
+  await both.focus(); await shot(page, 'covers-unnamed');
+  const spoken = await both.evaluate((e: Element) => e.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)!.textContent).join(' '));
+  assert.match(spoken, /You and Kit both changed this.*Can’t show either of these now\. The server didn’t answer\. Nothing here tells yours and Kit’s apart\. Kit’s is in the draft and yours is kept in this tab, so you can choose later\./);
+  const tree = await both.ariaSnapshot();
+  assert.match(tree, /button "An image we can’t show, with no description Use yours"/); assert.match(tree, /button "An image we can’t show, with no description Keep Kit’s, already in the draft"/);
+  const all = await offered();
+  for (const c of [lines, red, river]) for (const secret of [c.value, c.label, c.src!]) assert.ok(!all.includes(secret), secret.slice(0, 40));
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  assert.equal(await again.evaluate((e: Element) => e === document.activeElement), true);
+  await page.keyboard.press('Enter'); await both.getByRole('status').getByText('Still no answer. Your change is safe.').waitFor();
+  assert.equal(await again.evaluate((e: Element) => e === document.activeElement), true, 'trying again keeps its place');
+  assert.deepEqual([cover().asset, saves()], [river.value, saved0], 'and chooses nothing');
+  choicesSay = null; await page.keyboard.press('Enter');
+  await both.getByRole('status').getByText(`These can be shown now. Yours is ${red.label}, with no description. The draft has ${river.label}, with no description.`).waitFor();
+  assert.deepEqual([await why.count(), await focusAt()], [0, 'Two values for Cover image'], 'the button went, so the keyboard goes back to the comparison');
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+  await page.waitForTimeout(700); await saved(page);
+  assert.equal(cover().asset, red.value); assert.equal(await focusAt(), 'SELECT in cover');
+  assert.ok(await told().catch(() => true)); assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('two covers nobody can name can be left for later, and are both still there', async () => {
+  const { page, both, why, go, heading, cover, saves, saved0, context } = await unnamedCovers();
+  await go('Banks'); await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks');
+  assert.equal(await page.getByText(/Can’t show either/).count(), 0);
+  await go('Tides'); await both.waitFor(); await why.waitFor();
+  assert.deepEqual([cover().asset, saves()], [river.value, saved0]);
+  choicesSay = null; // Asked for again by itself, and said aloud without moving anyone.
+  await both.getByRole('status').getByText(/These can be shown now/).waitFor({ timeout: 8000 });
+  await both.getByRole('button', { name: new RegExp(`${red.label}.*Use yours`) }).waitFor();
+  await context.close();
+});
+
+test('two covers nobody can name leave nothing behind when the cover goes out of reach', async () => {
+  const { page, both, cell, offered, context } = await unnamedCovers();
+  await both.getByRole('button', { name: 'Try again' }).focus();
+  library!['e-1'] = { cover: [lines], artist: [alex, noor] }; choicesSay = null;
+  await cell.getByText('Not available to you').waitFor({ timeout: 8000 }); await both.waitFor({ state: 'detached' });
+  await page.waitForTimeout(300);
+  const all = await offered() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+  for (const gone of [red.value, red.label, river.value, river.label, 'can be shown now', 'Use yours']) assert.ok(!all.includes(gone), gone);
+  assert.notEqual(await page.evaluate(() => document.activeElement!.tagName), 'BODY');
+  await context.close();
+});
+
 test('a cover that changes again while two are being compared is announced, and is what gets replaced', async () => {
   const { page, both, race, kit, focusAt, cover, context } = await twoCovers();
   await race(); await page.keyboard.press('Tab');
