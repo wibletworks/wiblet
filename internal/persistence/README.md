@@ -24,7 +24,7 @@ Sign-in is not decided. Actors here are synthetic names. The sections below say 
 
 `SELECT create_draft('north', 'home')` creates an empty draft and returns its stored ID, a random UUID. `north` is the site and `home` is the ID clients use. The same name on another site is a separate draft. Never send the stored ID to a client.
 
-The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
+The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping, including `TRUNCATE`. Someone who owns the tables could still remove that protection. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
 
 Drafts added straight to `drafts` have no mapping. Only storage tests do this.
 

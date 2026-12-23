@@ -267,6 +267,12 @@ test('the database ties each opaque draft ID to one site and name for good', () 
   for (const change of ["UPDATE site_drafts SET site='map-south', name='moved'", "UPDATE site_drafts SET name='renamed'", 'DELETE FROM site_drafts']) {
     assert.throws(() => sql(`${change} WHERE draft='${north}'`), /site mapping cannot change/);
   }
+  // In a schema of its own, in case the refusal is missing.
+  const other = schema + '_emptied';
+  sql(`CREATE SCHEMA ${other}; SET search_path TO ${other}; ${setup}; SELECT create_draft('map-north','home')`);
+  for (const table of ['site_drafts', 'drafts']) {
+    assert.throws(() => sql(`TRUNCATE ${other}.${table} CASCADE`), /site mapping cannot change/);
+  }
   assert.equal(sql("SELECT site, name, draft FROM site_drafts WHERE site LIKE 'map-%' ORDER BY site"),
     `map-north|home|${north}\nmap-south|home|${south}`);
   assert.equal(sql("SELECT count(*) FROM drafts d WHERE NOT EXISTS (SELECT FROM site_drafts m WHERE m.draft = d.id) AND d.id ~ '^[0-9a-f]{8}-'"), '0');

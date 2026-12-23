@@ -90,6 +90,8 @@ END;
 $fn$;
 CREATE OR REPLACE TRIGGER keep_site_draft BEFORE UPDATE OR DELETE ON %1$I.site_drafts
   FOR EACH ROW EXECUTE FUNCTION %1$I.keep_site_draft();
+CREATE OR REPLACE TRIGGER keep_site_drafts BEFORE TRUNCATE ON %1$I.site_drafts
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_site_draft();
 
 CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text)
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
