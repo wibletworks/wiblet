@@ -557,3 +557,15 @@ test('an exhibition opened during an outage gets its lists back with its draft, 
   choicesSay = null; await cell.getByText(/out of date/).waitFor({ state: 'detached' }); // Asked again by itself.
   await context.close();
 });
+
+test('a description typed before any image is chosen goes with the first one', async () => {
+  const { page, heading, cell, pick, alt, settled, stored, context } = await arriveWithChoices();
+  library!['e-3'] = { cover: [lines, red], artist: [] };
+  await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click(); await heading('Low water');
+  await alt.fill('Water at dusk.'); await pick.selectOption(red.value);
+  assert.equal(await alt.inputValue(), 'Water at dusk.');
+  await pick.selectOption(lines.value); assert.equal(await alt.inputValue(), ''); await cell.getByText(/^Describe this image/).waitFor();
+  await pick.selectOption(red.value); await settled();
+  assert.deepEqual(stored('e-3').cover, { asset: red.value, alt: 'Water at dusk.' });
+  await context.close();
+});
