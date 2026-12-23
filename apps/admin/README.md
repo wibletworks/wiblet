@@ -211,6 +211,20 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 
 `browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
+### Check it against the real server
+
+In a checkout that also has `apps/server`, from the repository root:
+
+```sh
+pnpm local:fixture   # once: an invented person and an empty exhibition
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright \
+  pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/real-server.ts
+```
+
+It starts that checkout’s server and private database, signs in, fills in the exhibition, and stops both with an edit still on screen. After a restart the edit settles in the same tab, and a second sign-in reopens the draft and its page. Then it signs out. **It writes to that checkout’s synthetic exhibition**, and stops the server and database at the end. `test:browser` doesn’t run it. Stop `pnpm local` first, because both use the same database. `PORT` changes its port (4329), and `WIBLET_CHECKOUT` names another checkout to use.
+
+It fails without the fixture instead of creating one. If sign-in says there were too many tries, wait ten seconds and run it again.
+
 ## Using the components
 
 `src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
