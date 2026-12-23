@@ -6,7 +6,7 @@ test('accepts only well-formed messages for this session', () => {
   const ok = { session: 's1', generation: 3, type: 'select', occurrence: 'dates:1', part: 'opens' };
   assert.deepEqual(readFrameMessage(ok, 's1'), ok);
   for (const bad of [null, 'select', { ...ok, session: 's2' }, { ...ok, generation: '3' }, { ...ok, occurrence: 4 },
-    { ...ok, part: {} }, { ...ok, type: 'save' }, { session: 's1', generation: 1, type: 'key', key: 'Enter' }]) {
+    { ...ok, part: {} }, { ...ok, type: 'drawn' }, { ...ok, type: 'drawn', occurrences: ['dates:1', 4] }, { ...ok, type: 'save' }, { session: 's1', generation: 1, type: 'key', key: 'Enter' }]) {
     assert.equal(readFrameMessage(bad, 's1'), null, JSON.stringify(bad));
   }
 });

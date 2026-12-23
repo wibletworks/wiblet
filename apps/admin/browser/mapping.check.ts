@@ -174,6 +174,20 @@ for (const width of [1440, 390]) test(`at ${width}px both dates can still be cor
   }
 });
 
+test('what the editor says about a page follows what is marked on it, not what was listed for it', async () => {
+  const { page, frame, end, in: into, change, close } = await open();
+  const nothing = page.getByText('Nothing on this page can be chosen. Use the fields instead.'), notHere = page.getByText(/This page doesn’t show/);
+  await end('opens').click(); await into('opens');
+  assert.deepEqual([await nothing.count(), await notHere.count()], [0, 0]);
+  await change('unprinted'); await nothing.waitFor(); assert.equal(await notHere.count(), 0);
+  await page.getByRole('button', { name: 'Browse' }).click(); await nothing.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click(); await nothing.waitFor();
+  await change('undated'); await notHere.waitFor(); assert.equal(await nothing.count(), 0);
+  await frame.locator('[data-wb-occurrence]').first().waitFor();
+  await change('original'); await notHere.waitFor({ state: 'detached' }); assert.equal(await nothing.count(), 0);
+  await close();
+});
+
 test('nothing the test site serves carries the mapping', async () => {
   const { close } = await openExample(); // Resets the example, so its site serves its first release.
   for (const { path } of pages) {

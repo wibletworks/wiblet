@@ -5,6 +5,8 @@ export type ToFrame =
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean };
 export type FromFrame = { session: string; generation: number } & (
   | { type: 'ready' }
+  /** The listed occurrences this page really marks, which are the only ones that can be chosen. */
+  | { type: 'drawn'; occurrences: string[] }
   | { type: 'select'; occurrence: string; part: string | null }
   | { type: 'navigate'; href: string }
   | { type: 'key'; key: 'Escape' | 'p' }
@@ -17,6 +19,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
   if (m.session !== session || typeof m.generation !== 'number') return null;
   switch (m.type) {
     case 'ready': return m as FromFrame;
+    case 'drawn': return Array.isArray(m.occurrences) && m.occurrences.every(o => typeof o === 'string') ? m as FromFrame : null;
     case 'select': return typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') ? m as FromFrame : null;
     case 'navigate': return typeof m.href === 'string' ? m as FromFrame : null;
     case 'key': return m.key === 'Escape' || m.key === 'p' ? m as FromFrame : null;
@@ -85,6 +88,7 @@ function bridge(session: string) {
       generation = m.generation; page = m.page; names = m.names;
       paint(); scrollTo(samePage ? x : 0, samePage ? y : 0);
       if (held) place(all().find(n => n.dataset.wbOccurrence === held), part)?.focus({ preventScroll: true });
+      send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
     } else if (m.type === 'mode') { mode = m.mode; paint(); }
     else if (m.type === 'select') {
       selection = m; paint();
