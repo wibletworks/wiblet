@@ -611,6 +611,18 @@ test('a draft on its way back after an outage never lands in the exhibition open
   await context.close();
 });
 
+test('a refusal the screen can’t read, or about a field it can’t show, still leaves the draft open and says so', async () => {
+  const { page, row, heading, text, errors, context } = await arriveAtList();
+  await row('Tides').click(); await heading('Tides');
+  refusal = { status: 'invalid', issues: { summary: { reason: 'nested' }, budget: 'Must be under $4,000.' } };
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Refused words');
+  await page.locator('.wb-strip').getByText(/The server refused this value/).waitFor();
+  assert.equal(await page.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), 'Refused words');
+  assert.doesNotMatch(await text(), /4,000|\[object/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a description typed before any image is chosen goes with the first one', async () => {
   const { page, heading, cell, pick, alt, settled, stored, context } = await arriveWithChoices();
   library!['e-3'] = { cover: [lines, red], artist: [] };

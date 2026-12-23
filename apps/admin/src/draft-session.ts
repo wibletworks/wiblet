@@ -264,7 +264,8 @@ export class DraftSession {
       this.#attempts = 0; this.#issues = {};
       this.#done(); this.#later();
     } else if (result?.status === 'invalid') {
-      this.#issues = { ...result.issues }; this.#refused = true;
+      // Only words, and only about what was sent: a reason for any other field would tell of something this person can’t see.
+      this.#issues = Object.fromEntries(Object.entries(result.issues ?? {}).filter(([f, why]) => typeof why === 'string' && Object.hasOwn(op.body, f))); this.#refused = true;
       this.#done();
     } else if (result?.status === 'missing') {
       this.#halt = 'missing';
