@@ -193,7 +193,7 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used. There is no review, publishing or served version here, because no server for them exists yet.
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. There is no review, publishing or served version here, because no server for them exists yet.
 
 ### Use it
 
@@ -205,9 +205,9 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
-| **Someone else has signed in to this browser** | Another tab changed who is signed in. Nothing was saved in their name | Use one browser profile for each person |
+| **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
-| **You may still be signed in** | The server didn’t confirm that you signed out. The draft is already gone from the screen | **Try signing out again** before leaving the computer |
+| **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
 
 `browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
