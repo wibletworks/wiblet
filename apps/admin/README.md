@@ -28,7 +28,7 @@ pnpm --filter @wiblet-internal/admin test
 | No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
 | `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
 | `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
-| `denied`, still readable | Stops sending. Keeps the unsent value so it can be copied | `read-only` |
+| `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, as a new operation. Closing and reopening doesn’t | `read-only` |
 | `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
 | `missing` | Stops sending. Keeps the unsent value on screen and on the device so it can be copied | `missing` |
 | No answer to the first read | Shows nothing and waits for `retry()`. Edits are not accepted | `unavailable` |

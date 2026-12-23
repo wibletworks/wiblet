@@ -388,3 +388,47 @@ test('half-typed text comes back after leaving, but is never sent or shown witho
   assert.deepEqual(denied.session.get().typed, {});
   assert.equal(store.value, null);
 });
+
+/** Counts what leaves, because the stand-in would refuse a repeat anyway and hide it. */
+function counting(server: DraftGateway) {
+  const sent: SaveRequest[] = [];
+  const gateway = { read: server.read, save: (r: SaveRequest) => { sent.push(r); return server.save(r); } };
+  return { gateway, sent };
+}
+
+test('a refused save is not repeated by itself when the read after it gets no answer', async () => {
+  const db = drafts();
+  const { gateway, sent } = counting(db.as('jo'));
+  let down = false;
+  const { session, tick, settle, timers } = await opened({ save: async r => { const a = await gateway.save(r); down = true; return a; }, read: async id => { if (down) throw new Error('No connection'); return gateway.read(id); } });
+  db.access = 'read';
+  session.edit('opens', '2027-02-12'); await tick(); await settle();
+  assert.equal(timers.size, 0);
+  assert.equal(session.get().phase, 'read-only');
+  assert.equal(session.get().body.opens, '2027-02-12', 'still there to copy');
+  await tick();
+  assert.equal(sent.length, 1);
+  down = false; db.access = 'write';
+  session.retry(); await settle();
+  assert.equal(sent.length, 2, 'the person chose to');
+  assert.notEqual(sent[1]!.operationId, sent[0]!.operationId, 'so it is a new request');
+  assert.equal(db.current('tides').body.opens, '2027-02-12');
+});
+
+test('a refused save is not sent by reopening the draft', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const first = await opened(db.as('jo'), store);
+  db.access = 'read';
+  first.session.edit('opens', '2027-02-12'); await first.tick();
+  first.session.close();
+  db.access = 'write';
+  const { gateway, sent } = counting(db.as('jo'));
+  const again = await opened(gateway, store);
+  await again.tick();
+  assert.equal(sent.length, 0);
+  assert.equal(again.session.get().body.opens, '2027-02-12');
+  again.session.retry(); await again.settle();
+  assert.equal(sent.length, 1);
+  assert.equal(again.session.get().phase, 'saved');
+});
