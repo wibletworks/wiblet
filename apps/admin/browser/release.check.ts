@@ -380,6 +380,57 @@ test('Compare again keeps the keyboard until it works, and never takes it from s
   await close();
 });
 
+test('every repeated comparison says it is trying and then gives a new answer', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByLabel(/Note for the reviewer/).fill('Kept');
+  const { how, press } = await comparing(page);
+  how.fail = true;
+  await elsewhere('2027-05-01');
+  const region = (role: string) => page.getByRole(role).filter({ hasText: /compare|Comparing/ });
+  /** What the live region says over time. A region replaced or left unchanged would tell a screen reader nothing new. */
+  const listen = async (role: string) => {
+    await region(role).evaluate((e: any) => { e.said = []; new MutationObserver(() => e.said.push(e.querySelector('p')?.innerText ?? e.innerText)).observe(e, { childList: true, characterData: true, subtree: true }); });
+    return () => region(role).evaluate((e: any) => e.said.splice(0) as string[]);
+  };
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  let said = await listen('alert');
+  how.wait = 300;
+  for (const again of [/tried again and got no answer/, /tried again 2 times and got no answer/, /tried again 3 times and got no answer/]) {
+    await press('Compare again');
+    const now = await said();
+    assert.match(now[0] ?? '', /Comparing again/); assert.match(now.at(-1) ?? '', again);
+    assert.match(now.at(-1)!, /may be out of date/);
+    assert.equal(await holding(page), 'Compare again');
+  }
+  await shot(page, 'tried-again');
+  assert.equal(await button(page, /^Send/).getAttribute('aria-disabled'), 'true');
+  // A refresh nobody asked for isn’t counted as theirs.
+  how.wait = 0;
+  const failed = page.waitForEvent('requestfailed', { predicate: (r: any) => r.url().endsWith('/compare'), timeout: 9000 });
+  await elsewhere('2027-05-02'); await failed; await page.waitForTimeout(150);
+  assert.deepEqual(await said(), []);
+
+  how.fail = false; how.denied = true;
+  await press('Compare again');
+  await page.getByText('You can’t compare with this destination.').waitFor();
+  assert.doesNotMatch(await region('status').innerText(), /tried again/, 'a different answer starts its own count');
+  said = await listen('status');
+  how.wait = 300;
+  await press('Try again');
+  const now = await said();
+  assert.match(now[0] ?? '', /Comparing again/); assert.match(now.at(-1) ?? '', /tried again and you still can’t/);
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Kept');
+  how.fail = true; how.wait = 0;
+  await elsewhere('2027-05-03');
+  await button(page, 'Compare again').waitFor({ timeout: 9000 });
+  assert.doesNotMatch(await region('alert').innerText(), /tried again/, 'and so does a new failure');
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
