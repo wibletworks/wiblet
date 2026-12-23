@@ -238,13 +238,18 @@ test('reopening without access discloses nothing that was kept', async () => {
   assert.equal(store.value, null);
 });
 
-test('damaged recovery data is ignored rather than sent', async () => {
-  const db = drafts();
-  const store = memoryStore();
-  store.value = '{"local":';
-  const { session } = await opened(db.as('jo'), store);
-  assert.equal(session.get().phase, 'saved');
-  assert.deepEqual(session.get().body, start as Body);
+test('damaged recovery data is never sent, and the person is told', async () => {
+  for (const damaged of ['{"local":', '{"base":{"revision":0,"body":{}},"local":{},"inflight":null,"conflicts":3}']) {
+    const db = drafts();
+    const store = memoryStore();
+    store.value = damaged;
+    const { session } = await opened(db.as('jo'), store);
+    assert.equal(session.get().phase, 'saved');
+    assert.deepEqual(session.get().body, start as Body);
+    assert.equal(session.get().lostCopy, true);
+    session.dismissLostCopy();
+    assert.equal(session.get().lostCopy, false);
+  }
 });
 
 test('a first load that fails can be retried', async () => {
@@ -285,4 +290,82 @@ test('a regained permission lets the person send what they kept', async () => {
   session.retry(); await settle();
   assert.equal(session.get().phase, 'saved');
   assert.equal(db.current('tides').body.opens, '2027-02-12');
+});
+
+test('an open choice survives closing and reopening', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const jo = await opened(db.as('jo'), store), ana = await opened(db.as('ana'));
+  ana.session.edit('opens', '2027-02-19'); await ana.tick();
+  jo.session.edit('opens', '2027-02-12'); jo.session.edit('closes', '2027-04-11');
+  await jo.tick(); await jo.tick();
+  assert.equal(jo.session.get().phase, 'conflict');
+  jo.session.close();
+  const again = await opened(db.as('jo'), store);
+  await again.tick(); await again.tick();
+  assert.deepEqual(again.session.get().conflicts.opens, { mine: '2027-02-12', theirs: '2027-02-19', by: 'ana' });
+  assert.equal(again.session.get().phase, 'conflict');
+  assert.equal(db.current('tides').body.opens, '2027-02-19');
+});
+
+test('a late save reply cannot bring back a draft after access is lost', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const h = held(db.as('jo'));
+  const { session, tick, settle } = await opened(h.gateway, store);
+  session.edit('opens', '2027-02-12');
+  db.access = 'none';
+  const refreshing = session.refresh();
+  await tick();
+  await refreshing;
+  assert.equal(session.get().phase, 'denied');
+  db.access = 'write';
+  await h.calls[0]!.reply(); await settle();
+  assert.equal(session.get().phase, 'denied');
+  assert.deepEqual(session.get().saved, {});
+  assert.equal(store.value, null);
+});
+
+test('a late read cannot bring back a draft after access is lost', async () => {
+  const db = drafts();
+  const server = db.as('jo');
+  const reads: (() => void)[] = [];
+  let hold = false;
+  const { session, tick } = await opened({
+    save: r => server.save(r),
+    read: async id => { const r = await server.read(id); if (hold) { hold = false; await new Promise<void>(go => reads.push(go)); } return r; },
+  });
+  await db.as('ana').save({ draftId: 'tides', operationId: 'a', baseRevision: 0, body: { ...start, summary: 'New.' } });
+  hold = true;
+  const refreshing = session.refresh();
+  await new Promise(r => setImmediate(r));
+  db.access = 'none';
+  session.edit('opens', '2027-02-12'); await tick();
+  assert.equal(session.get().phase, 'denied');
+  reads[0]!(); await refreshing;
+  assert.deepEqual(session.get().body, {});
+});
+
+test('says so when the copy on this device could not be removed', async () => {
+  const db = drafts();
+  const store = memoryStore();
+  const { session, tick } = await opened(db.as('jo'), store);
+  session.edit('opens', '2027-02-12');
+  db.access = 'none';
+  store.clear = () => { throw new Error('Blocked'); };
+  await tick();
+  assert.equal(session.get().phase, 'denied');
+  assert.equal(session.get().uncleared, false, 'overwriting the copy is enough');
+  assert.equal(store.value, '');
+  store.store = () => { throw new Error('Blocked'); };
+  session.forget();
+  assert.equal(session.get().uncleared, true);
+});
+
+test('opening twice does not discard an edit', async () => {
+  const db = drafts();
+  const { session } = await opened(db.as('jo'));
+  session.edit('opens', '2027-02-12');
+  await session.open();
+  assert.equal(session.get().body.opens, '2027-02-12');
 });

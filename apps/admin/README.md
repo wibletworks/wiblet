@@ -29,7 +29,9 @@ pnpm --filter @wiblet-internal/admin test
 | `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
 | `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
 | `denied`, still readable | Stops sending. Keeps the unsent value so it can be copied | `read-only` |
-| `denied`, not readable | Clears the draft from the screen and the device | `denied` |
+| `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
+| `missing` | Stops sending. Keeps the unsent value on screen and on the device so it can be copied | `missing` |
+| No answer to the first read | Shows nothing and waits for `retry()`. Edits are not accepted | `unavailable` |
 
 **The integration must:**
 
@@ -37,8 +39,12 @@ pnpm --filter @wiblet-internal/admin test
 - Reject the promise when the outcome is unknown, including after a timeout. A rejected promise never means “not saved”.
 - Return the original revision for an exact retry, even when the draft has moved on.
 - Call `refresh()` when another edit is announced, or on focus and at an interval.
-- Scope the recovery store to one site and one person, and call `forget()` at sign-out.
+- Scope the recovery store to one site and one person. Call `forget()` at sign-out, which removes the kept copy, and `close()` when leaving the screen, which keeps it.
+- Call `hold(field, true)` while a control contains text it can’t store yet, so the draft isn’t reported as saved.
+- Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
-A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+
+**Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
