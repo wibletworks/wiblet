@@ -36,7 +36,7 @@ Pass every field ID in the entry's schema, including those some people may not s
 
 - **It takes names only.** No title, default or sample content can be supplied, and Wiblet ships no list of its own. The IDs above are synthetic.
 - **It gives nobody access.** Add [grants](#who-may-read-and-save) in the same transaction. A field without a `read` grant is never named in a read.
-- **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see.
+- **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see. `save_edit` does not: it stores exactly the body it is given, so server code calling it directly must send every declared field.
 - **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field added to the schema later is not added to existing drafts. That needs a migration, which does not exist yet.
 - **Mistakes create nothing.** An empty list or an empty or `NULL` name is refused, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
 
