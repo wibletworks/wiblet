@@ -122,7 +122,7 @@ There is no restore yet. To undo a release, correct the field and send that for 
 
 Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
 
-Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible.
+Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. An open calendar follows its field when the sheet scrolls or the window changes size.
 
 ## Check it in a browser
 
