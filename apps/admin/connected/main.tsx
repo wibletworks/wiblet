@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, pointsElsewhere, withChoices, type ChoiceState, type PreviewAdapter, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type ChoiceState, type PreviewAdapter, type SessionState } from '../src/index.ts';
 // The synthetic exhibition’s fields and page template. No other example data, and none of its stand-in servers.
 import { schema } from '../example/fixture.ts';
 import { pages, renderSite, type Look } from '../example/site.ts';
@@ -10,7 +10,8 @@ import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connect
 
 /** What an older server’s single draft is called here. */
 const ONLY = 'tides';
-const pointing = schema.fields.filter(pointsElsewhere);
+/** Fields that name something kept elsewhere, so the server says what they may name. */
+const pointing = schema.fields.filter(f => ['cover', 'artist'].includes(f.id));
 /** Finds what the draft names in this exhibition’s own lists, and nowhere else. */
 const lookIn = (lists: ChoiceState): Look => {
   const { fields } = withChoices(schema, lists);

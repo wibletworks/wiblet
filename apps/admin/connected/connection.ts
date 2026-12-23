@@ -101,8 +101,8 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   const mine = `${KEPT}${o.person.id}:`;
   const stop = new AbortController();
   forget(storage, o.person.id);
-  /** Once it has answered with choices, a 404 is a fault and not a server without them. */
-  let hasChoices = false;
+  /** Fields that have had a list. For them a 404 is a fault, not a server without one. */
+  const hasList = new Set<string>();
 
   const leave = () => { stop.abort(); return forget(storage); };
   const end = (why: Ending): never => {
@@ -181,9 +181,9 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
             if (entry === null) return { status: 'unlisted' };
             const { status, said } = await ask(`/api/exhibitions/${encodeURIComponent(entry)}/choices/${encodeURIComponent(fieldId)}`);
             await stillUs();
-            if (status === 404 && !hasChoices) return { status: 'unlisted' };
+            if (status === 404 && !hasList.has(fieldId)) return { status: 'unlisted' };
             const result = choicesResult(said);
-            hasChoices = true;
+            hasList.add(fieldId);
             return result;
           },
         },
