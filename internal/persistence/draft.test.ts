@@ -1345,3 +1345,11 @@ test('two copies of one field request at once make one edit', { timeout: 40000 }
   assert.equal(await second, '2');
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '2');
 });
+
+test('an agent creates no drafts, even if someone gives it the right', () => {
+  const agent = lend('lend-create', 'ed');
+  sql(`INSERT INTO draft_creators (site, actor, declared, granted) VALUES ('lend-create','ed','{title}','{title}'), ('lend-create','${agent}','{title}','{title}')`);
+  assert.equal(sql(`SELECT create_own_draft('lend-create','${agent}') IS NULL`), 't');
+  assert.equal(sql("SELECT count(*) FROM site_drafts WHERE site='lend-create'"), '0');
+  assert.notEqual(sql("SELECT create_own_draft('lend-create','ed')"), '');
+});

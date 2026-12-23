@@ -406,6 +406,8 @@ BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'create_own_draft requires READ COMMITTED';
   END IF;
+  -- An agent's grants on a new draft would have no sponsor behind them.
+  IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who) THEN RETURN NULL; END IF;
   -- Holding the row makes taking this right away wait for us, and us for it.
   SELECT * INTO permit FROM %1$I.draft_creators c WHERE c.site = place AND c.actor = who FOR SHARE;
   IF NOT FOUND OR permit.expires_at <= clock_timestamp() THEN RETURN NULL; END IF;

@@ -108,7 +108,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 - **It works on that one site only,** whatever other rows name it.
 - **End it** with `UPDATE delegations SET expires_at = now() WHERE actor = …`. That waits for a save already under way, and later saves wait for it, with the [limits below](#taking-access-away). It needs no change to the grants. Taking a right from the sponsor takes turns with the agent's saves in the same way.
 - **It can only be shortened.** The database refuses to extend it, change who it names or delete it, because edits name the agent and this row says who stood behind them. To carry on, make a new one.
-- **An agent cannot lend.** The database refuses an agent as a sponsor. Creating drafts takes a [separate right](#letting-someone-create-drafts), which is not checked against the sponsor, so never give an agent one.
+- **An agent cannot lend or create drafts.** The database refuses an agent as a sponsor, and `create_own_draft` answers `NULL` for one, even with a row in `draft_creators`.
 
 **No credential is stored here.** The server must prove which agent is calling before it passes the ID on. How is not decided. Nor is who may lend: like grants, rows are added by the host with ordinary SQL, and nothing sets a longest duration.
 
