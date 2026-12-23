@@ -37,6 +37,8 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
     if (text === formatDate(value)) type(null);
     else if (parsed?.ok) commit(parsed.iso);
   };
+  // select() also takes the keyboard in Chromium, so leave it alone once the person has moved on.
+  const reselect = () => requestAnimationFrame(() => { if (document.activeElement === input.current) input.current?.select(); });
   const failed = parsed && !parsed.ok ? parsed : null;
   const [left, setLeft] = useState(false);
   const problem = failed && left ? failed.reason : null;
@@ -55,11 +57,11 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') {
             e.preventDefault(); setLeft(true); finish();
-            requestAnimationFrame(() => input.current?.select());
+            reselect();
           } else if (e.key === 'ArrowDown') { e.preventDefault(); if (!readOnly) setCalendar(true); }
           else if (e.key === 'Escape') {
             e.preventDefault(); e.stopPropagation();
-            if (text !== null && !readOnly) { type(null); requestAnimationFrame(() => input.current?.select()); } else onLeave?.();
+            if (text !== null && !readOnly) { type(null); reselect(); } else onLeave?.();
           }
         }}
       />
