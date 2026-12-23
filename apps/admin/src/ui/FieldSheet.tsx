@@ -173,12 +173,16 @@ function ImageValue({ field, value, missing, locked, common, set }: { field: Fie
 
 function Choice({ field, mine, theirs, by, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; onKeep(k: 'mine' | 'theirs'): void }) {
   const name = by ?? 'Someone else', aboutId = useId();
+  // The draft can move on while someone compares. Say so, or they could replace a value they never heard.
+  const seen = useRef(theirs), [moved, setMoved] = useState(false);
+  useEffect(() => { if (!same(seen.current ?? null, theirs ?? null)) { seen.current = theirs; setMoved(true); } }, [theirs]);
   // The group takes focus, not a button: a key meant for the control it replaced must not choose.
   return (
     <div className="wb-choice" role="group" tabIndex={-1} data-focus="" aria-label={`Two values for ${field.label}`} aria-describedby={aboutId}>
       <p id={aboutId}>You and {by ?? 'someone else'} both changed this. The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
       <button type="button" onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
       <button type="button" onClick={() => onKeep('theirs')}><strong>{showValue(field, theirs)}</strong><span>Keep {by ? `${name}’s` : 'theirs'}, already in the draft</span></button>
+      <p role="status">{moved && `${name} changed this again. The draft now has ${showValue(field, theirs)}.`}</p>
     </div>
   );
 }
