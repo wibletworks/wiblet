@@ -29,11 +29,11 @@ Revision and body come from one snapshot. A read does not wait for a writer and 
 
 Do not use a read to decide whether an unacknowledged save failed. The save may still be waiting to commit, or a later edit may have replaced its body as the latest. Repeat the same `save_edit` call instead: it returns the original revision or completes the save.
 
-An edit that can be read must also survive a restart. That needs `fsync` and `synchronous_commit` left `on`, which the restart test checks. It does not cover failed storage.
+An edit that can be read must also survive a restart. That needs `fsync` and `synchronous_commit` left `on`. The tests check those two settings, not the crash behaviour: a normal restart would keep the edit with either one off.
 
 ## Repeatable setup
 
-Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces the functions with the versions in the file. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
+Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces the function bodies with those in the file. A changed return type is refused and the whole setup rolls back; that also needs a migration. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
 
 Set `search_path` to that one schema only. The functions remember it, so a caller with a different path still reaches these tables and not others with the same names. Such a caller must name the schema when calling, for example `SELECT gallery.save_edit(...)`.
 
@@ -60,4 +60,4 @@ An earlier draft of this test hung. Keep these rules:
 - Subscribe to a child's output and `close` when spawning it. A listener added after exit never fires, so the test and its cleanup wait forever.
 - Bound every wait. PostgreSQL cancels statements and ends idle transactions after 10 seconds, child processes stop after 30, and session tests time out after 40. Cleanup belongs in test hooks, not after an await that might not settle.
 
-If a run fails, the hooks close its sessions and stop the service. A killed test process cannot run hooks: its sessions close, but the container stays up until you stop it as described above.
+If a run fails, the hooks close its sessions and stop the service. A killed test process cannot run hooks: its sessions close, or at most finish the running statement within its 10-second limit. The container stays up until you stop it as described above. To find it, run `docker compose ls -a` and match the config file path to this checkout.
