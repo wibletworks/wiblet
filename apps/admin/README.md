@@ -16,3 +16,29 @@ pnpm --filter @wiblet-internal/admin test
 ## Dates
 
 [`src/dates.ts`](src/dates.ts) handles calendar dates as `YYYY-MM-DD`, with no time or time zone. `parseDate` accepts what people type (`12 feb`, `12/2/27`, `Fri 12 Feb 2027`) and never guesses past a contradiction: `31 feb` and a weekday that doesn’t match both return a reason to show beside the field. Without a year it picks the one nearest the date being corrected, so `28 dec` typed over 3 January goes back a year. Numeric order is a site choice (`dmy` by default). Month and weekday names are English only for now.
+
+## Saving a draft
+
+[`src/draft-session.ts`](src/draft-session.ts) owns one draft’s unsent work and has no React or browser dependency. The host supplies a `DraftGateway` and, optionally, a `RecoveryStore`. See [`src/contracts.ts`](src/contracts.ts). The gateway follows the [storage contract](../../internal/persistence/README.md): a complete JSON value, a base revision and an operation ID.
+
+| Server says | What the session does | Phase |
+| --- | --- | --- |
+| Nothing yet | Collects edits for half a second | `waiting` |
+| `saved` | Takes that revision as the new base. Edits made meanwhile stay unsaved and go next | `saved` or `waiting` |
+| No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
+| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
+| `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
+| `denied`, still readable | Stops sending. Keeps the unsent value so it can be copied | `read-only` |
+| `denied`, not readable | Clears the draft from the screen and the device | `denied` |
+
+**The integration must:**
+
+- Take the actor from the signed-in session, never from the request.
+- Reject the promise when the outcome is unknown, including after a timeout. A rejected promise never means “not saved”.
+- Return the original revision for an exact retry, even when the draft has moved on.
+- Call `refresh()` when another edit is announced, or on focus and at an interval.
+- Scope the recovery store to one site and one person, and call `forget()` at sign-out.
+
+A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+
+The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
