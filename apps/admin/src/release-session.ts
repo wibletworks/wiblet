@@ -32,6 +32,8 @@ export class ReleaseSession {
   #closed = false;
   #asked = 0;
   #answered = 0;
+  /** The latest read already out when access was last refused. */
+  #refusedAt = 0;
 
   constructor(options: ReleaseSessionOptions) { this.#o = options; }
 
@@ -51,6 +53,9 @@ export class ReleaseSession {
     const turn = ++this.#asked;
     const r = await this.#o.gateway.candidate(this.#o.candidateId).catch(() => null);
     if (turn < this.#answered) return; // A later read has answered. An older one could bring back what has since been taken away.
+    // Asked before access was refused, so it may show what they could see then. Ask afresh.
+    if (r?.status === 'ok' && turn <= this.#refusedAt) return this.refresh();
+    if (r?.status === 'denied') this.#refusedAt = this.#asked;
     if (r) this.#answered = turn; // No answer settles nothing, so an earlier denial must still count.
     // Getting no answer doesn’t give access back, so a denial stands.
     if (!r) this.#set({ fresh: false, phase: this.#state.candidate ? 'ready' : this.#state.phase === 'denied' ? 'denied' : 'unavailable' });

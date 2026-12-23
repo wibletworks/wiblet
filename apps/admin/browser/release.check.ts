@@ -903,6 +903,19 @@ test('no access to a copy stays no access when a later read gets no answer', asy
   await close();
 });
 
+test('a copy asked for before access was refused isn’t shown until it is asked for afresh', async () => {
+  const { page, close } = await open();
+  const { asks, until } = await lookingTwice(page);
+  await asks[0]!('denied');
+  await asks[1]!('ok');
+  await noCopy(page);
+  await until(3);
+  await asks[2]!('ok');
+  await status(page, 'Waiting for approval');
+  await button(page, /^Approve/).waitFor();
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
