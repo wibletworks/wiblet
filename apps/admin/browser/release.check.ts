@@ -265,7 +265,7 @@ test('ticks don’t follow a draft that changed, and a vanished row leaves nothi
   await toReview(page);
   await page.getByRole('checkbox', { name: 'Opens' }).check();
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
-  await page.getByRole('status').getByText(/Opens changed in the draft/).waitFor({ timeout: 9000 });
+  await page.getByRole('status').getByText(/changed in the draft after you ticked them.*Tides: Opens/).waitFor({ timeout: 9000 });
   await shot(page, 'unticked');
   assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), false);
 
@@ -300,6 +300,24 @@ test('buttons that disappear hand the keyboard on', async () => {
   await button(page, 'Compare again').press('Enter');
   await button(page, 'Compare again').waitFor({ state: 'detached' });
   assert.equal(await on(), 'Send for approval');
+  await close();
+});
+
+test('each tick that came off is named until it is dealt with, and so is a change with nothing to send', async () => {
+  const { page, close } = await open();
+  const notice = page.getByRole('status').filter({ hasText: 'after you ticked' });
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.getByRole('checkbox', { name: 'Cover image' }).check();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'summary', value: 'Forty drawings.' });
+  await notice.getByText(/Tides: Description/).waitFor({ timeout: 9000 });
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'cover', value: { ...(await example('api/draft/read', { draftId: 'tides' })).draft.body.cover, alt: 'Lines.' } });
+  await notice.getByText(/Tides: Cover image/).waitFor({ timeout: 9000 });
+  assert.match(await notice.innerText(), /Tides: Description/);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  assert.doesNotMatch(await notice.innerText(), /Description/);
+  await page.evaluate(() => { location.hash = '#/review/tides/closes'; });
+  await page.getByText(/Closes has nothing to send/).waitFor();
   await close();
 });
 
