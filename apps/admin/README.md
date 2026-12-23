@@ -176,7 +176,7 @@ There is no restore yet. To undo a release, correct the field and send that for 
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
 | `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Later it counts as a failed read |
 | `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
-| `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `missing`, not 404 |
+| `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
 - **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. While one is out, this tab won’t send another. An operation ID in that request would remove this.
@@ -214,7 +214,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
 | **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
-| **Draft not found** | That exhibition isn’t there, or its address is wrong | Choose another from the left |
+| **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |

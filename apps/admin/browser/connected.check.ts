@@ -44,7 +44,7 @@ before(async () => {
     if (entry) {
       if (!email) return send({}, 401);
       const drafts = shelf!.get(entry)?.as(people[email]!.name);
-      if (!drafts) return send({ status: 'missing' });
+      if (!drafts) return send({ status: 'denied' }); // As the server does: the same as for one this person may not open.
       return send(await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry)));
     }
     switch (`${req.method} ${req.url}`) {
@@ -353,14 +353,14 @@ test('a slow answer for one exhibition never lands in another', async () => {
   await context.close();
 });
 
-test('the list says when it can’t be read, and an ended session or missing exhibition is named', async () => {
+test('the list says when it can’t be read, and an ended session or one that can’t be opened is named', async () => {
   const { page, row, context } = await arriveAtList();
   listSays = 503; await page.reload();
   await page.getByText('Can’t read the list of exhibitions.').waitFor();
   assert.equal(await page.getByText(/no exhibitions yet/i).count(), 0);
   listSays = null; await page.getByRole('button', { name: 'Try again' }).click(); await row('Tides').waitFor();
   await page.evaluate(() => { location.hash = '#/exhibitions/gone'; });
-  await page.locator('.wb-strip').getByText('Draft not found').waitFor();
+  await page.locator('.wb-strip').getByText('No access').waitFor();
   sessions.clear();
   await page.getByRole('link', { name: 'All exhibitions' }).click();
   await page.getByText(/Your session has ended/).waitFor();
