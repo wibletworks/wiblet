@@ -115,7 +115,7 @@ export function RecordEditor(p: RecordEditorProps) {
   }, [view, room]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog]');
+      const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog],[role=group][data-focus]');
       if (e.key.toLowerCase() === 'p' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.defaultPrevented) toggle();
     };
     addEventListener('keydown', key);
