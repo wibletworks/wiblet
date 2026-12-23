@@ -131,9 +131,9 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
     const turn = ++asked.current;
     try {
       const list = await link.entries();
-      if (turn !== asked.current) return;
-      if (list) hasList.current = true;
-      else if (hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
+      if (list) hasList.current = true; // Even a late one says what kind of server this is.
+      if (turn !== asked.current) return list ? setEntries(was => was ?? list) : undefined; // Better than none, until a later read replaces it.
+      if (!list && hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
       setEntries(list); setUnread(false);
     }
     catch { if (turn === asked.current) setUnread(true); }
