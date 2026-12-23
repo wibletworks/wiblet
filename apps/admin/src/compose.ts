@@ -16,6 +16,22 @@ export interface ComposeInput {
 }
 export interface Composed { changes: Change[]; leftOut: Difference[]; problems: { key: string | null; message: string }[] }
 
+/**
+ * What stays ticked when a newer comparison arrives. A tick covers the value the person saw: if the draft’s value moved on, or
+ * the difference is gone, it comes off and is listed in `untick`. A value chosen on purpose, or being typed, stays.
+ */
+export function carry(was: Comparison, now: Comparison, picks: ComposeInput['picks'], typing: { [key: string]: boolean }): { picks: ComposeInput['picks']; untick: Difference[] } {
+  const kept: ComposeInput['picks'] = {}, untick: Difference[] = [];
+  for (const d of was.differences) {
+    const key = keyOf(d), pick = picks[key], next = now.differences.find(x => keyOf(x) === key);
+    if (!pick) continue;
+    const followed = same(pick.value, d.draft) && !typing[key];
+    if (next && (!followed || same(next.draft, d.draft))) kept[key] = pick;
+    else untick.push(d);
+  }
+  return { picks: kept, untick };
+}
+
 /** Builds a release from what is live plus the ticked values. Catches early what the server will refuse anyway. */
 export function compose({ comparison, picks, schema, unsettled }: ComposeInput): Composed {
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;

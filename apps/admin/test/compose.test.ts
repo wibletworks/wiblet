@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { schema, served } from '../example/fixture.ts';
-import { compose, type Pick } from '../src/compose.ts';
+import { carry, compose, type Pick } from '../src/compose.ts';
 import type { Comparison } from '../src/release-contracts.ts';
 
 const comparison: Comparison = {
@@ -51,4 +51,26 @@ test('dates are checked against what will actually be served', () => {
 
 test('a value that is already live isn’t a change', () => {
   assert.match(messages(run({ 'tides.opens': { value: '2027-02-05' } })), /already/);
+});
+
+const withDraft = (draft: string): Comparison => ({ ...comparison, differences: [{ ...comparison.differences[0]!, draft }, comparison.differences[1]!] });
+
+test('a tick on the draft’s value comes off when the draft changes', () => {
+  const picks = { 'tides.opens': { value: '2027-02-19' }, 'tides.summary': { value: 'New.' } };
+  const r = carry(comparison, withDraft('2027-02-26'), picks, {});
+  assert.deepEqual(Object.keys(r.picks), ['tides.summary']);
+  assert.deepEqual(r.untick.map(d => d.fieldId), ['opens']);
+});
+
+test('a date chosen on purpose stays when the draft changes', () => {
+  const picks = { 'tides.opens': { value: '2027-02-12' } };
+  assert.deepEqual(carry(comparison, withDraft('2027-02-26'), picks, {}), { picks, untick: [] });
+  const typing = { 'tides.opens': { value: '2027-02-19' } };
+  assert.deepEqual(carry(comparison, withDraft('2027-02-26'), typing, { 'tides.opens': true }).picks, typing, 'nor is one being typed');
+});
+
+test('a tick doesn’t outlive its difference', () => {
+  const r = carry(comparison, { ...comparison, differences: [comparison.differences[1]!] }, { 'tides.opens': { value: '2027-02-12' } }, {});
+  assert.deepEqual(r.picks, {});
+  assert.deepEqual(r.untick.map(d => d.fieldId), ['opens']);
 });
