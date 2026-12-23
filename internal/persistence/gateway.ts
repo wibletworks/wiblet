@@ -3,6 +3,8 @@
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Body = { [fieldId: string]: Json };
 export interface SaveRequest { draftId: string; operationId: string; baseRevision: number; body: Body }
+/** One field and one plain value. Every other field stays as it is. */
+export interface SetFieldRequest { draftId: string; operationId: string; baseRevision: number; field: string; value: string | number | boolean | null }
 export interface Draft {
   draftId: string;
   revision: number;
@@ -77,15 +79,27 @@ export function draftGateway(host: Host, actor: string, site: string) {
       if (!isId(operationId) || !isRevision(baseRevision) || !isBody(body)) return { status: 'invalid' };
       const values = [site, draftId, actor, operationId, String(baseRevision), JSON.stringify(body)];
       return limited(async value => {
-        const reply = await value('SELECT save_draft($1, $2, $3, $4, $5::bigint, $6::jsonb)', values);
-        if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
-        // The field is one the actor sent. Say nothing of whether its target exists.
-        if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
-        if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
-        return { status: 'saved', revision: Number(reply) };
+        return settled(await value('SELECT save_draft($1, $2, $3, $4, $5::bigint, $6::jsonb)', values));
       });
     },
+    /** The same save for a caller that knows one field. Repeat an unanswered request exactly, even after later edits. */
+    async setField(request: SetFieldRequest): Promise<SaveResult> {
+      const { draftId, operationId, baseRevision, field, value: given }: Partial<SetFieldRequest> = request ?? {};
+      if (!isId(draftId)) return { status: 'missing' };
+      if (!isId(operationId) || !isRevision(baseRevision) || !isId(field) || given === undefined || (given !== null && typeof given === 'object') || !isJson(given)) return { status: 'invalid' };
+      const values = [site, draftId, actor, operationId, String(baseRevision), field, JSON.stringify(given)];
+      return limited(async value => settled(await value('SELECT save_field($1, $2, $3, $4, $5::bigint, $6, $7::jsonb)', values)));
+    },
   };
+}
+
+/** What save_draft said, as clients hear it. */
+function settled(reply: string | undefined): SaveResult {
+  if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
+  // The field is one the actor sent. Say nothing of whether its target exists.
+  if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
+  if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
+  return { status: 'saved', revision: Number(reply) };
 }
 
 // PostgreSQL text and jsonb hold neither NUL nor half a surrogate pair.

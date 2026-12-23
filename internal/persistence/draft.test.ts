@@ -1291,3 +1291,57 @@ test('who an agent is and who lent it the right never change', () => {
   }
   for (const change of [`DELETE FROM delegations WHERE actor='${agent}'`, 'TRUNCATE delegations CASCADE']) assert.throws(() => sql(change), /only be ended or shortened/, change);
 });
+
+test('setting one field changes only that field, and a lost reply is settled after later edits', { timeout: 60000 }, async t => {
+  const id = sponsored('one-north'), h = host(t), ed = draftGateway(h, 'ed', 'one-north'), owner = draftGateway(h, 'owner', 'one-north');
+  const set = (operationId: string, baseRevision: number, field: string, value: unknown, draftId = 'home') =>
+    ed.setField({ draftId, operationId, baseRevision, field, value: value as never });
+  assert.deepEqual(await set('a', 1, 'title', 'Late opening'), saved(2));
+  assert.deepEqual(await owner.read('home'), holds(2, { ...words, title: 'Late opening' }));
+  // Someone else moves on. The same request still means the first edit, and changes nothing now.
+  assert.deepEqual(await owner.save(edit('later', 2, { title: 'Closed', summary: 'One room', fee: 9 })), saved(3));
+  assert.deepEqual(await set('a', 1, 'title', 'Late opening'), saved(2));
+  // The same operation with any other intent is refused, even one that matches what is stored.
+  for (const [base, field, value] of [[1, 'title', 'Other'], [1, 'summary', 'Two rooms'], [2, 'title', 'Late opening'], [3, 'title', 'Late opening']] as const) {
+    assert.deepEqual(await set('a', base, field, value), { status: 'mismatch' }, `${base} ${field}`);
+  }
+  assert.deepEqual(await set('old', 2, 'title', 'x'), { status: 'stale' });
+  // Out of sight, unknown and absent get one answer.
+  assert.deepEqual([await set('b', 3, 'fee', 0), await set('b', 3, 'nothing', 0), await set('b', 3, 'title', 'x', 'nowhere')], [denied, denied, denied]);
+  assert.deepEqual(await set('c', 3, 'title', null), saved(4));
+  assert.deepEqual(await ed.read('home'), holds(4, { title: null, summary: 'One room' }));
+  // One value, not a structure, and nothing storage would refuse.
+  for (const value of [undefined, {}, [], { asset: 'tide' }, NaN, Infinity, 'a\0b', '\ud800', () => 1]) assert.deepEqual(await set('d', 4, 'title', value), { status: 'invalid' });
+  for (const wrong of [{ field: '' }, { field: 7 }, { operationId: '' }, { baseRevision: -1 }, { baseRevision: '4' }]) {
+    assert.deepEqual(await ed.setField({ draftId: 'home', operationId: 'd', baseRevision: 4, field: 'title', value: 'x', ...wrong } as never), { status: 'invalid' });
+  }
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '4');
+  // Without the right any more, a retry says nothing of the first attempt.
+  sql("DELETE FROM draft_grants WHERE site='one-north' AND actor='ed' AND field='summary'");
+  assert.deepEqual(await set('a', 1, 'title', 'Late opening'), denied);
+});
+
+test('the first field set on a new draft can be retried, and a link keeps its own rules', { timeout: 60000 }, async t => {
+  gallery('one-links');
+  const ed = draftGateway(host(t), 'ed', 'one-links');
+  const set = (operationId: string, baseRevision: number, field: string, value: never) => ed.setField({ draftId: 'home', operationId, baseRevision, field, value });
+  assert.deepEqual(await set('a', 0, 'artist', 'alex' as never), saved(1));
+  assert.deepEqual(await set('b', 1, 'title', 'Tides' as never), saved(2));
+  assert.deepEqual(await set('a', 0, 'artist', 'alex' as never), saved(1));
+  assert.deepEqual(await set('c', 2, 'artist', 'sam' as never), refused('artist'));
+  assert.deepEqual(await set('c', 2, 'cover', 'tide' as never), { status: 'invalid' }); // an image needs more than one value
+  assert.deepEqual(await ed.read('home'), holds(2, { title: 'Tides', artist: 'alex', cover: null }));
+});
+
+test('two copies of one field request at once make one edit', { timeout: 40000 }, async t => {
+  const id = sponsored('one-race');
+  const [a, b] = [openSession(t), openSession(t)];
+  const [aPid, bPid] = [await a.ask('SELECT pg_backend_pid()'), await b.ask('SELECT pg_backend_pid()')];
+  const save = `SELECT save_field('one-race','home','ed','a',1,'title','"Twice"')`;
+  assert.equal(await a.ask(`BEGIN; ${save}`), '2');
+  const second = b.ask(save); second.catch(() => {});
+  await untilBlocked(bPid, aPid);
+  await a.ask("COMMIT; SELECT 'done'");
+  assert.equal(await second, '2');
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '2');
+});

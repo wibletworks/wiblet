@@ -198,7 +198,7 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Reading and saving for a signed-in actor
 
-`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId, fieldId)`. Reads and saves match `DraftGateway` in the admin's [`contracts.ts`](../../apps/admin/src/contracts.ts), without the optional `changedBy`. `issues` is given only for a refused link. A read always has [`readOnly`](#what-a-read-says-about-each-field), which that contract leaves optional. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)`, [`setField(request)`](#setting-one-field) and `choices(draftId, fieldId)`. Reads and saves match `DraftGateway` in the admin's [`contracts.ts`](../../apps/admin/src/contracts.ts), without the optional `changedBy`. `issues` is given only for a refused link. A read always has [`readOnly`](#what-a-read-says-about-each-field), which that contract leaves optional. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
 
 ```ts
 const drafts = draftGateway(host, session.actor, session.site);
@@ -230,6 +230,19 @@ A draft with nothing saved reads as revision `0`, with `null` in each declared f
 **Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to one site's stored draft, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay.
 
 If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every test that existed before the two-site one.
+
+### Setting one field
+
+`setField({ draftId, operationId, baseRevision, field, value })` is for a caller that changes one field, such as a tool. `value` is one string, number, boolean or `null`. The answers are those of `save`, decided by `save_draft` in the same way.
+
+```ts
+await drafts.setField({ draftId: 'home', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Open day' });
+// { status: 'saved', revision: 5 }
+```
+
+- **Don't build this from `read` and `save`.** A repeat after a lost reply would be made from the newest body. If anyone had edited since, it would be `mismatch` although the first attempt was stored. `save_field` finds what the first attempt was made from, so the repeat is `saved` with its original revision.
+- **`baseRevision` covers the whole draft.** An edit to another field since that revision also makes it `stale`. Read again and decide again; don't just resend with a newer number.
+- **A cover can't be set this way,** because it is a picture and its description together: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
 
 ### What a read says about each field
 

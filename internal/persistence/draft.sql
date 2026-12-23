@@ -508,6 +508,28 @@ BEGIN
   RETURN reply;
 END;
 $fn$;
+
+-- One field, through save_draft, which decides. A first attempt sends what the actor sees now with this
+-- change. A repeat sends what the first attempt was made from, so edits since then don't alter it.
+CREATE OR REPLACE FUNCTION %1$I.save_field(place text, label text, who text, attempt text, base bigint, field text, value jsonb)
+RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  prior record;
+  sent jsonb;
+BEGIN
+  SELECT e.draft, e.revision, q.fields INTO prior FROM %1$I.site_drafts m
+    JOIN %1$I.edits e ON e.draft = m.draft JOIN %1$I.edit_requests q ON q.draft = e.draft AND q.revision = e.revision
+    WHERE m.site = place AND m.name = label AND e.actor = who AND e.operation = attempt;
+  IF FOUND THEN
+    SELECT jsonb_object_agg(f.key, f.value) INTO sent FROM jsonb_each(coalesce(
+      (SELECT e.body FROM %1$I.edits e WHERE e.draft = prior.draft AND e.revision = prior.revision - 1), %1$I.empty_body(prior.draft))) f
+      WHERE f.key = ANY (prior.fields);
+  ELSE
+    SELECT d.body INTO sent FROM %1$I.load_draft(place, label, who) d;
+  END IF;
+  RETURN %1$I.save_draft(place, label, who, attempt, base, coalesce(sent, '{}') || jsonb_build_object(field, value));
+END;
+$fn$;
 $sql$, home);
 END;
 $setup$;
