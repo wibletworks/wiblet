@@ -1,9 +1,9 @@
-import type { Choice, ChoicesGateway, ChoicesResult, Field, Json, RecordSchema } from './contracts.ts';
+import type { Choice, ChoicesGateway, Field, Json, RecordSchema } from './contracts.ts';
 import { same } from './json.ts';
 
 /**
  * `failed`: the last read had no usable answer, so `choices` may be out of date. `denied`: nothing here is theirs to choose.
- * `unlisted`: this server has no lists.
+ * `unlisted`: this server has no list for the field.
  */
 export interface ChoiceList { phase: 'reading' | 'ready' | 'failed' | 'denied' | 'unlisted'; choices: Choice[] }
 export type ChoiceState = { [fieldId: string]: ChoiceList };
@@ -19,8 +19,9 @@ export class ChoiceLists {
   readonly #o: { fields: Field[]; gateway: ChoicesGateway };
   readonly #listeners = new Set<() => void>();
   readonly #sought = new Set<string>();
-  #asked = 0;
-  #answered = 0;
+  /** The latest question for each field, and the latest one answered. */
+  readonly #asked = new Map<string, number>();
+  readonly #answered = new Map<string, number>();
   #state: ChoiceState;
   #closed = false;
 
@@ -32,28 +33,27 @@ export class ChoiceLists {
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   close(): void { this.#closed = true; }
 
-  /** Ask again. What is on screen stays until the answer. */
-  async read(): Promise<void> {
-    if (this.#closed) return;
-    const turn = ++this.#asked;
-    const said = await this.#o.gateway.read().catch(() => null);
-    if (this.#closed || turn !== this.#asked) return;
-    this.#answered = turn;
-    const next = Object.fromEntries(this.#o.fields.map(f => [f.id, this.#next(f, said)]));
-    if (same(next as unknown as Json, this.#state as unknown as Json)) return;
-    this.#state = next;
-    for (const l of [...this.#listeners]) l();
+  /** Ask again, for one field or all of them. What is on screen stays until the answer. */
+  async read(fieldId?: string): Promise<void> {
+    await Promise.all(this.#o.fields.filter(f => !fieldId || f.id === fieldId).map(f => this.#read(f)));
   }
-  /** Ask again after a failure, unless a question is still out. Call it whenever the server may be back. */
+  /** Ask again for each list that failed, unless a question is still out. Call it whenever the server may be back. */
   recover(): void {
-    if (this.#asked === this.#answered && Object.values(this.#state).some(l => l.phase === 'failed')) void this.read();
+    for (const f of this.#o.fields) if (this.#state[f.id]!.phase === 'failed' && this.#asked.get(f.id) === this.#answered.get(f.id)) void this.#read(f);
   }
-  #next(field: Field, said: ChoicesResult | null): ChoiceList {
-    if (said && said.status !== 'ok') return { phase: said.status, choices: [] };
-    const choices = said?.choices[field.id];
-    if (said && !choices) return { phase: 'denied', choices: [] };
-    if (!choices || (field.type === 'image' && !choices.every(c => c.src))) return { phase: 'failed', choices: this.#state[field.id]!.choices };
-    return { phase: 'ready', choices };
+  async #read(field: Field): Promise<void> {
+    if (this.#closed) return;
+    const turn = (this.#asked.get(field.id) ?? 0) + 1;
+    this.#asked.set(field.id, turn);
+    const said = await this.#o.gateway.read(field.id).catch(() => null);
+    if (this.#closed || turn !== this.#asked.get(field.id)) return;
+    this.#answered.set(field.id, turn);
+    const usable = said && (said.status !== 'ok' || field.type !== 'image' || said.choices.every(c => c.src));
+    const next: ChoiceList = !usable ? { phase: 'failed', choices: this.#state[field.id]!.choices }
+      : said.status === 'ok' ? { phase: 'ready', choices: said.choices } : { phase: said.status, choices: [] };
+    if (same(next as unknown as Json, this.#state[field.id] as unknown as Json)) return;
+    this.#state = { ...this.#state, [field.id]: next };
+    for (const l of [...this.#listeners]) l();
   }
 
   /** The draft names something this list doesn’t have, so one of them is newer. Look once for each such value. */
@@ -63,7 +63,7 @@ export class ChoiceLists {
     if (list.choices.some(c => c.value === value)) { this.#sought.delete(key); return; }
     if (this.#sought.has(key)) return;
     this.#sought.add(key);
-    void this.read();
+    void this.read(fieldId);
   }
 }
 

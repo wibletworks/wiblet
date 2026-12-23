@@ -67,14 +67,10 @@ function saveResult(v: unknown): SaveResult {
 /** Pictures come in the answer itself. An address would let a list make this browser fetch from anywhere. */
 const isChoice = (v: unknown): v is Choice => plain(v) && typeof v.value === 'string' && !!v.value && typeof v.label === 'string' && !!v.label
   && (v.src === undefined || (typeof v.src === 'string' && v.src.startsWith('data:image/')));
-const isList = (v: unknown): v is Choice[] => Array.isArray(v) && v.every(isChoice) && new Set(v.map(c => c.value)).size === v.length;
 function choicesResult(v: unknown): ChoicesResult {
   if (plain(v) && v.status === 'denied') return { status: 'denied' };
-  if (plain(v) && v.status === 'ok' && plain(v.choices)) {
-    const lists = Object.entries(v.choices);
-    if (lists.every((l): l is [string, Choice[]] => isList(l[1])))
-      return { status: 'ok', choices: Object.fromEntries(lists.map(([f, list]) => [f, list.map(({ value, label, src }) => ({ value, label, ...(src === undefined ? {} : { src }) }))])) };
-  }
+  if (plain(v) && v.status === 'ok' && Array.isArray(v.choices) && v.choices.every(isChoice) && new Set(v.choices.map(c => c.value)).size === v.choices.length)
+    return { status: 'ok', choices: v.choices.map(({ value, label, src }) => ({ value, label, ...(src === undefined ? {} : { src }) })) };
   throw new Error('Unexpected choices answer');
 }
 
@@ -105,8 +101,8 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   const mine = `${KEPT}${o.person.id}:`;
   const stop = new AbortController();
   forget(storage, o.person.id);
-  /** Once it has answered about choices, a 404 is a fault, not a server without them. */
-  let hasChoices = false;
+  /** Fields that have had an answer about choices. For them a 404 is a fault, not a server without a list. */
+  const hasList = new Set<string>();
 
   const leave = () => { stop.abort(); return forget(storage); };
   const end = (why: Ending): never => {
@@ -180,14 +176,14 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
           },
         },
         choices: {
-          async read() {
+          async read(fieldId) {
             live();
             if (entry === null) return { status: 'unlisted' };
-            const { status, said } = await ask(`/api/exhibitions/${encodeURIComponent(entry)}/choices`);
+            const { status, said } = await ask(`/api/exhibitions/${encodeURIComponent(entry)}/choices/${encodeURIComponent(fieldId)}`);
             await stillUs();
-            if (status === 404 && !hasChoices) return { status: 'unlisted' };
+            if (status === 404 && !hasList.has(fieldId)) return { status: 'unlisted' };
             const result = choicesResult(said);
-            hasChoices = true;
+            hasList.add(fieldId);
             return result;
           },
         },

@@ -63,13 +63,13 @@ export interface Choice {
   src?: string;
 }
 export type ChoicesResult =
-  /** By field ID, everything this person may point it at in this draft. A field they can’t see is left out. The server never says what else exists. */
-  | { status: 'ok'; choices: { [fieldId: string]: Choice[] } }
+  /** Everything this person may point the field at in this draft. The server never says what else exists. */
+  | { status: 'ok'; choices: Choice[] }
   | { status: 'denied' }
-  /** This server has no lists at all. */
+  /** This server has no list for this field, so it doesn’t check what is chosen. */
   | { status: 'unlisted' };
 /** One draft’s lists. A rejected promise means we don’t know. Being listed is advice: the server decides again on every save. */
-export interface ChoicesGateway { read(): Promise<ChoicesResult> }
+export interface ChoicesGateway { read(fieldId: string): Promise<ChoicesResult> }
 
 interface FieldBase { id: string; label: string; help?: string }
 export type Field =

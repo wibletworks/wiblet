@@ -189,19 +189,18 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### What a field may choose from
 
-`GET /api/exhibitions/<id>/choices` lists what this person may use for the cover and the artist. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. This side was written from its version at `f060a95`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
+`GET /api/exhibitions/<id>/choices/<field ID>` lists what this person may use for `cover` or `artist`. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. This side matches its version at `e0dc3e9`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
 
 ```json
-{ "status": "ok", "choices": { "cover": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }], "artist": [{ "value": "alex-lee", "label": "Alex Lee" }] } }
+{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }] }
 { "status": "denied" }
 ```
 
 - **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt }`. There is no other request: choosing is an ordinary save.
-- **The list is advice.** The server decides on every save. If something can’t be used, the whole save is `denied` and nothing in it is stored. The workbench then reads the draft and the lists again, keeps everything typed, and sends nothing until **Save again**.
+- **The list is advice.** The server decides on every save. If something can’t be used, it answers `{ "status": "invalid", "issues": { "cover": "…" } }` and stores nothing from that save. The field shows the reason, and everything typed is kept and sent with the next choice. The refused retry of a save that may already be stored is `denied` instead: then nothing is sent until **Save again**.
 - **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
-- **The answer is refused whole** if a list repeats a `value`, or a `src` isn’t a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. An image without a `src` spoils only its own list.
-- A field left out of the answer offers nothing. If you can see the field, that copy’s fixture is probably older than its lists: run `pnpm local:add-choices` there.
-- **404 means a server without lists.** The fields then offer the built-in examples and say **so these are built-in examples. It doesn’t check your choice**. Once any lists have been read, a 404 is a failed read instead. A server with a single draft isn’t asked.
+- **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
+- **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
 
 [`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else.
 
@@ -230,11 +229,11 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
-| **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The save was refused, so the draft still has what it had | Choose another, then **Save again** |
+| **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
-| **These are built-in examples** | This server has no list | Nothing to do. Your choice is saved but not checked |
+| **These are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
 | **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |

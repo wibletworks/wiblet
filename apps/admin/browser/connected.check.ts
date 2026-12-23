@@ -44,11 +44,11 @@ before(async () => {
       if (createSays === 'lose-reply') { add(body.title); return send({}, 503); }
       return createSays ? send({}, createSays) : send(add(body.title), 201);
     }
-    const choosing = shelf && /^\/api\/exhibitions\/([\w-]+)\/choices$/.exec(req.url!)?.[1];
+    const choosing = shelf && /^\/api\/exhibitions\/([\w-]+)\/choices\/(cover|artist)$/.exec(req.url!);
     if (choosing) {
       if (!email) return send({}, 401);
-      const choices = library?.[choosing];
-      await choicesHeld[choosing];
+      const choices = library?.[choosing[1]!]?.[choosing[2] as 'cover' | 'artist'];
+      await choicesHeld[choosing[1]!];
       return choicesSay || !library ? send({}, choicesSay ?? 404) : send(choices ? { status: 'ok', choices } : { status: 'denied' });
     }
     const entry = shelf && /^\/api\/exhibitions\/([\w-]+)\/draft$/.exec(req.url!)?.[1];
@@ -60,7 +60,8 @@ before(async () => {
       if (may && !whole.offline) { // The server’s own rules: a field naming something out of reach is withheld, and pointing one there refuses the whole save.
         const now = names(whole.current(entry).body), out = (f: string, id: string | undefined) => !!id && !may[f]!.some(c => c.value === id);
         whole.limits.set(people[email]!.name, { hidden: Object.keys(now).filter(f => out(f, now[f])) });
-        if (body && Object.entries(names(body.body)).some(([f, id]) => id !== now[f] && out(f, id))) return send({ status: 'denied' });
+        const refused = body && Object.entries(names(body.body)).find(([f, id]) => id !== now[f] && out(f, id));
+        if (refused) return send({ status: 'invalid', issues: { [refused[0]]: 'This isn’t available to you. Choose another.' } });
       }
       return send(await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry)));
     }
@@ -464,13 +465,13 @@ test('something withdrawn since the list was read is refused, named, and never s
   library!['e-1'] = { cover: [lines], artist: [alex, noor] };
   await words(page).fill('Typed with the refused image.'); await pick.selectOption(red.value);
   await page.locator('.wb-strip').getByText('Not saved.').waitFor();
-  await cell.getByText(/isn’t available to you\. It may have been removed\. It stays until you choose another\./).waitFor(); await shot(page, 'choice-stale');
+  await cell.getByText('This isn’t available to you. Choose another.').waitFor(); await cell.getByText('Refused').waitFor(); assert.equal(await cell.getByText(/isn’t available to you/).count(), 1, 'said once');
+  await pick.locator('option', { hasText: 'Not available' }).waitFor({ state: 'attached' }); await shot(page, 'choice-stale');
   await frame.getByText('This cover image isn’t available to you').waitFor();
   assert.equal(await pick.inputValue(), red.value, 'what they chose is still what the field says');
   assert.deepEqual(await images(), ['Not available', lines.label]);
   assert.deepEqual(stored('e-1'), served.tides, 'nothing in that save was stored');
-  await pick.selectOption(lines.value); await draws(lines);
-  await page.getByRole('button', { name: 'Save again' }).click(); await settled();
+  await pick.selectOption(lines.value); await draws(lines); await settled();
   assert.deepEqual(stored('e-1'), { ...served.tides, summary: 'Typed with the refused image.' }, 'and the other change was kept');
   library!['e-1'] = { cover: [lines], artist: [alex] };
   await artist.selectOption('noor-vale'); await artistCell.getByText(/isn’t available to you/).waitFor(); await frame.getByText('This artist isn’t available to you').waitFor();
@@ -495,12 +496,12 @@ test('a cover and an artist now out of reach are withheld, and everything else s
 });
 
 test('no answer, nothing to choose from and no lists at all each say so', async () => {
-  const { page, frame, row, go, heading, cell, pick, images, draws, focus, stored, context } = await arriveWithChoices();
+  const { page, frame, row, go, heading, cell, pick, images, draws, named, focus, stored, context } = await arriveWithChoices();
   choicesSay = 503;
   await row('Tides').click(); await heading('Tides');
   await cell.getByText(/Can’t read what you can choose here/).waitFor(); await frame.getByText('Can’t show this cover image now').waitFor(); await frame.getByText('Can’t show this artist now').waitFor(); await shot(page, 'choice-unread');
   assert.equal(await pick.inputValue(), lines.value);
-  choicesSay = null; await cell.getByRole('button', { name: 'Try again' }).click(); await draws(lines);
+  choicesSay = null; await cell.getByRole('button', { name: 'Try again' }).click(); await draws(lines); await named(alex); // The artist asks again by itself.
   choicesSay = 404; await focus();
   await cell.getByText(/This list may be out of date/).waitFor(); await draws(lines);
   assert.equal(await page.getByText(/built-in/).count(), 0);

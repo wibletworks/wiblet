@@ -39,7 +39,7 @@ export interface FieldSheetProps {
   preview: PreviewAdapter;
   /** What the server says each field may point at. The schema already has the same options. */
   lists: ChoiceState;
-  onReadLists(): void;
+  onReadList(fieldId: string): void;
   current: string | null;
   /** When set, only these fields are visible. The others stay mounted so half-typed text survives. */
   only: string[] | null;
@@ -83,7 +83,9 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? 'Not saved' : locked ? 'Locked' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
   const note = state.issues[field.id] ?? draftWarning(field, state.body, p.schema);
   const set = (v: Json) => session.edit(field.id, v);
-  const list = conflict ? undefined : p.lists[field.id], about = list && choiceNote(list, namedBy(field, value), locked);
+  const list = conflict ? undefined : p.lists[field.id];
+  // A refusal already says it isn’t available.
+  const about = list && !(state.issues[field.id] && list.phase === 'ready') && choiceNote(list, namedBy(field, value), locked);
   const listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);
   // A lock can land while someone is in the field. If that takes their control away, stay in this field.
@@ -131,7 +133,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now, so your value isn’t saved: {mine}. The draft has {showValue(field, state.saved[field.id])}.</p>
         <button type="button" className="wb-plain" onClick={() => { session.discard(field.id); setDiscarded(n => n + 1); p.onReturn(field.id); }}>Discard my change</button></div>}
       <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
-      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={p.onReadLists}>Try again</button></>}</p>}
+      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => p.onReadList(field.id)}>Try again</button></>}</p>}
     </section>
   );
 }
