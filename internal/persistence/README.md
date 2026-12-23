@@ -64,10 +64,16 @@ When changing the gateway, keep the access check before the receipt lookup, and 
 
 ## Repeatable setup
 
-Create the schema first, then set `search_path` to that one name and apply `draft.sql`:
+Create the schema once:
 
 ```sh
-psql -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA gallery' -c 'SET search_path TO gallery' -f internal/persistence/draft.sql
+psql -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA gallery'
+```
+
+Then set `search_path` to that one name and apply `draft.sql`. Repeat only this command:
+
+```sh
+psql -v ON_ERROR_STOP=1 -c 'SET search_path TO gallery' -f internal/persistence/draft.sql
 ```
 
 The file is one SQL statement, so it applies completely or not at all. It needs no surrounding transaction. Applying it again keeps existing edits and replaces the function bodies with those in the file. A changed return type is refused and nothing changes; that needs a migration. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
