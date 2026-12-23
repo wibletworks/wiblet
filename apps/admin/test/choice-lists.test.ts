@@ -98,3 +98,13 @@ test('only a failed list is asked for again by itself', async () => {
   b.lists.recover(); assert.equal(b.asks.length, 2, 'one at a time');
   await b.say(1, ok(sea)); b.lists.recover(); assert.equal(b.asks.length, 2);
 });
+
+test('asking is finished only when the newest question is, so nobody is told there was no answer while one is on its way', async () => {
+  const { lists, asks, say, now } = book();
+  let first = false; void lists.read('cover').then(() => { first = true; });
+  let second = false; void lists.read('cover').then(() => { second = true; });
+  await say(0, new Error('offline')); assert.deepEqual([asks.length, first, second], [2, false, false]);
+  await say(1, ok(sea)); assert.deepEqual([first, second, now().phase], [true, true, 'ready']);
+  let third = false; void lists.read('cover').then(() => { third = true; });
+  lists.close(); await say(2, ok(sea)); assert.equal(third, true, 'and a closed list leaves nobody waiting');
+});
