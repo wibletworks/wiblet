@@ -233,13 +233,22 @@ test('losing access clears the draft from the screen and this tab', async () => 
 });
 
 test('the preview can’t reach the admin or the network, and an unknown session is ignored', async () => {
-  const { page, close } = await open();
+  const { page, frame, close } = await open();
   const inner = page.frames().find((f: any) => f !== page.mainFrame());
   assert.equal(await inner.evaluate(() => { try { return String(parent.document.title); } catch { return 'blocked'; } }), 'blocked');
   assert.equal(await inner.evaluate(() => fetch('https://example.invalid/').then(() => 'sent', () => 'blocked')), 'blocked');
-  await page.evaluate(() => postMessage({ session: 'x', generation: 1, type: 'select', occurrence: 'dates:tides:3', part: null }, '*'));
+  // A real choice, sent again from the same frame: first with only the session wrong, then as it was.
+  await page.evaluate(() => addEventListener('message', e => { if (e.data.type === 'select') (window as any).real = e.data; }));
+  await frame.locator('[data-wb-occurrence^="dates:"] [data-wb-part=opens]').click();
+  const inOpens = () => page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
+  await inOpens();
+  const real = await page.evaluate(() => (window as any).real), title = page.getByRole('textbox', { name: 'Title' });
+  await title.focus();
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), { ...real, session: 'x' });
   await page.waitForTimeout(100);
-  assert.equal(await focused(page), 'BODY');
+  assert.equal(await title.evaluate((e: Element) => e === document.activeElement), true);
+  await inner.evaluate((m: object) => parent.postMessage(m, '*'), real);
+  await inOpens();
   await close();
 });
 
