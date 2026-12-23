@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Body, Field, Json, PageLink, PreviewAdapter, RecordSchema, Served } from '../contracts.ts';
-import { choiceNote, namedBy, type ChoiceState } from '../choice-lists.ts';
+import { choiceNote, namedBy, type ChoiceList, type ChoiceState } from '../choice-lists.ts';
 import { formatDate, isDate } from '../dates.ts';
 import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
@@ -13,9 +13,22 @@ export function showValue(field: Field, value: Json | undefined): string {
   if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice we can’t show';
   if (field.type === 'image') {
     const v = value as { asset?: string; alt?: string };
-    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, described as “${v.alt ?? ''}”`;
+    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}`;
   }
   return String(value);
+}
+
+/** What to say when two values can’t be named, or read the same. It must never suggest that someone can tell them apart when they can’t. */
+export function comparisonNote(field: Field, { mine, theirs, by, phase, kept }: { mine: Json | undefined; theirs: Json | undefined; by?: string | undefined; phase?: ChoiceList['phase'] | undefined; /** Whether this device holds a copy of mine. */ kept: boolean }): { text: string; unnamed: boolean; retry: boolean } | null {
+  const named = (v: Json | undefined) => { const id = namedBy(field, v); return !id || !('options' in field) || field.options.some(o => o.value === id); };
+  const missing = [mine, theirs].filter(v => !named(v)).length, alike = showValue(field, mine) === showValue(field, theirs);
+  if (!missing && !alike) return null;
+  const which = missing === 2 ? 'either of these' : 'one of these', whose = by ? `${by}’s` : 'theirs';
+  const why = !missing ? '' : phase === 'reading' ? `Reading what ${missing === 2 ? 'these are' : 'one of these is'}…`
+    : phase === 'failed' ? `Can’t show ${which} now. The server didn’t answer.` : `Can’t show ${which}. It may have been removed, or isn’t available to you.`;
+  const text = [why, alike && `Nothing here tells yours and ${whose} apart.`,
+    `${by ? whose : 'Theirs'} is in the draft${kept ? ' and yours is kept in this tab, so you can choose later.' : '. Yours is only on this screen, so stay here until you choose.'}`].filter(Boolean).join(' ');
+  return { text, unnamed: missing > 0, retry: missing > 0 && phase === 'failed' };
 }
 
 /** Things worth saying before anyone sends this for review. They don’t stop a draft being saved. */
@@ -39,7 +52,7 @@ export interface FieldSheetProps {
   preview: PreviewAdapter;
   /** What the server says each field may point at. The schema already has the same options. */
   lists: ChoiceState;
-  onReadList(fieldId: string): void;
+  onReadList(fieldId: string): Promise<void>;
   current: string | null;
   /** When set, only these fields are visible. The others stay mounted so half-typed text survives. */
   only: string[] | null;
@@ -114,7 +127,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       aria-labelledby={labelId} {...watch}>
       <header><span id={labelId}>{field.label}</span>{mark && <span className="wb-mark" data-stop={conflict || state.issues[field.id] ? '' : undefined}>{mark}</span>}</header>
       {conflict
-        ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
+        ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} phase={p.lists[field.id]?.phase} kept={state.kept} onRead={() => p.onReadList(field.id)} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
         : field.type === 'date' ? (
           <DateField key={discarded} label={field.label} labelId={labelId} describedBy={noteId} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
             readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
@@ -133,7 +146,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now, so your value isn’t saved: {mine}. The draft has {showValue(field, state.saved[field.id])}.</p>
         <button type="button" className="wb-plain" onClick={() => { session.discard(field.id); setDiscarded(n => n + 1); p.onReturn(field.id); }}>Discard my change</button></div>}
       <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
-      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => p.onReadList(field.id)}>Try again</button></>}</p>}
+      {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => void p.onReadList(field.id)}>Try again</button></>}</p>}
     </section>
   );
 }
@@ -171,18 +184,30 @@ function ImageValue({ field, value, missing, locked, common, set }: { field: Fie
   );
 }
 
-function Choice({ field, mine, theirs, by, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; onKeep(k: 'mine' | 'theirs'): void }) {
-  const name = by ?? 'Someone else', aboutId = useId();
+function Choice({ field, mine, theirs, by, phase, kept, onRead, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; phase: ChoiceList['phase'] | undefined; kept: boolean; onRead(): Promise<void>; onKeep(k: 'mine' | 'theirs'): void }) {
+  const name = by ?? 'Someone else', aboutId = useId(), whyId = useId();
+  const why = comparisonNote(field, { mine, theirs, by, phase, kept }), unnamed = !!why?.unnamed, retry = !!why?.retry;
   // The draft can move on while someone compares. Say so, or they could replace a value they never heard.
-  const seen = useRef(theirs), [moved, setMoved] = useState(false);
-  useEffect(() => { if (!same(seen.current ?? null, theirs ?? null)) { seen.current = theirs; setMoved(true); } }, [theirs]);
+  const seen = useRef(theirs), [news, setNews] = useState<'moved' | 'asking' | 'unanswered' | 'named' | null>(null);
+  useEffect(() => { if (!same(seen.current ?? null, theirs ?? null)) { seen.current = theirs; setNews('moved'); } }, [theirs]);
+  // Names can arrive by themselves too. Only words about what is here now are ever said.
+  const was = useRef(unnamed);
+  useEffect(() => { if (was.current && !unnamed) setNews('named'); was.current = unnamed; }, [unnamed]);
+  const again = async () => { if (news === 'asking') return; setNews('asking'); await onRead(); setNews(n => n === 'asking' ? 'unanswered' : n); };
+  const said = news === 'moved' ? `${name} changed this again. The draft now has ${showValue(field, theirs)}.`
+    : news === 'asking' ? 'Asking again…' : news === 'unanswered' && retry ? `Still no answer.${kept ? ' Your change is safe.' : ''}`
+      : news === 'named' && !unnamed ? `These can be shown now. Yours is ${showValue(field, mine)}. The draft has ${showValue(field, theirs)}.` : '';
+  const group = useRef<HTMLDivElement>(null), onRetry = useRef(false);
+  useLayoutEffect(() => { if (!retry && onRetry.current && document.activeElement === document.body) group.current?.focus(); if (!retry) onRetry.current = false; }, [retry]);
   // The group takes focus, not a button: a key meant for the control it replaced must not choose.
   return (
-    <div className="wb-choice" role="group" tabIndex={-1} data-focus="" aria-label={`Two values for ${field.label}`} aria-describedby={aboutId}>
+    <div ref={group} className="wb-choice" role="group" tabIndex={-1} data-focus="" aria-label={`Two values for ${field.label}`} aria-describedby={why ? `${aboutId} ${whyId}` : aboutId}>
       <p id={aboutId}>You and {by ?? 'someone else'} both changed this. The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
-      <button type="button" onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
-      <button type="button" onClick={() => onKeep('theirs')}><strong>{showValue(field, theirs)}</strong><span>Keep {by ? `${name}’s` : 'theirs'}, already in the draft</span></button>
-      <p role="status">{moved && `${name} changed this again. The draft now has ${showValue(field, theirs)}.`}</p>
+      {why && <p id={whyId}>{why.text}</p>}
+      <button type="button" aria-describedby={why ? whyId : undefined} onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
+      <button type="button" aria-describedby={why ? whyId : undefined} onClick={() => onKeep('theirs')}><strong>{showValue(field, theirs)}</strong><span>Keep {by ? `${name}’s` : 'theirs'}, already in the draft</span></button>
+      {retry && <button type="button" aria-disabled={news === 'asking'} onFocus={() => { onRetry.current = true; }} onBlur={e => { if (e.target.isConnected) onRetry.current = false; }} onClick={() => void again()}>Try again</button>}
+      <p role="status">{said}</p>
     </div>
   );
 }
