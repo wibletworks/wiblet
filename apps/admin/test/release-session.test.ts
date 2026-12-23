@@ -373,3 +373,19 @@ test('a denial still counts when a later read got no answer', async () => {
   assert.equal(s.get().phase, 'denied');
   assert.equal(s.get().candidate, null);
 });
+
+test('denied stays denied when a later read gets no answer, until a fresh one is allowed', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let down = false;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, candidate: async id => { if (down) throw new Error('offline'); return gateway.candidate(id); } });
+  site.access = false;
+  await s.refresh();
+  down = true;
+  await s.refresh();
+  assert.equal(s.get().phase, 'denied');
+  assert.equal(s.get().candidate, null);
+  down = false; site.access = true;
+  await s.refresh();
+  assert.equal(s.get().phase, 'ready');
+});

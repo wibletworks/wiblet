@@ -52,7 +52,8 @@ export class ReleaseSession {
     const r = await this.#o.gateway.candidate(this.#o.candidateId).catch(() => null);
     if (turn < this.#answered) return; // A later read has answered. An older one could bring back what has since been taken away.
     if (r) this.#answered = turn; // No answer settles nothing, so an earlier denial must still count.
-    if (!r) this.#set({ fresh: false, phase: this.#state.candidate ? 'ready' : 'unavailable' });
+    // Getting no answer doesn’t give access back, so a denial stands.
+    if (!r) this.#set({ fresh: false, phase: this.#state.candidate ? 'ready' : this.#state.phase === 'denied' ? 'denied' : 'unavailable' });
     else if (r.status === 'ok') this.#set({ phase: 'ready', candidate: r.candidate, fresh: true });
     else this.#set({ phase: r.status, candidate: null, fresh: false, refusal: null });
   }

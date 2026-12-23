@@ -868,6 +868,41 @@ test('retrying a hung comparison leaves an open question open', async () => {
   await close();
 });
 
+/** On a copy that couldn’t be opened, with every further read waiting for the test. Two presses of Look again are out. */
+async function lookingTwice(page: any) {
+  await toCopy(page);
+  await page.route('**/api/release/candidate', (r: any) => r.abort());
+  await page.reload();
+  await status(page, 'Can’t open this copy');
+  await page.unroute('**/api/release/candidate');
+  const asks: ((how: 'ok' | 'denied' | 'fail') => Promise<void>)[] = [];
+  await page.route('**/api/release/candidate', async (r: any) => {
+    const response = await r.fetch();
+    asks.push(async how => {
+      await (how === 'ok' ? r.fulfill({ response }) : how === 'denied' ? r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }) : r.abort());
+      await page.waitForTimeout(150);
+    });
+  });
+  const until = async (n: number) => { for (let i = 0; asks.length < n && i < 60; i++) await page.waitForTimeout(100); assert.equal(asks.length, n); };
+  await button(page, 'Look again').click(); await until(1);
+  await button(page, 'Look again').click(); await until(2);
+  return { asks, until };
+}
+const noCopy = async (page: any) => { assert.match(await main(page), /No access/); assert.doesNotMatch(await main(page), /Tides|12 Feb|Approve|Fingerprint/); };
+
+test('no access to a copy stays no access when a later read gets no answer', async () => {
+  const { page, close } = await open();
+  const { asks } = await lookingTwice(page);
+  await asks[0]!('denied');
+  await noCopy(page);
+  await asks[1]!('fail');
+  await noCopy(page);
+  await page.unroute('**/api/release/candidate');
+  await page.reload();
+  await status(page, 'Waiting for approval');
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
