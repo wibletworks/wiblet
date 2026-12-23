@@ -34,7 +34,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   /** Times access has ended. The server’s own reason (`quoted`) can repeat the draft, so it never outlasts the access it was given under. */
   const ended = useRef(0);
   /** Why what is shown may be old. Nothing is sent while this is set. */
-  const [stale, setStale] = useState<{ why: 'no-answer' | 'no-access'; again: number } | null>(null);
+  const [stale, setStale] = useState<{ why: 'no-answer' | 'no-access'; again: number; silent: boolean } | null>(null);
   /** Someone pressed a button and is waiting. The answer they get must differ from the last, or a screen reader says nothing. */
   const [trying, setTrying] = useState(false);
   /** A request was refused, so the list is being read again. Nothing is sent from the old one meanwhile. */
@@ -67,8 +67,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
     pressed.current = false; setTrying(false); setRereading(false);
     if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
-      const why = next === null ? 'no-access' : 'no-answer';
-      return setStale(was => was?.why === why ? { why, again: was.again + Number(theirs) } : { why, again: 0 });
+      return setStale(was => {
+        // Getting no answer doesn’t give access back. Only a list does.
+        const why = next === null || was?.why === 'no-access' ? 'no-access' : 'no-answer';
+        return was?.why === why ? { why, again: was.again + Number(theirs), silent: theirs ? next === undefined : was.silent } : { why, again: 0, silent: next === undefined };
+      });
     }
     setStale(null); setComparison(next);
     const before = seen.current;
@@ -92,9 +95,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
   const reread = () => { setRereading(true); void compare(); };
   const compareAgain = () => { pressed.current = true; setTrying(true); void compare(); };
-  const why = trying ? 'Comparing again…' : stale && [
-    stale.why === 'no-access' ? 'You can’t compare with this destination.' : 'Couldn’t compare with what is served now.',
-    stale.again > 0 && `We tried again${stale.again > 1 ? ` ${stale.again} times` : ''} and ${stale.why === 'no-access' ? 'you still can’t' : 'got no answer'}.`,
+  const refused = stale?.why === 'no-access' && 'You can’t compare with this destination.';
+  const why = trying ? [refused, 'Comparing again…'].filter(Boolean).join(' ') : stale && [
+    refused || 'Couldn’t compare with what is served now.',
+    stale.again > 0 && `We tried again${stale.again > 1 ? ` ${stale.again} times` : ''} and ${stale.silent ? 'got no answer' : 'you still can’t'}.`,
   ].filter(Boolean).join(' ');
 
   // Answers nobody can time add and remove controls here. If one is removed while it has the keyboard, hand the keyboard to
