@@ -208,6 +208,16 @@ test('an interrupted check is neither a failed publish nor a success', async () 
   assert.equal(describeRelease(s.get()).short, 'Published and checked');
 });
 
+test('a publish found by looking it up is checked once', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let checks = 0;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, check: () => { checks++; return Promise.reject(new Error('Stopped')); } });
+  await s.approve(); site.failNext('lose-reply'); await s.publish();
+  assert.equal(s.get().candidate!.activation!.check.state, 'not-checked');
+  assert.equal(checks, 1);
+});
+
 test('only a blocker on what is included stops it', async () => {
   const { site, freeze, open } = await setup();
   site.threads = [{ id: 'q1', recordId: 'tides', fieldId: 'cover', message: 'Kit asked about the cover.' }];

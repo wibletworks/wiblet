@@ -67,11 +67,7 @@ export class ReleaseSession {
 
   async approve(): Promise<void> { if (this.can().approve) await this.#act('approve'); }
 
-  async publish(): Promise<void> {
-    if (!this.can().publish) return;
-    await this.#act('publish');
-    await this.#firstCheck();
-  }
+  async publish(): Promise<void> { if (this.can().publish) await this.#act('publish'); }
   async #firstCheck(): Promise<void> { if (this.#state.candidate?.activation?.check.state === 'not-checked') await this.check(); }
 
   /** Reads the published pages back. Changes nothing visitors get. */
@@ -119,6 +115,7 @@ export class ReleaseSession {
     this.#forget();
     await this.refresh();
     this.#set({ doing: null, refusal: r.status === 'applied' ? null : r.status === 'changed' ? r.message : 'You don’t have permission to do that now.' });
+    if (r.status === 'applied') await this.#firstCheck();
   }
 
   #forget(): void { try { this.#o.recovery?.clear(this.#o.candidateId); } catch { /* Asking about it again is harmless. */ } }
