@@ -77,7 +77,7 @@ export class ReleaseSession {
     this.#set({ doing: 'check', refusal: null });
     const done = await this.#o.gateway.check({ candidateId: id, generation: activation!.generation }).then(() => true, () => false);
     await this.refresh();
-    this.#set({ doing: null, refusal: done ? null : 'The check didn’t finish. What visitors get hasn’t changed.' });
+    this.#set({ doing: null, refusal: done ? null : 'The check didn’t finish. The copy is still published; only the check needs doing again.' });
   }
 
   /** Finds out what happened to an action whose reply was lost. */

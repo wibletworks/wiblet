@@ -199,7 +199,7 @@ test('an interrupted check is neither a failed publish nor a success', async () 
   await s.approve(); await s.publish();
   assert.match(site.visit(page)!, /12 February/);
   assert.equal(describeRelease(s.get()).short, 'Published, not checked yet');
-  assert.match(s.get().refusal!, /check didn’t finish/);
+  assert.match(s.get().refusal!, /check didn’t finish.*still published/);
   assert.deepEqual(s.can(), { approve: false, publish: false, check: true, rebuild: false });
   const later = await open(copy);
   assert.equal(describeRelease(later.get()).short, 'Published, not checked yet', 'and so it stays for the next person');

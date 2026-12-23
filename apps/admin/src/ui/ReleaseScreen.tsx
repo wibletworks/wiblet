@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import type { Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeRelease } from '../release-status.ts';
+import { describeCheck, describeRelease } from '../release-status.ts';
 import { Dot, showValue } from './FieldSheet.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
@@ -60,7 +60,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
                   {(can.publish || doing === 'publish') && <button type="button" className="wb-button" data-main="" disabled={!!doing} onClick={() => void session.publish()}>{doing === 'publish' ? 'Publishing…' : `Publish to ${place}`}</button>}
                   {can.rebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })))}>Start again from {c.serving!.releaseId}</button>}</>
                 : <><dl className="wb-facts"><div><dt>Switched</dt><dd>{a.by} published {a.releaseId}, {when(a.at)}</dd></div>
-                    <div><dt>Checked</dt><dd>{a.check.state === 'not-checked' ? 'Not yet' : a.check.state === 'matched' ? `Every page matches this copy, ${when(a.check.at ?? '')}` : `Not everything matches, ${when(a.check.at ?? '')}`}</dd></div></dl>
+                    <div><dt>Checked</dt><dd>{[describeCheck(a.check), a.check.at && when(a.check.at)].filter(Boolean).join(', ')}</dd></div></dl>
                   {a.check.pages.length > 0 && <ul className="wb-checked">{a.check.pages.map(x => <li key={x.path}><Dot tone={x.result === 'matched' ? 'ok' : 'stop'} />{x.result === 'matched' ? 'Matches' : x.result === 'different' ? 'Different' : 'No answer'} <code>{x.path}</code></li>)}</ul>}
                   <div className="wb-actions">{(can.check || doing === 'check') && <button type="button" className="wb-button" disabled={!!doing} onClick={() => void session.check()}>{doing === 'check' ? 'Checking…' : a.check.state === 'not-checked' ? 'Check the pages' : 'Check again'}</button>}
                     {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</div></>}
