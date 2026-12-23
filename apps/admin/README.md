@@ -289,7 +289,7 @@ Someone who has moved to another control, or clicked elsewhere, stays where they
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin test:browser
 ```
 
-Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. The checks start their own example on free ports. For releases they read the test site over plain HTTP and compare it with what was approved, including the draft work that must not be there. They also cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
+Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. A click inside the page reaches the editor as a message, so wait for its effect: a check that counted straight away failed about once in 40 runs. The checks start their own example on free ports. For releases they read the test site over plain HTTP and compare it with what was approved, including the draft work that must not be there. They also cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
 
 **Not shown by these checks:** other browsers, real phones, screen readers, or whether someone new understands the screen. The [G1 roadmap](../../docs/roadmap.md) requires the last two.
 

@@ -467,7 +467,7 @@ test('narrower access shows at once: one field locks, another goes, and null is 
   assert.equal(await page.getByRole('button', { name: /^Put back/ }).count(), 0);
   await cell(page, 'opens').getByText('Locked').waitFor();
   await frame.getByText('Not shown to you').click();
-  assert.equal(await page.locator('.wb-standing').count(), 0, 'nor where it stands');
+  await page.locator('.wb-standing').waitFor({ state: 'detached' }); // Nor where it stands. The click arrives as a message from the frame.
   // Null can be given a value, and the hidden field isn’t named when it goes.
   const sent = saves(page);
   await cell(page, 'artist').locator('select').selectOption('sam-ray');
