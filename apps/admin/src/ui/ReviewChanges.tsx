@@ -24,12 +24,15 @@ export interface ReviewChangesProps {
 
 /** All a notice needs once access has ended: which field, and nothing it said. */
 const named = (d: { recordId: string; fieldId: string }) => ({ recordId: d.recordId, fieldId: d.fieldId, recordTitle: '' });
+const NOT_MADE = { text: 'The copy wasn’t made. You can try again.' };
 
 export function ReviewChanges(p: ReviewChangesProps) {
   const { gateway, recordId, destinationId, schema } = p;
   const [comparison, setComparison] = useState<Comparison | null>(null);
   /** Why the last request didn’t go through. Kept apart from `stale`, so a refresh can’t wipe it. */
-  const [trouble, setTrouble] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<{ text: string; quoted?: boolean } | null>(null);
+  /** Times access has ended. The server’s own reason (`quoted`) can repeat the draft, so it never outlasts the access it was given under. */
+  const ended = useRef(0);
   /** Why what is shown may be old. Nothing is sent while this is set. */
   const [stale, setStale] = useState<{ why: 'no-answer' | 'no-access'; again: number } | null>(null);
   /** Someone pressed a button and is waiting. The answer they get must differ from the last, or a screen reader says nothing. */
@@ -60,7 +63,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
     const theirs = pressed.current;
     pressed.current = false; setTrying(false);
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
       const why = next === null ? 'no-access' : 'no-answer';
       return setStale(was => was?.why === why ? { why, again: was.again + Number(theirs) } : { why, again: 0 });
@@ -115,7 +118,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
     if (r?.status === 'applied') { forget(); return p.onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble('The copy wasn’t made. You can try again.'); return void compare(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return void compare(); }
     setLost(operationId);
   };
   useEffect(() => {
@@ -130,7 +133,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   // Shown wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
   const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
+  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
@@ -141,6 +144,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
+    const before = ended.current;
     setBusy(true); setTrouble(null);
     const r = await gateway.freeze(request).catch(() => null);
     if (!here.current) return;
@@ -148,7 +152,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (!r) return settle(request.operationId);
     forget();
     if (r.status === 'frozen') return p.onFrozen(r.candidateId);
-    setTrouble(r.status === 'changed' ? r.message : 'You don’t have permission to prepare a release.');
+    if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
+    else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
     if (r.status === 'changed') void compare();
   };
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
@@ -180,7 +185,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
             {stale && <div className="wb-alert" role="alert"><p>{why} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></div>}
-            {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
+            {trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
