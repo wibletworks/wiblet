@@ -37,3 +37,9 @@ test('says plainly when this device could not keep a copy', () => {
   assert.match(describeDraft(state('unconfirmed', { kept: false })).detail, /only on this screen/i);
   assert.doesNotMatch(describeDraft(state('unconfirmed')).detail, /only on this screen/i);
 });
+
+test('two values are said to be kept only when this browser holds a copy of yours', () => {
+  assert.match(describeDraft(state('conflict', { kept: true })).detail, /Both values are kept until you choose\./);
+  const lost = describeDraft(state('conflict', { kept: false })).detail;
+  assert.doesNotMatch(lost, /Both values are kept/); assert.match(lost, /Yours is only on this screen, so stay here until you choose\./);
+});
