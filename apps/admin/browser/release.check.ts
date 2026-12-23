@@ -916,6 +916,25 @@ test('a copy asked for before access was refused isn’t shown until it is asked
   await close();
 });
 
+test('Send stays where it is when a comparison starts, is retried and ends', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const { asks, until } = await asking(page);
+  const top = async () => (await button(page, /^Send 1 change/).boundingBox()).y;
+  // Ana’s first change adds a row above. After that only the comparison itself can move anything.
+  await draftMoves(page); await until(1); await asks[0]!('ok');
+  const before = await top();
+  await draftMoves(page); await until(2);
+  await button(page, 'Compare again').waitFor();
+  assert.equal(await top(), before, 'a click meant for Compare again must not find Send there a moment later');
+  await button(page, 'Compare again').press('Enter'); await until(3);
+  assert.equal(await top(), before);
+  await asks[2]!('ok');
+  assert.equal(await top(), before);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
