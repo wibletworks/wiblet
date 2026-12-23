@@ -675,6 +675,23 @@ test('a read during an uncommitted access change shows the old access whole', { 
   assert.deepEqual(await ed.read('home'), holds(1, { title: 'x', note: 'y' }, ['title']));
 });
 
+test('a save grant that expires during a read is reported as gone', { timeout: 40000 }, async t => {
+  // Slow the policy down, in a schema of its own, so that expiry falls between its two answers.
+  const slow = schema + '_slow';
+  const start = "BEGIN\n  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN\n    RAISE EXCEPTION 'draft access";
+  assert.equal(setup.split(start).length, 2);
+  sql(`CREATE SCHEMA ${slow}; SET search_path TO ${slow}; ${setup.replace(start, start.replace('BEGIN', 'BEGIN PERFORM pg_sleep(0.4);'))}`);
+  sql(`SET search_path TO ${slow}; SELECT save_edit(create_draft('slow','home'),'owner','seed',0,'{"title":"x"}');
+    INSERT INTO draft_grants SELECT 'slow', 'home', 'ed', unnest('{read,save}'::text[]), 'title'`);
+  const { transact } = host(t);
+  const ed = draftGateway({ transact: run => transact(async value => {
+    await value("SELECT set_config('search_path', $1, true)", [slow]);
+    await value("UPDATE draft_grants SET expires_at = clock_timestamp() + interval '0.6 seconds' WHERE action = $1", ['save']);
+    return run(value);
+  }) }, 'ed', 'slow');
+  assert.deepEqual(await ed.read('home'), holds(1, { title: 'x' }, ['title']));
+});
+
 test('the gateway settles a lost reply and tells stale from reused operations', { timeout: 40000 }, async t => {
   const id = sql("SELECT create_draft('reply-north','home')");
   for (const action of ['read', 'save'] as const) allow('ria', 'reply-north', 'home', action, ['a', 'b']);

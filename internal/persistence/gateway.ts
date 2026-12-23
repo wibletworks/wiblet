@@ -41,12 +41,13 @@ export function draftGateway(host: Host, actor: string, site: string) {
     async read(draftId: string): Promise<ReadResult> {
       if (!isId(draftId)) return { status: 'missing' }; // no draft can have this ID
       return limited(async value => {
-        // One statement, so the body and what may be changed in it come from the same moment.
+        // One statement, so a committed grant change is in both answers or neither. PostgreSQL asks
+        // about saving after it has the body, so a grant expiring in between shows as read-only.
         const found = await value(`
-          WITH may AS MATERIALIZED (SELECT granted_fields($1, $2, $3, 'save') AS save)
           SELECT json_build_object('revision', d.revision, 'body', d.body, 'readOnly',
-            ARRAY(SELECT k FROM jsonb_object_keys(d.body) k WHERE k <> ALL (may.save) ORDER BY k COLLATE "C"))
-          FROM may, load_draft($1, $2, $3) d`, [site, draftId, actor]);
+            ARRAY(SELECT k FROM jsonb_object_keys(d.body) k
+              WHERE k <> ALL ((SELECT granted_fields($1, $2, $3, 'save'))::text[]) ORDER BY k COLLATE "C"))
+          FROM load_draft($1, $2, $3) d`, [site, draftId, actor]);
         return found === undefined ? { status: 'denied' } : { status: 'ok', draft: { draftId, ...JSON.parse(found) } };
       });
     },
