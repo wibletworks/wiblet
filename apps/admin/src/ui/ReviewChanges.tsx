@@ -205,7 +205,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
-            {/* Last, so that Send never moves under a pointer when an answer arrives. */}
+            {/* Last, so that Send doesn’t move when this comes and goes. The out-of-date alert above still moves it, but holds it off too. */}
             <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
             {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}
           </section>
