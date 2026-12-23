@@ -11,6 +11,8 @@ BEGIN
     RAISE EXCEPTION 'draft setup needs search_path to name one existing schema, not %',
       quote_literal(current_setting('search_path'));
   END IF;
+  -- Setup changes triggers, so it waits for open revocations and holds up new ones. Give up instead.
+  PERFORM set_config('lock_timeout', '8s', true);
   -- IF NOT EXISTS alone can still fail when two first-time setups overlap.
   PERFORM pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
 
@@ -127,6 +129,18 @@ END;
 $fn$;
 CREATE OR REPLACE TRIGGER take_turn_with_saves BEFORE UPDATE OR DELETE ON %1$I.draft_grants
   FOR EACH ROW EXECUTE FUNCTION %1$I.take_turn_with_saves();
+
+-- Two revocations of one grant meet on its row before the trigger above runs, so limit that wait too.
+CREATE OR REPLACE FUNCTION %1$I.limit_grant_wait() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF (SELECT setting::int NOT BETWEEN 1 AND 8000 FROM pg_catalog.pg_settings WHERE name = 'lock_timeout') THEN
+    PERFORM pg_catalog.set_config('lock_timeout', '8s', true);
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE OR DELETE ON %1$I.draft_grants
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
 
 -- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
 CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)

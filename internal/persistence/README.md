@@ -63,9 +63,12 @@ Delete the grant rows, or update them to narrow or expire them. The database mak
 | What waited | Limit | After the limit |
 | --- | --- | --- |
 | A save | 3 seconds for the draft | An error, nothing saved. The client repeats the same request. |
-| A revocation | 8 seconds for each draft | An error and **access is unchanged**. Tell the person it has not taken effect and try again. |
+| A revocation | 8 seconds for each draft or grant row | An error and **access is unchanged**. Tell the person it has not taken effect and try again. |
+| Setup | 8 seconds for each lock | An error, nothing changed. Run it again when no revocation is open. |
 
-Repeat the whole revocation if it fails. One statement that covers several drafts changes all of them or none. The limits are provisional, to be reviewed against measured saves.
+Each limit covers one wait. Behind a queue, a call can wait more than once and take about twice as long. Changing grants sets `lock_timeout` to 8 seconds for the rest of that transaction, unless it was already shorter.
+
+Repeat the whole revocation if it fails. One statement that covers several drafts changes all of them or none. When revoking on several drafts, take them in a fixed order. Two revocations in opposite orders can deadlock, and PostgreSQL then ends one with an error. The limits are provisional, to be reviewed against measured saves.
 
 A read does not wait. One that began before the revocation committed may still return what the actor could see then.
 

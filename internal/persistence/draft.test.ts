@@ -452,16 +452,30 @@ test('a revocation is not reported until a save already in progress has finished
 test('a stuck transaction makes saves and revocations fail in bounded time', { timeout: 60000 }, async t => {
   const c = await contest(t, 'stuck-north');
   const holder = openSession(t);
+  const holderPid = await holder.ask('SELECT pg_backend_pid()');
   await holder.ask(`BEGIN; SELECT id FROM drafts WHERE id='${c.id}' FOR UPDATE`);
   const started = Date.now();
-  const saving = assert.rejects(c.saver.ask(c.save), /lock timeout/).then(() => Date.now() - started);
+  // The revocation joins first. Behind the save it would wait twice, past this harness's statement limit.
   const revoking = assert.rejects(c.revoker.ask(c.revoke), /lock timeout/).then(() => Date.now() - started);
+  await untilBlocked(c.revokerPid, holderPid);
+  const saving = assert.rejects(c.saver.ask(c.save), /lock timeout/).then(() => Date.now() - started);
   const saveTook = await saving;
   await holder.ask("SELECT 'still here'");
   const revokeTook = await revoking;
   assert.ok(saveTook >= 2900 && saveTook < 6000, `save gave up after ${saveTook} ms`);
   assert.ok(revokeTook >= 7900 && revokeTook > saveTook, `revocation gave up after ${revokeTook} ms`);
   assert.equal(c.edits(), '0');
+  // A second revocation of the same row, and setup, stop at the grant itself before reaching the draft.
+  await holder.ask("COMMIT; SELECT 'done'");
+  const [second, upgrade] = [openSession(t), openSession(t)];
+  await holder.ask(`BEGIN; ${c.revoke}`);
+  const again = Date.now();
+  const late = [assert.rejects(second.ask(c.revoke), /lock timeout/), assert.rejects(upgrade.ask(`${setup} SELECT 'ready'`), /lock timeout/)];
+  await delay(4000);
+  await holder.ask("SELECT 'still here'");
+  await Promise.all(late);
+  assert.ok(Date.now() - again < 9900, 'these waits must end before the 10 second statement limit');
+  await holder.ask("ROLLBACK; BEGIN; SELECT 'undone'");
   // A revocation that failed changed nothing. Its caller has the error and must try again.
   await holder.ask("COMMIT; SELECT 'done'");
   assert.equal(sql(c.save), '1');
