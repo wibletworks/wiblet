@@ -68,8 +68,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
 
-  // Controls marked `data-keep` come and go with answers nobody can time. If one is removed while it has the keyboard,
-  // hand the keyboard to its replacement or to what it led to. If they had already moved on, leave them there.
+  // Answers nobody can time add and remove controls here. If one is removed while it has the keyboard, hand the keyboard to
+  // its replacement (`data-keep`), or to where it led (`data-to`), or to the list. If they had moved on, leave them there.
   const root = useRef<HTMLDivElement>(null), held = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const was = held.current;
@@ -77,11 +77,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
     held.current = null;
     if (document.activeElement !== document.body) return;
     const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
-    (find(`[data-keep="${was.dataset.keep}"]`) ?? find(was.dataset.start === undefined ? '[data-sending]' : '.wb-heading') ?? find('.wb-loading'))?.focus();
+    ((was.dataset.keep && find(`[data-keep="${was.dataset.keep}"]`)) || find(was.dataset.to ? '[data-sending]' : '.wb-heading') || find('.wb-loading'))?.focus();
   });
   const watch = {
     ref: root,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => { held.current = e.target.dataset.keep ? e.target : null; },
+    onFocus: (e: React.FocusEvent<HTMLElement>) => { held.current = e.target; },
     // Switching windows also blurs, but the control is still the one they come back to.
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; },
   };
@@ -105,15 +105,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
 
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
   // Shown wherever the screen has got to: an open question matters more than the list.
-  const start = !comparison || !picks ? '' : undefined;
-  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-start={start} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1} data-keep="loading" data-start="">{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" data-start="" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
+  const to = comparison && picks ? 'sending' : undefined;
+  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
+  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{stale ?? 'Comparing with what is served now…'} {stale && <button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Try again</button>}</p>{trouble && <p className="wb-alert" role="alert">{trouble}</p>}{question}</div>;
 
   const place = comparison.destination.label;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
+  const cannotSend = busy || !!stale || unfinished || problems.length > 0;
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
@@ -155,10 +156,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <section data-sending="" tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            {stale && <div className="wb-alert" role="alert"><p>{stale} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" onClick={() => void compare()}>Compare again</button></div>}
+            {stale && <div className="wb-alert" role="alert"><p>{stale} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={() => void compare()}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble}</p>}
             {lost ? question
-              : <button type="button" className="wb-button wb-block" data-main="" disabled={busy || !!stale || unfinished || problems.length > 0} aria-describedby={problemsId} onClick={() => void freeze()}>
+              : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
           </section>
@@ -175,7 +176,7 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
   // A row can vanish mid-word. What was being typed goes with it.
   const row = useRef<HTMLLIElement>(null), goTo = useRef<string | null>(null);
   // The button just pressed is gone. Put the keyboard where the work went.
-  useEffect(() => { if (goTo.current) row.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
+  useLayoutEffect(() => { if (goTo.current) row.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
   const typingEnds = useRef(onTyping);
   typingEnds.current = onTyping;
   useEffect(() => () => typingEnds.current(false), []);
