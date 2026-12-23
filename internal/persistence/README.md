@@ -110,7 +110,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. No server does yet.
 
-The `host` supplies `transact`, which runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. It resolves only after `COMMIT` is confirmed. The tests use `psql` for this. The database driver is not chosen.
+The `host` supplies `transact`, which runs the work in one `READ COMMITTED` transaction with bound text values, on a connection whose `search_path` is the draft schema. The driver may leave their types open or declare them as text. A test prepares each statement with one text type per distinct parameter; it does not stand in for a real driver. It resolves only after `COMMIT` is confirmed. The tests use `psql` for this. The database driver is not chosen.
 
 The gateway gives each transaction 5 seconds. If a server stalls before committing, PostgreSQL ends the transaction and nothing is saved, so a waiting revocation can finish.
 

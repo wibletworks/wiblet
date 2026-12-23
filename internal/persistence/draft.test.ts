@@ -530,7 +530,7 @@ test('the gateway acts only as the session’s actor on the session’s site', {
   assert.equal(sql(`SELECT actor, draft FROM edits WHERE draft IN ('${north}','${south}')`), `jo|${north}`);
   // Some drivers declare every value as text rather than leaving the type open.
   assert.equal(statements.size, 2);
-  for (const s of statements) sql(`PREPARE typed(${'text,'.repeat(s.match(/\$\d/g)!.length).slice(0, -1)}) AS ${s}`);
+  for (const s of statements) sql(`PREPARE typed(${[...new Set(s.match(/\$\d/g))].fill('text')}) AS ${s}`);
 
   const ana = draftGateway(h, 'ana', 'gate-north');
   assert.deepEqual(await ana.read('home'), holds(1, { v: 'private' }, ['v']));
