@@ -6,7 +6,13 @@ export type Body = { [fieldId: string]: Json };
 export interface Draft {
   draftId: string;
   revision: number;
+  /** Only fields this person may read. A missing key is withheld or has no value yet; the server doesn’t say which. `null` and `''` are values. */
   body: Body;
+  /**
+   * Keys of `body` this person may not save now, in no particular order. `[]` means all of `body` may be saved.
+   * Left out, the server didn’t say, which is not the same as `[]`. It can change while `revision` stays the same.
+   */
+  readOnly?: string[];
   /** Who last changed a field, where the server knows and the reader may see it. */
   changedBy?: { [fieldId: string]: { name: string; at?: string } };
 }
