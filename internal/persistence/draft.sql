@@ -174,6 +174,73 @@ $fn$;
 CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE OR DELETE ON %1$I.draft_grants
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
 
+-- What a draft field can point at: images of kind 'asset', and any other kind of record. An ID keeps
+-- its meaning for good, so a stored link never comes to show something else. Only bytes held here.
+CREATE TABLE IF NOT EXISTS %1$I.link_targets (
+  site text NOT NULL CHECK (site <> ''),
+  kind text NOT NULL CHECK (kind <> ''),
+  id text NOT NULL CHECK (id ~ '^[A-Za-z0-9_-]{1,100}$'),
+  label text NOT NULL CHECK (label <> ''),
+  src text CHECK (starts_with(src, 'data:image/')),
+  PRIMARY KEY (site, kind, id),
+  CHECK ((kind = 'asset') = (src IS NOT NULL))
+);
+-- Which fields are links on a site. An asset field holds {asset, alt}, any other the ID itself.
+CREATE TABLE IF NOT EXISTS %1$I.link_fields (
+  site text NOT NULL CHECK (site <> ''),
+  field text NOT NULL CHECK (field <> ''),
+  kind text NOT NULL CHECK (kind <> ''),
+  PRIMARY KEY (site, field)
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_links() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'what a link means cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_links BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.link_targets
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_links();
+CREATE OR REPLACE TRIGGER keep_links BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.link_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_links();
+
+-- One row lets one actor see one target and link to it, in fields they may save.
+CREATE TABLE IF NOT EXISTS %1$I.link_grants (
+  site text NOT NULL,
+  kind text NOT NULL,
+  id text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  expires_at timestamptz,
+  PRIMARY KEY (site, kind, id, actor),
+  FOREIGN KEY (site, kind, id) REFERENCES %1$I.link_targets(site, kind, id)
+);
+CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE OR DELETE ON %1$I.link_grants
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
+
+-- The ID a stored value links to, or null when it links to nothing.
+CREATE OR REPLACE FUNCTION %1$I.linked(what text, value jsonb)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '')
+  FROM (SELECT CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END) x(v);
+$fn$;
+-- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait.
+CREATE OR REPLACE FUNCTION %1$I.link_shaped(what text, value jsonb)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
+    AND NOT EXISTS (SELECT FROM jsonb_each(value) f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string') ELSE false END;
+$fn$;
+-- Whether this actor may use a target now. The row stays held until the transaction ends, so taking
+-- the grant away waits for a save that relies on it. It runs with its owner's rights to lock that row.
+CREATE OR REPLACE FUNCTION %1$I.hold_link(place text, what text, target text, who text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  until timestamptz;
+BEGIN
+  SELECT g.expires_at INTO until FROM %1$I.link_grants g
+    WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = who FOR SHARE;
+  RETURN FOUND AND (until IS NULL OR until > clock_timestamp());
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
+
 -- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
 CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)
 RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -182,9 +249,18 @@ BEGIN
     RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
   END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
-  RETURN ARRAY(SELECT field FROM %1$I.draft_grants
-    WHERE site = place AND name = label AND actor = who AND action = act
-      AND (expires_at IS NULL OR expires_at > clock_timestamp()));
+  -- A field that links to something this actor may not see is out of sight with it.
+  RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
+    WHERE a.site = place AND a.name = label AND a.actor = who AND a.action = act
+      AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
+      AND NOT (act = 'read' AND EXISTS (
+        SELECT FROM %1$I.link_fields l
+          JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
+          CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
+          CROSS JOIN LATERAL %1$I.linked(l.kind, d.body -> l.field) x(id)
+        WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT EXISTS (
+          SELECT FROM %1$I.link_grants g WHERE g.site = place AND g.kind = l.kind AND g.id = x.id AND g.actor = who
+            AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))));
 END;
 $fn$;
 
@@ -197,6 +273,18 @@ RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path 
   JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
   CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
   WHERE cardinality(may.fields) > 0;
+$fn$;
+
+-- What this actor may put in each link field they can see. No row: nothing here for this actor.
+CREATE OR REPLACE FUNCTION %1$I.link_choices(place text, label text, who text)
+RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
+  SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
+      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', t.src)) ORDER BY t.label, t.id)
+      FROM %1$I.link_targets t JOIN %1$I.link_grants g ON g.site = t.site AND g.kind = t.kind AND g.id = t.id
+      WHERE t.site = place AND t.kind = l.kind AND g.actor = who AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())), '[]'))
+    FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
+  FROM may WHERE cardinality(may.fields) > 0;
 $fn$;
 
 -- One row lets one actor create drafts on one site. It fixes the fields each new draft declares and
@@ -251,6 +339,7 @@ DECLARE
   prior record;
   latest bigint;
   current jsonb;
+  link record;
   reply text;
 BEGIN
   IF who IS NULL OR who = '' OR attempt IS NULL OR attempt = '' OR base IS NULL
@@ -291,6 +380,13 @@ BEGIN
   IF EXISTS (SELECT FROM jsonb_each(value) f WHERE f.value IS DISTINCT FROM current -> f.key AND f.key <> ALL (savable)) THEN
     RETURN 'denied';
   END IF;
+  -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer.
+  FOR link IN SELECT l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
+      JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key
+      WHERE f.value IS DISTINCT FROM current -> f.key ORDER BY l.kind, id LOOP
+    IF prior.revision IS NULL AND NOT %1$I.link_shaped(link.kind, link.value) THEN RETURN 'invalid'; END IF;
+    IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN RETURN 'denied'; END IF;
+  END LOOP;
   IF prior.revision IS NOT NULL THEN RETURN prior.revision::text; END IF;
   reply := %1$I.save_edit(target, who, attempt, base, current || value);
   INSERT INTO %1$I.edit_requests (draft, revision, fields) VALUES (target, reply::bigint, named);

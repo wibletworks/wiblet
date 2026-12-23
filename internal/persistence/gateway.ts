@@ -14,6 +14,12 @@ export interface Draft {
 export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
+/** One thing a link field can hold. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
+export interface Choice { value: string; label: string; src?: string }
+export type ChoicesResult =
+  /** Keyed by field ID, for every link field this actor can see. `[]` means there is nothing they may use. */
+  | { status: 'ok'; choices: { [fieldId: string]: Choice[] } }
+  | { status: 'missing' } | { status: 'denied' };
 export type SaveResult =
   | { status: 'saved'; revision: number }
   | { status: 'stale' } | { status: 'mismatch' } | { status: 'invalid' } | { status: 'missing' } | { status: 'denied' };
@@ -49,6 +55,14 @@ export function draftGateway(host: Host, actor: string, site: string) {
               WHERE k <> ALL ((SELECT granted_fields($1, $2, $3, 'save'))::text[]) ORDER BY k COLLATE "C"))
           FROM load_draft($1, $2, $3) d`, [site, draftId, actor]);
         return found === undefined ? { status: 'denied' } : { status: 'ok', draft: { draftId, ...JSON.parse(found) } };
+      });
+    },
+    /** What this actor may choose now. Advice for the screen: every save checks again. */
+    async choices(draftId: string): Promise<ChoicesResult> {
+      if (!isId(draftId)) return { status: 'missing' };
+      return limited(async value => {
+        const found = await value('SELECT choices FROM link_choices($1, $2, $3)', [site, draftId, actor]);
+        return found === undefined ? { status: 'denied' } : { status: 'ok', choices: JSON.parse(found) };
       });
     },
     async save(request: SaveRequest): Promise<SaveResult> {

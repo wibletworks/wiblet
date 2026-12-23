@@ -986,3 +986,143 @@ test('a save stuck before its commit cannot outlast a revocation', { timeout: 40
   assert.equal(c.edits(), '0');
   assert.deepEqual(await draftGateway(host(t), 'ed', 'hung-north').save(edit('a', 0, { title: 'x' })), denied);
 });
+
+/** Two images and an artist on a site, and a draft that `ed` may read and save. `ed` is given `may`. */
+function gallery(site: string, may: string[] = ['asset:tide', 'asset:bank', 'artist:alex']) {
+  sql(`INSERT INTO link_targets VALUES ('${site}','asset','tide','tide.svg','data:image/svg+xml,tide'), ('${site}','asset','bank','bank.svg','data:image/svg+xml,bank'), ('${site}','asset','secret','secret.svg','data:image/svg+xml,secret'), ('${site}','artist','alex','Alex Lee',NULL), ('${site}','artist','sam','Sam Ray',NULL);
+    INSERT INTO link_fields VALUES ('${site}','cover','asset'), ('${site}','artist','artist')`);
+  const id = declare(site, 'home', ['title', 'cover', 'artist']);
+  for (const action of ['read', 'save'] as const) allow('ed', site, 'home', action, ['title', 'cover', 'artist']);
+  for (const m of may) permit('ed', site, m);
+  return id;
+}
+const permit = (actor: string, site: string, target: string, expires = 'NULL') => sql(`INSERT INTO link_grants VALUES ('${site}','${target.split(':').join("','")}','${actor}',${expires})`);
+const forbid = (site: string, target: string) => sql(`DELETE FROM link_grants WHERE site='${site}' AND kind || ':' || id = '${target}'`);
+const none = { title: null, cover: null, artist: null };
+const tide = { asset: 'tide', alt: 'Two dark lines above a blue sea.' };
+
+test('an image or a linked record is saved only when this actor may use it on this site', { timeout: 60000 }, async t => {
+  const id = gallery('link-north');
+  gallery('link-south', ['asset:secret']);
+  sql(`INSERT INTO link_targets VALUES ('link-south','asset','elsewhere','elsewhere.svg','data:image/svg+xml,e')`);
+  permit('ed', 'link-south', 'asset:elsewhere');
+  permit('ed', 'link-north', 'artist:sam', "now() - interval '1 second'");
+  const ed = draftGateway(host(t), 'ed', 'link-north');
+  assert.deepEqual(await ed.save(edit('a', 0, { ...none, cover: tide, artist: 'alex' })), saved(1));
+  assert.deepEqual(await ed.read('home'), holds(1, { ...none, cover: tide, artist: 'alex' }));
+
+  // Hidden, absent, of another kind, expired and another site’s: one answer, and nothing is saved, not even the title.
+  for (const asset of ['secret', 'absent', 'alex', 'elsewhere', 'TIDE', "x' OR true --"]) {
+    assert.deepEqual(await ed.save(edit(`x-${asset}`, 1, { title: 'New', cover: { asset, alt: '' }, artist: 'alex' })), denied, asset);
+  }
+  for (const artist of ['sam', 'absent', 'tide']) assert.deepEqual(await ed.save(edit(`y-${artist}`, 1, { title: 'New', cover: tide, artist })), denied, artist);
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '1');
+
+  // A value that is not a link of its kind could never be saved, so the answer is final.
+  for (const cover of ['tide', 7, [], true, { asset: 7 }, { asset: null }, { asset: 'tide', alt: 7 }, { asset: 'tide', alt: '', src: 'https://example.test/x.png' }]) {
+    assert.deepEqual(await ed.save(edit('shape', 1, { ...none, cover: cover as never, artist: 'alex' })), { status: 'invalid' }, JSON.stringify(cover));
+  }
+  for (const artist of [7, { id: 'alex' }, ['alex']]) assert.deepEqual(await ed.save(edit('shape', 1, { ...none, cover: tide, artist })), { status: 'invalid' });
+
+  // Unfinished choices are ordinary drafts.
+  let revision = 1;
+  for (const cover of [{ asset: 'bank' }, { asset: 'bank', alt: '' }, { alt: 'Words first' }, {}, null]) {
+    assert.deepEqual(await ed.save(edit(`part-${revision}`, revision, { ...none, cover })), saved(++revision));
+    assert.deepEqual(await ed.read('home'), holds(revision, { ...none, cover }));
+  }
+});
+
+test('choices are only what this actor may use, for fields they can see', { timeout: 60000 }, async t => {
+  gallery('pick-north');
+  gallery('pick-south', []);
+  const h = host(t), ed = draftGateway(h, 'ed', 'pick-north');
+  const image = (value: string) => ({ value, label: `${value}.svg`, src: `data:image/svg+xml,${value}` });
+  assert.deepEqual(await ed.choices('home'), { status: 'ok', choices: { cover: [image('bank'), image('tide')], artist: [{ value: 'alex', label: 'Alex Lee' }] } });
+  assert.deepEqual(await draftGateway(h, 'ed', 'pick-south').choices('home'), { status: 'ok', choices: { cover: [], artist: [] } });
+  permit('ed', 'pick-north', 'artist:sam', "now() - interval '1 second'");
+  forbid('pick-north', 'asset:bank');
+  sql("DELETE FROM draft_grants WHERE site='pick-north' AND field='artist' AND action='read'");
+  assert.deepEqual(await ed.choices('home'), { status: 'ok', choices: { cover: [image('tide')] } });
+  // Access to images alone says nothing about a draft, hidden or absent.
+  permit('mo', 'pick-north', 'asset:tide');
+  for (const name of ['home', 'absent']) assert.deepEqual(await draftGateway(h, 'mo', 'pick-north').choices(name), denied);
+  assert.deepEqual(await ed.choices(''), { status: 'missing' });
+  sql("SELECT create_draft('pick-plain','home','{title}'::text[])");
+  allow('ed', 'pick-plain', 'home', 'read', ['title']);
+  assert.deepEqual(await draftGateway(h, 'ed', 'pick-plain').choices('home'), { status: 'ok', choices: {} });
+});
+
+test('a link to something hidden is withheld with its field, and survives other edits', { timeout: 60000 }, async t => {
+  const id = gallery('veil-north');
+  for (const action of ['read', 'save'] as const) allow('ana', 'veil-north', 'home', action, ['title', 'cover', 'artist']);
+  permit('ana', 'veil-north', 'asset:secret');
+  const h = host(t), ed = draftGateway(h, 'ed', 'veil-north'), ana = draftGateway(h, 'ana', 'veil-north');
+  const first = edit('a', 0, { ...none, cover: tide });
+  assert.deepEqual(await ed.save(first), saved(1));
+  // Ana may not see what is there, so she cannot replace it unseen, or learn what it is.
+  assert.deepEqual(await ana.read('home'), holds(1, { title: null, artist: null }));
+  assert.deepEqual(await ana.save(edit('blind', 1, { title: null, artist: null, cover: { asset: 'secret' } })), denied);
+  permit('ana', 'veil-north', 'asset:tide');
+  assert.deepEqual(await ana.save(edit('b', 1, { ...none, cover: { asset: 'secret', alt: 'Private words' } })), saved(2));
+
+  const seen = await ed.read('home');
+  assert.deepEqual(seen, holds(2, { title: null, artist: null }));
+  assert.deepEqual(Object.keys((await ed.choices('home') as any).choices), ['artist']);
+  assert.deepEqual(await ed.save(edit('c', 2, { title: 'Tides', artist: null })), saved(3));
+  assert.deepEqual(await ana.read('home'), holds(3, { title: 'Tides', artist: null, cover: { asset: 'secret', alt: 'Private words' } }));
+  // The answer to an old request must not get round this either.
+  assert.deepEqual(await ed.save(first), denied);
+  assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
+});
+
+test('a retry of a link needs the same access as the first attempt', { timeout: 60000 }, async t => {
+  gallery('again-north');
+  const ed = draftGateway(host(t), 'ed', 'again-north');
+  const first = edit('a', 0, { ...none, cover: tide });
+  assert.deepEqual(await ed.save(first), saved(1));
+  assert.deepEqual(await ed.save(edit('b', 1, { ...none, cover: { asset: 'bank', alt: 'A green bank.' } })), saved(2));
+  assert.deepEqual(await ed.save(edit('late', 1, { ...none, cover: null })), { status: 'stale' });
+  assert.deepEqual(await ed.save(first), saved(1));
+  assert.deepEqual(await ed.save({ ...first, body: { ...none, cover: { ...tide, alt: 'Other words' } } }), { status: 'mismatch' });
+  forbid('again-north', 'asset:tide');
+  assert.deepEqual(await ed.save(first), denied);
+  assert.deepEqual(await ed.read('home'), holds(2, { ...none, cover: { asset: 'bank', alt: 'A green bank.' } }));
+});
+
+test('taking an image away takes turns with a save that uses it', { timeout: 60000 }, async t => {
+  for (const [i, end] of ['COMMIT', 'ROLLBACK'].entries()) {
+    const site = `turn-north-${i}`, id = gallery(site);
+    const [saver, revoker] = [openSession(t), openSession(t)];
+    const [saverPid, revokerPid] = [await saver.ask('SELECT pg_backend_pid()'), await revoker.ask('SELECT pg_backend_pid()')];
+    const save = `SELECT save_draft('${site}','home','ed','a',0,'{"title":null,"artist":null,"cover":{"asset":"tide"}}')`;
+    const revoke = `DELETE FROM link_grants WHERE site='${site}' AND id='tide'; SELECT 'revoked'`;
+    // The save came first, so the revocation is not reported until that save has ended.
+    await saver.ask(`BEGIN; ${save}`);
+    const revoking = revoker.ask(revoke); revoking.catch(() => {});
+    await untilBlocked(revokerPid, saverPid);
+    await saver.ask("ROLLBACK; SELECT 'undone'");
+    assert.equal(await revoking, 'revoked');
+    assert.equal(await saver.ask(save), 'denied');
+    // The revocation came first, so the save waits to learn whether it stands.
+    permit('ed', site, 'asset:tide');
+    await revoker.ask(`BEGIN; ${revoke}`);
+    const saving = saver.ask(save); saving.catch(() => {});
+    await untilBlocked(saverPid, revokerPid);
+    await revoker.ask(`${end}; SELECT 'done'`);
+    assert.equal(await saving, end === 'COMMIT' ? 'denied' : '1');
+    assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), end === 'COMMIT' ? '0' : '1');
+  }
+});
+
+test('what an ID or a field links to never changes, and a grant names something real', () => {
+  gallery('fixed-north');
+  for (const change of ["UPDATE link_targets SET src='data:image/png,other'", "DELETE FROM link_targets WHERE site='fixed-north'", "UPDATE link_fields SET kind='artist'", 'DELETE FROM link_fields', 'TRUNCATE link_fields', 'TRUNCATE link_targets CASCADE']) {
+    assert.throws(() => sql(change), /cannot change/, change);
+  }
+  assert.throws(() => permit('ed', 'fixed-north', 'asset:absent'), /foreign key/);
+  assert.throws(() => permit('ed', 'fixed-north', 'artist:tide'), /foreign key/);
+  // Nothing here may be fetched from somewhere else.
+  for (const row of ["'asset','remote','r','https://example.test/x.png'", "'asset','bare','b',NULL", "'artist','face','f','data:image/png,x'", "'asset','no address','n','data:image/png,x'"]) {
+    assert.throws(() => sql(`INSERT INTO link_targets VALUES ('fixed-north',${row})`), /check constraint/, row);
+  }
+});

@@ -111,6 +111,38 @@ A read does not wait. One that began before the revocation committed may still r
 
 `granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
 
+### Linking an image or a record
+
+A field can point at something shared, such as a cover image or an artist. Changing one takes two rights: a `save` grant on the field, and a row in `link_grants` for the thing it will point at.
+
+```sql
+INSERT INTO link_fields (site, field, kind) VALUES ('north', 'cover', 'asset'), ('north', 'artist', 'artist');
+INSERT INTO link_targets (site, kind, id, label, src) VALUES
+  ('north', 'asset', 'tide', 'tide.svg', 'data:image/svg+xml,...'), ('north', 'artist', 'alex', 'Alex Lee', NULL);
+INSERT INTO link_grants (site, kind, id, actor) VALUES ('north', 'asset', 'tide', 'ed');
+SELECT choices FROM link_choices('north', 'home', 'ed');
+-- {"cover": [{"src": "data:image/svg+xml,...", "label": "tide.svg", "value": "tide"}], "artist": []}
+```
+
+| Kind | The field holds |
+| --- | --- |
+| `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea." }`. The description belongs to this draft, not to the image |
+| Any other | The ID, such as `"alex"` |
+
+`null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`.
+
+- **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is `denied`, and nothing in that save is stored.
+- **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
+- **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order.
+- **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
+- **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
+
+`link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
+
+Before you declare a link field on a site that has drafts, add a target for every ID they already hold. A draft that points at an ID with no target has that field withheld from everyone until the target and a grant exist. Setup declares nothing by itself, and an undeclared field is stored without these checks.
+
+Not built: uploads, image revisions and crops, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
+
 Not built: roles, teams, collection-wide grants, explicit restrictions, delegation from a person to an agent, and a record of who granted what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these. Until delegation exists, give an agent its own narrow rows.
 
 ## Storage contract
@@ -137,13 +169,15 @@ An edit that can be read must also survive a restart. That needs `fsync` and `sy
 
 ## Reading and saving for a signed-in actor
 
-`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)` and `save(request)`. Results match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)`, `save(request)` and `choices(draftId)`. Reads and saves match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. A read adds [`readOnly`](#what-a-read-says-about-each-field), which that contract does not have yet. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
 
 ```ts
 const drafts = draftGateway(host, session.actor, session.site);
 await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, body: { opens: '2027-02-12' } });
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
+
+`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists, `denied` when the actor can see nothing in that draft, or `missing` for an ID no draft could have. Each choice has the `value` and `label` of an admin field option, and an image also has its `src`. It is advice, like `readOnly`.
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 
@@ -153,14 +187,14 @@ The gateway gives each transaction 5 seconds. If a server stalls before committi
 
 | Result | When |
 | --- | --- |
-| `denied` | No current grant for this action, or the body changes or names a field outside the actor's grants. Hidden and absent drafts look the same. A retry is denied too, without saying whether the first attempt was stored. |
+| `denied` | No current grant for this action, the body changes or names a field outside the actor's grants, or it links to something they may not use. Hidden and absent drafts look the same. A retry is denied too, without saying whether the first attempt was stored. |
 | `missing` | No draft could have that ID, for example an empty one. An absent draft is `denied`. |
-| `invalid` | The operation ID, base revision or body cannot be stored. Decided before the database is asked. |
+| `invalid` | The operation ID, base revision or body cannot be stored, or a link has the wrong shape. |
 | `stale` | The draft moved on, or the body leaves out a field the actor can now read. Read again and reconcile. |
 | `saved`, `mismatch` | As in the storage contract. |
 | Rejected promise | Unknown outcome, including a timeout. Repeat the same save. |
 
-`invalid` covers NUL characters, broken surrogate pairs, values JSON cannot hold, nesting beyond 100 levels and operation IDs that are empty or over 200 characters. PostgreSQL would raise an error for some of these. The client would have to treat that as unknown and repeat it forever. The gateway does not check field types or required fields.
+`invalid` covers NUL characters, broken surrogate pairs, values JSON cannot hold, nesting beyond 100 levels and operation IDs that are empty or over 200 characters. PostgreSQL would raise an error for some of these. The client would have to treat that as unknown and repeat it forever. Only [links](#linking-an-image-or-a-record) have their type checked. Other field types and required fields are not.
 
 A draft with nothing saved reads as revision `0`, with `null` in each declared field the actor may read, or `{}` if there are none. Keep the text of a rejected promise on the server: a database error can quote the body.
 
@@ -210,7 +244,7 @@ When changing this code, refuse an actor without a `save` grant before locking t
 ### Still open
 
 - **Showing field access in the editor.** The admin at `0b8c42c` ignores `readOnly`. Until it follows the table above, a person could type into a locked field and be denied. If access to one field is narrowed while someone edits, it shows the whole draft as read-only until they retry.
-- **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, types or required values.
+- **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, required values, or types other than links.
 - **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`, as the [local server](../../apps/server/README.md#exhibitions) does. Rights for a whole team or collection are not decided.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The [local server](../../apps/server/README.md#how-access-is-decided) uses a login that cannot create drafts, change grants or rewrite edits, but it can still read a whole draft. Limiting it to `load_draft` and `save_draft` needs those functions to run with their owner's rights, which is not built.
