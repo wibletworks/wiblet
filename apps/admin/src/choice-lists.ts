@@ -22,6 +22,8 @@ export class ChoiceLists {
   /** The latest question for each field, and the latest one answered. */
   readonly #asked = new Map<string, number>();
   readonly #answered = new Map<string, number>();
+  /** The latest question still being asked. Whoever asked an earlier one waits for this. */
+  readonly #out = new Map<string, Promise<void>>();
   #state: ChoiceState;
   #closed = false;
 
@@ -33,7 +35,7 @@ export class ChoiceLists {
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   close(): void { this.#closed = true; }
 
-  /** Ask again, for one field or all of them. What is on screen stays until the answer. */
+  /** Ask again, for one field or all of them. What is on screen stays until the answer. Done when the newest question is, not only this one. */
   async read(fieldId?: string): Promise<void> {
     await Promise.all(this.#o.fields.filter(f => !fieldId || f.id === fieldId).map(f => this.#read(f)));
   }
@@ -41,12 +43,18 @@ export class ChoiceLists {
   recover(): void {
     for (const f of this.#o.fields) if (this.#state[f.id]!.phase === 'failed' && this.#asked.get(f.id) === this.#answered.get(f.id)) void this.#read(f);
   }
-  async #read(field: Field): Promise<void> {
+  #read(field: Field): Promise<void> {
+    const out = this.#ask(field);
+    this.#out.set(field.id, out);
+    return out;
+  }
+  async #ask(field: Field): Promise<void> {
     if (this.#closed) return;
     const turn = (this.#asked.get(field.id) ?? 0) + 1;
     this.#asked.set(field.id, turn);
     const said = await this.#o.gateway.read(field.id).catch(() => null);
-    if (this.#closed || turn !== this.#asked.get(field.id)) return;
+    if (this.#closed) return;
+    if (turn !== this.#asked.get(field.id)) return this.#out.get(field.id);
     this.#answered.set(field.id, turn);
     const usable = said && (said.status !== 'ok' || field.type !== 'image' || said.choices.every(c => c.src));
     const next: ChoiceList = !usable ? { phase: 'failed', choices: this.#state[field.id]!.choices }
