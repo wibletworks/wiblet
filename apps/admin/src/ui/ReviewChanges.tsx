@@ -200,13 +200,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
             {stale && <div className="wb-alert" role="alert"><p>{why} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></div>}
-            <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
-            {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}
             {trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
                 {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
+            {/* Last, so that Send never moves under a pointer when an answer arrives. */}
+            <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
+            {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}
           </section>
         </aside>
       </div>
