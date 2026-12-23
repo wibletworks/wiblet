@@ -86,3 +86,10 @@ test('each state is named, and an unavailable value is never explained as delete
   assert.match(say('unlisted', [], 'sea')!.text, /built-in examples.*doesn’t check/);
   assert.equal(say('denied', [], 'sea', true), null, 'someone who can’t change the field isn’t told about its list');
 });
+
+test('only a failed list is asked for again by itself', async () => {
+  const b = book(); void b.lists.read(); b.lists.recover(); assert.equal(b.asks.length, 1);
+  await b.say(0, new Error('offline')); b.lists.recover(); assert.equal(b.asks.length, 2);
+  b.lists.recover(); assert.equal(b.asks.length, 2, 'one at a time');
+  await b.say(1, ok(sea)); b.lists.recover(); assert.equal(b.asks.length, 2);
+});

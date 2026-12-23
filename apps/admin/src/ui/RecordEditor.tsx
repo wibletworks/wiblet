@@ -126,6 +126,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const servedFrom = p.served?.find(s => s.destination.id === showing);
   const source = useMemo<PreviewSource>(() => servedFrom ? { kind: 'served', destinationId: servedFrom.destination.id } : { kind: 'draft', body: state.body }, [servedFrom, state.body]);
   const ready = !['loading', 'unavailable', 'denied', 'missing'].includes(state.phase) || (state.phase === 'missing' && Object.keys(state.body).length > 0);
+  useEffect(() => { if (ready) choices?.recover(); }, [choices, ready]); // The draft opened, so the server is back.
   const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
   const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || `Untitled ${schema.label.toLowerCase()}`;
   const showSheet = view === 'sheet' || fields;
