@@ -1,6 +1,11 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
-CREATE TABLE drafts (id text PRIMARY KEY);
-CREATE TABLE edits (
+-- Apply this whole file in one transaction. It creates what is absent and never alters a table.
+DO $$ BEGIN
+  -- IF NOT EXISTS alone can still fail when two first-time setups overlap.
+  PERFORM pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
+END $$;
+CREATE TABLE IF NOT EXISTS drafts (id text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS edits (
   draft text NOT NULL REFERENCES drafts(id),
   revision bigint NOT NULL CHECK (revision > 0),
   actor text NOT NULL,
@@ -11,7 +16,7 @@ CREATE TABLE edits (
 );
 
 -- At READ COMMITTED the statement following the lock sees the previous writer's commit.
-CREATE FUNCTION save_edit(target text, editor text, attempt text, base bigint, value jsonb)
+CREATE OR REPLACE FUNCTION save_edit(target text, editor text, attempt text, base bigint, value jsonb)
 RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
   prior edits%ROWTYPE;

@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Only the synthetic Compose service. Never accept a connection string or user input.
 const project = 'wiblet-test-' + createHash('sha256').update(process.cwd()).digest('hex').slice(0, 12);
 const schema = 'trial_' + randomUUID().replaceAll('-', '');
+const setup = readFileSync(new URL('./draft.sql', import.meta.url), 'utf8');
 const composeArgs = ['compose', '-p', project, '-f', 'compose.test.yaml'];
 // PostgreSQL enforces these even if the harness dies, so no lock or transaction outlives a run.
 const limits = `-c search_path=${schema} -c statement_timeout=10s -c idle_in_transaction_session_timeout=10s`;
@@ -60,7 +61,7 @@ async function untilBlocked(waiter: string, holder: string) {
 
 before(() => {
   compose('up', '-d', '--wait', '--wait-timeout', '45');
-  sql(`CREATE SCHEMA ${schema}; ${readFileSync(new URL('./draft.sql', import.meta.url), 'utf8')}`);
+  sql(`CREATE SCHEMA ${schema}; ${setup}`);
 });
 after(() => { compose('stop', 'db'); });
 
@@ -86,6 +87,36 @@ test('a lost acknowledgement survives restart without replaying an edit', () => 
   assert.equal(sql(save), '1');
   assert.equal(sql(`SELECT save_edit('two','jo','a',0,'{}')`), '1');
   assert.equal(sql("SELECT count(*) FROM edits WHERE draft='one'"), '2');
+});
+
+test('setup can run again without losing edits', () => {
+  sql("INSERT INTO drafts(id) VALUES ('kept')");
+  const save = `SELECT save_edit('kept','jo','a',0,'{"v":1}')`;
+  assert.equal(sql(save), '1');
+  sql(setup);
+  assert.equal(sql(save), '1');
+  assert.equal(sql("SELECT revision, body FROM edits WHERE draft='kept'"), '1|{"v": 1}');
+});
+
+test('two first-time setups at once both succeed', { timeout: 40000 }, async t => {
+  const fresh = schema + '_fresh';
+  sql(`CREATE SCHEMA ${fresh}`);
+  const first = openSession(t);
+  const second = openSession(t);
+  const pid = `SET search_path TO ${fresh}; SELECT pg_backend_pid()`;
+  const firstPid = await first.ask(pid);
+  const secondPid = await second.ask(pid);
+  const begin = `BEGIN; ${setup}; SELECT 'ready'`;
+  assert.equal(await first.ask(begin), 'ready');
+  const waiting = second.ask(begin);
+  waiting.catch(() => {}); // still awaited below unless an earlier check fails
+  await untilBlocked(secondPid, firstPid);
+  assert.equal(await first.ask("COMMIT; SELECT 'committed'"), 'committed');
+  assert.equal(await waiting, 'ready');
+  assert.equal(await second.ask("COMMIT; SELECT 'committed'"), 'committed');
+  await first.finish();
+  await second.finish();
+  assert.equal(sql(`SELECT count(*) FROM ${fresh}.drafts`), '0');
 });
 
 test('a session that ends early reports its error to a late caller', { timeout: 40000 }, async t => {

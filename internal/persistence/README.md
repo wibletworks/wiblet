@@ -15,6 +15,12 @@ At READ COMMITTED, lock one existing draft before looking up an attempt. A compl
 
 The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs bound parameters, stable site-scoped draft IDs, current permissions, schema validation and migrations. Do not prune receipt rows.
 
+## Repeatable setup
+
+Apply `draft.sql` in one transaction, with `search_path` set to the schema that should hold the tables. The tests pass it through `psql -c`, which does this. With `psql -f`, add `--single-transaction`. A failure then leaves nothing half-created. Applying it again keeps existing edits and replaces `save_edit` with the version in the file. An advisory lock makes overlapping setups take turns. Without it, two first-time setups can collide even with `IF NOT EXISTS`.
+
+This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
+
 ## Two writers on one draft
 
 The race test keeps two `psql` connections open. The winner saves inside an uncommitted transaction. The loser submits the same base revision. The test continues only once `pg_blocking_pids` names the winner's backend as the one blocking the loser, and checks that another draft still saves meanwhile. After the winner commits:
