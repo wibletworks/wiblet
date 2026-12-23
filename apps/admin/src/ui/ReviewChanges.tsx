@@ -40,6 +40,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   /** A request was refused, so the list is being read again. Nothing is sent from the old one meanwhile. */
   const [rereading, setRereading] = useState(false);
   const asked = useRef(0), pressed = useRef(false);
+  /** The latest question that got a real answer, and the latest one already out when access was last refused. */
+  const answered = useRef(0), refusedAt = useRef(0);
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   /** Rows whose tick came off because the draft changed under it. */
@@ -59,12 +61,18 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const key = `${destinationId}:${recordId}`;
   const forget = () => { try { p.recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
 
-  const compare = useCallback(async () => {
+  const compare = useCallback(async (): Promise<void> => {
     const turn = ++asked.current;
     const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
-    if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
-    const theirs = pressed.current;
-    pressed.current = false; setTrying(false); setRereading(false);
+    const latest = turn === asked.current;
+    // A later question is out, so this answer is old. A denial still counts, unless a later question has been answered.
+    if (!latest && (next !== null || turn < answered.current)) return;
+    // Asked before access was refused, so it may show what they could see then. Ask afresh.
+    if (next && turn <= refusedAt.current) return compare();
+    if (next !== undefined) answered.current = turn;
+    if (next === null) refusedAt.current = asked.current;
+    const theirs = latest && pressed.current;
+    if (latest) { pressed.current = false; setTrying(false); setRereading(false); }
     if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
       return setStale(was => {
