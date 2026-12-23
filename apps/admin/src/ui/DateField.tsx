@@ -10,6 +10,8 @@ export interface DateFieldProps {
   other?: string;
   order?: 'dmy' | 'mdy';
   disabled?: boolean;
+  /** Shown and copyable, but not to be changed. What was typed before stays. */
+  readOnly?: boolean;
   describedBy?: string;
   onCommit(iso: string): void;
   /** Unfinished text from before, restored when the control is built again. */
@@ -19,7 +21,7 @@ export interface DateFieldProps {
   onLeave?(): void;
 }
 
-export function DateField({ label, labelId, value, other, order = 'dmy', disabled, describedBy, typed, onCommit, onHold, onLeave }: DateFieldProps) {
+export function DateField({ label, labelId, value, other, order = 'dmy', disabled, readOnly, describedBy, typed, onCommit, onHold, onLeave }: DateFieldProps) {
   const [text, setText] = useState<string | null>(typed ?? null);
   const [calendar, setCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -31,7 +33,7 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
   const type = (next: string | null) => { setText(next); onHold(next === formatDate(value) ? null : next); };
   const commit = (iso: string) => { type(null); if (iso !== value) onCommit(iso); };
   const finish = () => {
-    if (text === null) return;
+    if (text === null || readOnly) return;
     if (text === formatDate(value)) type(null);
     else if (parsed?.ok) commit(parsed.iso);
   };
@@ -42,7 +44,7 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
   return (
     <div className="wb-date" ref={box}>
       <input
-        ref={input} data-focus="" type="text" autoComplete="off" spellCheck={false} disabled={disabled}
+        ref={input} data-focus="" type="text" autoComplete="off" spellCheck={false} disabled={disabled} readOnly={readOnly}
         aria-labelledby={labelId} aria-invalid={problem ? true : undefined}
         aria-describedby={[hintId, describedBy].filter(Boolean).join(' ')}
         value={text ?? formatDate(value)}
@@ -54,19 +56,19 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
           if (e.key === 'Enter') {
             e.preventDefault(); setLeft(true); finish();
             requestAnimationFrame(() => input.current?.select());
-          } else if (e.key === 'ArrowDown') { e.preventDefault(); setCalendar(true); }
+          } else if (e.key === 'ArrowDown') { e.preventDefault(); if (!readOnly) setCalendar(true); }
           else if (e.key === 'Escape') {
             e.preventDefault(); e.stopPropagation();
-            if (text !== null) { type(null); requestAnimationFrame(() => input.current?.select()); } else onLeave?.();
+            if (text !== null && !readOnly) { type(null); requestAnimationFrame(() => input.current?.select()); } else onLeave?.();
           }
         }}
       />
-      <button type="button" className="wb-square" disabled={disabled} aria-label={`Choose ${label} from a calendar`}
+      <button type="button" className="wb-square" disabled={disabled || readOnly} aria-label={`Choose ${label} from a calendar`}
         aria-haspopup="dialog" aria-expanded={calendar} onClick={() => setCalendar(c => !c)}><CalendarIcon /></button>
       <p className={problem ? 'wb-hint wb-problem' : 'wb-hint'} id={hintId} role={problem ? 'alert' : undefined}>
-        {problem ? `${problem} Still ${formatDate(value) || 'empty'}.` : parsed?.ok ? `${formatDate(parsed.iso)}. Enter to use it.` : ''}
+        {problem ? `${problem} Still ${formatDate(value) || 'empty'}.` : parsed?.ok && !readOnly ? `${formatDate(parsed.iso)}. Enter to use it.` : ''}
       </p>
-      {calendar && <Calendar label={label} value={parsed?.ok ? parsed.iso : near} other={other} anchor={box}
+      {calendar && !readOnly && <Calendar label={label} value={parsed?.ok ? parsed.iso : near} other={other} anchor={box}
         onClose={() => { setCalendar(false); input.current?.focus(); }}
         onDismiss={() => setCalendar(false)}
         onPick={iso => { setCalendar(false); commit(iso); input.current?.focus(); }} />}

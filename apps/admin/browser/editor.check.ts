@@ -437,3 +437,157 @@ test('dark appearance and the sheet view', async () => {
   assert.equal(await page.locator('.wb-app').evaluate((e: Element) => getComputedStyle(e).backgroundColor), 'rgb(18, 18, 19)');
   await close();
 });
+
+const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+/** Change what Jo may do, and let the page find out as it would on its own. */
+const limit = async (page: any, limits: { hidden?: string[]; locked?: string[] }) => { await example('example/limits', { actor: 'Jo', ...limits }); await look(page); };
+const look = (page: any) => page.evaluate(() => dispatchEvent(new Event('focus')));
+const cell = (page: any, id: string) => page.locator(`[data-field="${id}"]`);
+/** Everything a person, or whoever has this tab next, could read. */
+const everything = async (page: any, frame: any) => [await page.locator('body').innerText(), await page.locator('body').innerHTML(), await frame.locator('html').innerHTML(), await page.evaluate(() => JSON.stringify({ ...sessionStorage }))].join('\n');
+const saves = (page: any) => { const sent: any[] = []; page.on('request', (r: any) => { if (r.url().endsWith('/draft/save')) sent.push(r.postDataJSON()); }); return sent; };
+
+test('narrower access shows at once: one field locks, another goes, and null is still a value', async () => {
+  const { page, frame, errors, close } = await open();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'artist', value: null });
+  await look(page);
+  await cell(page, 'artist').locator('select option:checked').getByText('Choose').waitFor({ state: 'attached' });
+  const version = await page.getByText(/^Draft r\d+$/).innerText();
+  await limit(page, { locked: ['opens'], hidden: ['summary'] });
+  await cell(page, 'summary').getByText('Not available to you').waitFor();
+  assert.ok((await page.getByText(/^Draft r\d+\. Leaves out Description/).innerText()).startsWith(version), 'the revision has not moved');
+  assert.doesNotMatch(await everything(page, frame), /Forty drawings|still being decided/);
+  assert.equal(await cell(page, 'summary').locator('textarea').count(), 0, 'not an empty box');
+  await frame.getByText('Not shown to you').waitFor();
+  await opens(page).click();
+  assert.equal(await opens(page).getAttribute('readonly'), '');
+  await page.keyboard.type('12 feb'); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown');
+  assert.equal(await opens(page).inputValue(), 'Fri 5 Feb 2027');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await page.getByRole('button', { name: /^Put back/ }).count(), 0);
+  await cell(page, 'opens').getByText('Locked').waitFor();
+  await frame.getByText('Not shown to you').click();
+  assert.equal(await page.locator('.wb-standing').count(), 0, 'nor where it stands');
+  // Null can be given a value, and the hidden field isn’t named when it goes.
+  const sent = saves(page);
+  await cell(page, 'artist').locator('select').selectOption('sam-ray');
+  await says(page, /Saved to draft/);
+  assert.equal(sent.length, 1);
+  assert.equal('summary' in sent[0].body, false);
+  assert.match((await stored()).at(-1)!.body.summary, /still being decided/, 'and it is untouched');
+  await limit(page, {});
+  await cell(page, 'summary').locator('textarea').waitFor();
+  assert.equal(await opens(page).getAttribute('readonly'), null);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('unsent text in a field that is hidden goes too, and the person is told', async () => {
+  const { page, frame, close } = await open();
+  await example('example/latency', { ms: 0 });
+  const text = cell(page, 'summary').locator('textarea');
+  await example('example/limits', { actor: 'Jo', hidden: ['summary'] });
+  await text.fill('Forty drawings, and what I added.');
+  await page.getByText(/unsaved change to Description was removed/).waitFor();
+  assert.doesNotMatch(await everything(page, frame), /Forty drawings|what I added/);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Not available to you', 'the keyboard isn’t dropped');
+  await button(page, 'OK').click();
+  assert.equal(await page.getByText(/was removed/).count(), 0);
+  await says(page, /Saved to draft/);
+  await close();
+});
+
+test('unsent work in a field that locks stays to copy, and goes only when the person says', async () => {
+  const { page, close } = await open();
+  const sent = saves(page);
+  await opens(page).fill('12 f');
+  await limit(page, { locked: ['opens'] });
+  await cell(page, 'opens').getByText(/You can’t change this now/).waitFor();
+  assert.equal(await opens(page).inputValue(), '12 f');
+  await opens(page).press('Escape'); await opens(page).focus(); await opens(page).blur();
+  assert.equal(await opens(page).inputValue(), '12 f');
+  await button(page, 'Discard my change').click();
+  assert.equal(await opens(page).inputValue(), 'Fri 5 Feb 2027');
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'opens');
+  await says(page, /Saved to draft/);
+
+  await limit(page, {});
+  await page.waitForFunction(() => !document.querySelector('[data-field=opens] input')!.hasAttribute('readonly'));
+  // The lock lands before the page knows, so the save is refused.
+  await example('example/limits', { actor: 'Jo', locked: ['opens'] });
+  await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
+  await says(page, 'Not all saved');
+  await cell(page, 'opens').getByText(/The draft has Fri 5 Feb 2027/).waitFor();
+  await limit(page, {});
+  await button(page, 'Save again').waitFor();
+  await page.waitForTimeout(700);
+  assert.equal(sent.length, 1, 'being allowed again sends nothing');
+  await button(page, 'Save again').click();
+  await says(page, /Saved to draft/);
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[1].operationId, sent[0].operationId);
+  assert.equal((await stored()).at(-1)!.body.opens, '2027-02-12');
+  await close();
+});
+
+test('a slow read can’t bring back a field that a later one hid', async () => {
+  const { page, frame, close } = await open();
+  const late: (() => Promise<void>)[] = [];
+  await page.route('**/api/draft/read', async (r: any) => { const response = await r.fetch(); late.push(() => r.fulfill({ response }).catch(() => {})); });
+  await look(page);
+  while (late.length < 1) await page.waitForTimeout(20);
+  await limit(page, { hidden: ['summary'] });
+  while (late.length < 2) await page.waitForTimeout(20);
+  await late[1]!();
+  await cell(page, 'summary').getByText('Not available to you').waitFor();
+  await late[0]!();
+  await page.waitForTimeout(200);
+  assert.doesNotMatch(await everything(page, frame), /Forty drawings/);
+  await close();
+});
+
+test('a hidden title isn’t called untitled, and hidden fields aren’t counted as different', async () => {
+  const { page, close } = await open();
+  await page.getByText('2 fields differ from Test site').waitFor();
+  await limit(page, { hidden: ['title', 'summary'] });
+  await page.getByRole('heading', { level: 1, name: 'Exhibition' }).waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /Untitled/);
+  await page.getByText('1 field differs from Test site').waitFor();
+  await close();
+});
+
+test('when the server doesn’t say what may be changed, nothing can be', async () => {
+  const { page, close } = await open();
+  await page.route('**/api/draft/read', async (r: any) => { const response = await r.fetch(), body = await response.json(); delete body.draft.readOnly; await r.fulfill({ response, json: body }); });
+  await look(page);
+  await page.getByText(/didn’t say what you may change/).waitFor();
+  assert.equal(await opens(page).getAttribute('readonly'), '');
+  await page.unroute('**/api/draft/read');
+  await button(page, 'Check again').click();
+  await says(page, /Saved to draft/);
+  assert.equal(await opens(page).getAttribute('readonly'), null);
+  await close();
+});
+
+test('the page stops showing a hidden field even if the site can’t draw it again', async () => {
+  const { page, frame, close } = await open();
+  await frame.getByText('still being decided').waitFor();
+  // Coming back to the page once is what would make a new frame grab the keyboard.
+  await opens(page).focus(); await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.tagName === 'IFRAME'); await page.waitForTimeout(200); // The frame settles its own focus too.
+  for (const how of ['hang', 'fail'] as const) {
+    await opens(page).focus();
+    await page.route('**/api/records', (r: any) => how === 'fail' ? r.abort() : undefined);
+    await limit(page, { hidden: ['summary'] });
+    await cell(page, 'summary').getByText('Not available to you').waitFor();
+    await page.waitForTimeout(200);
+    assert.doesNotMatch((await Promise.all(page.frames().map((f: any) => f.content()))).join(), /still being decided/, how);
+    assert.equal(await focused(page), 'opens');
+    await page.unroute('**/api/records');
+    await limit(page, {});
+    await cell(page, 'summary').locator('textarea').waitFor();
+    await frame.getByText('still being decided').waitFor();
+    assert.equal(await focused(page), 'opens', 'the new page doesn’t take the keyboard');
+  }
+  await close();
+});

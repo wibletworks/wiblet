@@ -77,6 +77,7 @@ export async function start(port = 4310) {
         case '/example/fault': db.failNext(body.fault); return reply({});
         case '/example/offline': db.offline = Boolean(body.on); return reply({});
         case '/example/access': db.access = body.access; return reply({});
+        case '/example/limits': db.limits.set(body.actor, { hidden: body.hidden, locked: body.locked }); return reply({});
         case '/example/latency': db.latency = Number(body.ms); return reply({});
         case '/example/edit': return reply(await edit(body.actor, body.draftId, body.fieldId, body.value, crypto.randomUUID()));
         case '/example/edits': return reply(db.edits.get(body.draftId));

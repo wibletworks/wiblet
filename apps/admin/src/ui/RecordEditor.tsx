@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
-import type { DraftSession } from '../draft-session.ts';
+import { accessOf, type DraftSession } from '../draft-session.ts';
 import { describeDraft } from '../status.ts';
 import { FieldSheet } from './FieldSheet.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
@@ -26,6 +26,10 @@ export interface RecordEditorProps {
 export function RecordEditor(p: RecordEditorProps) {
   const { session, schema, preview, recordId } = p;
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
+  // When a field goes out of sight, start the page afresh. Drawing it again can be slow or fail, and the old page would still show it.
+  const keys = Object.keys(state.saved).sort().join('\n');
+  const [sight, setSight] = useState({ keys, frame: 0 });
+  if (sight.keys !== keys) setSight({ keys, frame: sight.frame + Number(sight.keys !== '' && sight.keys.split('\n').some(k => !Object.hasOwn(state.saved, k))) });
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
   const [view, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
@@ -108,7 +112,8 @@ export function RecordEditor(p: RecordEditorProps) {
   const servedFrom = p.served?.find(s => s.destination.id === showing);
   const source = useMemo<PreviewSource>(() => servedFrom ? { kind: 'served', destinationId: servedFrom.destination.id } : { kind: 'draft', body: state.body }, [servedFrom, state.body]);
   const ready = !['loading', 'unavailable', 'denied', 'missing'].includes(state.phase) || (state.phase === 'missing' && Object.keys(state.body).length > 0);
-  const title = String(state.body[schema.titleField] ?? '') || `Untitled ${schema.label.toLowerCase()}`;
+  const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
+  const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || `Untitled ${schema.label.toLowerCase()}`;
   const showSheet = view === 'sheet' || fields;
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
@@ -127,6 +132,9 @@ export function RecordEditor(p: RecordEditorProps) {
         {status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}</div>}
       {state.lostCopy && <div className="wb-strip" role="alert"><p><strong>Some earlier work couldn’t be restored.</strong> This browser kept unsaved changes from your last visit, but the copy is damaged. Check the fields you were working on.</p>
         <button type="button" className="wb-button" onClick={() => session.dismissLostCopy()}>OK</button></div>}
+      {state.withdrawn.length > 0 && <div className="wb-strip" role="alert"><p><strong>You can no longer see {label(state.withdrawn)}.</strong> Your unsaved change to {label(state.withdrawn)} was removed from this screen.</p>
+        <button type="button" className="wb-button" onClick={() => session.dismissWithdrawn()}>OK</button></div>}
+      {state.uncleared && state.phase !== 'denied' && <div className="wb-strip" role="alert"><p><strong>Part of this draft may still be in this browser.</strong> You can no longer see all of it, but the browser didn’t let us remove its copy. Close this tab and clear its site data.</p></div>}
       {!ready ? (state.phase === 'loading' && <p className="wb-loading" role="status">Opening the draft…</p>) : (
         <div className="wb-work">
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
@@ -145,8 +153,8 @@ export function RecordEditor(p: RecordEditorProps) {
               </select>
               {view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'} <kbd className="wb-wide">P</kbd></button>}
             </div>
-            <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : unsent ? `Draft r${state.revision}, with changes that aren’t saved yet` : `Draft r${state.revision}`}</p>
-            <PreviewFrame adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
+            <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : `Draft r${state.revision}${unsent ? ', with changes that aren’t saved yet' : ''}${away.length ? `. Leaves out ${label(away)}, which you can’t see or which has no value yet` : ''}`}</p>
+            <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {

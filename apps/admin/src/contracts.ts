@@ -79,6 +79,7 @@ export interface RenderedPage {
   occurrences: Occurrence[];
 }
 export interface PageLink { path: string; label: string }
+/** A key missing from a draft’s `body` is withheld or has no value yet. Don’t render it as empty, and don’t fill it from anywhere else. */
 export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; destinationId: string }
   /** A fixed copy, or the release it was built on. */
   | { kind: 'candidate'; candidateId: string; side: 'before' | 'after' };

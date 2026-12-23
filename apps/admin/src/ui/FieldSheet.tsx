@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Body, Field, Json, PageLink, PreviewAdapter, RecordSchema, Served } from '../contracts.ts';
 import { formatDate, isDate } from '../dates.ts';
-import type { DraftSession, SessionState } from '../draft-session.ts';
+import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
 import { describeDraft } from '../status.ts';
 import { DateField } from './DateField.tsx';
@@ -48,7 +48,8 @@ export interface FieldSheetProps {
 export function FieldSheet(p: FieldSheetProps) {
   const cells: React.ReactNode[] = [];
   const shown = p.schema.fields.filter(f => !p.only || p.only.includes(f.id));
-  const open = shown.find(f => f.id === p.current);
+  // Nothing is said about a field this person can’t see, not even what is served.
+  const open = shown.find(f => f.id === p.current && accessOf(p.state, f.id) !== 'none');
   // Two dates share a row, so their detail opens under the pair.
   const paired = (f: Field, i: number) => f.type === 'date' && shown[i + 1]?.type === 'date';
   let after = -1;
@@ -65,27 +66,46 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const { session, state } = p;
   const labelId = useId(), noteId = useId();
   const value = state.body[field.id];
-  const conflict = state.conflicts[field.id];
+  const access = accessOf(state, field.id);
+  const locked = access === 'read';
+  const conflict = locked ? undefined : state.conflicts[field.id];
   const live = p.served?.[0];
   const who = state.changedBy[field.id]?.name;
   const changed = live && !same(state.body[field.id], live.body[field.id]);
-  const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? 'Not saved' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
-  const locked = state.phase === 'read-only';
+  const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? 'Not saved' : locked ? 'Locked' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
   const note = state.issues[field.id] ?? draftWarning(field, state.body, p.schema);
   const set = (v: Json) => session.edit(field.id, v);
+  const [discarded, setDiscarded] = useState(0);
+  // A lock can land while someone is in the field. If that takes their control away, stay in this field.
+  const root = useRef<HTMLElement>(null), inside = useRef(false);
+  useLayoutEffect(() => {
+    const at = document.activeElement as HTMLSelectElement | null;
+    if (inside.current && access !== 'edit' && (at === document.body || at?.disabled)) root.current?.querySelector<HTMLElement>('[data-lock]')?.focus();
+  }, [access]);
+  const watch = {
+    onFocus: () => { inside.current = true; p.onCurrent(field.id); },
+    onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target && !(e.target as HTMLSelectElement).disabled && e.target.isConnected) inside.current = false; },
+  };
+  if (access === 'none') return (
+    <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} aria-labelledby={labelId} {...watch}>
+      <header><span id={labelId}>{field.label}</span></header>
+      <p tabIndex={-1} data-focus="" data-lock="">Not available to you</p>
+      <p className="wb-note">You can’t see this field, or it has no value yet.</p>
+    </section>);
+  const mine = state.typed[field.id] ?? showValue(field, value);
   const common = {
     'data-focus': '', 'aria-labelledby': labelId, 'aria-describedby': noteId,
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); p.onLeave(field.id); } },
   };
   return (
-    <section className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} data-current={p.current === field.id ? '' : undefined}
-      aria-labelledby={labelId} onFocus={() => p.onCurrent(field.id)}>
+    <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} data-current={p.current === field.id ? '' : undefined}
+      aria-labelledby={labelId} {...watch}>
       <header><span id={labelId}>{field.label}</span>{mark && <span className="wb-mark" data-stop={conflict || state.issues[field.id] ? '' : undefined}>{mark}</span>}</header>
       {conflict
         ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
         : field.type === 'date' ? (
-          <DateField label={field.label} labelId={labelId} describedBy={noteId} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
-            disabled={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
+          <DateField key={discarded} label={field.label} labelId={labelId} describedBy={noteId} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
+            readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
         ) : field.type === 'choice' ? (
           <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
             {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? `Unknown: ${String(value)}` : 'Choose'}</option>}
@@ -98,7 +118,9 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         ) : (
           <input {...common} type="text" className={field.display === 'title' ? 'wb-title' : undefined} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
         )}
-      <p className="wb-note" id={noteId}>{note ?? field.help ?? ''}</p>
+      {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now, so your value isn’t saved: {mine}. The draft has {showValue(field, state.saved[field.id])}.</p>
+        <button type="button" className="wb-plain" onClick={() => { session.discard(field.id); setDiscarded(n => n + 1); p.onReturn(field.id); }}>Discard my change</button></div>}
+      <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
     </section>
   );
 }
@@ -174,7 +196,7 @@ function Standing({ field, ...p }: FieldSheetProps & { field: Field }) {
       {different && state.phase !== 'read-only' && !state.conflicts[field.id] && (
         <div className="wb-actions">
           {p.onReview && <button type="button" className="wb-button" data-main="" disabled={unsaved} onClick={() => p.onReview!(field.id)}>Review just this change</button>}
-          <button type="button" className="wb-plain" onClick={() => p.session.edit(field.id, first.body[field.id] ?? null)}>Put back what {first.destination.label} serves</button></div>
+          {accessOf(state, field.id) === 'edit' && <button type="button" className="wb-plain" onClick={() => p.session.edit(field.id, first.body[field.id] ?? null)}>Put back what {first.destination.label} serves</button>}</div>
       )}
     </div>
   );
