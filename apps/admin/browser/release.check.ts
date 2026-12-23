@@ -618,6 +618,19 @@ test('a refusal already on screen goes when access does', async () => {
   await close();
 });
 
+test('a copy made as access ended: the reply arrives while access is gone', async () => {
+  const { page, close } = await open();
+  const { sent, reply } = await lostWhileSending(page);
+  await nothingShown(page);
+  assert.match(await main(page), /copy was being made when access ended/, 'an open request is not hidden');
+  await page.route('**/api/release/candidate', (r: any) => r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }));
+  reply('answer');
+  await status(page, 'No access');
+  await nothingShown(page);
+  assert.equal(sent(), 1);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
