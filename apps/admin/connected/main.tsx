@@ -20,7 +20,7 @@ const lookIn = (lists: ChoiceState): Look => {
     const found = f && 'options' in f && f.options.find(o => o.value === value);
     if (found) return found;
     const name = f?.label.toLowerCase() ?? '';
-    return phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
+    return phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
   };
 };
 /** Drawn from the selected draft alone. The site’s home page names only its first exhibition, so others don’t appear there. */

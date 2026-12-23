@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { draftWarning } from '../src/ui/FieldSheet.tsx';
+import { draftWarning, showValue } from '../src/ui/FieldSheet.tsx';
 import type { RecordSchema } from '../src/index.ts';
 
 test('a date before its partner is described with that field’s own label', () => {
@@ -17,4 +17,11 @@ test('an image is worth describing only while it can be shown', () => {
   const warn = (cover: { asset: string; alt?: string } | null) => draftWarning(schema.fields[0]!, { cover }, schema);
   assert.match(warn({ asset: 'sea' })!, /Describe this image/);
   for (const quiet of [null, { asset: 'sea', alt: 'Water.' }, { asset: 'gone' }]) assert.equal(warn(quiet), null);
+});
+
+test('a choice we can’t find is never said to be empty, removed or forbidden, because we may only not know yet', () => {
+  assert.equal(showValue({ id: 'artist', label: 'Artist', type: 'choice', options: [] }, 'alex'), 'A choice we can’t show');
+  const cover = { id: 'cover', label: 'Cover image', type: 'image' as const, options: [] };
+  assert.equal(showValue(cover, { asset: 'sea', alt: 'Water.' }), 'An image we can’t show, described as “Water.”');
+  assert.match(showValue(cover, { alt: 'Water.' }), /^No image/);
 });
