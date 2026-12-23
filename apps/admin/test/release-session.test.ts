@@ -341,3 +341,15 @@ test('an older read that arrives after access ended brings nothing back', async 
   assert.equal(s.get().candidate, null);
   assert.deepEqual(s.can(), { approve: false, publish: false, check: false, rebuild: false });
 });
+
+test('a refusal that arrives as access ends shows none of the server’s reason', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  site.threads.push({ id: 'q', recordId: 'tides', fieldId: 'opens', message: 'Is the 12th a private view?' });
+  const gateway = site.as('Kit');
+  const late = await open(s.get().candidate!.id, 'Kit', undefined, { ...gateway, approve: async i => { const r = await gateway.approve(i); site.access = false; return r; }, candidate: async id => { const r = await gateway.candidate(id); return r.status === 'ok' ? { ...r, candidate: { ...r.candidate, blockers: [] } } : r; } });
+  await late.approve();
+  assert.equal(late.get().phase, 'denied');
+  assert.doesNotMatch(late.get().refusal ?? '', /private view/);
+  assert.match(late.get().refusal ?? '', /approval wasn’t recorded/i);
+});

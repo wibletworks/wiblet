@@ -96,11 +96,7 @@ export class ReleaseSession {
     if (!r || r.status === 'unknown') return this.#set({ doing: null });
     this.#forget();
     await this.refresh();
-    const where = this.#state.candidate?.destination.label ?? 'The destination';
-    this.#set({
-      doing: null, uncertain: null,
-      refusal: r.status === 'applied' ? null : uncertain.what === 'publish' ? `The copy wasn’t published. ${where} was left as it was.` : 'The approval wasn’t recorded.',
-    });
+    this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
     await this.#firstCheck();
   }
 
@@ -121,10 +117,14 @@ export class ReleaseSession {
     }
     this.#forget();
     await this.refresh();
-    this.#set({ doing: null, refusal: r.status === 'applied' ? null : r.status === 'changed' ? r.message : 'You don’t have permission to do that now.' });
+    this.#set({ doing: null, refusal: r.status === 'applied' ? null : r.status === 'changed' ? (this.#state.candidate ? r.message : this.#undone(what)) : 'You don’t have permission to do that now.' });
     if (r.status === 'applied') await this.#firstCheck();
   }
 
+  /** Says it didn’t happen without the server’s reason, which can quote a copy this person may no longer see. */
+  #undone(what: What): string {
+    return what === 'publish' ? `The copy wasn’t published. ${this.#state.candidate?.destination.label ?? 'The destination'} was left as it was.` : 'The approval wasn’t recorded.';
+  }
   #forget(): void { try { this.#o.recovery?.clear(this.#o.candidateId); } catch { /* Asking about it again is harmless. */ } }
   #kept(): ReleaseState['uncertain'] {
     try {
