@@ -248,7 +248,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
 
-`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. **That is not a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
 ### Check it against the real server
 
