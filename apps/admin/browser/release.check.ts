@@ -483,6 +483,9 @@ test('each tick that came off is named until it is dealt with, and so is a chang
   assert.doesNotMatch(await notice.innerText(), /Description/);
   await page.evaluate(() => { location.hash = '#/review/tides/closes'; });
   await page.getByText(/Closes has nothing to send/).waitFor();
+  await elsewhere('2027-05-01');
+  await page.getByRole('checkbox', { name: 'Closes' }).waitFor({ timeout: 9000 });
+  assert.equal(await page.getByText(/nothing to send/).count(), 0, 'it does now');
   await close();
 });
 
