@@ -126,8 +126,9 @@ test('disconnected work survives a reload and is sent once', async () => {
   page.on('dialog', (d: any) => d.accept());
   await page.reload();
   await says(page, 'Can’t open the draft');
+  await page.getByRole('button', { name: 'Try again' }).click(); // Still nothing there. It then asks again by itself.
+  await says(page, 'Can’t open the draft');
   await example('example/offline', { on: false });
-  await page.getByRole('button', { name: 'Try again' }).click();
   await says(page, /Saved to draft, r3/);
   assert.equal(await opens(page).inputValue(), 'Fri 12 Feb 2027');
   assert.equal((await stored()).length, 3);

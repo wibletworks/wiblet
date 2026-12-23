@@ -31,7 +31,7 @@ pnpm --filter @wiblet-internal/admin test
 | `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, after reading access again, as a new operation. Closing and reopening doesn’t | `held` if some fields can still be changed, otherwise `read-only` |
 | `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
 | `missing` | Stops sending. Keeps the unsent value on screen and on the device so it can be copied | `missing` |
-| No answer to the first read | Shows nothing and waits for `retry()`. Edits are not accepted | `unavailable` |
+| No answer to the first read | Shows nothing, and accepts no edits. `refresh()` asks again without changing the screen until there is an answer. `retry()` asks at once and says so | `unavailable` |
 
 **The integration must:**
 
@@ -115,7 +115,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **Can’t open the draft** | The server didn’t answer | Choose **Try again**. Unsent work kept in this tab comes back with the draft |
+| **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
 | **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **Two values, choose one** | You and someone else changed the same field. The draft has theirs | Choose **Use yours** or **Keep** theirs. Other fields keep saving |
