@@ -165,6 +165,42 @@ test('losing sight of the live site keeps what was ticked and written', async ()
   await close();
 });
 
+test('a copy that may have been made is looked up after a reload, not made twice', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.route('**/api/release/operation', (r: any) => r.abort());
+  await example('example/release-fault', { fault: 'lose-reply' });
+  await button(page, 'Send 1 change for approval').click();
+  await button(page, 'Find out').waitFor();
+  await page.reload();
+  await button(page, 'Find out').waitFor();
+  assert.equal(await button(page, /^Send/).count(), 0);
+  await page.unroute('**/api/release/operation');
+  await button(page, 'Find out').click();
+  await status(page, 'Waiting for approval');
+  assert.equal((await example('api/release/candidate', { candidateId: 'c-1' })).status, 'ok');
+  assert.equal((await example('api/release/candidate', { candidateId: 'c-2' })).status, 'missing');
+  await toReview(page);
+  await button(page, /^Send/).waitFor();
+  await close();
+});
+
+test('leaving while a copy is being made doesn’t pull anyone back', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.route('**/api/release/freeze', async (r: any) => { const response = await r.fetch(); await new Promise(go => setTimeout(go, 800)); await r.fulfill({ response }); });
+  const answered = page.waitForResponse('**/api/release/freeze');
+  await button(page, 'Send 1 change for approval').click();
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await answered; await page.waitForTimeout(200);
+  assert.match(page.url(), /#\/exhibitions\/tides$/);
+  await toReview(page).catch(() => {}); // The copy is found and opened from here.
+  await status(page, 'Waiting for approval');
+  await close();
+});
+
 test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
   const { page, close } = await open();
   await page.getByRole('link', { name: 'Review changes' }).first().click();
