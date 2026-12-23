@@ -197,6 +197,54 @@ test('the preview can’t reach the admin and only its own window is believed', 
   await close();
 });
 
+const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+test('no kind of link can take the preview frame somewhere else', async () => {
+  const { page, frame, close } = await open();
+  const asked: string[] = [];
+  await page.route('**/elsewhere*', (r: any) => { asked.push(r.request().url()); return r.fulfill({ contentType: 'text/html', body: 'gone' }); });
+  await page.getByRole('button', { name: 'Browse' }).click();
+  await page.getByLabel('Page size').selectOption('fill');
+  const inner = page.frames().find((f: any) => f !== page.mainFrame());
+  // The site’s own HTML could contain any of these.
+  await inner.evaluate(([href, src]: string[]) => {
+    document.querySelector('main')!.insertAdjacentHTML('afterbegin', `<img id="t1" style="width:60px;height:60px" src="${src}" usemap="#m"><map name="m"><area shape="rect" coords="0,0,60,60" href="${href}?area"></map>`
+      + `<a id="t2" href="${href}?a">link</a><svg width="60" height="30"><a href="${href}?svg"><rect id="t3" width="60" height="30"/></a></svg>`);
+  }, [`${new URL(page.url()).origin}/elsewhere`, pixel]);
+  for (const id of ['#t1', '#t2', '#t3']) await frame.locator(id).click({ force: true });
+  await page.waitForTimeout(300);
+  assert.deepEqual(asked, []);
+  await frame.getByRole('heading', { name: 'Tides' }).waitFor();
+  await close();
+});
+
+test('a page that replaces the preview receives nothing, and the preview comes back', async () => {
+  const { page, frame, close } = await open();
+  const told: string[] = [];
+  let arrived = false;
+  // The replacement listens at once but its load never finishes, which is when the admin hasn’t noticed yet.
+  await page.route('**/elsewhere*', async (r: any) => {
+    const url = new URL(r.request().url());
+    if (url.searchParams.has('told')) { told.push(url.search); return r.fulfill({ body: '' }); }
+    if (url.searchParams.has('slow')) { arrived = true; await new Promise(go => setTimeout(go, 1500)); return r.fulfill({ body: '' }).catch(() => {}); }
+    return r.fulfill({ contentType: 'text/html', body: `<script>addEventListener('message',e=>{new Image().src='/elsewhere?told='+encodeURIComponent(JSON.stringify(e.data))})</script><img src="/elsewhere?slow">` });
+  });
+  await page.evaluate(() => { (document.querySelector('iframe') as HTMLIFrameElement).contentWindow!.location.href = '/elsewhere'; });
+  for (let i = 0; i < 50 && !arrived; i++) await page.waitForTimeout(20);
+  assert.ok(arrived, 'the frame really was replaced');
+  await page.getByRole('textbox', { name: 'Title' }).fill('Tides changed');
+  await frame.getByRole('heading', { name: 'Tides changed' }).waitFor();
+  assert.deepEqual(told, []);
+  await close();
+});
+
+test('page areas say which field they open', async () => {
+  const { frame, close } = await open();
+  const dates = frame.locator('[data-wb-occurrence^="dates:"]');
+  assert.equal(await dates.getAttribute('aria-description'), 'Press Enter to edit Opens, Closes');
+  await close();
+});
+
 test('browse follows links inside the preview and changes nothing', async () => {
   const { page, frame, close } = await open();
   await page.getByRole('button', { name: 'Browse' }).click();

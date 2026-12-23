@@ -16,5 +16,6 @@ test('the frame allows one script, no network and no form posts', () => {
   assert.match(html, /default-src 'none'/);
   assert.match(html, /form-action 'none'/);
   assert.equal(html.match(/<script/g)!.length, 1);
+  assert.doesNotMatch(html, /addEventListener\(['"]message/, 'content arrives on a private channel that a replacement page never gets');
   assert.throws(() => frameDocument("x' *"));
 });

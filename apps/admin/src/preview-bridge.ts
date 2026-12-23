@@ -1,6 +1,6 @@
 /** Messages between the admin and the page it previews. The frame reports what was chosen; it never authorises a write. */
 export type ToFrame =
-  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string }
+  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** Field names by occurrence ID, for assistive technology. */ names: { [occurrence: string]: string } }
   | { type: 'mode'; mode: 'edit' | 'browse' }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean };
 export type FromFrame = { session: string; generation: number } & (
@@ -26,7 +26,9 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
 
 /** Runs inside the sandboxed frame, which has an opaque origin and no access to the admin. */
 function bridge(session: string) {
-  let generation = 0, mode = 'edit', page = '';
+  let generation = 0, mode = 'edit', page = '', names: { [id: string]: string } = {};
+  // Content only ever comes over this channel. If the frame is taken elsewhere, the channel dies with this document.
+  const { port1: port, port2: theirs } = new MessageChannel();
   let selection: { occurrences: string[]; part: string | null; label: string } = { occurrences: [], part: null, label: '' };
   const send = (m: object) => parent.postMessage({ session, generation, ...m }, '*');
   const all = () => [...document.querySelectorAll<HTMLElement>('[data-wb-occurrence]')];
@@ -38,7 +40,10 @@ function bridge(session: string) {
     document.documentElement.dataset.wbMode = mode;
     for (const e of all()) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
-      if (mode === 'edit') e.tabIndex = 0; else e.removeAttribute('tabindex');
+      if (mode === 'edit') {
+        e.tabIndex = 0;
+        e.setAttribute('aria-description', `Press Enter to edit ${names[e.dataset.wbOccurrence!] ?? 'this'}`);
+      } else { e.removeAttribute('tabindex'); e.removeAttribute('aria-description'); }
       for (const p of e.querySelectorAll<HTMLElement>('[data-wb-part]')) {
         p.toggleAttribute('data-wb-on', e.hasAttribute('data-wb-on') && p.dataset.wbPart === selection.part);
       }
@@ -53,8 +58,7 @@ function bridge(session: string) {
     tag.style.top = `${scrollY + (beside ? r.top : Math.max(0, r.top - tag.offsetHeight - 4))}px`;
   }
 
-  addEventListener('message', e => {
-    if (e.source !== parent) return;
+  port.onmessage = e => {
     const m = e.data as ToFrame;
     if (m.type === 'render') {
       const next = new DOMParser().parseFromString(m.html, 'text/html');
@@ -65,7 +69,7 @@ function bridge(session: string) {
       next.querySelectorAll('head style').forEach(n => { n.setAttribute('data-wb-site', ''); document.head.append(n); });
       document.title = next.title; document.documentElement.lang = next.documentElement.lang;
       document.body.replaceChildren(...next.body.childNodes);
-      generation = m.generation; page = m.page;
+      generation = m.generation; page = m.page; names = m.names;
       paint(); scrollTo(samePage ? x : 0, samePage ? y : 0);
       if (held) all().find(n => n.dataset.wbOccurrence === held)?.focus({ preventScroll: true });
     } else if (m.type === 'mode') { mode = m.mode; paint(); }
@@ -75,7 +79,7 @@ function bridge(session: string) {
       if (m.reveal) first?.scrollIntoView({ block: 'center' });
       if (m.focus) { first?.focus({ preventScroll: true }); if (!first) document.body.focus(); }
     }
-  });
+  };
   const pick = (target: EventTarget | null) => {
     const el = target instanceof Element ? target : null;
     const occurrence = el?.closest<HTMLElement>('[data-wb-occurrence]');
@@ -85,10 +89,10 @@ function bridge(session: string) {
     return true;
   };
   addEventListener('click', e => {
-    const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+    const link = e.target instanceof Element ? e.target.closest('a,area') : null;
     if (link || mode === 'edit') e.preventDefault();
     if (mode === 'edit') pick(e.target);
-    else if (link) send({ type: 'navigate', href: link.getAttribute('href') });
+    else if (link) send({ type: 'navigate', href: link.getAttribute('href') ?? '' });
   }, true);
   addEventListener('auxclick', e => e.preventDefault(), true);
   addEventListener('submit', e => e.preventDefault(), true);
@@ -104,16 +108,16 @@ function bridge(session: string) {
     paint();
   });
   addEventListener('load', paint, true);
-  send({ type: 'ready' });
+  parent.postMessage({ session, generation, type: 'ready' }, '*', [theirs]);
 }
 
 const marks = `#wb-tag{position:absolute;z-index:2147483647;padding:2px 7px;background:#214c91;color:#fff;font:13px/18px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
 [data-wb-mode=edit] [data-wb-occurrence]{cursor:pointer}[data-wb-mode=edit] [data-wb-occurrence]:hover{outline:1px solid #214c91;outline-offset:3px}
 [data-wb-mode=edit] [data-wb-occurrence]:focus-visible{outline:3px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff}
-[data-wb-mode=edit] [data-wb-on]{outline:2px solid #214c91;outline-offset:3px}[data-wb-mode=edit] [data-wb-part][data-wb-on]{outline:0;box-shadow:0 3px 0 #214c91}`;
+[data-wb-mode=edit] [data-wb-on]{outline:2px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff,0 0 0 6px #fff}[data-wb-mode=edit] [data-wb-part][data-wb-on]{outline:0;box-shadow:0 3px 0 #214c91}`;
 
 // Some bundlers wrap named functions in a `__name` helper, which would not exist inside the frame.
-/** An empty page that waits for renders. The site’s own scripts never run in it and it can’t load anything remote. */
+/** An empty page that waits for renders. The site’s own scripts never run in it and it can’t load anything remote. Its document never listens for window messages. */
 export function frameDocument(session: string): string {
   if (!/^[\w-]+$/.test(session)) throw new TypeError('Unexpected session format');
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'nonce-${session}'; form-action 'none'; base-uri 'none'`;
