@@ -22,6 +22,9 @@ export interface ReviewChangesProps {
   newId?: () => string;
 }
 
+/** All a notice needs once access has ended: which field, and nothing it said. */
+const named = (d: { recordId: string; fieldId: string }) => ({ recordId: d.recordId, fieldId: d.fieldId, recordTitle: '' });
+
 export function ReviewChanges(p: ReviewChangesProps) {
   const { gateway, recordId, destinationId, schema } = p;
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -35,12 +38,12 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   /** Rows whose tick came off because the draft changed under it. */
-  const [unticked, setUnticked] = useState<Difference[]>([]);
+  const [unticked, setUnticked] = useState<{ recordId: string; fieldId: string; recordTitle: string }[]>([]);
   /** Asked for on arrival, but the draft and the destination have the same value. */
   const [missing, setMissing] = useState<{ recordId: string; fieldId: string }[]>([]);
   const seen = useRef<Comparison | null>(null);
-  const now = useRef({ picks, typing });
-  now.current = { picks, typing };
+  const now = useRef({ picks, typing, unticked });
+  now.current = { picks, typing, unticked };
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
@@ -56,7 +59,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (turn !== asked.current) return; // A later question has been asked, so this answer is old.
     const theirs = pressed.current;
     pressed.current = false; setTrying(false);
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); }
     if (!next) {
       const why = next === null ? 'no-access' : 'no-answer';
       return setStale(was => was?.why === why ? { why, again: was.again + Number(theirs) } : { why, again: 0 });
@@ -65,10 +68,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const before = seen.current;
     seen.current = next;
     setMissing(was => (before ? was : initial.current).filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))));
-    if (!before) return setPicks(Object.fromEntries(initial.current.flatMap(i => {
-      const d = next.differences.find(x => keyOf(x) === keyOf(i));
-      return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
-    })));
+    if (!before) {
+      // First list, or access is back. A notice still applies only if there is something left to look at, and a field
+      // someone was told had changed waits for them to tick it.
+      const open = next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d)));
+      setUnticked(open.map(d => ({ ...named(d), recordTitle: d.recordTitle })));
+      return setPicks(Object.fromEntries(initial.current.flatMap(i => {
+        const d = next.differences.find(x => keyOf(x) === keyOf(i));
+        return d && !open.includes(d) ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
+      })));
+    }
     const carried = carry(before, next, now.current.picks ?? {}, now.current.typing);
     setPicks(carried.picks);
     if (carried.untick.length) setUnticked(u => [...u.filter(d => !carried.untick.some(x => keyOf(x) === keyOf(d))), ...carried.untick]);

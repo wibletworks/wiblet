@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { served } from '../example/fixture.ts';
 import { example, open, says, shot, visit } from './open.ts';
 
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
@@ -428,6 +429,41 @@ test('every repeated comparison says it is trying and then gives a new answer', 
   await elsewhere('2027-05-03');
   await button(page, 'Compare again').waitFor({ timeout: 9000 });
   assert.doesNotMatch(await region('alert').innerText(), /tried again/, 'and so does a new failure');
+  await close();
+});
+
+test('regaining access keeps only the draft-change notices that still apply', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
+  const box = (name: string) => page.getByRole('checkbox', { name });
+  const notice = page.getByRole('status').filter({ hasText: 'after you ticked' });
+  await box('Opens').waitFor({ timeout: 9000 });
+  assert.equal(await box('Opens').isChecked(), true);
+  await box('Description').check();
+  await page.getByLabel(/Note for the reviewer/).fill('Kept');
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'summary', value: 'Forty drawings.' });
+  await notice.getByText(/Tides: Opens/).waitFor({ timeout: 9000 });
+  await notice.getByText(/Tides: Description/).waitFor({ timeout: 9000 });
+
+  const { how, press } = await comparing(page);
+  how.denied = true;
+  await elsewhere('2027-05-01');
+  await button(page, 'Try again').waitFor({ timeout: 9000 });
+  assert.doesNotMatch(await page.getByRole('main').innerText(), /Tides|Opens|Description|2027/, 'nothing of the list is left');
+  // While they are out, the description goes back to what is served. There is nothing left to look at or tick.
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'summary', value: served.tides!.summary });
+  how.denied = false;
+  await press('Try again');
+  await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  assert.match(await notice.innerText(), /Tides: Opens/, 'still not dealt with');
+  assert.doesNotMatch(await notice.innerText(), /Description/, 'no longer different');
+  assert.equal(await box('Opens').isChecked(), false, 'a change they were told about isn’t ticked for them');
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Kept');
+  assert.equal(await holding(page), 'Choose what goes in');
+  await box('Opens').check();
+  assert.equal(await notice.count(), 0);
   await close();
 });
 
