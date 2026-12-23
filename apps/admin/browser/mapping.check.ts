@@ -158,6 +158,22 @@ for (const key of ['Enter', 'Escape']) test(`${key} in one date never pulls the 
   await close();
 });
 
+for (const width of [1440, 390]) test(`at ${width}px both dates can still be corrected when the page offers nothing, fails, or isn’t there`, async () => {
+  for (const template of ['unmarked', 'broken', 'none']) {
+    const { page, frame, field, close } = await open(template, { viewport: { width, height: 844 } });
+    if (template === 'unmarked') { await frame.getByRole('heading', { name: 'Tides' }).waitFor(); await page.getByText('Nothing on this page can be chosen. Use the fields instead.').waitFor(); }
+    if (template === 'broken') await page.getByText(/The preview couldn’t be drawn/).waitFor();
+    await shot(page, `range-${template}-${width}`);
+    const show = page.getByRole('button', { name: /Show fields/ });
+    if (!await field('Opens').isVisible()) { await show.focus(); await page.keyboard.press('Enter'); }
+    for (const [name, typed] of [['Opens', '12 feb 2027'], ['Closes', '11 apr 2027']] as const) { await field(name).focus(); await page.keyboard.type(typed); await page.keyboard.press('Enter'); }
+    await page.waitForTimeout(800);
+    const { opens, closes } = await page.evaluate(() => (window as any).drafts.current('tides').body);
+    assert.deepEqual([opens, closes], ['2027-02-12', '2027-04-11'], template);
+    await close();
+  }
+});
+
 test('nothing the test site serves carries the mapping', async () => {
   const { close } = await openExample(); // Resets the example, so its site serves its first release.
   for (const { path } of pages) {
