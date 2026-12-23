@@ -19,6 +19,10 @@ export function showValue(field: Field, value: Json | undefined): string {
 
 /** Things worth saying before anyone sends this for review. They don’t stop a draft being saved. */
 export function draftWarning(field: Field, body: Body, schema: RecordSchema): string | null {
+  if (field.type === 'image') {
+    const v = body[field.id] as { asset?: string; alt?: string } | null | undefined;
+    return v?.asset && !v.alt ? 'Describe this image for people who can’t see it.' : null;
+  }
   if (field.type !== 'date' || !field.notBefore) return null;
   const [a, b] = [body[field.notBefore], body[field.id]];
   return isDate(a) && isDate(b) && b < a ? `This is before ${schema.fields.find(f => f.id === field.notBefore)?.label ?? 'the start'}, ${formatDate(a)}.` : null;
@@ -135,12 +139,19 @@ function otherEnd(schema: RecordSchema, field: Field, body: Body): { other?: str
 function ImageValue({ field, value, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; locked: boolean; common: object; set(v: Json): void }) {
   const v = (value ?? {}) as { asset?: string; alt?: string };
   const altId = useId();
+  // A description belongs to one image. Arrowing through the list must not carry it over, or lose it.
+  const written = useRef<{ [asset: string]: string }>({});
+  const replace = (asset: string) => {
+    if (v.asset && v.alt !== undefined) written.current[v.asset] = v.alt;
+    const { alt: _, ...rest } = v, alt = written.current[asset];
+    set({ ...rest, asset, ...(alt === undefined ? {} : { alt }) });
+  };
   const chosen = field.options.find(o => o.value === v.asset);
   return (
     <div className="wb-image">
       {chosen ? <img src={chosen.src} alt="" /> : <span className="wb-noimage">No image</span>}
       <div>
-        <select {...common} disabled={locked} value={v.asset ?? ''} onChange={e => set({ ...v, asset: e.currentTarget.value })}>
+        <select {...common} disabled={locked} value={v.asset ?? ''} onChange={e => replace(e.currentTarget.value)}>
           {!chosen && <option value={v.asset ?? ''}>Choose an image</option>}
           {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
