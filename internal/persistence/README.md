@@ -13,11 +13,11 @@ With the image loaded, `node --test internal/persistence/draft.test.ts` also wor
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.
 
-The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs bound parameters, stable site-scoped draft IDs, current permissions, schema validation and migrations. Do not prune receipt rows.
+The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs stored site mapping and grants, field schema validation and migrations. Do not prune receipt rows.
 
 ## Reading a draft
 
-`SELECT * FROM read_draft('one')` returns the latest committed revision and its complete body. Check the caller may read this draft first: the function does no authorisation.
+`SELECT * FROM read_draft('one')` returns the latest committed revision and its complete body. The function does no authorisation. Outside storage tests, go through the [gateway](#reading-and-saving-for-a-signed-in-actor).
 
 | Result | Meaning |
 | --- | --- |
@@ -30,6 +30,37 @@ Revision and body come from one snapshot. A read does not wait for a writer and 
 Do not use a read to decide whether an unacknowledged save failed. The save may still be waiting to commit, or a later edit may have replaced its body as the latest. Repeat the same `save_edit` call instead: it returns the original revision or completes the save.
 
 An edit that can be read must also survive a restart. That needs `fsync` and `synchronous_commit` left `on`. The tests check those two settings, not the crash behaviour: a normal restart would keep the edit with either one off.
+
+## Reading and saving for a signed-in actor
+
+`draftGateway(host, actor, site)` in `gateway.ts` returns `read(draftId)` and `save(request)`. Results match `DraftGateway` in the admin's `contracts.ts` at `0b8c42c`, without the optional `changedBy` and `issues`. The server takes `actor` and `site` from its own session. Names inside a request are ignored.
+
+```ts
+const drafts = draftGateway(host, session.actor, session.site);
+await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, body: { opens: '2027-02-12' } });
+// { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
+```
+
+This is not yet a working permission system. The `host` must supply two parts, and only synthetic versions exist, in `draft.test.ts`:
+
+- `transact` runs the work in one `READ COMMITTED` transaction with bound values. It resolves only after `COMMIT` is confirmed.
+- `access` returns the stored draft ID for this actor, site, draft and action, or null. It runs inside that transaction and must lock what it relied on until the end, so a revocation takes effect before or after a save, never during it.
+
+Nothing reaches a draft until `access` gives its stored ID. Where grants live, how a site's draft maps to a stored ID and which database driver to use are open decisions. The test's `test_grants` table is not a proposal for them.
+
+| Result | When |
+| --- | --- |
+| `denied` | No current grant for this action. Hidden and absent drafts look the same. An exact retry is denied too, without saying whether the first attempt was stored. |
+| `missing` | Access is granted but the draft does not exist, or no draft could have that ID. |
+| `invalid` | The operation ID, base revision or body cannot be stored. Decided before the database is asked. |
+| `saved`, `stale`, `mismatch` | As in the storage contract. |
+| Rejected promise | Unknown outcome. Repeat the same save. |
+
+`invalid` covers NUL characters, broken surrogate pairs, values JSON cannot hold, nesting beyond 100 levels and operation IDs that are empty or over 200 characters. PostgreSQL would raise an error for some of these. The client would have to treat that as unknown and repeat it forever. The gateway does not check field types or required fields.
+
+A draft with nothing saved reads as revision `0` with body `{}`. Keep the text of a rejected promise on the server: a database error can quote the body.
+
+When changing the gateway, keep the access check before the receipt lookup, and never add a denied result that depends on whether the draft exists.
 
 ## Repeatable setup
 
