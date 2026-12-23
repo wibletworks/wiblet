@@ -191,7 +191,7 @@ There is no restore yet. To undo a release, correct the field and send that for 
 - `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
 - Each read and save also asks who is signed in, because another tab can change the cookie. If it is someone else, this tab closes. A save checks first and a read checks after. The cookie could still change between the check and the save, so the server’s record of who saved is the one that counts. Allow for these requests in any rate limit.
 
-Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition>:<draft>:`, so clearing one exhibition leaves the others. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it.
+Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition>:<draft>:`, so clearing one exhibition leaves the others. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it. A draft that is reopening by itself when that happens stays shut, however late the answer, and its kept work isn’t sent. Closing it or switching away stops it too, but its unsent work stays for next time. Two things hold this, and both are needed: the connection refuses every answer once it has ended, and a closed `DraftSession` ignores what it asked for.
 
 ### What a field may choose from
 
@@ -248,7 +248,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
 
-`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It covers a server with a list and one with a single draft. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
 ### Check it against the real server
 

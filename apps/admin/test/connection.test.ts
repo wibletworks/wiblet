@@ -262,3 +262,60 @@ test('once a field has had an answer, a 404 for it in any exhibition is a failur
   await assert.rejects(whole.open('e-2', 'e-2').choices.read('cover'));
   assert.deepEqual(await whole.open('e-1', 'e-1').choices.read('artist'), { status: 'unlisted' }, 'a server may have one list and not the other');
 });
+
+/** An outage, then a quiet reopen whose answer is held at one of its two steps, with an unsettled save kept in this tab. */
+async function reopening(held: 'the draft' | 'who is here') {
+  const kept = storage(), path = '/api/exhibitions/e-1/draft', posts: any[] = [];
+  const before = linked({ [`GET ${path}`]: () => ({ status: 'ok', draft }), [`POST ${path}`]: () => 503 }, kept);
+  const settle = () => new Promise(r => setTimeout(r, 5));
+  const session = (l: typeof before, due: (() => void)[] = []) => { const { gateway, recovery } = l.whole.open('e-1', 'e-1'); return new DraftSession({ draftId: 'e-1', gateway, recovery, schedule: r => { due.push(r); return () => {}; } }); };
+  const due: (() => void)[] = [], first = session(before, due);
+  await first.open(); first.edit('title', 'Unsent words'); due.at(-1)!(); await settle(); first.close();
+  assert.match(JSON.stringify([...Array(kept.length)].map((_, i) => kept.getItem(kept.key(i)!))), /Unsent words/);
+  let down = true, release = () => {}, who: unknown = here();
+  let waited = false;
+  const wait = () => waited ? undefined : new Promise<void>(r => { waited = true; release = r; }); // Once: what follows is answered at once.
+  const l = linked({
+    [`GET ${path}`]: async () => { if (down) return 503; if (held === 'the draft') await wait(); return { status: 'ok', draft }; },
+    'GET /api/auth/get-session': async () => { if (!down && held === 'who is here') await wait(); return who; },
+    [`POST ${path}`]: (c: Call) => { posts.push(c.body); return { status: 'saved', revision: 4 }; },
+    'GET /api/exhibitions': () => 401,
+  }, kept);
+  const reopened = session(l); await reopened.open();
+  assert.equal(reopened.get().phase, 'unavailable');
+  down = false; void reopened.refresh(); await settle();
+  let told = 0; reopened.subscribe(() => { told++; });
+  return { ...l, session: reopened, posts, told: () => told, become: (w: unknown) => { who = w; }, answer: async () => { release(); await settle(); await settle(); }, words: () => JSON.stringify([...Array(kept.length)].map((_, i) => kept.getItem(kept.key(i)!))) };
+}
+for (const held of ['the draft', 'who is here'] as const) {
+  test(`a draft reopening by itself, waiting for ${held}, comes back and settles what was kept`, async () => {
+    const { session, answer, posts, kept } = await reopening(held);
+    await answer();
+    assert.deepEqual([session.get().phase, session.get().body.title, posts.length, kept.length], ['saved', 'Unsent words', 1, 0]);
+  });
+  test(`a draft reopening by itself, waiting for ${held}, stays shut after sign-out`, async () => {
+    const { session, whole, answer, posts, kept, told } = await reopening(held);
+    assert.equal(whole.leave(), 'cleared'); // Before the screen has closed the session.
+    await answer();
+    assert.deepEqual([session.get().phase, session.get().body, posts, kept.length, told()], ['unavailable', {}, [], 0, 0]);
+    session.close(); await session.refresh(); session.retry();
+    assert.deepEqual([session.get().body, kept.length, told()], [{}, 0, 0]);
+  });
+  test(`a draft reopening by itself, waiting for ${held}, stays shut after it is closed, and keeps its unsent work`, async () => {
+    const { session, answer, posts, words, told } = await reopening(held);
+    const before = words();
+    session.close(); await answer(); await session.refresh(); session.retry();
+    assert.deepEqual([session.get().phase, session.get().body, posts, words(), told()], ['unavailable', {}, [], before, 0]);
+  });
+  for (const [why, who] of [['expired', null], ['changed', { user: { ...jo, id: 'u-kit' } }]] as const) test(`a draft reopening by itself, waiting for ${held}, shows nothing once the session has ${why}`, async () => {
+    const { session, answer, become, posts, ended, kept } = await reopening(held);
+    become(who); await answer();
+    assert.deepEqual([session.get().phase, session.get().body, posts, ended, kept.length], ['unavailable', {}, [], [[why, 'cleared']], 0]);
+  });
+}
+test('a 401 to any other request also shuts a draft that is reopening by itself', async () => {
+  const { session, whole, answer, posts, ended, kept } = await reopening('the draft');
+  await assert.rejects(whole.entries());
+  await answer();
+  assert.deepEqual([session.get().phase, session.get().body, posts, ended, kept.length], ['unavailable', {}, [], [['expired', 'cleared']], 0]);
+});
