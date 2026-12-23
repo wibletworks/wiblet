@@ -4,7 +4,7 @@ import { served, unfinished } from '../example/fixture.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 import { MemoryReleases } from '../example/memory-releases.ts';
 import type { RecoveryStore } from '../src/contracts.ts';
-import type { Change, ReleaseGateway } from '../src/release-contracts.ts';
+import type { Candidate, Change, ReleaseGateway } from '../src/release-contracts.ts';
 import { ReleaseSession } from '../src/release-session.ts';
 import { describeRelease } from '../src/release-status.ts';
 
@@ -97,10 +97,13 @@ test('if nobody can say whether it was published, it waits and offers nothing el
 
 test('stopping before the switch leaves the old release and says it didn’t happen', async () => {
   const { site, freeze, open } = await setup();
-  const s = await open(await freeze([date()]));
+  const gateway = site.as('Kit');
+  let sent = 0;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, activate: i => (sent++, gateway.activate(i)) });
   await s.approve();
   site.failNext('stop-before-switch');
   await s.publish();
+  assert.equal(sent, 1, 'trying again is left to a person');
   assert.match(site.visit(page)!, /5 February/);
   assert.match(s.get().refusal!, /wasn’t published/);
   assert.equal(s.can().publish, true, 'a person may choose to publish again');
@@ -222,9 +225,12 @@ test('changed review rules end an earlier approval', async () => {
 
 test('pressing publish twice publishes once', async () => {
   const { site, freeze, open } = await setup();
-  const s = await open(await freeze([date()]));
+  const gateway = site.as('Kit');
+  let sent = 0;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, activate: i => (sent++, gateway.activate(i)) });
   await s.approve();
   await Promise.all([s.publish(), s.publish()]);
+  assert.equal(sent, 1, 'the server is not what stops the second one');
   assert.equal(s.get().candidate!.activation!.generation, 2);
 });
 
@@ -247,4 +253,26 @@ test('a correction that differs from the draft leaves the draft alone and is fla
   const later = (await site.as('Jo').compare({ recordId: 'tides', destinationId: 'test' }))!;
   const opens = later.differences.find(d => d.fieldId === 'opens')!;
   assert.deepEqual([opens.live, opens.draft, opens.corrected], ['2027-02-12', '2027-02-19', { releaseId: 't-2' }]);
+});
+
+test('nothing is offered from a copy that is old, unplaceable or not theirs to publish', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  const none = { approve: false, publish: false, check: false, rebuild: false };
+  let change: (c: Candidate) => Candidate | null = c => c;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, candidate: async id => {
+    const r = await gateway.candidate(id);
+    if (r.status !== 'ok') return r;
+    const candidate = change(r.candidate);
+    if (!candidate) throw new Error('No connection');
+    return { ...r, candidate };
+  } });
+  await s.approve();
+  assert.deepEqual(s.can(), { ...none, publish: true });
+  change = () => null; await s.refresh();
+  assert.equal(s.get().fresh, false); assert.deepEqual(s.can(), none, 'the last read failed');
+  change = c => ({ ...c, serving: null }); await s.refresh();
+  assert.deepEqual(s.can(), none, 'the destination can’t be read');
+  change = c => ({ ...c, may: { ...c.may, publish: 'A publisher needs to do this.' } }); await s.refresh();
+  assert.deepEqual(s.can(), none, 'someone else publishes');
 });
