@@ -190,6 +190,24 @@ test('a failed check keeps the publish and offers only to check again', async ()
   assert.equal(s.get().candidate!.activation!.check.state, 'matched');
 });
 
+test('an interrupted check is neither a failed publish nor a success', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let up = false;
+  const copy = await freeze([date()]);
+  const s = await open(copy, 'Kit', undefined, { ...gateway, check: r => (up ? gateway.check(r) : Promise.reject(new Error('Stopped'))) });
+  await s.approve(); await s.publish();
+  assert.match(site.visit(page)!, /12 February/);
+  assert.equal(describeRelease(s.get()).short, 'Published, not checked yet');
+  assert.match(s.get().refusal!, /check didn’t finish/);
+  assert.deepEqual(s.can(), { approve: false, publish: false, check: true, rebuild: false });
+  const later = await open(copy);
+  assert.equal(describeRelease(later.get()).short, 'Published, not checked yet', 'and so it stays for the next person');
+  up = true;
+  await s.check();
+  assert.equal(describeRelease(s.get()).short, 'Published and checked');
+});
+
 test('only a blocker on what is included stops it', async () => {
   const { site, freeze, open } = await setup();
   site.threads = [{ id: 'q1', recordId: 'tides', fieldId: 'cover', message: 'Kit asked about the cover.' }];

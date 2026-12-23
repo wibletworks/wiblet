@@ -116,6 +116,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
 | **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
 | **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
+| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
 | **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
 
 There is no restore yet. To undo a release, correct the field and send that for review.
