@@ -698,6 +698,53 @@ test('after a lookup shows no copy was made nothing is sent until the list has b
   await close();
 });
 
+/** Every comparison waits for the test. What a real answer says is fixed when it was asked for, so a late one is old. */
+async function asking(page: any) {
+  const asks: ((how: 'ok' | 'denied' | 'fail') => Promise<void>)[] = [];
+  await page.route('**/api/release/compare', async (r: any) => {
+    const response = await r.fetch();
+    asks.push(async how => {
+      await (how === 'ok' ? r.fulfill({ response }) : how === 'denied' ? r.fulfill({ contentType: 'application/json', body: 'null' }) : r.abort());
+      await page.waitForTimeout(150);
+    });
+  });
+  const until = async (n: number) => { for (let i = 0; asks.length < n && i < 60; i++) await page.waitForTimeout(100); assert.equal(asks.length, n, 'comparisons asked for'); };
+  return { asks, until };
+}
+const list = (page: any) => page.getByRole('heading', { name: 'Choose what goes in' });
+/** Count copies asked for; answer each with what the server would say to someone not allowed. */
+async function refusing(page: any) {
+  const sent = { n: 0 };
+  await page.route('**/api/release/freeze', (r: any) => { sent.n++; return r.fulfill({ contentType: 'application/json', body: '{"status":"denied"}' }); });
+  return sent;
+}
+const draftMoves = async (page: any) => { await elsewhere(`2027-05-${String(++day).padStart(2, '0')}`); await page.evaluate(() => dispatchEvent(new Event('focus'))); };
+
+test('no access stays no access when the next try gets no answer', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const { how, press } = await comparing(page);
+  await endAccess(page, how);
+  how.denied = false; how.fail = true;
+  how.wait = 400;
+  await press('Try again', async () => { await page.getByText(/You can’t compare with this destination\. Comparing again/).waitFor(); });
+  how.wait = 0;
+  const first = await main(page);
+  assert.match(first, /You can’t compare with this destination/);
+  assert.match(first, /got no answer/, 'and it doesn’t claim to have been refused again');
+  await nothingShown(page);
+  await press('Try again');
+  assert.match(await main(page), /You can’t compare with this destination/);
+  assert.notEqual(await main(page), first, 'each try answers in new words');
+  how.fail = false;
+  await press('Try again');
+  await list(page).waitFor();
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 0);
+  assert.doesNotMatch(await main(page), /You can’t compare/);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
