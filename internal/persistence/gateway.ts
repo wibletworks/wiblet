@@ -61,7 +61,7 @@ export function draftGateway(host: Host, actor: string, site: string) {
 }
 
 // PostgreSQL text and jsonb hold neither NUL nor half a surrogate pair.
-const isText = (value: unknown): value is string => typeof value === 'string' && !value.includes('\0') && value.isWellFormed();
+const isText = (value: unknown): value is string => typeof value === 'string' && !/[\0\p{Surrogate}]/u.test(value);
 /** Long enough for any UUID or slug, and far below the size PostgreSQL can index. */
 const isId = (value: unknown): value is string => isText(value) && value !== '' && value.length <= 200;
 const isRevision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;

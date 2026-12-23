@@ -60,7 +60,7 @@ Nothing reaches a draft until `access` gives its stored ID. Where grants live, h
 
 A draft with nothing saved reads as revision `0` with body `{}`. Keep the text of a rejected promise on the server: a database error can quote the body.
 
-When changing the gateway, keep the access check before the receipt lookup, and never add a denied result that depends on whether the draft exists.
+When changing the gateway, keep the access check before the receipt lookup, and never add a denied result that depends on whether the draft exists. Stay within ES2023, the library level the admin compiles against.
 
 ## Repeatable setup
 
