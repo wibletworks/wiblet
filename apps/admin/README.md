@@ -174,12 +174,12 @@ There is no restore yet. To undo a release, correct the field and send that for 
 | `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
 | `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
-| `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 means this server has just the one draft above |
+| `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Later it counts as a failed read |
 | `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `missing`, not 404 |
 
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
-- **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. An operation ID in that request would remove this.
+- **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. While one is out, this tab won’t send another. An operation ID in that request would remove this.
 - **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
 - Any other status, no answer in 8 seconds, or a body that isn’t one of those shapes is an unknown outcome. A save is then repeated unchanged, never reported as failed or saved.
 - `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
@@ -198,23 +198,29 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. There is no review, publishing or served version here, because no server for them exists yet.
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
 
 ### Use it
 
-1. Open `/workbench/` and sign in. The exhibition opens with its page beside its fields.
+1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
 2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
-3. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
+4. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
+| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
+| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
+| **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
+| **Draft not found** | That exhibition isn’t there, or its address is wrong | Choose another from the left |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
 
-`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. It covers a server with a list and one with a single draft. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
 ### Check it against the real server
 
@@ -226,7 +232,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright \
   pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/real-server.ts
 ```
 
-It starts that checkout’s server and private database, signs in, fills in the exhibition, and stops both with an edit still on screen. After a restart the edit settles in the same tab, and a second sign-in reopens the draft and its page. Then it signs out. **It writes to that checkout’s synthetic exhibition**, and stops the server and database at the end. `test:browser` doesn’t run it. Stop `pnpm local` first, because both use the same database. `PORT` changes its port (4329), and `WIBLET_CHECKOUT` names another checkout to use.
+It starts that checkout’s server and private database, signs in, creates an exhibition if the server has a list and otherwise uses the one there, fills it in, and stops both with an edit still on screen. After a restart the edit settles in the same tab, and a second sign-in reopens the draft and its page. Then it signs out. **It writes to that checkout’s synthetic content**, adding an exhibition each run if there is a list, and stops the server and database at the end. `test:browser` doesn’t run it. Stop `pnpm local` first, because both use the same database. `PORT` changes its port (4329), and `WIBLET_CHECKOUT` names another checkout to use.
 
 It fails without the fixture instead of creating one. If sign-in says there were too many tries, wait ten seconds and run it again.
 
