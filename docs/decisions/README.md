@@ -1,6 +1,6 @@
 # G0 · Decisions before implementation
 
-All items are open. Use the same [gallery workflow](../../README.md) for every option. [Gate requirements](../roadmap.md) take precedence over this checklist.
+Read the [accepted direction](direction.md) first. The [initial G0 experiments](G0.md) are evidence, not final recommendations. Implementation checks remain open. Use the same [gallery workflow](../../README.md) for every option. [Gate requirements](../roadmap.md) take precedence over this checklist.
 
 | ID | Question | Evidence to bring back |
 | --- | --- | --- |

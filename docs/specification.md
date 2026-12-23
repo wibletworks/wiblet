@@ -1,14 +1,58 @@
 # Wiblet · Product specification
 
-**v0.3 · 22/12/2026 · Draft for product review**
+**v0.4 · 23/12/2026 · G0 design baseline.** No application, licence grant or release approval. See the [delivery plan](roadmap.md) for scope and [evidence register](decisions/README.md) for outstanding proof.
 
 A team can design a completely custom website, keep it up to date together and release exactly what they reviewed. An editor can do that work in the admin. An authorised external agent can do the same work through documented interfaces. Neither needs to change the CMS to add a new kind of site.
 
-**How to read this draft.** Section 1 records the agreed direction. Sections 2–10 propose the behaviour and checks that would satisfy it. Section 11 gives the decision process. Section 12 is the revised delivery plan and controls scope if an earlier section describes a later feature. [Appendix A](plugins/posthog.md) describes the reference integration. Nothing here claims implementation, release approval or a live integration.
+## How to use this specification
 
-**v0.3 decision record · 22/12/2026.** P9–P12 are confirmed product requirements. The mechanisms and checks below are proposals for meeting them. The licence and any hosting offer remain open. This is not a public release.
+Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. Confirmed decisions in the linked chapters extend those requirements. They take precedence over suggested tools, examples and earlier experiments. The [roadmap](roadmap.md) controls **when** a requirement must be demonstrated. A proposed test is not a pass. The numbered product sections below describe workflows; chapter numbers refer to the separate architecture series.
 
-**Delivery baseline.** The first task is G0, a decision and usability check. G1 tests release integrity, simultaneous editing and recovery. One shared draft space feeds separately deployed front ends. Forms replace testimonials as the first plugin. Advanced analytics no longer gates the first site. These choices are the planning baseline, subject to G0 evidence. P1–P8 carry forward unchanged.
+**First workflow.** From an empty installation, import a separately supplied gallery project. Two editors work in Main. Correct only the live opening date. Show the excluded cover and copy, obtain a human’s approval, then publish the exact candidate to an isolated Test destination. Check the page and listing with management stopped. A newer draft must survive rollback.
+
+**Vocabulary.** Main is a workspace. A draft is editable. A candidate is frozen. A stage is a destination, such as Test or Production. A release is activated there. Live describes what is currently served, not another workspace. Activation and verification are separate facts.
+
+## Architecture index
+
+[System overview](architecture.md) · [Reference integration](plugins/posthog.md) · [Plugin scenarios](plugins/plugin-scenarios.md)
+
+| Chapter | What it protects |
+| --- | --- |
+| [01 · Core, storage and runtime schemas](architecture/01-core.md) | Keep field identity stable through schema changes. |
+| [02 · Plugins and the developer kit](architecture/02-plugins.md) | Give extensions public contracts, not ambient authority. |
+| [03 · Plugins extending plugins](architecture/03-composition.md) | Resolve contributions and conflicts explicitly. |
+| [04 · Site design and shell templates](architecture/04-site-design.md) | Own layout and shared shells in site code. |
+| [05 · A component library for each site](architecture/05-components.md) | Reuse components without giving up bespoke markup. |
+| [06 · Frontends and live pages](architecture/06-rendering.md) | Render one reviewed projection; hydrate only where needed. |
+| [07 · Bridge and automatic placement](architecture/07-bridge.md) | Expose narrow public actions only when required. |
+| [08 · Publishing, version history and stages](architecture/08-publishing.md) | Freeze before approval and reconcile uncertain activation. |
+| [09 · Workspaces](architecture/09-workspaces.md) | Share Main by default; isolate optional histories. |
+| [10 · Collaboration and assigned comments](architecture/10-collaboration.md) | Merge text without silently overwriting structured conflicts. |
+| [11 · Media and asset management](architecture/11-media.md) | Version originals and control each placement independently. |
+| [12 · SEO and discoverability](architecture/12-seo.md) | Check the actual HTML, links and metadata served. |
+| [13 · Operating Wiblet through the API, CLI and MCP](architecture/13-operations.md) | Apply the same checks to humans and external agents. |
+| [14 · Shared services and providers](architecture/14-services.md) | Bind consumers to approved providers by stage. |
+| [15 · Shared SDK library and reference](architecture/15-sdk-library.md) | Expose versioned contracts without importing core internals. |
+| [16 · Identity, permissions and delegation](architecture/16-identity.md) | Recheck authority at the point an action takes effect. |
+| [17 · Shared contacts](architecture/17-contacts.md) | Keep contacts optional; a shared inbox is not identity. |
+| [18 · Events, automations and workflows](architecture/18-automations.md) | Record intent and reconcile uncertain external effects. |
+| [19 · Notifications and activity](architecture/19-notifications.md) | Make attention actionable without requiring email. |
+| [20 · Plugin distribution, ownership and updates](architecture/20-distribution.md) | Pin dependencies and prove offline transfer rights. |
+| [20A · The installation manual](architecture/20a-installation-docs.md) | Ship guides matching the installed site and permissions. |
+| [21. Who owns the site source?](architecture/21-source.md) | Separate source ownership from publication rights. |
+| [21a · Wiblet CLI: building and operating a site](architecture/21a-developer-cli.md) | Develop against fixtures without cloning the platform. |
+| [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
+| [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
+| [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
+| [25 · Wiblet technology stack](architecture/25-technology-stack.md) | React/TypeScript first, HTML supported, renderer open. |
+| [26 · Repository structure and packages](architecture/26-repository.md) | Keep only necessary packages and services on the default path. |
+| [27 · Data architecture and migrations](architecture/27-data.md) | Roll back public output without rewinding business records. |
+| [28 · Search, indexing and discovery](architecture/28-search.md) | Keep published indexes release-specific and private results scoped. |
+| [29 · Observability, logging and diagnostics](architecture/29-observability.md) | Assign incidents and surface unknown delivery outcomes. |
+| [30 · Updates, upgrades and compatibility](architecture/30-updates.md) | Prepare plans without silently installing or republishing. |
+| [31 · Backups, recovery and portability](architecture/31-recovery.md) | Recover independently; distinguish restore, transfer and reuse. |
+| [32 · Testing, quality assurance and releases](architecture/32-quality.md) | Bind quality evidence to the actual release and destination. |
+| [33 · Licensing and commercial boundaries](architecture/33-licensing.md) | Clear each distributed artefact and its dependencies separately. |
 
 **Who this is for.** A small team where editors maintain content, designers review presentation, developers own templates and a publisher answers for what visitors see. The first measures of success are whether an editor can tell draft from live, whether a reviewed change reaches visitors intact and whether the team can recover without a developer repairing data. Capture current task times, errors and dependence on developer help before claiming an improvement.
 
@@ -27,7 +71,7 @@ A team can design a completely custom website, keep it up to date together and r
 | P9 | Open source, with optional commercial hosting later | A self-hosted installation works without a vendor account or managed control plane. Hosting is a possible service, not a prerequisite. |
 | P10 | Administrators can model content without code | Authorised users create collections, fields and relationships in the admin. This does not introduce a visual page builder. |
 | P11 | Full site portability | Moving hosts must preserve site behaviour, data and the dependency chain, including plugins. A content-only export does not qualify. |
-| P12 | Themes, templates and plugins can extend each other | Make their contributions composable through public contracts. Keep dependencies visible and testable. |
+| P12 | Bespoke pages, shared designs, templates and plugins can work together | Make their contributions composable through public contracts. Keep dependencies visible and testable. |
 
 A marketplace, shared multi-tenant hosting, a particular cloud vendor and a built-in commerce system are outside the initial commitment. The platform can support a blog without making every website a blog.
 
@@ -36,7 +80,7 @@ A marketplace, shared multi-tenant hosting, a particular cloud vendor and a buil
 Use a fictional gallery as the neutral fixture. Its exhibitions have their own pages. Its artists appear on several pages. The public opening date matters, so a partial release would cause real confusion.
 
 1. **Create.** An editor chooses New page → Exhibition, adds a title, opening date and image, then links an artist. The editor sees the proposed public URL and a preview before publishing.
-2. **Work together.** A colleague edits the same paragraph while the first editor changes the image. A reviewer pins “Can we keep the whole artwork visible on mobile?” to the image in the phone preview.
+2. **Work together.** A colleague edits the same paragraph while the first editor changes the image. In the later visual review workflow, a reviewer pins “Can we keep the whole artwork visible on mobile?” to the image in the phone preview.
 3. **Change the design.** Try a focal point on this use of the image. If the request genuinely needs different markup, the reviewer can ask their external coding agent to prepare a scoped template change. Show the shared template's other uses before touching it. Compare private previews without altering unrelated exhibitions. The agent-assisted design path is a later workflow, not a G1 dependency.
 
 4. **Review.** The team checks the chosen treatment, checks the mobile view and approves a named candidate. A later tweak to the opening date remains a draft until someone includes it in a new review.
@@ -56,7 +100,9 @@ Use a fictional gallery as the neutral fixture. Its exhibitions have their own p
 | Asset | Original, revisions, derivatives, focal point and descriptive metadata | Show where it is used before replacement or deletion. Allow contextual alt text and decorative use. |
 | Globals and navigation | Reusable values, menus, ordering and links | Show all affected pages before changing shared content. Track links by ID where possible. |
 
-**One owner for each value.** A standalone page or a routed collection entry is the canonical record, never both for the same route. It owns the title, slug, SEO overrides, publication history and template binding. A route maps to its stable ID. A collection defines shared field constraints; a template declares the compatible fields it consumes. Refer to fields by stable ID, not display name. Renaming a label preserves values; incompatible type changes require migration. A linked artist is an independent record, pinned by revision at review.
+**Editability belongs to the element, not the page.** A bespoke page can use [managed or source media](architecture/11-media.md) without a reusable template, CMS-authored body fields or browser hydration. A developer may expose individual text or image controls while leaving the rest in code. Referencing a managed asset never grants permission to replace it or edit its placement. The same controls, permissions and history apply through the admin, API and MCP. Adding controls later preserves the page ID, route and history.
+
+**One owner for each value.** A standalone page or a routed collection entry is the canonical record, never both for the same route. It owns the title, slug, SEO overrides, publication history and rendering binding (bespoke design or reusable template). A route maps to its stable ID. A collection defines shared field constraints; a template declares the compatible fields it consumes. Refer to fields by stable ID, not display name. Renaming a label preserves values; incompatible type changes require migration. A linked artist is an independent record, pinned by revision at review.
 
 **Presentation and URLs.** Store a crop on the image placement, not the shared original. A template variant is an owned, named renderer for a compatible schema; an experiment arm merely selects a variant. Record owner, usage and retirement path. A redirect is a versioned source path, destination and status with collision and loop checks. Reserve locale in route identity; defer multilingual editing.
 
@@ -70,7 +116,7 @@ Use one versioned schema registry. Each definition records its stable ID and own
 
 ## 4. The admin experience
 
-Use **Draft, Review, Live and History** for everyday navigation. Show the target stage and public URL on consequential actions. Keep branch names and manifest details in a technical view. Designers can compare previews, annotate changes and request a revision without source access.
+Open pages in Preview and collection records in Fields. Follow the [admin contract](architecture/24-admin.md) for selection, recovery and narrow screens. Distinguish **Draft, Review, Live and History**. Show the target stage and public URL on consequential actions. Keep branch names and manifest details in a technical view. Designers can compare previews, annotate changes and request a revision without source access.
 
 The editor should always be able to answer: **Where am I? Is my work saved? Who can see it? What will this action change?**
 
@@ -84,7 +130,7 @@ The editor should always be able to answer: **Where am I? Is my work saved? Who 
 
 ## 5. Real-time collaboration
 
-Everyone with access joins the same working draft automatically. Key editing sessions by site, resource and working draft. Previewing a stage does not create a separate writable copy. Scope review threads to the candidate and target, and check access on every subscription. Opening a historical revision is read-only unless the user creates a new draft from it.
+Authorised collaborators share Main by default. Within a [workspace](architecture/09-workspaces.md) join only its authorised draft. Scope editing by installation, site, workspace, document and epoch. Previewing a stage does not create a separate writable copy. Scope review threads to the candidate and target, and check access on every subscription. Opening a historical revision is read-only unless the user creates a new draft from it.
 
 | Situation | Expected result |
 |---|---|
@@ -104,7 +150,9 @@ Offer the same collaboration controls to plugin editors. Treat presence as tempo
 - **Conflicted:** show both versions, their origin and accessible actions to resolve. Block candidate creation while conflicts remain. A stale agent write returns the current revision and a safe retry path, never an automatic overwrite.
 - **Frozen:** take a consistent cut of acknowledged revisions, surface outstanding writers and exclude unacknowledged input. A later acknowledged change appears as “Newer draft” without changing the candidate. Never infer approval from a save.
 
-Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. Start with field-level review; follow mode, personal undo across merged changes, spatial pins and extensive offline recovery remain product targets after the basic contract works.
+Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. G1 tests safe scalar undo and two-editor recovery in Main. Before enabling merged-text undo prove it preserves other authors’ work. Field threads and assignments follow G1; visual pins, following and extended offline recovery come later. See the [collaboration contract](architecture/10-collaboration.md).
+
+**Assignment modes:** Suggest replies only. Propose (default) records an isolated changeset for human review, without draft-write permission. Edit explicitly allows scoped, reversible draft writes. Initially both write paths exclude collaborative rich text. No assignment grants approval or publication. G1 tests an explicitly scoped scalar update, not the assignment workflow.
 
 ## 6. Version control, stages and delivery
 
@@ -113,13 +161,13 @@ Test two divergent clients reconnecting before and after acknowledgement. Provid
 | Record | Purpose | Recovery |
 |---|---|---|
 | Working draft | Autosaved changes, actor history and named checkpoints | Restore a field or document as a new change. Compare and merge alternatives. |
-| Source revision | Git-backed templates, styles, schemas and plugin code | Review the diff and identify the exact built artefact. |
+| [Source revision](architecture/21-source.md) | Git-backed templates, styles, schemas and plugin code, with owner-selected hosting | Review the diff and identify the exact built artefact. |
 | Release | Immutable manifest of source build, content, media, routes, redirects, SEO, plugin versions and publishable settings | Preview, compare and reactivate a compatible release. Retain its dependencies. |
 | Operational data | Submissions, orders, accounts, audit records, credentials and third-party actions | Separate backup and recovery. Never rewind these by changing the website release. |
 
 ### One authoring space, multiple delivery stages
 
-A stage binds a domain, front-end build, immutable published snapshot, public configuration, access policy and references to its own secrets and integration destinations. Dev, test and production can show different versions simultaneously. Use one authoring history per site initially. No independent writable content databases or arbitrary cross-stage merges. A production correction starts from recorded revisions, not a direct edit to live storage. If there is newer work, compare it explicitly; never silently include it in the correction.
+A stage binds a domain, front-end build, immutable published snapshot, public configuration, access policy and references to its own secrets and integration destinations. Dev, test and production can show different versions simultaneously. Use one authoring history per site in G1. Support optional independent editable histories later, with explicit conflict resolution. No independent writable content databases or arbitrary cross-stage merges. A production correction starts from recorded revisions, not a direct edit to live storage. If there is newer work, compare it explicitly; never silently include it in the correction.
 
 Private stages require authentication on every entry point and deny indexing. Use sandbox providers. The site's CI builds code and reports an immutable artefact ID. The platform binds the artefact to a preview, enforces access, records health and expires temporary bindings. No automatic branch hosting assumed.
 
@@ -145,6 +193,8 @@ A person or agent with equivalent authority must be able to accomplish the same 
 
 ### Initial authority matrix
 
+See the [identity and permissions proposal](architecture/16-identity.md) for role presets, delegation, public accounts and recovery. The matrix below covers the first test.
+
 All grants are scoped to site, resource, operation and destination. Default deny. Deny unauthorised related records, fields, media, subscriptions and indirect writes as well as direct requests.
 
 | Principal | Permitted in the first test | Denied by default |
@@ -155,17 +205,19 @@ All grants are scoped to site, resource, operation and destination. Default deny
 | External agent | Only the intersection of explicit token scopes and the delegator's current grants | Publishing, self-escalation, approving its own or its delegator's work |
 | Plugin service | Named events and data required by its service identity | Impersonation, ambient administration and unrelated secrets |
 
-People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. An agent counts as its delegator for separation of duties. Record both identities. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
+People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. For agent changes, count the agent, delegator, author of the accepted brief, assigner and human applier as contributors for independent review. Record each identity. A passive mention or comment alone does not count. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
 
-**Operation contract.** Define each operation once with its stable name, version, input and result schemas, required permission, stage scope, side effects, retry rules and error codes. Expose through the admin, HTTP API and Model Context Protocol (MCP), with a typed SDK and scriptable CLI. Search capabilities first, load exact schemas on demand, then execute. Include plugin operations, documentation and event subscriptions.
+**Operation contract.** See the [API, CLI and MCP design proposal](architecture/13-operations.md). Define each operation once with its stable name, version, input and result schemas, required permission, stage scope, side effects, retry rules and error codes. Expose through the admin, HTTP API and Model Context Protocol (MCP), with a typed SDK and scriptable CLI. Search capabilities first, load exact schemas on demand, then execute. Include plugin operations, documentation and event subscriptions. See [events and automations](architecture/18-automations.md) and [notifications and activity](architecture/19-notifications.md) for proposed workflows.
 
 **Write contract.** Require an explicit target, expected revision for conflicting writes and a stable request key for retryable actions. Offer previews of consequential changes. Return what changed, the resulting revision, warnings and a way to verify the outcome. Long tasks report progress and a durable job ID. Audit actor, delegated identity, stage, approvals and result without logging secrets. Revocation applies to new calls and ongoing sessions.
 
 **Example: “Redesign this page.”** The agent reads the page contract, design tokens, comments, current render and template usage. Using external source tools, it prepares a scoped change in a branch, runs mobile, accessibility, performance and SEO checks, and links the preview and diff back to the review. Source access and release authority are separate. No CMS shell or embedded model is needed.
 
-**Developer path.** Provide a neutral starter, local preview, scaffolds for templates and plugins, schema inspection, test fixtures, compatibility checks, stage comparison, deployment and recovery commands. Support structured output, stable exit codes and actionable errors. Verify that a fresh agent can complete a feature using only public documentation and scoped access.
+**Developer path.** Provide a separately requested neutral starter outside the bare installation, local preview, scaffolds for templates and plugins, schema inspection, test fixtures, compatibility checks, stage comparison, deployment and recovery commands. Support structured output, stable exit codes and actionable errors. Verify that a fresh agent can complete a feature using only public documentation and scoped access.
 
 ## 8. Plugin contract
+
+See the [distribution and updates proposal](architecture/20-distribution.md) for local packages, adoption, review, recovery and commercial handover. A public marketplace is not required.
 
 The core owns shared rules. Plugins own specialist behaviour. A plugin can contribute a field or a complete application. First-party plugins use the same documented contracts as everyone else.
 
@@ -179,7 +231,9 @@ The core owns shared rules. Plugins own specialist behaviour. A plugin can contr
 
 ### Composing a site
 
-A theme supplies design tokens, components and template defaults. A template describes and renders a page. A plugin adds behaviour and may also ship templates, fields and components. A site may combine all three or use standalone templates. For example, a forms plugin supplies a form and a default contact template. A theme can replace its presentation, and a site template can embed the same form without copying its submission logic.
+Wiblet manages sites and content. It does not assemble layouts. A developer, designer or external agent can contribute a single bespoke page to an existing site without installing or replacing a theme, registering a reusable template or changing other pages. Alternatively an editor can create a page from a reusable template. Both use the same page identity, content controls, SEO, preview, history and publishing rules. The rendering binding can point to a page-specific design or a reusable template.
+
+A theme, where used, is an optional bundle of design defaults. It does not own routes, content or plugin data. Either kind of page can use shared shells, globals, components and plugin capabilities independently. A forms plugin can supply the submission logic while a designer writes a completely bespoke enquiry page. See [managed page delivery](architecture/06-rendering.md).
 
 Use a shared manifest format with stable names, provided capabilities, required and optional dependencies, compatible versions, target runtimes, configuration and permissions. Resolve exact versions into a release lockfile. Prefer explicit site overrides over theme defaults over provider defaults. Reject ambiguous overrides, unsatisfied requirements and hard dependency cycles before activation. Optional integrations should disappear cleanly. A theme change cannot delete plugin data or bypass permissions. A plugin may target a theme slot through a capability, without making the theme and plugin require each other to load.
 
@@ -189,11 +243,11 @@ Use a shared manifest format with stable names, provided capabilities, required 
 
 **Cross-plugin example:** A forms plugin emits a versioned acceptance event with an occurrence ID and approved metadata. An analytics plugin maps it to a goal without reading the submission or importing the forms plugin. A retry uses the same ID. Slow consumers cannot block form acceptance. Detect incompatible payloads and let operators inspect sanitised failures.
 
-Start with reviewed, trusted code packages. A permissions manifest is not a sandbox. Do not allow arbitrary uploaded code to execute with server privileges. Reject incompatible runtime targets and keep private provider access out of client bundles. If PostHog requires a private exception, document the missing general capability before changing core.
+Start with isolated, reviewed packages. Defer trusted backend execution until independent controls are proven. A permissions manifest is not a sandbox. Do not allow arbitrary uploaded code to execute with server privileges. Reject incompatible runtime targets and keep private provider access out of client bundles. If PostHog requires a private exception, document the missing general capability before changing core.
 
 ## 9. Search, accessibility and performance
 
-**Authoring.** Offer inherited metadata with visible overrides, canonical URLs, search and social previews, structured data, image descriptions, indexing controls and redirects. Explain why a field matters. Support localised alternates where configured. Never promise search rankings.
+**Authoring.** Follow the [SEO and discoverability contract](architecture/12-seo.md). Offer inherited metadata with visible overrides, canonical URLs, search and social previews, structured data, image descriptions, indexing controls and redirects. Explain why a field matters. Support localised alternates where configured. Never promise search rankings.
 
 **Rendering.** Return meaningful semantic HTML, real links, correct language and HTTP status, useful headings, canonical metadata and valid structured data without waiting for client scripts. Generate sitemaps from public routes only. Keep crawler and visitor content consistent. Use responsive images with dimensions, efficient fonts and progressive enhancement. Load interactive code only where required.
 
@@ -205,7 +259,7 @@ Start with reviewed, trusted code packages. A permissions manifest is not a sand
 
 ## 10. Documentation and definition of done
 
-Keep documentation beside the implementation and version it with the release. Link the admin to the right guide for the installed version. Index plugin docs for people and external agents. Generate factual reference from schemas; write workflows and explanations by hand.
+Provide one [living installation manual](architecture/20a-installation-docs.md) for users, developers and external agents. Ship core documentation locally and integrate package and site guides for the versions actually in use. Keep documentation beside the implementation and version it with the release. Link the admin to the right guide for the installed version. Index plugin docs for people and external agents. Generate factual reference from schemas; write workflows and explanations by hand.
 
 | Audience | Required alongside a feature | Verification |
 |---|---|---|
@@ -213,24 +267,24 @@ Keep documentation beside the implementation and version it with the release. Li
 | Developers and agents | Working example, operation and event contracts, extension points, compatibility and migration notes | Run the example from a clean starter. Check the documented API, CLI and MCP results. |
 | Maintainers | Decision rationale, observable failure states, diagnostics, rollback and release notes | Rehearse the most harmful plausible failure and record the recovery evidence. |
 
-**Evidence by gate.** Keep feature guides and generated reference current in the same change. Through G2, collect broad evidence once per gate and rerun affected checks on changes. After G2 apply the full checklist per feature. Documentation is never a catch-up phase.
+**Evidence by gate.** Follow the [atomic commit and documentation rules](../CONTRIBUTING.md). Every change includes its documentation and affected tests in the same commit from day one, including internal tooling and maintenance. Through G2, collect broad evidence once per gate and rerun affected checks on changes. After G2 apply the full checklist per feature. Documentation is never a catch-up phase.
 
 **Applicable checks:** verify the human workflow, accessible interaction states, allowed and denied agent paths, concurrent edits, revision history, relevant stage isolation and failure recovery. Run examples and link checks. Review the UI and documentation in the same change. Record any genuinely inapplicable check with a reason. Missing relevant documentation means unfinished work.
 
 ## 11. Technical direction and decisions still open
 
-These are recommendations for experiments, not selected dependencies or approved infrastructure.
+PostgreSQL, local files by default, optional S3-compatible storage and React/TypeScript-first authoring alongside HTML are settled constraints. The remaining tools are candidates, not approved infrastructure.
 
 | Decision | Starting recommendation | Evidence needed before commitment |
 |---|---|---|
-| Management | Single site per install; TypeScript, React admin, Node API and PostgreSQL in containers | Clean install, backup/restore, permission boundaries, plugin migrations and upgrade rehearsal |
-| Public delivery | Test a Cloudflare Worker with static assets and versioned R2 snapshots behind a portable interface | Cold latency, cache freshness, rollback and uncached reads with management stopped. Avoid relying on eventually consistent values for an immediate cutover. |
+| [Management](architecture/22-installation.md) | Single site per install; TypeScript, React admin, Node API and PostgreSQL in containers | Clean install, backup/restore, permission boundaries, plugin migrations and upgrade rehearsal |
+| Public delivery | Serve immutable files locally first; optional edge adapters must meet the same contract | Cold latency, cache freshness, rollback and uncached reads with management stopped. Avoid relying on eventually consistent values for an immediate cutover. |
 | Renderer | Compare a lightweight HTML-first starter such as Astro against the needs of custom front ends | Same content contract works for preview, static output and a dynamic route without locking users to a framework |
 | Collaboration | WebSockets for presence, a collaborative text model such as Yjs for rich text, revision checks for single-value settings | Reconnect after divergent edits, personal undo, revoked permissions, document growth and recovery |
-| Plugin trust | Reviewed packages first; isolate untrusted extensions before opening distribution | Demonstrate failure containment, scoped data access and clean removal |
+| Plugin trust | Isolate executable plugins by default; never fall back to in-process loading | Demonstrate failure containment, scoped data access and clean removal |
 | Release policy | Private previews and explicit production promotion by default | Decide who approves, retention windows, emergency rollback authority and recovery objectives before production |
 
-Defer hosted multi-tenancy, a plugin marketplace, additional hosting adapters and full static export until there is a specific user need. Keep the content delivery contract independent of those choices.
+Defer hosted multi-tenancy, a plugin marketplace, additional hosting adapters and additional export adapters until there is a specific user need. Keep the content delivery contract independent of those choices.
 
 ### Portability contract
 
@@ -247,7 +301,7 @@ Name owners for access, incident response, provider failures and rollback. Requi
 
 ## 12. [Delivery plan](roadmap.md)
 
-Start with [G0](decisions/README.md).
+Start with [G0](decisions/README.md). G1A editing and G1B publishing share one exit decision. A successful editing demonstration alone cannot pass G1.
 
 ## Review references
 
