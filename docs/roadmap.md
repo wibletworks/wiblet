@@ -4,9 +4,14 @@
 
 Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
 
-**G1A started 23/12/2026. G0 evidence remains open.** The owner approved overlapping local implementation with discovery. This supersedes the sequencing below, not the acceptance criteria. Review working software after one working day of foundation work; no additional spend. Stop for review at that limit or sooner for safety, scope or cost concerns. Missing evidence blocks acceptance of the affected work. G1B is not authorised.
+**All of G1 is authorised for local implementation, 23/12/2026. G0 evidence remains open.** The owner approved G1A, then G1B, to overlap with discovery. This supersedes the sequencing below, not the acceptance criteria.
 
- The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
+- **Destination:** G1B publishes only to an isolated local test site with synthetic data. “Live” in a G1 check means what that test site serves. No production, hosting or external service.
+- **Limit:** review working software after one working day of foundation work across G1. No additional spend. Stop at that limit, or sooner for data loss, draft leakage, safety, scope or cost.
+- **Missing evidence** blocks acceptance of the affected work, including the open G0 records and every check that needs an unfamiliar person. Automated checks do not stand in for them.
+- **Working arrangement:** implementation, native subagents, review and evidence stay in T3 Code threads. See [AGENTS.md](../AGENTS.md).
+
+The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
 
 See the [technical architecture draft](architecture.md) and [failure tests](architecture.md#8-what-to-prove-next). G1 must cover the activation crash, incompatible template and stale schema writes; G3 must cover plugin authority and recovery. These checks supplement the existing gate criteria.
 
