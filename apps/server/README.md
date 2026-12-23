@@ -135,7 +135,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
 3. It starts both again and presses nothing. The open exhibition, both its lists and its page come back by themselves. Each exhibition is as it was stored, and the kept change doesn't appear in the other one. Reopening the first one brings the kept change back and saves it once, and a reload shows the same.
 4. It stops both again with an exhibition open. Both lists say they may be out of date, then recover the same way.
-5. A cover taken away after it was offered is refused beside its field, and nothing in that save is stored. Choosing the old one saves the words typed with it.
+5. A cover taken away after it was offered is refused beside its field. Words typed after that are sent with it and refused too, and nothing is stored. Choosing the old cover saves them.
 6. Access to the cover in use ends. Its ID and description leave the answer, the screen, the page and the browser's storage, and other words still save. Given back, it is as it was.
 7. A new browser at phone width shows each exhibition's own page and cover.
 8. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.

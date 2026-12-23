@@ -133,6 +133,10 @@ test('create two exhibitions, edit both through an outage, start again and find 
   assert.equal(await start(new URL(url).port), url);
   // Nothing is pressed: the draft, both lists and the page come back by themselves.
   await opened(high.title); await shows(preview, high, 'Clay from three rivers.');
+  for (const [cell, names] of [[cover, ['river-banks.svg', 'tide-lines-red.svg', 'tide-lines.svg']], [artist, ['Alex Lee', 'Sam Ray']]] as const) {
+    assert.deepEqual((await cell.locator('option').allTextContents()).sort(), [...names], 'the whole list is back');
+    assert.equal(await cell.getByRole('button', { name: 'Try again' }).count(), 0);
+  }
   assert.equal(await about.inputValue(), 'Clay from three rivers.', 'the kept change does not follow into the other exhibition');
   assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
   await nav(low.title).click(); await opened(low.title);
@@ -158,13 +162,14 @@ test('create two exhibitions, edit both through an outage, start again and find 
   // A picture taken away after it was offered is refused beside its field, and nothing in that save is stored.
   const taken = (asset: string) => asOwner('DELETE FROM link_grants WHERE site = $1 AND id = $2', [SITE, asset]);
   assert.equal(await taken('tide-lines-red'), 1);
-  await about.fill('Typed beside a refused cover.');
   await cover.locator('select').selectOption('tide-lines-red');
   await cover.getByText('This isn’t available to you. Choose another.').waitFor();
+  const answered = page.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith(`${low.id}/draft`));
+  await about.fill('Typed beside a refused cover.'); // Sent with the refused cover, so it is refused too.
+  assert.deepEqual(await (await answered).json(), { status: 'invalid', issues: { cover: 'This isn’t available to you. Choose another.' } });
   await preview.getByText('This cover image isn’t available to you').waitFor();
   await shot(page, 'connected-refused');
-  const now = await stored(page, low.id);
-  assert.deepEqual(now.draft.body.cover, low.cover);
+  assert.deepEqual(await stored(page, low.id), after, 'nothing in either save was stored');
   await cover.locator('select').selectOption('tide-lines');
   await shows(preview, low, 'Typed beside a refused cover.');
   const settled = async (id: string, words: string) => {
@@ -175,9 +180,8 @@ test('create two exhibitions, edit both through an outage, start again and find 
 
   // Access to the cover in use ends. It goes from the answer and the screen, and other words still save.
   assert.equal(await taken('tide-lines'), 1);
-  await cover.getByText('Not available to you').waitFor();
+  await cover.getByText('Not available to you').waitFor(); await preview.locator('img').waitFor({ state: 'detached' });
   assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage })), /tide-lines|dark lines above a blue sea/);
-  assert.equal(await preview.locator('img').count(), 0);
   await about.fill('Saved without seeing the cover.');
   assert.ok(!('cover' in (await settled(low.id, 'Saved without seeing the cover.')).draft.body));
   await shot(page, 'connected-withheld');
