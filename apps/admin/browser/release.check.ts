@@ -798,6 +798,76 @@ test('nothing is sent while a comparison is out, even one nobody asked for', asy
   await close();
 });
 
+test('a first comparison that never answers can be asked for again', async () => {
+  const { page, close } = await open();
+  const { asks, until } = await asking(page);
+  await page.goto(page.url().replace(/#.*/, '#/review/tides'));
+  await until(1);
+  await button(page, 'Try again').press('Enter'); await until(2);
+  assert.equal(await holding(page), 'Try again');
+  const once = await page.getByRole('main').getByRole('status').innerText();
+  await button(page, 'Try again').press('Enter'); await until(3);
+  assert.notEqual(await page.getByRole('main').getByRole('status').innerText(), once, 'a second press says something new');
+  await asks[0]!('ok');
+  assert.equal(await list(page).count(), 0, 'an overtaken answer isn’t shown');
+  await asks[2]!('ok');
+  await list(page).waitFor();
+  await asks[1]!('fail');
+  assert.equal(await list(page).count(), 1);
+  assert.doesNotMatch(await main(page), /Couldn’t compare/);
+  await close();
+});
+
+test('a list that never comes back after a refusal can be asked for again, and only the list', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  await page.getByLabel(/Note for the reviewer/).fill('Kept');
+  const sent = await refusing(page);
+  const { asks, until } = await asking(page);
+  await button(page, /^Send 1 change/).press('Enter'); await until(1);
+  await button(page, 'Compare again').press('Enter'); await until(2);
+  assert.equal(await holding(page), 'Compare again');
+  await button(page, /^Send 1 change/).press('Enter');
+  await asks[0]!('ok');
+  await button(page, /^Send 1 change/).press('Enter');
+  await page.waitForTimeout(150);
+  assert.equal(sent.n, 1, 'neither the retry nor an overtaken answer lets anything out');
+  await button(page, 'Compare again').press('Enter'); await until(3);
+  await asks[2]!('ok');
+  assert.equal(await holding(page), 'Send for approval', 'the keyboard goes where the button led');
+  assert.equal(await button(page, 'Compare again').count(), 0);
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), true);
+  assert.equal(await page.getByLabel(/Note for the reviewer/).inputValue(), 'Kept');
+  await button(page, /^Send 1 change/).press('Enter'); await until(4);
+  assert.equal(sent.n, 2, 'a person may send from the fresh list');
+  await close();
+});
+
+test('retrying a hung comparison leaves an open question open', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  let sent = 0;
+  await page.route('**/api/release/freeze', async (r: any) => { sent++; await r.fetch(); await r.abort(); });
+  await page.route('**/api/release/operation', (r: any) => r.abort());
+  await button(page, /^Send 1 change/).press('Enter');
+  await button(page, 'Find out').waitFor();
+  const { asks, until } = await asking(page);
+  await draftMoves(page); await until(1);
+  await button(page, 'Compare again').press('Enter'); await until(2);
+  await asks[0]!('denied');
+  await nothingShown(page);
+  await button(page, 'Find out').waitFor();
+  await asks[1]!('fail');
+  assert.match(await main(page), /You can’t compare with this destination[\s\S]*may or may not have been made/);
+  await page.unroute('**/api/release/operation');
+  await button(page, 'Find out').click();
+  await status(page, 'Waiting for approval');
+  assert.equal(sent, 1);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
