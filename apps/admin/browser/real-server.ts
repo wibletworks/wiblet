@@ -104,3 +104,47 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
   assert.deepEqual([...errors, ...other.errors], []);
   await context.close(); await other.context.close();
 });
+
+test('two exhibitions keep their own cover and artist, and the server refuses one that isn’t on its list', async t => {
+  const { page, frame, errors, context } = await visit();
+  await signIn(page);
+  await page.getByRole('button', { name: 'Create exhibition' }).or(field(page, 'Title')).first().waitFor();
+  const lists = await page.evaluate(() => Promise.all(['cover', 'artist'].map(f => fetch(`/api/exhibitions/tides/choices/${f}`).then(async r => r.ok ? (await r.json()).choices : null))));
+  const [covers, artists] = lists;
+  if (!covers && !artists) { await context.close(); return t.skip('This server has no lists'); }
+  assert.ok(covers?.length > 1 && artists?.length > 1, 'this person needs the example’s covers and artists');
+  const stamp = new Date().toISOString(), cover = page.locator('[data-field=cover]'), artist = page.getByRole('combobox', { name: 'Artist', exact: true });
+  const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true }).click();
+  const image = (value: string) => covers.find((c: any) => c.value === value).src as string;
+  const shows = async (asset: string, name: string) => { await frame.locator(`img[src="${image(asset)}"]`).waitFor(); await frame.locator('.by').getByText(name, { exact: true }).waitFor(); };
+  const make = async (title: string, asset: string, who: string, name: string) => {
+    if (await page.locator('.wb-list').count() === 0) await nav('All exhibitions');
+    await page.locator('.wb-list').waitFor(); // Leaving waits for a save, with the last exhibition still on screen.
+    await begin(page, title); await frame.getByRole('heading', { name: title }).waitFor();
+    await cover.locator('select').selectOption(asset); await cover.getByLabel('Description for people who can’t see it').fill(`Synthetic, ${title}`);
+    await artist.selectOption(who); await shows(asset, name); await saved(page);
+    return new URL(page.url()).hash.split('/').at(-1)!;
+  };
+  const one = `Flood ${stamp}`, two = `Ebb ${stamp}`;
+  const first = await make(one, 'tide-lines-red', 'alex-lee', 'Alex Lee'), second = await make(two, 'river-banks', 'sam-ray', 'Sam Ray');
+  assert.notEqual(first, second); assert.equal(await page.getByText(/built-in examples/).count(), 0, 'these came from the server');
+  await nav(one); await shows('tide-lines-red', 'Alex Lee'); await nav(two); await shows('river-banks', 'Sam Ray');
+  const stored = (id: string) => page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(r => r.json()), id);
+  const before = await stored(first);
+
+  // Only the list is made out of date here. The refusal is the server’s own.
+  await page.route('**/choices/cover', async (route: any) => {
+    const said = await (await route.fetch()).json(); said.choices.push({ value: 'withdrawn', label: 'withdrawn.svg', src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>' });
+    await route.fulfill({ json: said });
+  });
+  await nav(one); await cover.locator('option', { hasText: 'withdrawn.svg' }).waitFor({ state: 'attached' });
+  await page.unroute('**/choices/cover');
+  await field(page, 'Description').fill('Typed beside it.'); await cover.locator('select').selectOption('withdrawn');
+  await cover.getByText(/isn’t available to you/).waitFor(); await frame.getByText('This cover image isn’t available to you').waitFor(); await shot(page, 'real-refused');
+  assert.deepEqual(await stored(first), before, 'nothing was stored');
+  await cover.locator('select').selectOption('tide-lines-red'); await saved(page);
+  assert.deepEqual((await stored(first)).draft.body, { ...before.draft.body, summary: 'Typed beside it.' });
+  assert.deepEqual([(await stored(second)).draft.body.cover.asset, (await stored(second)).draft.body.artist], ['river-banks', 'sam-ray']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
