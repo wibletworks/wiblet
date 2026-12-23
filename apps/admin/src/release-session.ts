@@ -70,8 +70,9 @@ export class ReleaseSession {
   async publish(): Promise<void> {
     if (!this.can().publish) return;
     await this.#act('publish');
-    if (this.#state.candidate?.activation?.check.state === 'not-checked') await this.check();
+    await this.#firstCheck();
   }
+  async #firstCheck(): Promise<void> { if (this.#state.candidate?.activation?.check.state === 'not-checked') await this.check(); }
 
   /** Reads the published pages back. Changes nothing visitors get. */
   async check(): Promise<void> {
@@ -97,6 +98,7 @@ export class ReleaseSession {
       doing: null, uncertain: null,
       refusal: r.status === 'applied' ? null : uncertain.what === 'publish' ? `The copy wasn’t published. ${where} was left as it was.` : 'The approval wasn’t recorded.',
     });
+    await this.#firstCheck();
   }
 
   async #act(what: What): Promise<void> {

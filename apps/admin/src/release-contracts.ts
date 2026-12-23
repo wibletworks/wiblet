@@ -94,6 +94,7 @@ export type Refusal =
 
 /**
  * A rejected promise means the outcome is unknown. The admin then asks `operation`; it never sends the action again.
+ * A browser may: Chromium repeats a POST whose reused connection dropped. The same `operationId` must therefore act at most once.
  * The actor comes from the authenticated session, not from these arguments.
  */
 export interface ReleaseGateway {

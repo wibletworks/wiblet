@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Candidate } from '../src/release-contracts.ts';
+import type { ReleaseState } from '../src/release-session.ts';
+import { describeRelease } from '../src/release-status.ts';
+
+const on = (generation: number) => ({ releaseId: `t-${generation}`, generation });
+const base: Candidate = {
+  id: 'c-1', digest: 'sha256:0', destination: { id: 'test', label: 'Test site', url: '' }, base: on(1), preparedBy: 'Jo', preparedAt: '', note: '',
+  included: [], leftOut: [], pages: [], policyVersion: 'p1', approval: null, blockers: [], activation: null, serving: on(1), may: { approve: true, publish: true },
+};
+const activation = (state: 'not-checked' | 'matched' | 'failed') => ({ operationId: 'o', releaseId: 't-2', generation: 2, by: 'Kit', at: '', check: { state, pages: [{ path: '/a', result: 'different' as const }] } });
+const say = (c: Partial<Candidate>, s: Partial<ReleaseState> = {}) => describeRelease({ phase: 'ready', candidate: { ...base, ...c }, fresh: true, doing: null, uncertain: null, refusal: null, ...s });
+const approval = { by: 'Kit', at: '' };
+
+test('each stage has its own words', () => {
+  assert.equal(say({}).short, 'Waiting for approval');
+  assert.equal(say({ approval }).short, 'Approved, not published');
+  assert.equal(say({ approval, activation: activation('not-checked'), serving: on(2) }).short, 'Published, not checked yet');
+  assert.equal(say({ approval, activation: activation('matched'), serving: on(2) }).short, 'Published and checked');
+  assert.match(say({ blockers: [{ id: 'b', recordId: '', fieldId: '', message: 'Wait.' }] }).short, /Blocked/);
+});
+
+test('success is only claimed after the pages matched', () => {
+  const all = [say({}), say({ approval }), say({ approval, activation: activation('not-checked'), serving: on(2) }), say({ approval, activation: activation('failed'), serving: on(2) }),
+    say({ approval }, { uncertain: { what: 'publish', operationId: 'o' } }), say({ approval }, { doing: 'publish' }), say({ approval, activation: activation('matched'), serving: on(3) }), say({ approval, activation: activation('matched'), serving: null })];
+  for (const d of all) { assert.notEqual(d.tone, 'ok', d.short); assert.doesNotMatch(d.short, /^Published and checked/); }
+});
+
+test('a failed check says the switch did happen', () => {
+  const d = say({ approval, activation: activation('failed'), serving: on(2) });
+  assert.match(d.detail, /Test site serves t-2/);
+  assert.match(d.detail, /\/a/);
+});
+
+test('an unknown publish claims neither success nor failure', () => {
+  const d = say({ approval }, { uncertain: { what: 'publish', operationId: 'o' } });
+  assert.match(d.detail, /may or may not/);
+});
+
+test('an outdated or replaced copy says what is served now', () => {
+  assert.match(say({ approval, serving: on(5) }).detail, /t-5/);
+  const replaced = say({ approval, activation: activation('failed'), serving: on(5) });
+  assert.equal(replaced.short, 'Replaced by a later release');
+  assert.match(replaced.detail, /Nothing needs doing/);
+});
+
+test('a screen that couldn’t refresh says it may be old', () => assert.match(say({ approval }, { fresh: false }).short, /out of date/));
