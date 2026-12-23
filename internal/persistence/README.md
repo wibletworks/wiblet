@@ -26,7 +26,7 @@ Sign-in is not decided. Actors here are synthetic names. The sections below say 
 
 The database refuses a second draft with the same site and name, a stored draft mapped twice, and any change to or removal of a mapping, including `TRUNCATE`. Someone who owns the tables could still remove that protection. There is no way to rename, move or delete a draft yet. Each needs its own design, because grants and receipts depend on the mapping.
 
-Drafts added straight to `drafts` have no mapping. Only storage tests do this.
+A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
 
 ## Who may read and save
 
@@ -135,9 +135,10 @@ When changing this code, refuse an actor without a `save` grant before locking t
 
 ### Still open
 
-- **Showing field access in the editor.** The admin contract cannot say that a field is withheld or read-only. A person could type into an apparently empty field and be denied, and the reply cannot name it. This needs a shared contract change.
+- **Showing field access in the editor.** The admin contract cannot say that a field is withheld or read-only. A person could type into an apparently empty field and be denied, and the reply cannot name it. If access to one field is narrowed while someone edits, the admin shows the whole draft as read-only until they retry. This needs a shared contract change.
 - **Roles, teams, restrictions, delegation and audit**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The server needs a role that can reach drafts only through `load_draft` and `save_draft`. These functions currently run with the caller's own rights, so that separation is not built.
+- **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.
 - **Request size.** The gateway sets no limit. The server must, because PostgreSQL refuses very large bodies with an error the client would repeat.
 
 ## Repeatable setup
