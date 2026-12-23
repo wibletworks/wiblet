@@ -142,7 +142,7 @@ function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d:
         </dl>
         {pick && d.corrected && <fieldset disabled={disabled}><legend>{place} was corrected in {d.corrected.releaseId}, after this draft value was written.</legend>
           <label><input type="radio" name={id} checked={false} onChange={() => { set(null); setOther(false); }} /> Leave {showValue(field, d.live)} on {place}</label>
-          <label><input type="radio" name={id} checked={!!pick.decided} onChange={() => set({ ...pick, decided: true })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
+          <label><input type="radio" name={id} checked={pick.decided === d.corrected.releaseId} onChange={() => set({ ...pick, decided: d.corrected!.releaseId })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
         {pick && field.type === 'date' && (custom
           ? <div className="wb-other"><span id={valueId}>Date to send out</span>
               <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={t => onTyping(t !== null)} onCommit={value => set({ ...pick, value })} />

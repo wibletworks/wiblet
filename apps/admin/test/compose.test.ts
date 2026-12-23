@@ -40,7 +40,9 @@ test('a blocker stops only a change to its own field', () => {
 test('a draft value older than a live correction needs a decision', () => {
   const differences = [{ ...comparison.differences[0]!, live: '2027-02-12', corrected: { releaseId: 't-2' } }];
   assert.match(messages(run({ 'tides.opens': { value: '2027-02-19' } }, { differences })), /Choose which/);
-  assert.deepEqual(run({ 'tides.opens': { value: '2027-02-19', decided: true } }, { differences }).problems, []);
+  assert.deepEqual(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences }).problems, []);
+  const later = [{ ...differences[0]!, live: '2027-02-13', corrected: { releaseId: 't-3' } }];
+  assert.match(messages(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences: later })), /corrected in t-3.*Choose which/, 'a choice about one correction says nothing about the next');
 });
 
 test('dates are checked against what will actually be served', () => {
