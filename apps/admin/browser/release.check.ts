@@ -745,6 +745,40 @@ test('no access stays no access when the next try gets no answer', async () => {
   await close();
 });
 
+test('a denial counts although a later comparison has not answered, and only a fresh answer ends it', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const { asks, until } = await asking(page);
+  await draftMoves(page); await until(1);
+  await draftMoves(page); await until(2);
+  await asks[0]!('denied');
+  await nothingShown(page);
+  assert.match(await main(page), /You can’t compare with this destination/);
+  await asks[1]!('ok');
+  await nothingShown(page);
+  await until(3);
+  await asks[2]!('ok');
+  await list(page).waitFor();
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 0);
+  await close();
+});
+
+test('a comparison overtaken by a later answer changes nothing, whatever it says', async () => {
+  const { page, close } = await open();
+  await toReview(page);
+  const { asks, until } = await asking(page);
+  await draftMoves(page); await until(1);
+  await draftMoves(page); await until(2);
+  await asks[1]!('ok');
+  await page.getByRole('checkbox', { name: 'Description' }).check();
+  const before = await main(page);
+  await asks[0]!('denied');
+  assert.equal(await main(page), before);
+  assert.equal(await page.getByRole('checkbox', { name: 'Description' }).isChecked(), true);
+  await close();
+});
+
 test('Compare again hands the keyboard on when something else removes it', async () => {
   const { page, close } = await open();
   await toReview(page);
