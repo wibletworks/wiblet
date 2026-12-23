@@ -66,3 +66,48 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 [`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no network. The site’s scripts, embedded frames, forms and redirects don’t run. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
 The frame can only say what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. If the frame loads anything else, the admin replaces it.
+
+## Edit an exhibition: the local example
+
+```sh
+pnpm --filter @wiblet-internal/admin example
+```
+
+Open the printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin; they disconnect it, lose a reply or have Ana change the same date.
+
+**Correct a date**
+
+1. Choose **Tides**. The page opens with its fields beside it. On a phone the page comes first.
+2. Click the date on the page, or Tab to it and press Enter. **Opens** takes focus.
+3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar.
+4. Wait for **Saved to draft** in the status line. The detail under the date shows the draft beside what Test site serves now. Visitors still get 5 February.
+5. Press Escape to return to the same place on the page.
+
+**Page** and **Sheet** are two views of the same draft. **P** or **Hide fields** hides the fields, and never fires while you type. **Browse** makes a click follow links instead of choosing fields; it changes nothing. **Showing** switches the page between the draft and what a destination serves.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Not saved yet** | Changed on this screen only. Half-typed dates count | Finish typing, or wait a moment |
+| **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
+| **Two values, choose one** | You and someone else changed the same field. The draft has theirs | Choose **Use yours** or **Keep** theirs. Other fields keep saving |
+| **Not saved** | The server refused a value | Read the reason beside the field and change it |
+| **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
+| **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
+
+## Using the components
+
+`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor` and `DraftSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. Pass `served={null}` when a destination can’t be read; the editor says so instead of assuming nothing changed. A record with no page gets the sheet alone.
+
+Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
+
+Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible.
+
+## Check it in a browser
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin test:browser
+```
+
+Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. The checks start their own example on a free port. They cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
+
+**Not shown by these checks:** other browsers, real phones, screen readers, or whether someone new understands the screen. The [G1 roadmap](../../docs/roadmap.md) requires the last two.
