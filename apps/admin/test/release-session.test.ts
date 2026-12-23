@@ -1,0 +1,226 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { served, unfinished } from '../example/fixture.ts';
+import { MemoryDrafts } from '../example/memory-drafts.ts';
+import { MemoryReleases } from '../example/memory-releases.ts';
+import type { RecoveryStore } from '../src/contracts.ts';
+import type { Change, ReleaseGateway } from '../src/release-contracts.ts';
+import { ReleaseSession } from '../src/release-session.ts';
+
+const date = (value = '2027-02-12'): Change => ({ recordId: 'tides', fieldId: 'opens', value });
+const page = '/exhibitions/tides';
+function store(): RecoveryStore & { value: string | null } {
+  return { value: null, load() { return this.value; }, store(_, v) { this.value = v; }, clear() { this.value = null; } };
+}
+async function setup() {
+  const drafts = new MemoryDrafts(served);
+  let n = 0;
+  const edit = async (actor: string, fieldId: string, value: never | unknown) => {
+    const d = drafts.current('tides');
+    await drafts.as(actor).save({ draftId: 'tides', operationId: `e${++n}`, baseRevision: d.revision, body: { ...d.body, [fieldId]: value as string } });
+  };
+  for (const u of unfinished) await edit(u.actor, u.fieldId, u.value);
+  const site = new MemoryReleases(drafts, served);
+  const freeze = async (changes: Change[], by = 'Jo') => {
+    const { serving } = (await site.as(by).compare({ recordId: 'tides', destinationId: 'test' }))!;
+    const r = await site.as(by).freeze({ operationId: `f${++n}`, destinationId: 'test', expectedGeneration: serving.generation, changes, note: '' });
+    assert.equal(r.status, 'frozen');
+    return r.status === 'frozen' ? r.candidateId : '';
+  };
+  const open = async (candidateId: string, as = 'Kit', recovery?: RecoveryStore, gateway: ReleaseGateway = site.as(as)) => {
+    const s = new ReleaseSession({ candidateId, gateway, newId: () => `op${++n}`, ...(recovery ? { recovery } : {}) });
+    await s.open();
+    return s;
+  };
+  return { drafts, site, edit, freeze, open };
+}
+
+test('a date correction goes out alone and the unfinished work stays behind', async () => {
+  const { site, edit, freeze, open } = await setup();
+  await edit('Jo', 'opens', '2027-02-12');
+  const s = await open(await freeze([date()]));
+  const c = s.get().candidate!;
+  assert.deepEqual(c.included.map(i => [i.fieldId, i.before, i.after]), [['opens', '2027-02-05', '2027-02-12']]);
+  assert.deepEqual(c.leftOut.map(l => l.fieldId).sort(), ['cover', 'summary']);
+  assert.deepEqual(c.pages.map(p => p.path), ['/', '/exhibitions', page]);
+  await s.approve();
+  assert.match(site.visit(page)!, /5 February/, 'approving publishes nothing');
+  await s.publish();
+  assert.match(site.visit(page)!, /12 February/);
+  assert.match(site.visit('/exhibitions')!, /12 February/);
+  assert.match(site.visit(page)!, /one for each day of a spring/);
+  assert.equal(s.get().candidate!.activation!.check.state, 'matched');
+});
+
+test('an edit after freezing doesn’t reach the copy', async () => {
+  const { site, edit, freeze, open } = await setup();
+  await edit('Jo', 'opens', '2027-02-12');
+  const s = await open(await freeze([date()]));
+  const { digest } = s.get().candidate!;
+  await edit('Ana', 'opens', '2027-02-26');
+  await s.approve(); await s.publish();
+  assert.equal(s.get().candidate!.digest, digest);
+  assert.match(site.visit(page)!, /12 February/);
+});
+
+test('a lost publish reply is looked up, never sent again', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let sent = 0;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, activate: i => (sent++, gateway.activate(i)) });
+  await s.approve();
+  site.failNext('lose-reply');
+  await s.publish();
+  assert.equal(sent, 1);
+  assert.equal(s.get().uncertain, null);
+  assert.equal(s.get().candidate!.activation!.releaseId, 't-2');
+});
+
+test('if nobody can say whether it was published, it waits and offers nothing else', async () => {
+  const { site, freeze, open } = await setup();
+  const gateway = site.as('Kit');
+  let answer = false;
+  const s = await open(await freeze([date()]), 'Kit', undefined, { ...gateway, operation: id => (answer ? gateway.operation(id) : Promise.reject(new Error('No connection'))) });
+  await s.approve();
+  site.failNext('lose-reply');
+  await s.publish();
+  assert.equal(s.get().uncertain?.what, 'publish');
+  assert.equal(s.can().publish, false);
+  assert.equal(s.can().approve, false);
+  answer = true;
+  await s.settle();
+  assert.equal(s.get().uncertain, null);
+  assert.equal(s.get().candidate!.activation!.releaseId, 't-2');
+});
+
+test('stopping before the switch leaves the old release and says it didn’t happen', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  await s.approve();
+  site.failNext('stop-before-switch');
+  await s.publish();
+  assert.match(site.visit(page)!, /5 February/);
+  assert.match(s.get().refusal!, /wasn’t published/);
+  assert.equal(s.can().publish, true, 'a person may choose to publish again');
+});
+
+test('a reopened, interrupted publish is settled before anything is offered', async () => {
+  const { site, freeze, open } = await setup();
+  const kept = store();
+  const gateway = site.as('Kit');
+  const id = await freeze([date()]);
+  const first = await open(id, 'Kit', kept, { ...gateway, operation: () => Promise.reject(new Error('Closed')) });
+  await first.approve();
+  site.failNext('lose-reply');
+  await first.publish();
+  assert.ok(kept.value);
+  const again = await open(id, 'Kit', kept);
+  assert.equal(again.get().candidate!.activation!.releaseId, 't-2');
+  assert.equal(again.get().uncertain, null);
+  assert.equal(kept.value, null);
+});
+
+test('an old error reopened after a newer correction offers neither retry nor restore', async () => {
+  const { site, freeze, open } = await setup();
+  const kept = store();
+  const gateway = site.as('Kit');
+  const old = await freeze([date('2027-02-12')]);
+  const first = await open(old, 'Kit', kept, { ...gateway, operation: () => Promise.reject(new Error('Closed')) });
+  await first.approve(); site.failNext('lose-reply'); await first.publish();
+  const newer = await open(await freeze([date('2027-02-13')]));
+  await newer.approve(); await newer.publish();
+
+  const again = await open(old, 'Kit', kept);
+  assert.deepEqual(again.can(), { approve: false, publish: false, check: false, rebuild: false });
+  assert.match(site.visit(page)!, /13 February/);
+  await again.publish(); await again.check();
+  assert.match(site.visit(page)!, /13 February/);
+});
+
+test('a copy built on an older release can’t be approved or published, only rebuilt', async () => {
+  const { site, freeze, open } = await setup();
+  const [a, b] = [await freeze([date('2027-02-12')]), await freeze([date('2027-02-13')])];
+  const second = await open(b); await second.approve();
+  const first = await open(a); await first.approve(); await first.publish();
+  await second.publish();
+  assert.match(site.visit(page)!, /12 February/);
+  await second.refresh();
+  assert.deepEqual(second.can(), { approve: false, publish: false, check: false, rebuild: true });
+});
+
+test('a failed check keeps the publish and offers only to check again', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  await s.approve();
+  site.stuck = '/exhibitions';
+  await s.publish();
+  const { activation } = s.get().candidate!;
+  assert.equal(activation!.check.state, 'failed');
+  assert.deepEqual(activation!.check.pages.filter(p => p.result !== 'matched').map(p => p.path), ['/exhibitions']);
+  assert.equal(s.can().publish, false);
+  site.stuck = null;
+  await s.check();
+  assert.equal(s.get().candidate!.activation!.check.state, 'matched');
+});
+
+test('only a blocker on what is included stops it', async () => {
+  const { site, freeze, open } = await setup();
+  site.threads = [{ id: 'q1', recordId: 'tides', fieldId: 'cover', message: 'Kit asked about the cover.' }];
+  const s = await open(await freeze([date()]));
+  assert.equal(s.can().approve, true);
+  await s.approve();
+  site.threads.push({ id: 'q2', recordId: 'tides', fieldId: 'opens', message: 'Is the 12th a private view?' });
+  await s.publish();
+  assert.match(site.visit(page)!, /5 February/);
+  assert.match(s.get().refusal!, /private view/);
+  assert.equal(s.can().publish, false);
+});
+
+test('a contributor can’t approve their own work when the site asks for someone else', async () => {
+  const { site, freeze, open } = await setup();
+  site.reviewers.add('Jo');
+  const id = await freeze([date()]);
+  assert.equal((await open(id, 'Jo')).can().approve, false);
+  site.independent = false;
+  assert.equal((await open(id, 'Jo')).can().approve, true);
+});
+
+test('changed review rules end an earlier approval', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  await s.approve();
+  site.policyVersion = 'p2';
+  await s.publish();
+  assert.match(site.visit(page)!, /5 February/);
+  assert.equal(s.get().candidate!.approval, null);
+  assert.equal(s.can().publish, false);
+});
+
+test('pressing publish twice publishes once', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  await s.approve();
+  await Promise.all([s.publish(), s.publish()]);
+  assert.equal(s.get().candidate!.activation!.generation, 2);
+});
+
+test('losing access removes the copy from the screen', async () => {
+  const { site, freeze, open } = await setup();
+  const s = await open(await freeze([date()]));
+  site.access = false;
+  await s.refresh();
+  assert.equal(s.get().phase, 'denied');
+  assert.equal(s.get().candidate, null);
+});
+
+test('a correction that differs from the draft leaves the draft alone and is flagged later', async () => {
+  const { drafts, site, edit, freeze, open } = await setup();
+  await edit('Ana', 'opens', '2027-02-19');
+  const s = await open(await freeze([date('2027-02-12')]));
+  assert.equal(s.get().candidate!.included[0]!.differsFromDraft, true);
+  await s.approve(); await s.publish();
+  assert.equal(drafts.current('tides').body.opens, '2027-02-19');
+  const later = (await site.as('Jo').compare({ recordId: 'tides', destinationId: 'test' }))!;
+  const opens = later.differences.find(d => d.fieldId === 'opens')!;
+  assert.deepEqual([opens.live, opens.draft, opens.corrected], ['2027-02-12', '2027-02-19', { releaseId: 't-2' }]);
+});

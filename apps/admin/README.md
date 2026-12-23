@@ -111,3 +111,21 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-intern
 Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. The checks start their own example on a free port. They cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
 
 **Not shown by these checks:** other browsers, real phones, screen readers, or whether someone new understands the screen. The [G1 roadmap](../../docs/roadmap.md) requires the last two.
+
+## Releasing a reviewed change
+
+[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. It is a frontend proposal: no server implements it yet. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
+
+A copy starts from **what the destination serves now** plus explicit values. It never starts from the draft minus some fields, so a correction can be 12 February while the draft keeps 19 February. Freezing, approving, publishing and checking are four separate acts.
+
+**The integration must:**
+
+- Work out `pages` from rendered output, and `leftOut` from the draft at the moment of freezing. Never include a change nobody chose.
+- Refuse an intent whose digest, destination, generation or policy version no longer matches, or that has an unresolved blocker, at the moment it takes effect. The admin’s own checks only decide what to offer.
+- Read `serving` from the destination. A record of the last publish isn’t evidence.
+- Answer `operation(id)` with `applied`, `not-applied` or `unknown`. `not-applied` is a promise: an action with that ID can’t take effect later, even if the request is still travelling. If that can’t be promised, answer `unknown`.
+- Return blocker text and reasons that are safe for this reader.
+
+**When a reply is lost** the session never sends the action again. It asks about the operation ID, and while the answer is unknown it offers nothing else. The ID is kept on the device so a reload asks the same question. After `not-applied`, a person may choose to publish again as a new action. An old error reopened after a newer release offers no retry and no restore. A failed check offers only another check, because the switch already happened.
+
+[`example/memory-releases.ts`](example/memory-releases.ts) imitates the service in memory with a single live pointer. It shows the admin copes with these answers. It does not prove atomic activation, durable receipts or serving while management is stopped.
