@@ -26,7 +26,7 @@ For people who connect an outside program, such as an AI agent, and for the agen
 
 1. An owner [makes its token](user-guide.md#let-a-program-change-a-draft) on the **Agents** screen.
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
-3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tool) before you try again. Without MCP, it is [one HTTP request](../apps/server/README.md#set-a-field).
+3. Read [what each answer means](../apps/server/src/mcp/README.md#setting-a-field) before you try again. Without MCP, it is [one HTTP request](../apps/server/README.md#set-a-field).
 
 ## Maintain Wiblet
 

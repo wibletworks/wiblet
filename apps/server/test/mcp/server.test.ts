@@ -66,7 +66,8 @@ async function connect(more: object = {}) {
     const { operationId: _, ...said } = (await ask('tools/call', { name: 'core_entry_set_field_v1', arguments: { draftId: DRAFT, operationId, baseRevision, field: 'title', value, ...extra } })).structuredContent;
     return said;
   };
-  return { id: id as string, set };
+  const read = async (args: object = { draftId: DRAFT }) => (await ask('tools/call', { name: 'core_schema_read_v1', arguments: args })).structuredContent;
+  return { id: id as string, set, read };
 }
 
 test('an agent saves the field it was lent, and nothing else changes', { timeout: 30_000 }, async () => {
@@ -128,4 +129,20 @@ test('a database outage is unknown, and the same call then saves once', { timeou
   assert.deepEqual(await set('a', base, 'After the outage'), { status: 'saved', revision: base + 1 });
   assert.equal((await draft()).revision, base + 1);
   assert.deepEqual(await outcomes(id), [`${base + 1}`, `${base + 1}`]);
+});
+
+test('an agent reads the same structure as the owner’s admin has, for the fields it was lent', { timeout: 30_000 }, async () => {
+  const change = async (operationId: string, asked: object) => { const { json } = await asJo('POST', '/api/schema', { operationId, change: asked }); assert.equal(json.status, 'saved', JSON.stringify(json)); return json; };
+  const { collection: target } = await change('makers', { make: 'collection', label: 'Maker', plural: 'Makers', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' });
+  const { field } = await change('made by', { make: 'field', collection: 'exhibition', base: 1, label: 'Made by', help: 'Who made the work.', type: 'choice', target, shared: true });
+  const [iris, oona] = await Promise.all(['Iris', 'Oona'].map(async title => (await asJo('POST', `/api/collections/${target}/entries`, { title, operationId: title })).json.id));
+  const { read, set } = await connect({ fields: ['title', field], links: { [field]: [iris] } });
+  const { status, ...said } = await read(), all = (await asJo('GET', '/api/schema')).json.collections[0];
+  assert.equal(status, 'ok');
+  assert.deepEqual(said, { collection: { id: all.id, label: all.label }, fields: all.fields.filter((f: any) => ['title', field].includes(f.id)).map((f: any) =>
+    ({ id: f.id, label: f.label, type: f.type, ...(f.help ? { help: f.help } : {}), ...(f.id === field ? { choices: [{ value: iris, label: 'Iris' }] } : {}) })) });
+  assert.deepEqual([await read({ draftId: iris }), await read({ draftId: 'nowhere' })], [{ status: 'denied' }, { status: 'denied' }], 'one answer for a name it may only choose and for nothing');
+  const { revision } = await draft();
+  assert.equal((await set('hidden', revision, oona, { field })).status, 'invalid');
+  assert.deepEqual(await set('pick', revision, iris, { field }), { status: 'saved', revision: revision + 1 });
 });

@@ -52,7 +52,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
-| `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |

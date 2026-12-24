@@ -10,6 +10,15 @@ export type SetFieldResult =
   | { status: 'unknown' };
 /** Trusted. It decides nothing from its argument but what to set: who is calling is its own affair. */
 export type SetField = (request: SetFieldRequest) => Promise<SetFieldResult>;
+/** One field of a draft, as the site calls it. A field that links to something says what it may hold. */
+export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string }[] }
+export type SchemaResult =
+  | { status: 'ok'; collection: { id: string; label: string }; fields: SchemaField[] }
+  | { status: 'denied' } | { status: 'invalid' } | { status: 'invalid-proof' }
+  /** Nothing usable came back. Reading changes nothing, so asking again is safe. */
+  | { status: 'unavailable' };
+/** Trusted in the same way. What the lent fields of one draft are, and what each link may hold now. */
+export type ReadSchema = (request: { draftId: string }) => Promise<SchemaResult>;
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const TOOL = {
@@ -26,10 +35,16 @@ const TOOL = {
     },
   },
 };
+const READ = {
+  name: 'core_schema_read_v1',
+  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that links to something, the values you may choose. It changes nothing. It does not give the draft’s own values or revision. A choice may be gone by the time you use it.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft you were lent.' } } },
+  annotations: { readOnlyHint: true },
+};
 const EARLIER = 'If this repeats a call that got no answer, that first attempt may still have been stored.';
 
-/** Answers one line of MCP's stdio transport, or gives undefined when none is due. Without `setField` it refuses every call. */
-export function mcpHandler(setField?: SetField): (line: string) => Promise<string | undefined> {
+/** Answers one line of MCP's stdio transport, or gives undefined when none is due. Without `setField` or `readSchema` it refuses every call of that tool. */
+export function mcpHandler(setField?: SetField, readSchema?: ReadSchema): (line: string) => Promise<string | undefined> {
   async function answer(message: unknown): Promise<object | undefined> {
     const { jsonrpc, id, method, params } = Object(message) as { [name: string]: any };
     const fail = (code: number, text: string) => ({ jsonrpc: '2.0', id: isRequestId(id) ? id : null, error: { code, message: text } });
@@ -39,8 +54,9 @@ export function mcpHandler(setField?: SetField): (line: string) => Promise<strin
     switch (method) {
       case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' } });
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: [TOOL] });
-      case 'tools/call': return params?.name === TOOL.name ? reply(await call(setField, params.arguments)) : fail(-32602, 'Unknown tool');
+      case 'tools/list': return reply({ tools: [TOOL, READ] });
+      case 'tools/call': return params?.name === TOOL.name ? reply(await call(setField, params.arguments))
+        : params?.name === READ.name ? reply(await look(readSchema, params.arguments)) : fail(-32602, 'Unknown tool');
       default: return fail(-32601, 'Method not found');
     }
   }
@@ -76,8 +92,24 @@ async function call(setField: SetField | undefined, args: unknown) {
   }
 }
 
+async function look(readSchema: ReadSchema | undefined, args: unknown) {
+  if (!readSchema) return { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
+  const { draftId, ...more } = Object(args) as { [name: string]: unknown };
+  if (typeof draftId !== 'string' || Array.isArray(args) || Object.keys(more).length) return told({ status: 'invalid-arguments' }, 'Nothing was asked. Give exactly draftId.');
+  let said: SchemaResult;
+  try { said = await readSchema({ draftId }); } catch { said = { status: 'unavailable' }; }
+  switch (said?.status) {
+    // The names are what people wrote. A program that reads only text gets the same as one that reads structure.
+    case 'ok': return told(said, JSON.stringify({ collection: said.collection, fields: said.fields }));
+    case 'denied': return told(said, 'Refused. You were not lent that draft, or no longer are. Stop, and tell the person.');
+    case 'invalid': return told(said, 'No draft can have that draft ID. Correct it.');
+    case 'invalid-proof': return told(said, 'The credential was not accepted. Stop, and ask the person to have an owner issue a new token. Never ask to see it.');
+    default: return told({ status: 'unavailable' }, 'The server gave no usable answer. Asking again is safe.');
+  }
+}
+
 const told = (structuredContent: { status: string; operationId?: string }, text: string) =>
-  ({ isError: structuredContent.status !== 'saved', content: [{ type: 'text', text: `${structuredContent.status}: ${text}` }], structuredContent });
+  ({ isError: !['saved', 'ok'].includes(structuredContent.status), content: [{ type: 'text', text: `${structuredContent.status}: ${text}` }], structuredContent });
 const isRequestId = (id: unknown) => typeof id === 'string' || typeof id === 'number';
 
 function isExact(args: unknown): args is SetFieldRequest {

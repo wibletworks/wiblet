@@ -1,6 +1,6 @@
 # MCP adapter
 
-Lets an external agent set one field of one draft through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
+Lets an external agent see what one draft holds, and set one field of it, through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
 An owner of the site issues a token for one agent and one draft, under [**Agents**](../../../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench. That screen also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
@@ -24,7 +24,7 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
 
 The file is read once, at the start. After a new token, replace the file's contents and restart the client. Ending the agent on the server works at once, without a restart.
 
-If a setting is missing or wrong, the tool is still listed but every call answers `authority-unavailable`. Standard error has one line, `Not connected:` and what to fix. It never quotes a setting.
+If a setting is missing or wrong, the tools are still listed but every call answers `authority-unavailable`. Standard error has one line, `Not connected:` and what to fix. It never quotes a setting.
 
 - **The token goes to `http://127.0.0.1:<port>` and nowhere else.** No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
 - **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
@@ -34,11 +34,27 @@ If a setting is missing or wrong, the tool is still listed but every call answer
 
 | File | What it does |
 | --- | --- |
-| `handler.ts` | `mcpHandler(setField?)` answers one line of the protocol. `setField` is a trusted function that sends one edit. Without it, every call is refused |
-| `transport.ts` | `httpSetField` sends one edit to the server. `readToken` reads the private file |
-| `stdio.ts` | The program. It connects the two if both settings are right |
+| `handler.ts` | `mcpHandler(setField?, readSchema?)` answers one line of the protocol. Each is a trusted function that asks the server once. Without it, every call of that tool is refused |
+| `transport.ts` | `httpSetField` sends one edit to the server, and `httpReadSchema` asks what a draft holds. `readToken` reads the private file |
+| `stdio.ts` | The program. It connects them if both settings are right |
 
-## The tool
+## Reading what a draft holds
+
+`core_schema_read_v1` takes `{ "draftId": "tides" }` and changes nothing:
+
+```json
+{ "status": "ok", "collection": { "id": "exhibition", "label": "Exhibition" }, "fields": [
+  { "id": "title", "label": "Title", "type": "text" },
+  { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
+```
+
+It has only the fields the agent was lent, as the site's owner sees them in the admin, and only the artists or pictures it was lent to choose. A field an owner adds later isn't there, because nothing lends it. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
+
+Any other draft is `denied`, whether or not it exists. `invalid-proof` is as below. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
+
+An agent can't change a site's structure. That stays in the admin, for owners.
+
+## Setting a field
 
 `core_entry_set_field_v1` takes exactly these five arguments, all required:
 
@@ -78,6 +94,7 @@ It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.
 
 **`server.test.ts` runs the real program against the real server and PostgreSQL,** with a token an invented owner issues. It checks:
 
+- that what it reads of the structure is what the owner's admin has for the same fields, and that an artist it wasn't lent is neither there nor accepted
 - a save as the agent that leaves every other field alone, and the same call repeated after someone else's edit
 - refusal of an old revision, another field, a draft that exists but wasn't lent, an artist that wasn't lent, and an identity in the arguments
 - an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
@@ -89,7 +106,7 @@ It needs what the server's own tests need: installed packages, Docker and the Po
 
 ## Not done
 
-- **Reading.** The server has no address for an agent to read a draft, so the person has to tell it the revision, and again after `stale`.
+- **Reading a draft's values.** The server has no address for that, so the person has to tell it the revision, and again after `stale`.
 - **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
 - **Windows.** The private file check needs Unix permissions.
 

@@ -77,7 +77,7 @@ export async function serve(settings: ServerSettings) {
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
     const path = pathOf(req), route = `${req.method} ${path}`;
-    if (route === 'POST /api/agent/draft/set-field') {
+    if (route === 'POST /api/agent/draft/set-field' || route === 'POST /api/agent/schema') {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
       const site = await siteNow();
@@ -86,7 +86,8 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const said = await agentDrafts(pool, proof.agent, site).setField(sent);
+      const agent = agentDrafts(pool, proof.agent, site);
+      const said = path === '/api/agent/schema' ? await agent.readSchema(sent) : await agent.setField(sent);
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
