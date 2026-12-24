@@ -1,0 +1,327 @@
+import { createHash } from 'node:crypto';
+import { SourceMap } from 'node:module';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { build as bundle, type Message, type Plugin } from 'esbuild';
+import type { RecordSchema } from '../../admin/src/contracts.ts';
+import { Stop } from './installation.ts';
+
+/** Something wrong in a project, and what to do about it. */
+export interface Problem { file: string; line?: number | undefined; column?: number | undefined; source?: string | undefined; says: string; fix: string }
+export class Broken extends Stop {
+  problems: Problem[];
+  constructor(problems: Problem[]) { super(problems.map(told).join('\n\n')); this.problems = problems; }
+}
+const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.trim()}` : ''}\n  To fix it: ${p.fix}`;
+
+type Body = { [fieldId: string]: unknown };
+type Records = { [id: string]: Body };
+export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+/** What a project's template module exports. projects/gallery/template/contract.ts is the site's own copy. */
+interface Template {
+  pages(records: Records): { path: string; label: string }[];
+  render(request: { path: string; records: Records; purpose: 'preview' | 'public'; look: Look }): { html: string; occurrences: { id: string; fieldIds: string[] }[] };
+}
+export interface Project {
+  /** As it was named on the command line, for messages. */
+  at: string;
+  id: string;
+  name: string;
+  /** As the Workbench takes it. What a field may choose comes from the server, so its options are empty here. */
+  schema: RecordSchema;
+  /** Which fields name something kept beside the content, and what kind. */
+  links: { field: string; kind: string }[];
+  targets: { kind: string; id: string; label: string; src?: string }[];
+  fixtures: Records;
+  /** The template’s own file, from the project’s folder. */
+  entry: string;
+  /** The template and its own files as one JavaScript module. */
+  code: string;
+  map: SourceMap;
+  template: Template;
+  /** Of everything an import would take. Fixtures aren't part of it. */
+  digest: string;
+}
+
+const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const LARGEST = 1_000_000;
+const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
+const plain = (v: unknown): v is { [key: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{C}\p{Zl}\p{Zp}]{1,200}$/u.test(v) && /[\p{L}\p{N}]/u.test(v);
+const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+
+/** A JSON file, with the line each named thing is on. */
+function readJson(dir: string, at: string, name: string) {
+  const file = join(at, name);
+  let text: string;
+  try { text = readFileSync(join(dir, name), 'utf8'); }
+  catch { throw new Broken([{ file, says: 'There is no such file.', fix: name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.` }]); }
+  const problems: Problem[] = [];
+  /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
+  const wrong = (says: string, fix: string, about?: string) => {
+    const quoted = JSON.stringify(about ?? null), named = about === undefined ? -1 : text.lastIndexOf(`"id": ${quoted}`);
+    const from = about === undefined || named >= 0 ? named : text.indexOf(quoted);
+    const line = from < 0 ? undefined : text.slice(0, from).split('\n').length;
+    problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix });
+  };
+  try { return { value: JSON.parse(text) as unknown, wrong, problems }; }
+  catch (error) {
+    const [, line, column] = /line (\d+) column (\d+)/.exec((error as Error).message) ?? [];
+    throw new Broken([{ file, ...(line ? { line: Number(line), column: Number(column), source: text.split('\n')[Number(line) - 1] } : {}), says: 'This isn’t valid JSON.', fix: 'look here and just before for a missing comma, quote or bracket, or a comma too many.' }]);
+  }
+}
+
+/** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
+export async function load(at: string): Promise<Project> {
+  const dir = resolve(at);
+  const { value: m, wrong, problems } = readJson(dir, at, 'wiblet.json');
+  const stop = () => { if (problems.length) throw new Broken(problems); };
+  const only = (value: { [key: string]: unknown }, keys: string[], about: string) => {
+    for (const k of Object.keys(value)) if (!keys.includes(k)) wrong(`${about} can’t have “${k}”.`, `remove it. ${about} takes ${keys.join(', ')}.`, k);
+  };
+  if (!plain(m)) { wrong('The manifest isn’t an object.', 'start from projects/gallery/wiblet.json.'); throw new Broken(problems); }
+  if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, 'set "format": 1, or use a Wiblet made for this project.', 'format'); stop(); }
+  only(m, ['format', 'id', 'name', 'template', 'fixtures', 'schema', 'records', 'pictures'], 'The manifest');
+  if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
+  if (!isWords(m.name)) wrong('The project needs a name.', 'set "name" to one line of text.', 'name');
+  /** Names a file inside the project, and nothing outside it. */
+  const own = (value: unknown, what: string): string | null => {
+    if (typeof value !== 'string' || !value || isAbsolute(value)) { wrong(`${what} needs a file in this project.`, 'give its path from wiblet.json, such as "template/site.ts".', typeof value === 'string' ? value : undefined); return null; }
+    const file = join(dir, value);
+    if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
+    else if (!inside(dir, file)) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
+    else return value;
+    return null;
+  };
+  const entry = own(m.template, 'The template'), fixtureFile = own(m.fixtures, 'The fixtures');
+
+  const links: Project['links'] = [], targets: Project['targets'] = [], seen = new Set<string>();
+  const known = (kind: string, given: unknown, what: string, more: string[]) => {
+    if (!Array.isArray(given)) return wrong(`${what} must be a list.`, 'write it in square brackets.', kind);
+    for (const t of given) {
+      if (!plain(t) || typeof t.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(t.id) || !isWords(t.label)) { wrong(`Everything in ${what} needs an "id" and a "label".`, 'use letters, digits, _ and - for the ID, and one line of text for the label.', plain(t) && typeof t.id === 'string' ? t.id : kind); continue; }
+      only(t, ['id', 'label', ...more], `One of ${what}`);
+      if (seen.has(`${kind} ${t.id}`)) wrong(`Two of ${what} have the ID ${t.id}.`, 'give each its own.', t.id);
+      seen.add(`${kind} ${t.id}`);
+      if (kind !== 'asset') { targets.push({ kind, id: t.id, label: t.label }); continue; }
+      const file = own(t.file, `The picture ${t.id}`), type = file && PICTURES[extname(file).toLowerCase()];
+      if (!file) continue;
+      const bytes = readFileSync(join(dir, file));
+      if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
+      else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
+    }
+  };
+  if (m.pictures !== undefined) known('asset', m.pictures, 'pictures', ['file']);
+  if (m.records !== undefined && !plain(m.records)) wrong('"records" must be an object of lists.', 'write { "artists": [ … ] }.', 'records');
+  for (const [kind, list] of Object.entries(plain(m.records) ? m.records : {})) {
+    if (kind === 'asset' || !/^[a-z][a-z0-9-]{0,62}$/.test(kind)) wrong(`Records can’t be called ${kind}.`, 'use lower-case letters, digits and dashes. "asset" is taken by pictures.', kind);
+    else known(kind, list, kind, []);
+  }
+
+  const s = m.schema, fields: RecordSchema['fields'] = [], taken = new Set<string>();
+  if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');
+  else {
+    only(s, ['label', 'titleField', 'fields'], 'The schema');
+    for (const f of s.fields) {
+      if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); continue; }
+      const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
+      if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, 'give each its own. A field keeps its ID when its label or place changes.', id);
+      taken.add(id);
+      if (help !== undefined && !isWords(help)) wrong(`The help of ${id} isn’t one line of text.`, 'shorten it or remove it.', id);
+      const base = { id, label, ...(isWords(help) ? { help } : {}) }, common = ['id', 'label', 'help', 'type'];
+      if (type === 'text') { only(f, [...common, 'display'], `The field ${id}`); if (f.display !== undefined && f.display !== 'title') wrong(`The field ${id} can only have "display": "title".`, 'correct or remove it.', id); fields.push({ ...base, type, ...(f.display === 'title' ? { display: 'title' as const } : {}) }); }
+      else if (type === 'long-text') { only(f, common, `The field ${id}`); fields.push({ ...base, type }); }
+      else if (type === 'date') { only(f, [...common, 'notBefore'], `The field ${id}`); fields.push({ ...base, type, ...(typeof f.notBefore === 'string' ? { notBefore: f.notBefore } : {}) }); }
+      else if (type === 'image') { only(f, common, `The field ${id}`); links.push({ field: id, kind: 'asset' }); fields.push({ ...base, type, options: [] }); }
+      else if (type === 'choice') {
+        only(f, [...common, 'records'], `The field ${id}`);
+        if (typeof f.records !== 'string' || !plain(m.records) || !Object.hasOwn(m.records, f.records)) wrong(`The field ${id} doesn’t say which records it chooses from.`, `set "records" to a list in this file’s "records"${plain(m.records) ? `: ${Object.keys(m.records).join(', ')}` : ''}.`, id);
+        else links.push({ field: id, kind: f.records });
+        fields.push({ ...base, type, options: [] });
+      } else wrong(`The field ${id} has no type Wiblet knows.`, 'use text, long-text, date, choice or image.', id);
+    }
+    for (const f of fields) if (f.type === 'date' && f.notBefore !== undefined && !fields.some(o => o.id === f.notBefore && o.type === 'date')) wrong(`${f.id} can’t come after ${f.notBefore}, which isn’t a date field.`, 'name a date field in "notBefore", or remove it.', f.notBefore);
+    if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
+  }
+  stop();
+  const schema = { label: (s as { label: string }).label, titleField: (s as { titleField: string }).titleField, fields } satisfies RecordSchema;
+  const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
+  const { code, map, template } = await compile(dir, at, entry!);
+  const id = m.id as string, name = m.name as string;
+  return { at, id, name, schema, links, targets, fixtures, entry: entry!, code, map, template, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, code])) };
+}
+
+function readFixtures(dir: string, at: string, name: string, schema: RecordSchema, links: Project['links'], targets: Project['targets']): Records {
+  const { value, wrong, problems } = readJson(dir, at, name);
+  if (!plain(value) || !Object.values(value).every(plain)) { wrong('Fixtures must be records by ID.', 'write { "paper-weather": { "title": … } }.'); throw new Broken(problems); }
+  for (const [id, body] of Object.entries(value as Records)) {
+    if (!/^[\w-]{1,100}$/.test(id)) wrong(`${id} can’t be an ID.`, 'use letters, digits, _ and -.', id);
+    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, 'correct its name, or add it to the schema in wiblet.json.', k);
+    for (const f of schema.fields) {
+      const v = body[f.id], kind = links.find(l => l.field === f.id)?.kind;
+      if (v === undefined) { wrong(`${id} leaves out ${f.id}.`, 'add it. Use null when it is empty.', id); continue; }
+      if (v === null || v === '') continue;
+      const target = kind === 'asset' ? (plain(v) ? v.asset : undefined) : v;
+      if (f.type === 'image' && (!plain(v) || Object.keys(v).some(k => !['asset', 'alt', 'crop'].includes(k)) || typeof v.asset !== 'string' || (v.alt !== undefined && typeof v.alt !== 'string') || !isCrop(v.crop)))
+        wrong(`The ${f.id} of ${id} isn’t an image value.`, 'write { "asset": <picture ID>, "alt": <words>, "crop": { "x": 0–100, "y": 0–100, "zoom": 100–400 } } with whole numbers. "alt" and "crop" can be left out.', id);
+      else if (kind ? typeof target !== 'string' : typeof v !== 'string') wrong(`The ${f.id} of ${id} isn’t text.`, 'put it in quotes.', id);
+      else if (kind && !targets.some(t => t.kind === kind && t.id === target)) wrong(`${id} names ${target}, which isn’t among this project’s ${kind === 'asset' ? 'pictures' : kind}.`, `use one of ${targets.filter(t => t.kind === kind).map(t => t.id).join(', ') || 'them once there are any'}, or add it to wiblet.json.`, String(target));
+      else if (f.type === 'date' && !isDay(v)) wrong(`The ${f.id} of ${id} isn’t a date.`, 'write it as 2027-03-06.', String(v));
+    }
+  }
+  if (!Object.keys(value).length) wrong('There are no fixtures, so no page can be tried.', 'add at least one invented record.');
+  if (problems.length) throw new Broken(problems);
+  return value as Records;
+}
+const isCrop = (v: unknown) => v === undefined || (plain(v) && Object.keys(v).sort().join() === 'x,y,zoom'
+  && [[v.x, 0, 100], [v.y, 0, 100], [v.zoom, 100, 400]].every(([n, low, high]) => Number.isInteger(n) && (n as number) >= (low as number) && (n as number) <= (high as number)));
+
+const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
+/** The likeliest file someone meant, in the folder they named. */
+function near(dir: string, file: string): string {
+  const folder = dirname(file);
+  if (!existsSync(folder)) return ` There is no folder ${relative(dir, folder) || '.'}.`;
+  const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
+  return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
+}
+function distance(a: string, b: string): number {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, _, j) => [...next, j ? Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])) : i], []);
+  return row[b.length]!;
+}
+
+/** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
+const ownFiles = (dir: string, at: string): Plugin => ({
+  name: 'own-files',
+  setup(b) {
+    b.onResolve({ filter: /.*/ }, ({ path, importer, resolveDir, kind }) => {
+      if (kind === 'entry-point') return;
+      const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
+      if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
+      const file = resolve(resolveDir, path), found = existsSync(file) && lstatSync(file).isFile();
+      if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
+      if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
+      return { path: file };
+    });
+  },
+});
+async function compile(dir: string, at: string, entry: string): Promise<{ code: string; map: SourceMap; template: Template }> {
+  const problem = ({ text, location, detail }: Message): Problem => ({
+    file: location ? join(at, location.file) : join(at, entry), line: location?.line, column: location ? location.column + 1 : undefined, source: location?.lineText, says: text.replace(/([^.])$/, '$1.'),
+    fix: typeof detail === 'string' && detail ? detail : 'correct this line. Nothing after it was checked.',
+  });
+  let code: string, map: SourceMap, template: Partial<Template>;
+  try {
+    const { outputFiles } = await bundle({ absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
+    const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
+    code = file('.js'); map = new SourceMap(JSON.parse(file('.js.map')));
+  } catch (error) {
+    const { errors } = error as { errors?: Message[] };
+    throw errors?.length ? new Broken(errors.map(problem)) : error;
+  }
+  try { template = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`); }
+  catch (error) { throw new Broken([thrown({ at, entry, map }, 'The template stopped while loading', error)]); }
+  if (typeof template.pages !== 'function' || typeof template.render !== 'function') throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
+  return { code, map, template: template as Template };
+}
+/** What was thrown, and the project's own line it came from if its trace says. */
+function thrown({ at, entry, map }: Pick<Project, 'at' | 'entry' | 'map'>, what: string, error: unknown): Problem {
+  const { message = String(error), stack = '' } = Object(error) as Error;
+  const says = `${what}: ${message}.`, fix = 'correct this line. A field can be missing, null or empty while someone is still writing.';
+  for (const [, line, column] of stack.matchAll(/data:text\/javascript\S*?:(\d+):(\d+)/g)) {
+    const from = map.findOrigin(Number(line), Number(column));
+    if (!('fileName' in from)) continue;
+    return { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: readFileSync(join(resolve(at), from.fileName), 'utf8').split('\n')[from.lineNumber - 1], says, fix };
+  }
+  return { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
+}
+
+const looksAt = ({ schema, links, targets }: Project): Look => (field, value) => {
+  const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value);
+  return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : `This ${schema.fields.find(f => f.id === field)?.label.toLowerCase() ?? field} isn’t available to you`;
+};
+const draw = (p: Project, path: string, records: Records, purpose: 'preview' | 'public') => p.template.render({ path, records, purpose, look: looksAt(p) });
+/** Every page of the fixtures, as visitors would get it. */
+export const publicPages = (p: Project) => p.template.pages(p.fixtures).map(({ path, label }) => ({ path, label, html: () => draw(p, path, p.fixtures, 'public').html }));
+
+/** Draws every page every way the Workbench and visitors would. Gives what is wrong, or nothing. */
+export function check(p: Project): { problems: Problem[]; pages: string[] } {
+  const problems: Problem[] = [], faults = new Set<string>(), file = join(p.at, p.entry);
+  /** The same thing wrong on several pages is one problem. */
+  const pageProblems = new Map<string, { paths: Set<string>; fix: string }>();
+  const wrong = (path: string, says: string, fix: string) => { const known = pageProblems.get(says); if (known) known.paths.add(path); else pageProblems.set(says, { paths: new Set([path]), fix }); };
+  const attempt = <T>(what: string, run: () => T): T | undefined => {
+    try { return run(); }
+    catch (error) { // One fault can stop many pages. The first is enough to find it.
+      const q = thrown(p, what, error), fault = `${q.file} ${q.line} ${(error as Error)?.message}`;
+      if (!faults.has(fault)) { faults.add(fault); problems.push(q); }
+      return undefined;
+    }
+  };
+  const pagesOf = (records: Records) => {
+    const list = attempt('The list of pages could not be made', () => p.template.pages(records));
+    if (list && (!Array.isArray(list) || !list.length || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) { problems.push({ file, says: 'pages() must give at least one { path, label }.', fix: 'start each path with / and use letters, digits, _, - and / in it.' }); return []; }
+    return list ?? [];
+  };
+  const pages = pagesOf(p.fixtures).map(g => g.path), known = new Set(pages);
+  if (known.size !== pages.length) problems.push({ file, says: 'Two pages have the same address.', fix: 'give each record and page its own path in pages().' });
+  const fields = new Set(p.schema.fields.map(f => f.id)), empty = Object.fromEntries(p.schema.fields.map(f => [f.id, null]));
+
+  const one = (path: string, records: Records, purpose: 'preview' | 'public', when: string) => {
+    const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, path, records, purpose));
+    if (!made) return;
+    if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
+    if (/<(script|iframe|object|embed|base)[\s>]/i.test(made.html)) wrong(path, 'has a script, a frame or a <base>.', 'remove it. The preview drops these, so an editor would see another page than visitors.');
+    if (purpose === 'public' && made.html.includes('data-wb-')) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
+    return made;
+  };
+  for (const path of pages) {
+    const seen = one(path, p.fixtures, 'preview', ''), visitors = one(path, p.fixtures, 'public', '');
+    if (!seen || !visitors) continue;
+    const ids = seen.occurrences.map(o => o.id), marked = [...seen.html.matchAll(/ data-wb-occurrence="([^"]*)"/g)].map(m => m[1]!);
+    if (new Set(ids).size !== ids.length || !ids.every(id => /^[\w:.-]+$/.test(id))) wrong(path, 'has an occurrence ID that is used twice or isn’t plain.', 'build each from its place on the page and the record, such as cover:paper-weather.');
+    if (marked.length !== ids.length || !ids.every(id => marked.includes(id))) wrong(path, 'marks other parts than it lists.', 'give every marked part an entry in occurrences, and the other way round.');
+    if (seen.occurrences.some(o => !Array.isArray(o.fieldIds) || !o.fieldIds.length || o.fieldIds.some(f => !fields.has(f)))) wrong(path, 'has a part that leads to no field in the schema.', 'list field IDs from wiblet.json in fieldIds.');
+    if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
+    for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
+    // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
+    const whole = Object.fromEntries(Object.entries(p.fixtures).filter(([, body]) => Object.values(body).every(v => v !== null && v !== '')));
+    const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, purpose, ''));
+    if (mine && theirs && mine.html.replace(/ data-wb-(occurrence|part)="[^"]*"/g, '') !== theirs.html) wrong(path, 'isn’t the same page for an editor and for visitors.', 'draw both the same way and add only the marks for "preview".');
+  }
+  // A new entry has nothing in it, and an editor may not see every field.
+  const [id] = Object.keys(p.fixtures);
+  for (const [body, when] of [[empty, ' while it is empty'], [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
+  for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) one(path, {}, 'public', ' with nothing to show');
+  for (const [says, { paths, fix }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
+  return { problems, pages };
+}
+
+/** Loads it and refuses anything `check` finds. */
+export async function sound(at: string): Promise<Project & { pages: string[] }> {
+  const project = await load(at), { problems, pages } = check(project);
+  if (problems.length) throw new Broken(problems);
+  return { ...project, pages };
+}
+
+const RECORD = 'wiblet-build.json';
+/** Writes the fixtures’ pages to a new folder, or over an earlier build. It is only for looking at: nothing can publish it. */
+export async function build(at: string, out: string): Promise<{ out: string; digest: string; files: string[] }> {
+  const p = await sound(at), to = resolve(out);
+  if (existsSync(to) && readdirSync(to).length && !existsSync(join(to, RECORD))) throw new Stop(`${out} has something else in it. Name a new folder. Nothing was changed.`);
+  const notice = '<p role="note" style="margin:0;padding:8px 5vw;background:#1c1b17;color:#fff;font:15px/1.5 system-ui,sans-serif">Fixture build. This is invented content, not a release, and can’t be published.</p>';
+  const files = Object.fromEntries(publicPages(p).map(({ path, html }) => [path === '/' ? 'index.html' : `${path.slice(1)}/index.html`,
+    html().replace('</head>', '<meta name="robots" content="noindex"></head>').replace(/<body[^>]*>/, body => body + notice)] as const).sort(([a], [b]) => a < b ? -1 : 1));
+  const sums = Object.fromEntries(Object.entries(files).map(([name, html]) => [name, sha256(html)]));
+  const digest = sha256(JSON.stringify([p.digest, sums]));
+  mkdirSync(dirname(to), { recursive: true });
+  const half = mkdtempSync(join(dirname(to), '.wiblet-build-'));
+  try {
+    for (const [name, html] of Object.entries({ ...files, [RECORD]: `${JSON.stringify({ format: 1, kind: 'fixture', publishable: false, site: p.id, project: p.digest, digest, files: sums }, null, 2)}\n` })) {
+      mkdirSync(dirname(join(half, name)), { recursive: true }); writeFileSync(join(half, name), html);
+    }
+    rmSync(to, { recursive: true, force: true });
+    renameSync(half, to);
+  } catch (error) { rmSync(half, { recursive: true, force: true }); throw error; }
+  return { out, digest, files: Object.keys(files) };
+}
