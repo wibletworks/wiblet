@@ -157,7 +157,7 @@ With 300 exhibitions on both sides it took 62 ms the first time, PostgreSQL incl
 
 ### Reports by a program of your own
 
-Some faults show only in a browser. Wiblet brings none. So a stage can wait for a report by a program its operator runs, a **runner**. `terms.needs` names each check with the version that counts now, as in `{ "phone-controls": "1" }`. Without it nothing here asks for one.
+Some faults show only in a browser. Wiblet brings none. So a stage can wait for a report by a program its operator runs, a **runner**. [One for phones](../../tools/phone-controls/README.md) is here as an example. `terms.needs` names each check with the version that counts now, as in `{ "phone-controls": "1" }`. Without it nothing here asks for one.
 
 | `candidate.reports[].state` | Means | Goes out |
 | --- | --- | --- |

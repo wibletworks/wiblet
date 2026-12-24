@@ -184,7 +184,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   runner: { needs: [1, 2], how: 'runner <name of its check> [remove]', async run(name, remove) {
     if (remove !== undefined && remove !== 'remove') throw new Stop('Say remove after the name, or nothing. Nothing was changed.');
     const { state } = await ready(), token = await setRunner(state.database, name!, !!remove);
-    console.log(token ? `${token}\n\nThis is the token of ${name}. It isn’t shown again, so give it to that program now. It reads only copies that wait for its report.`
+    console.log(token ? `${token}\n\nThis is the token of ${name}. It isn’t shown again, so give it to that program now. It reads only copies that wait for its report. tools/phone-controls/README.md has an example.`
       : `${name} is removed. Its token opens nothing any more. What it said stays on record and no longer counts, so a copy that needs it has to wait for a new one.`);
   } },
   allow: { needs: [3, 5], how: 'allow <email> <stage> <prepare, approve, publish or nothing>', async run(email, id, ...rights) {

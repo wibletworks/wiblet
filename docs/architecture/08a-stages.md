@@ -208,7 +208,7 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 
 “Now” is the release the copy starts from, which is the same thing for every copy that can still go out. Search counts only on an open stage: nobody can list a private one. [What counts exactly](../../internal/publishing/README.md#what-is-wrong-with-its-pages).
 
-**One optional runner:** a program that opens each changed page at 390 px and reports a control that is cut off. It brings its own browser, so a bare installation needs none. The operator adds it with a token of its own, which lets it read the copies that wait for its report and answer for them, and nothing else. A report names the copy’s digest, the terms and the version of the check, so a copy made after a live correction starts without one. A copy it has failed still waits for it, so it can be looked at again. Once it has passed, the pages are closed to it. If its runner is removed, a report stops counting. [What it may ask](../../internal/publishing/README.md#reports-by-a-program-of-your-own).
+**[One optional runner](../../tools/phone-controls/README.md):** a program that opens each changed page at 390 px and reports a control that is cut off. It brings its own browser, so a bare installation needs none. The operator adds it with a token of its own, which lets it read the copies that wait for its report and answer for them, and nothing else. A report names the copy’s digest, the terms and the version of the check, so a copy made after a live correction starts without one. A copy it has failed still waits for it, so it can be looked at again. Once it has passed, the pages are closed to it. If its runner is removed, a report stops counting. [What it may ask](../../internal/publishing/README.md#reports-by-a-program-of-your-own).
 
 ## In the terminal
 
@@ -286,7 +286,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
-7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). The runner for phones not yet, and no screen lists either
+7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) hasn’t been run with a browser yet. No screen lists either
 8. The screens
 9. [Evidence](../evidence/) and timings against the budgets
 
