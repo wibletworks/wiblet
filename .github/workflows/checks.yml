@@ -27,7 +27,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
       - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} ${{ matrix.browser && 'browser' || '' }}
+      - run: mkdir -p /tmp/pictures
       - run: ${{ matrix.run }}
+        env: { WIBLET_PICTURES: /tmp/pictures }
+      - if: always() && matrix.name == 'Guides as a site'
+        run: cd /tmp/pictures && for f in *.png; do echo "PICTURE $f"; base64 -w 4000 "$f"; done; echo PICTURE end
 
   # The documented Docker path from nothing, on an ordinary network and on both processors.
   container:
