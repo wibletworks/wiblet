@@ -87,9 +87,9 @@ export const Filters = ({ label, items }: { label: string; items: { label: strin
   <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
 
 /** A list of `Row`s. With a label it is a group, and several can follow each other. */
-export function Rows({ label, count, children }: { label?: string; count?: number; children: React.ReactNode }) {
+export function Rows({ label, count, at, children }: { label?: string; count?: number; /** Its heading, for a screen that hands the keyboard there. */ at?: RefObject<HTMLHeadingElement | null>; children: React.ReactNode }) {
   const id = useId();
-  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
+  return <div className="wb-group">{label && <h2 id={id} ref={at} tabIndex={at && -1}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */

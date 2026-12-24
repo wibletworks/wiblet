@@ -105,7 +105,9 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | You see | What to do |
 | --- | --- |
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
-| **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
+| **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second. Nothing else can be brought back until it is answered |
+| **The copy wasn’t made. You can try again.** | Nothing was made. What you chose and wrote is still there, unless you left or reloaded |
+| **Agree to taking the page off first.** | Some pages didn’t exist in that release. Tick the box if they may go |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
 ## Structure

@@ -105,7 +105,7 @@ You need the right to prepare a release. This changes what visitors see, not you
 2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
-If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
+If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content. It is behind the three dots beside **Bring back t-1**.
 
 ## Keep something that several exhibitions share
 

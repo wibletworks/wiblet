@@ -53,13 +53,15 @@ A link to one that isn’t out yet asks for its name before anything is sent, an
 
 ## Copies that wait
 
-**Waiting to go out** lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.
+**Waiting to go out** lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more. With none it says **Nothing is waiting**, in the place of the first. So the first to arrive moves nothing, unless its note is long or the screen is a phone’s.
 
 ## An earlier release
 
 Bringing one back only makes a fixed copy. Approved and published, it becomes a new release, and the drafts stay as they are. If pages would go, they are named, and **Take these pages off Test site** has to be ticked. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
-By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading.
+**Bring back** opens a window over the list. If the reply is lost, the window goes, and **Find out** lies over the foot of the list until there is an answer. Nothing else can be brought back until then. If no copy was made, the window comes back with the note still in it. After a reload only the question is left, because the note is never stored.
+
+By keyboard, opening a screen puts you at its start, choosing a release moves you into its window, and **Cancel** takes you back to the button that opened it. If that has gone, you are at what is served now.
 
 ## Run the checks
 

@@ -41,7 +41,7 @@ const renamed = async (): Promise<Comparison> => { const c = await linked(); ret
 function Harness() {
   const [revision, setRevision] = useState(1);
   Object.assign(window, { again: () => setRevision(r => r + 1) });
-  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'auto' }}>{location.search.startsWith('?copy')
+  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>{location.search.startsWith('?copy')
     ? <ReleaseScreen session={copy} schema={schema} preview={{ pages: () => [], render: async () => ({ html: '', occurrences: [] }), showing: async () => [] }} back={{ label: 'Back', href: '#' }}
       {...(location.search === '?copy' ? { onRebuild: (changes: Change[], design: string | undefined) => { world.again = { changes, design }; } } : {})} />
     : location.search === '?linked' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: linked }} initial={[{ recordId: 'tides', fieldId: 'maker' }]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
