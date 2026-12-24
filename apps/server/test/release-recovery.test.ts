@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Candidate, Change, Intent } from '../../admin/src/release-contracts.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
+import { NotSwitched } from '../../../internal/publishing/delivery.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { buildDesign } from '../src/releases/design.ts';
 import { localPublishing } from '../src/releases/local.ts';
@@ -121,6 +122,14 @@ test('if the database lets go just after the last check, nobody is told it canâ€
   await w.admin.query("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, 'kit', $2, '', 'refused')", [SITE, n.operationId]);
   assert.deepEqual(await kit().operation(n.operationId), { status: 'applied', candidateId: next.c.id });
   assert.equal((await w.copy(next.c.id)).serving!.generation, await w.generation());
+});
+
+test('a repeat that is refused because the first one just landed isnâ€™t told that nothing was done', async () => {
+  const { c, words } = await approved(), i = w.intent(c), folder = w.base.delivery;
+  const landed: typeof folder.activate = async (...all) => { await folder.activate(...all); throw new NotSwitched('the destination has moved on'); };
+  await assert.rejects(w.as('kit', { delivery: { ...folder, activate: landed } }).activate(i), NotSwitched);
+  assert.match(await page(), words);
+  assert.deepEqual(await kit().operation(i.operationId), { status: 'applied', candidateId: c.id });
 });
 
 test('two people publishing at once: one lands, and the other is told', async () => {
