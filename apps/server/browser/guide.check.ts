@@ -150,10 +150,13 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await page.getByText('5 February').first().waitFor();
   await jo.locator('iframe').focus(); const field = jo.locator('[data-field] :focus');
   for (let i = 0; !await field.count(); i++) { assert.ok(i < 15, 'no part of the page opened a field'); await jo.keyboard.press('Tab'); await jo.keyboard.press('Enter'); await jo.waitForTimeout(150); }
+  const WATCH = `window.said = []; const n = e => e && e.nodeType === 1 ? e.localName + '.' + e.className + '#' + (e.getAttribute('aria-label') || e.getAttribute('data-wb-occurrence') || e.getAttribute('data-wb-part') || e.closest('[data-field]')?.dataset.field || '') : 'window'; for (const t of ['focus', 'blur', 'keydown', 'keyup']) addEventListener(t, e => window.said.push(Math.round(performance.timeOrigin + performance.now()) % 1000000 + ' ' + t + ' ' + n(e.target) + ' ' + (e.key || '')), true);`;
+  await jo.evaluate(WATCH); const inside = await (await jo.locator('iframe').elementHandle()).contentFrame(); await inside.evaluate(WATCH);
   await jo.keyboard.press('Escape'); assert.equal(await jo.evaluate('document.activeElement.localName'), 'iframe', 'back on the page');
-  await page.locator('[data-wb-occurrence]:focus, [data-wb-part]:focus').waitFor(); // The part itself hears of it a moment later, and would take the keyboard back.
-  await box(jo, 'Opens').focus(); await jo.keyboard.press('ArrowDown'); await jo.getByRole('dialog', { name: /^Opens/ }).waitFor(); await jo.keyboard.press('Escape'); await jo.keyboard.press('Escape');
+  if (process.env.WALK === 'fix') await page.locator('[data-wb-occurrence]:focus, [data-wb-part]:focus').waitFor();
+  await box(jo, 'Opens').focus(); await jo.keyboard.press('ArrowDown'); await jo.getByRole('dialog', { name: /^Opens/ }).waitFor({ timeout: 4000 }).catch(async (e: any) => { console.log('WALK MISSED'); throw e; }).finally(async () => { console.log('WALK outer ' + JSON.stringify(await jo.evaluate('window.said'))); console.log('WALK inner ' + JSON.stringify(await inside.evaluate('window.said'))); }); await jo.keyboard.press('Escape'); await jo.keyboard.press('Escape');
   await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor();
+  console.log('WALK OK'); return;
 
   // Send a change for approval
   const ticks = (name: string) => jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name, exact: true }); // Other exhibitions are listed too.

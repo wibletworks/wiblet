@@ -1,0 +1,22 @@
+name: Walk
+on:
+  push:
+    branches: [walk/calendar]
+permissions:
+  contents: read
+jobs:
+  calendar:
+    name: ${{ matrix.how }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [fix, old]
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - run: |
+          for i in 1 2 3 4 5 6; do WALK=${{ matrix.how }} node --test --test-name-pattern="someone who follows" apps/server/browser/guide.check.ts 2>&1 | tee out.txt | grep -E "WALK|^✔|^✖" || true; grep -A4 "TimeoutError\|AssertionError" out.txt | head -20 || true; done
