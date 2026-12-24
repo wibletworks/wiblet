@@ -7,7 +7,7 @@ G0 discussion draft, not tested functionality. Extends 07, 11, 20–22 and 25–
 - Support a portable `.wiblet` installation format with an open specification, established archive and encryption tools and independently available offline recovery tooling.
 - Support file-based export/import and authorised direct installation-to-installation transfers. Continuous installation replication is deferred.
 - Offer asynchronous independent copies and, for selected transactions, independently durable receipts and required payloads before confirmation. Neither requires a second service on a bare installation.
-- Offer the management server as an additional backup destination for Bridge data, confirmed by the owner on 25/12/2026. It is not a live mirror and does not replace an independent backup. [When the Bridge is lost](#when-the-bridge-is-lost) says how it could work. None of it is built.
+- Offer the management server as an additional backup destination for Bridge data, confirmed by the owner on 25/12/2026. It is not a live mirror and does not replace an independent backup. [When the Bridge is lost](#when-the-bridge-is-lost) says how it could work. No implementation has been found.
 - Support explicitly imported, editable starter projects with site source, components, templates, schemas, design defaults, permitted dependencies and documentation. Keep fresh installations bare. Build starters from an allowlist, not a production backup: exclude customer and operational data, credentials, private history and grants. Check redistribution rights and require normal approval for executable dependencies.
 
 ## Choose the outcome first
@@ -61,7 +61,7 @@ Distinguish local acceptance from protection against total host loss. Offer opti
 
 ## When the Bridge is lost
 
-Proposed unless marked decided. Extends the [operating contract](07-bridge.md#operating-contract). Nothing here is built ([status](07-bridge.md#what-is-built-and-checked)). **Decided** by the owner, 25/12/2026: the management server is an additional backup destination for Bridge data, [not a live mirror and not a replacement for an independent backup](../decisions/direction.md#bridge-loss-and-operating-contract--25122026).
+Proposed unless marked decided. Extends the [operating contract](07-bridge.md#operating-contract). No implementation has been found ([status](07-bridge.md#what-is-built-and-checked)). **Decided** by the owner, 25/12/2026: the management server is an additional backup destination for Bridge data, [not a live mirror and not a replacement for an independent backup](../decisions/direction.md#bridge-loss-and-operating-contract--25122026).
 
 ### What each copy protects
 
@@ -82,6 +82,8 @@ A management server on the same host, account or deletion authority as the Bridg
 4. **Retention is open.** Start from the [baseline above](#core-protection-model) per data class, with the per-data-class retention that [23](23-security.md#confirmed-product-decisions--23122026) requires the owner to confirm. Prune authority stays separate from upload authority. Disclose expiry in protected copies.
 5. **Continuous archiving is open.** Compare periodic logical copies with a physical base backup plus continuous WAL archiving for the Bridge’s database. A failing archive makes PostgreSQL keep WAL until the disk fills ([continuous archiving](https://www.postgresql.org/docs/current/continuous-archiving.html)), so the archive must never be able to stop intake. Measure loss window, size, restore time and that failure. Choose nothing before then.
 
+**What a set holds.** Receipts and outbox state. Attachment bytes, including quarantined ones. Form bindings and configuration revisions. The stage binding and pairing metadata, but not private keys, which are made again at re-pairing. The runtime’s own live records: plugin orders and bookings, and, if the runtime is the [sole member authority](07-bridge.md#website-membership), member records, entitlements, suspensions and the revocation ledger. Secret values stay under the separate key protection below, never readable in a set. Anything the Bridge owns that a set leaves out is listed as a gap, not assumed covered.
+
 ### Catch-up and bounded storage
 
 - Management resumes from the last stored sequence number, never by time, and pulls missing sets in order. A gap is reported. It is never skipped.
@@ -98,18 +100,18 @@ For each Bridge: last attempt, last set management received, last **complete** s
 
 - **Separate keys.** The Bridge’s backup key is made on the Bridge and kept apart from its pairing and service credentials, management’s data keys, the destination’s access credentials and the unlock for management’s own backups. A wrapped copy belongs in the owner’s recovery kit, not beside the sets. Rotating it or changing a destination marks the kit stale ([07](07-bridge.md#provisioning-and-rotation)).
 - **Management or its backup store alone** cannot read data the Bridge has not yet delivered. **The Bridge alone** cannot delete management’s copies.
-- **One writer per stage.** Each pairing has an epoch, and the stage binding names the current one. A restore creates a new epoch. Management refuses pulls, acknowledgements and uploads from an older epoch. A replaced Bridge that returns stops at once if it can reach management, and at its policy expiry at the latest if it cannot, under the [disconnected limits](23-security.md#review-clarifications--23122026).
-- **A restored Bridge starts closed.** Intake and effects are off. It never starts from the policy copy inside the backup and cannot renew it locally. It opens only when management gives it fresh policy under the new epoch.
+- **Fence the old writer before the new one opens, even if it is cut off.** Each pairing has an epoch and the stage binding names the current one. A restore makes a new epoch, and management refuses pulls, acknowledgements and uploads from an older one. That alone does not stop an old Bridge that cannot reach management: it can keep accepting eligible forms until its window ends, and it may still send. Activate the restored Bridge only when the old writer is fenced, meaning it is confirmed stopped or isolated, or its last policy expiry has passed and the route no longer reaches it. In every case revoke or rotate its effect credentials (provider keys, webhook secrets, pairing) at the side that issued them, so it cannot send or sign later. If fencing cannot be shown, stay closed, keep effects off and escalate. An old host that returns is then refused.
+- **A restored Bridge starts closed.** Intake and effects are off. It never starts from the policy copy inside the backup and cannot renew it locally. It opens only after the old writer is fenced and management gives it fresh policy under the new epoch.
 
 ### Clean restore, no replay
 
 1. Restore to an isolated, egress-denied host and unlock with the owner’s recovery material. Check the manifest. Do not start intake or outbox workers.
 2. Compare receipt IDs with management. A receipt management already holds is marked held and not pulled again. One it does not hold stays pending and is pulled under the new epoch, deduplicated by receipt ID.
-3. Outbox entries: **queued, no attempt** may go ahead after owner review under current policy. **Attempted or unknown** are quarantined and reconciled with provider evidence, never resent. **Confirmed** are left alone. Apply later consent withdrawals and erasures first ([restore rules above](#recovery-ceremony)).
-4. Report the gap: receipts accepted after the last complete set and never pulled are lost unless an independent copy shows otherwise. Say what is known and unknown. Never claim zero loss.
+3. Outbox entries: a set cannot show what happened after it was taken. An entry that was **queued and never attempted** in the set may have been attempted since by the old writer, so a later send is possible. Reconcile every entry not confirmed in the set against provider evidence before any send. Send again only what the evidence shows was not sent, after owner review under current policy and with the original effect identity. **Unknown** stays quarantined and is never resent. **Confirmed** is left alone. Apply later consent withdrawals and erasures first ([restore rules above](#recovery-ceremony)).
+4. Report the gap. Receipts accepted after the last complete set and never pulled may be lost, and the number is unknown unless an independent copy or the Bridge’s own surviving store shows it. Say what is known and what is unknown. Never claim zero loss.
 5. Reopen only after the new epoch, a synthetic non-delivering receipt through the real route, fresh policy and the owner’s confirmation. Original receipt and effect identities carry over.
 
-If management is lost and the Bridge survives, the Bridge keeps its copies for bounded retention. A restored management starts fenced, then pulls by receipt ID. The Bridge refuses new writes at policy expiry until management issues new policy. If both are lost, the independent backup is the only route. If a runtime member store is ever adopted, apply later revocations before it reopens, so a restore cannot revive a revoked member.
+If management is lost and the Bridge survives, the Bridge keeps its copies for bounded retention. A restored management starts fenced, then pulls by receipt ID. The Bridge refuses new writes at policy expiry until management issues new policy. If both are lost, the independent backup is the only route. If the runtime holds members, apply later revocations before it reopens, so a restore cannot revive a revoked member.
 
 ### Synthetic checks, not results
 
@@ -121,8 +123,9 @@ None has been run, because there is nothing to run. Use a disposable installatio
 | 2 | Accept 004. Do not pull. Destroy the Bridge. Restore from the last set | 004 is present only if the set holds it. If not, the gap says one receipt since the last complete set. It never says zero loss |
 | 3 | Stop management through three sets. Restart. Then fill the quota | Sets arrive in order with no gap. At the quota the last usable set stays, the admin says so, and nothing is pruned to make room |
 | 4 | Supply a wrong key, a corrupt set and a missing set | No complete status and no activation. The admin names which failed |
-| 5 | Replace the Bridge. Bring the old one back, connected, then cut off | Management refuses epoch 1. The old Bridge stops at once when connected and at policy expiry when cut off. One effective writer, no duplicate receipt |
-| 6 | Restore a Bridge whose outbox has a queued entry, an attempted one and a confirmed one | The queued entry waits for review. The attempted one is quarantined and not resent. The confirmed one is untouched. Zero sends |
+| 4b | Back up a Bridge holding an attachment, a form configuration revision and (if the runtime holds members) a member with a later revocation. Restore | The attachment and configuration are present. The revocation applies before the runtime reopens. Anything not in the set is named as a gap |
+| 5 | Replace the Bridge while the old one is cut off and still running, then bring it back connected | The restored Bridge stays closed until the old writer is fenced: epoch revoked, credentials rotated, and its window past or it confirmed stopped. Management refuses epoch 1. One effective writer, no duplicate receipt |
+| 6 | Restore from a set whose outbox has a queued-never-attempted entry, an attempted one and a confirmed one, where the old writer sent the queued one after the set was taken | The queued entry is reconciled with provider evidence first and not resent. The attempted one is quarantined. The confirmed one is untouched. Zero new sends |
 | 7 | Put management and the Bridge on one volume, then destroy it | Before the loss the admin said **not independent**. Recovery uses the independent copy, and the gap is reported |
 | 8 | If WAL is chosen: make the archive unreachable | Intake refuses cleanly or keeps durable commits. The disk does not fill silently. No success is shown without a durable commit |
 
