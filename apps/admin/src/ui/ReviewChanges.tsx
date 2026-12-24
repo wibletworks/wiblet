@@ -273,7 +273,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             const midway = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]), open = midway || (opened[id] ?? asking.current.has(id));
             return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={still} onAll={on => setAll(rows, on)} open={open} onOpen={() => { if (!midway) setOpened(o => ({ ...o, [id]: !open })); }}
               caution={look && `${look}.`} end={look}
-              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
+              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && !Array.isArray(first.live) && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
               <Fields name={name} rows={rows} schema={schema} place={place} picks={picks} set={(d, x) => set(keyOf(d), x)} disabled={still} problems={d => problems.filter(x => x.key === keyOf(d)).map(x => x.message).join(' ')} onTyping={(d, on) => setTyping(t => ({ ...t, [keyOf(d)]: on }))} /></Bundle>;
           })}</Card>}
         {comparison.design && <Card title="Page design"><TickRow name="Use the new page design" title="Use the new page design" checked={redesign} disabled={still} onTick={on => setDesign(on ? comparison.design!.next : null)} />

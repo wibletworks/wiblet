@@ -5,6 +5,7 @@ import { isDate } from '../dates.ts';
 import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import type { FieldNotes } from '../field-note.ts';
 import { same } from '../json.ts';
+import { MENU } from '../site.ts';
 import { showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
 import { ImageValue, type LeftPictures } from './ImageValue.tsx';
@@ -139,7 +140,8 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
     p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body }).then(r => { if (live) { setPages(r); setFailed(false); } }, () => { if (live) { setPages(null); setFailed(true); } });
     return () => { live = false; };
   }, [near, p.preview, p.recordId, id, state.body]);
-  const first = p.served?.[0], conflict = state.conflicts[id], who = state.changedBy[id]?.name;
+  // What a menu is called here never goes out, so visitors have nothing to compare it with.
+  const first = id === MENU.name ? undefined : p.served?.[0], conflict = state.conflicts[id], who = state.changedBy[id]?.name;
   const different = !!first && !same(first.body[id], state.body[id]), undo = field.type === 'long-text' ? undefined : state.undo[id];
   const list = conflict ? undefined : p.lists[id], retry = !!list && !!choiceNote(list, namedBy(field, state.body[id]), !may)?.retry;
   const items: MoreItem[] = [

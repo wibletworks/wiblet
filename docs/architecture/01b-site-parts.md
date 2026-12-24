@@ -1,6 +1,6 @@
 # 01b · Pages, menus and site settings
 
-Design, 24/12/2026. **Being built, in the order [below](#order-of-work).** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
+Design, 24/12/2026. **Steps 1 and 2 [below](#order-of-work) are built, but for the project’s own fonts and fixed pictures.** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
 
 **An owner opens Pages and sees the whole site.** They correct About, add a page from a design the site offers, put it in the menu, change the phone number once, and send it all for approval like any other change.
 
@@ -91,7 +91,7 @@ A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without
 
 The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<field>: {<id>: <label>}}}`. `mark` changes when anything in it does, and asking with `?mark=` gives only that when nothing did. `names` are for pictures and for lists that came with the project; the name of an entry is in its own body.
 
-- **A list page shows the whole list.** Until now it showed only the entry that was open.
+- **A list page shows the whole list.** Before, it showed only the entry that was open.
 - **Choosing part of another entry never edits it by accident.** The screen says whose it is and offers to open it.
 - **“Shown on” is worked out by drawing.** A page uses a setting if it differs without it. That covers colours and menus, which have no mark on the page.
 
@@ -106,6 +106,10 @@ The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<fi
 A copy that takes a page away has to say so. Choosing what goes in asks, as bringing back an earlier release does.
 
 **In the schema an entry’s screen gets,** the collection has `part`, and the one for pages has `templates`. An `option` field has the values it can take as `of`. To make a page, `POST /api/collections/<id>/entries` takes `values` beside the title.
+
+## Menus, details and design
+
+**Menus** lists each menu with what is in it, and says so when an item leads to a page that is off the site. **Site details** and **Design** are one entry each, so their name on the left opens it. All of them are changed in the editor, beside a page that shows them. A field’s three dots lead to the pages that change with it: the site’s own by name, and one exhibition’s for all of them.
 
 ## In a release
 
