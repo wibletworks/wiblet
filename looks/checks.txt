@@ -1,1 +1,1 @@
-none.check.ts
+browser/releases.check.ts
