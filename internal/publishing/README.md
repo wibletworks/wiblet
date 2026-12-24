@@ -42,7 +42,7 @@ await site.since(4);   // every later switch, oldest first
 | `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
-**Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+**Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `/proc` or `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
 
 ## The page design
 
@@ -69,6 +69,17 @@ The gallery has a home page only once **Tides** is published, because that page 
 node --test apps/server/test/release-design.test.ts   # no database
 ```
 
+### An imported site
+
+[`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
+
+- **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty.
+- **Records go to it in the order of their IDs,** and fields in the site’s order. A list it doesn’t sort is then the same each time.
+- **A page of one record is listed by that record’s title.** The template may call each of them **Its own page**.
+- **For an address it doesn’t have,** the template is asked for `/not-found`. If it stops or gives no whole page, visitors get a plain one.
+- **It gets a copy of its own each time it draws.** So one that fills a gap or changes a value changes that page and never what was approved.
+- **If it stops on a page, no copy is made.** The person is told which page, or that it stopped while listing them. What it said is left out, because it can quote someone’s words.
+
 ## Reviewed copies
 
 [`release.sql`](release.sql) keeps what was reviewed, who allowed it and what was switched, in a `releases` schema beside the drafts. [`gateway.ts`](../../apps/server/src/releases/gateway.ts) is the only way to use it. It answers the admin’s [`ReleaseGateway`](../../apps/admin/src/release-contracts.ts) for one signed-in person, taken from the server’s own session.
@@ -89,6 +100,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **It is refused, with the reason,** if a page would lack something its design needs, if a needed value is only in the draft and not included, if a picture has no description or a framing the draft couldn’t hold, or if it would close before it opens.
 - **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
+
+`comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
 ### Who may do what
 
@@ -155,7 +168,11 @@ pnpm local                           # in another terminal
 
 If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
 
-Repeating it with the other argument switches between the two, which ends earlier approvals. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+Repeating it with the other argument switches between the two, which ends earlier approvals. Repeating it with the same one doesn’t. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+
+### In an installation
+
+[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
 
 ### Set it up and test it
 

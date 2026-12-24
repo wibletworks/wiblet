@@ -109,6 +109,13 @@ test('a damaged lock is named, and nobody goes past it', async () => {
   assert.equal(await words(root), '<p>A</p>');
 });
 
+test('a switch needs no other program, as in a container without one', { skip: process.platform !== 'linux' }, async () => {
+  const { PATH } = process.env, root = place();
+  process.env.PATH = '/nowhere';
+  try { await writeDelivery(root).activate(bundle('A'), next(bundle('A'), -1), fine); } finally { process.env.PATH = PATH; }
+  assert.equal(await words(root), '<p>A</p>');
+});
+
 test('a paused writer keeps its turn, so nobody can go past it and be overwritten', async () => {
   const root = place(), [a, c] = [bundle('A'), bundle('C')], site = writeDelivery(root);
   await site.activate(a, next(a, -1), fine);

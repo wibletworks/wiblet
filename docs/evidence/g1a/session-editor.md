@@ -28,7 +28,7 @@ About 45 minutes, with one person who looks after words or pictures for a living
 
 ## Ask at the end
 
-1. “What did visitors to the gallery’s website see change today?” The answer is nothing: this version can’t publish.
+1. “What did visitors to the gallery’s website see change today?” The answer is nothing: nobody published anything.
 2. “When were you least sure what would happen?”
 3. “Is there anything you’d be afraid to press?”
 

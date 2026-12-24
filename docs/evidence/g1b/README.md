@@ -38,6 +38,17 @@ Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with 
 | Restore an earlier release and keep the newer draft | ✓ | Journey: byte for byte what it was, with the draft still newer. `bringing back an earlier release…` |
 | Going back only on the design keeps the content ID | ✓ | `a new page design goes out only when chosen, and going back to the old one keeps the content` |
 
+## An imported site
+
+The checks above use the local example. These use an installation, claimed and imported as [the setup guide](../../setup.md) says.
+
+| Asked for | | Shown by |
+| --- | --- | --- |
+| Publish what was imported, with no code for it | ✓ | `its owner publishes an exhibition, and visitors get the site’s own page as it was approved`, against the template’s own output |
+| Alone, or with someone who didn’t work on it | ✓ | `with a second person nobody approves their own work…` |
+| By screen, and still there with Wiblet stopped | ✓ | [`setup.check.ts`](../../../apps/server/browser/setup.check.ts), last test |
+| The same with Docker, where the test site can read only what is published | ✓ | `container.rehearsal.ts`, on the pull request |
+
 ## Item 6 · Someone new
 
 | Asked for | | Shown by |
@@ -91,7 +102,6 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 
 ## Not covered
 
-- **A site imported into an installation can’t be published yet.** Only the local example can. G1 needs both.
 - **Found in review and not fixed yet.** Nothing wrong goes out in any of them:
   - Leaving **Review changes** drops its ticks and the note without a warning.
   - **Start again** drops a deliberately different date if the draft’s own date has gone out meanwhile. It is still on the old copy.

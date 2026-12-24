@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
+import { build, type BuildOptions } from 'esbuild';
 import type { Body, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
@@ -27,8 +27,19 @@ export interface Built { id: string; design: SiteDesign }
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** Compiles the site’s code once and keeps the result under the SHA-256 of its bytes, so any release can be drawn again. */
-export async function buildDesign(entry: string, folder: string): Promise<Built> {
-  const { outputFiles } = await build({ entryPoints: [entry], absWorkingDir: root, bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'node24', logLevel: 'warning' });
+export const buildDesign = (entry: string, folder: string): Promise<Built> => keep({ entryPoints: [entry] }, folder);
+
+/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. */
+export const templateDesign = (site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> => keep({
+  stdin: { contents: `import { designOf } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default designOf(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: schema.fields.map(({ id, type }) => ({ id, type })) })}, template);`, resolveDir: root, sourcefile: 'imported.ts' },
+  plugins: [{ name: 'template', setup(b) {
+    b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
+    b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
+  } }],
+}, folder);
+
+async function keep(what: BuildOptions, folder: string): Promise<Built> {
+  const { outputFiles } = await build({ ...what, absWorkingDir: root, bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'node24', logLevel: 'warning' });
   const code = Buffer.from(outputFiles[0]!.contents), id = sha256(code), file = join(folder, `${id}.mjs`);
   if (!existsSync(file)) {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -76,6 +87,8 @@ const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`
 
 /** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
 export async function assemble({ id, design }: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
+  // The design draws from a copy, so nothing it does to it can become content nobody approved.
+  const text = canonical(content), { records }: Content = JSON.parse(text);
   const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
@@ -86,15 +99,20 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
     media.set(path, { path, type: found.type!, file: found.file });
     return { label: found.label, src: path };
   };
-  const draw = (html: string | null) => {
+  // Its words can quote what someone wrote, so they stay here.
+  const run = <T>(doing: string, part: () => T): T => { try { return part(); } catch (error) { throw error instanceof Unfit ? error : new Unfit(`The page design stopped while ${doing}. Its developer has to correct that.`); } };
+  const draw = (path: string, part: () => string | null) => {
+    const html = run(`drawing ${path}`, part);
     if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
+    if (typeof html !== 'string') throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
     if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
     return keep(Buffer.from(html));
   };
-  const pages = design.pages(content.records).map(({ path, label }) => ({ path, label, file: draw(design.render(path, content.records, look)) }));
+  const pages = run('listing its pages', () => design.pages(records).map(({ path, label }) => ({ path, label })))
+    .map(({ path, label }) => ({ path, label, file: draw(path, () => design.render(path, records, look)) }));
   if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Unfit('The page design uses one address twice.');
-  const missing = draw(design.missing(content.records, look));
+  const missing = draw('its “not found” page', () => design.missing(records, look));
   for (const m of media.values()) keep(await bytes(m.file));
-  const manifest: Manifest = { format: 1, content: sha256(canonical(content)), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
+  const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }

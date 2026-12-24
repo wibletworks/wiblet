@@ -1,6 +1,6 @@
 # Set up Wiblet on your computer
 
-**A private prototype for [G1A](roadmap.md), for one computer and invented content.** It has no hosting, HTTPS, publishing, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
+**A private prototype for [G1A](roadmap.md), for one computer and invented content.** It publishes only to a test site on the same computer. It has no hosting, HTTPS, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
 
 An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database.
 
@@ -28,11 +28,11 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | Start again, also after an interrupted first start | `docker compose up -d` |
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
-| Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up` |
+| Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
 | Take a newer copy of this repository | `docker compose build`, then `docker compose up -d` |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated**, another program has 4320. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated**, another program has 4320, or 4322, where the test site is. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -97,9 +97,33 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 
 Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
 
+## Publish to a test site
+
+Nothing can be published until you say who may. The test site is a second small server on this computer. It shows visitors’ pages and nothing else.
+
+```sh
+wiblet publishing        # the owner prepares, approves and publishes alone
+wiblet publishing team   # the owner prepares, and Kit approves and publishes
+```
+
+Go back to the browser. **Releases of Test site** is on the left, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
+
+- **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
+- **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.
+- **`team` is for trying two people on one computer.** Kit is the invented person from above, with the same sign-in. Nobody then approves work they had a part in. Kit can read every exhibition there is now, so run it again after adding one. Running it with the other word switches, and ends approvals that haven’t gone out.
+- **The site’s template draws the public pages inside Wiblet’s server.** That is more trust than [its import](#import-a-site) gave it. There it ran in people’s browsers, and here it can read what the server can, including the database’s passwords. One that never ends stops the server. If it stops with an error, the copy isn’t made, and the screen says on which page.
+- **The address is kept from the first time.** To use another port, set `SITE_PORT` before that, on `up` too.
+
+| It says | Do this |
+| --- | --- |
+| `There is no site yet` | [Import one](#import-a-site) first |
+| **Nothing has been published here yet**, in the browser | Run `wiblet publishing`. With Node, check that the test site is from the same checkout |
+| **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check again** |
+| `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
+
 ## If a volume is missing
 
-With Docker, an installation is two volumes: `wiblet_private` holds its secrets and `wiblet_database` its content. They belong together. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows. Nothing stops without it, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
 
 | `docker compose logs prepare` says | What happened |
 | --- | --- |
@@ -108,7 +132,7 @@ With Docker, an installation is two volumes: `wiblet_private` holds its secrets 
 | `… belongs to another installation than the private files` | The two come from different copies |
 | `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
 
-Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes both. **There is no backup command yet,** and nothing here has been tested as one.
+Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes all three. **There is no backup command yet,** and nothing here has been tested as one.
 
 A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
 
@@ -121,7 +145,7 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It and the database can reach the same programs on this computer.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The test site’s container gets one volume, which it can only read, and no secrets. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the test site and the database can reach the same programs on this computer.
 
 ## What was tried, and what wasn’t
 
@@ -156,4 +180,4 @@ On the same computer a container on Docker’s ordinary network did reach that p
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
 - **Not tried:** Docker Desktop, a Mac, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

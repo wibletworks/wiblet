@@ -203,7 +203,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
   await jo.getByRole('group', { name: 'It may change' }).getByRole('checkbox', { name: 'Artist' }).check(); assert.equal(await jo.getByRole('checkbox', { name: 'Cover image' }).count(), 0);
   await jo.getByRole('group', { name: 'For Artist it may choose' }).getByRole('checkbox', { name: 'Sam Ray' }).check(); await look(jo);
-  await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await look(jo); // Never a picture: it shows the token.
+  await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await button(jo, 'End Example agent').waitFor(); await look(jo); // Never a picture: it shows the token.
   await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'End Example agent').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
   await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 

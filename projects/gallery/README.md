@@ -27,7 +27,7 @@ pnpm wiblet preview projects/gallery
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
 5. **Build.** `pnpm wiblet build projects/gallery` writes the pages to `projects/gallery/dist/`, which Git ignores. Name another folder after it to write there. Open `index.html` in a browser, or read the digest: the same project gives the same one on any computer. Links between the pages need a web server.
 
-Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, which [works for the local example](../../internal/publishing/README.md) and not yet for an imported site.
+Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, after [an import](../../docs/setup.md#publish-to-a-test-site).
 
 The preview answers on port 4321 of this computer only. If another program has it, `listen EADDRINUSE` appears: set `PREVIEW_PORT`.
 
@@ -73,6 +73,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 `pages(records)` gives every page these records make, each record’s own page before the site’s. `render({ path, records, purpose, look })` gives `{ html, occurrences }`, with one whole HTML page.
 
 - **`look(fieldId, value)`** gives what a field names: `{ label, src }`, or words to show an editor when they may not see it.
+- **When a release is made,** the same `render` draws every page for visitors, in Wiblet’s server, with only the content that was approved. For an address you don’t list, `/not-found`, give your own “Page not found”. Without one, visitors get a plain page.
 - **An occurrence** is a part of the page that leads to fields. Its `data-wb-occurrence` is unique on the page and comes from its place and record, never its position. `data-wb-part` inside it names one field, so in `6 March 2027 until 16 May 2027` each date opens its own box, whichever comes first.
 - **A cover** is `{ asset, alt, crop: { x, y, zoom } }`. `x` and `y` are whole percentages and `zoom` is 100 to 400. [`cover.ts`](template/components/cover.ts) keeps that point of the picture in place and enlarges around it. Without `crop` the picture is centred and not enlarged. `alt` and `crop` can be left out.
 - **Styles go in the page.** Scripts, frames and anything from another address don’t run in the preview, and `check` refuses the first two.

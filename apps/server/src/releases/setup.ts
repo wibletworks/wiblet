@@ -60,6 +60,25 @@ export async function setPolicy(s: DatabaseSettings, site: string, destination: 
   } finally { await admin.end(); }
 }
 
+/**
+ * Without a reviewer the site’s owner prepares, approves and publishes alone. With one, the owner prepares and the reviewer does the rest.
+ * Everyone else’s rights at this destination end, and every approval that rested on one.
+ */
+export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string): Promise<void> {
+  const admin = adminPool(s);
+  try {
+    await setPolicy(s, site, destination, !!reviewer);
+    // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.
+    await admin.query(`DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)`, [site, destination, owner, reviewer ?? owner]);
+    await allowReleasing(s, site, destination, owner, reviewer ? ['prepare'] : ['prepare', 'approve', 'publish']);
+    if (!reviewer) return void await admin.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
+    await allowReleasing(s, site, destination, reviewer, ['approve', 'publish']);
+    // A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition.
+    await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', unnest($3::text[]) FROM drafts.site_drafts m WHERE m.site = $1 ON CONFLICT DO NOTHING`, [site, reviewer, fields]);
+    await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [site, reviewer]);
+  } finally { await admin.end(); }
+}
+
 /** Gives a person these release rights for good, on top of any they have. */
 export async function allowReleasing(s: DatabaseSettings, site: string, destination: string, actor: string, actions: ('prepare' | 'approve' | 'publish')[]): Promise<void> {
   const admin = adminPool(s);

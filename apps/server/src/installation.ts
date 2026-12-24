@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
 import { adminPool, setUp, type DatabaseSettings } from './database.ts';
 import { addPerson, within } from './identity.ts';
+import { setUpPublishing } from './releases/setup.ts';
 
 /** This installation's private file, `state.json`. Its ID is in the database too. */
 export interface Installation {
@@ -61,6 +62,7 @@ async function inTurn(admin: Pool, state: Installation): Promise<void> {
   if (known && known !== state.id) throw new Stop('This database belongs to another installation. Nothing was changed.');
   if (!known && state.established) throw new Stop('This installation’s database is missing or empty. Put its volume back. Nothing was changed.');
   await setUp(state.database, state.secret);
+  await setUpPublishing(state.database);
   await admin.query(installationSql);
   await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
 }

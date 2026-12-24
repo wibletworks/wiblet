@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
@@ -28,8 +29,8 @@ export interface ServerSettings {
   publicPort?: number;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
-  /** Left out, nothing can be published from here. */
-  publishing?: Publishing | undefined;
+  /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
+  publishing?: Publishing | ((pool: Pool) => Promise<Publishing | undefined>) | undefined;
 }
 
 const LIMIT = 200_000;
@@ -170,9 +171,9 @@ export async function serve(settings: ServerSettings) {
       return send(200, 'text/javascript; charset=utf-8', found);
     }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
-      const { people } = await signedIn(req);
+      const { people: ask } = await signedIn(req);
       jsonOnly(req);
-      const input = parse(await body(req));
+      const input = parse(await body(req)), people = await ask();
       if (!people && path === `${RELEASES}destinations`) return reply([]);
       const said = people ? await askReleases(people, path, input) : null;
       if (said === null) throw new Refused(404, 'not-found');
@@ -225,7 +226,8 @@ export async function serve(settings: ServerSettings) {
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
     return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site),
-      people: settings.publishing && releases(host, session, site, settings.publishing) };
+      // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
+      people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }
 
   server.requestTimeout = 15_000;

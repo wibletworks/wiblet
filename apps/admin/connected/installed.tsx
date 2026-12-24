@@ -26,7 +26,7 @@ function Installed({ person, link, onSignOut }: Inside) {
         // A browser can remember that an address failed, so each try has its own.
         const template: Template = await import(`/workbench/site/${site.digest}.js?${++tries.current}`);
         loaded.current = site.digest;
-        setProject({ name: site.name, address: 'Not published', schema: site.schema, pagesOf: id => template.pages({ [id]: {} }),
+        setProject({ name: site.name, address: 'On this computer', schema: site.schema, pagesOf: id => template.pages({ [id]: {} }),
           render: (path, records, purpose, look) => template.render({ path, records, purpose, look }) });
       }
       setHere(now); setOld(false);

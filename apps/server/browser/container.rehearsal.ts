@@ -23,11 +23,11 @@ const run = (command: string, args: string[], env: object = {}) => new Promise<S
 });
 const docker = (...args: string[]) => run('docker', args);
 async function project(name: string) {
-  const PORT = String(await freePort());
-  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], { PORT });
+  const PORT = String(await freePort()), SITE_PORT = String(await freePort());
+  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], { PORT, SITE_PORT });
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {
-    name, url: `http://127.0.0.1:${PORT}/workbench/`, compose, good,
+    name, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, compose, good,
     up: () => compose('up', '-d', '--pull', 'never'),
     wiblet: (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args),
     inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
@@ -36,7 +36,7 @@ async function project(name: string) {
       assert.fail(`never healthy: ${(await compose('logs')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
-    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`); },
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`); },
   };
 }
 const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
@@ -54,12 +54,12 @@ test('one command starts it offline, and only this computer can reach it', { tim
   await main.healthy();
   const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
   console.log(ps);
-  assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
+  assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /site\s+running\s+127\.0\.0\.1:\d+->4322\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
 
   // Nothing private is in what Docker shows about the containers, or in their logs.
   const state = JSON.parse((await main.inside('cat', '/var/lib/wiblet/state.json')).text);
   const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
-  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
   for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
   assert.doesNotMatch(shown, /docker\.sock/);
   assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
@@ -117,6 +117,36 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   assert.match((await main.wiblet('claim')).text, /has an owner already/);
   const logs = await main.good('logs');
   assert.ok(!logs.includes(code) && !logs.includes(ada.password));
+});
+
+test('the owner publishes to the test site, which has nothing private and stays up without the rest', { timeout: 200_000 }, async () => {
+  const visit = async (path: string) => { const r = await fetch(main.site + path); return { status: r.status, text: await r.text() }; };
+  assert.equal((await visit('/')).status, 503);
+  const said = await main.wiblet('publishing');
+  console.log(said.text.trim());
+  assert.equal(said.code, 0, said.text); assert.ok(said.text.includes(`${main.site}/`));
+  assert.equal((await visit('/exhibitions/salt-paper')).status, 404);
+
+  const page = browser.contexts()[0].pages()[0], press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await page.reload();
+  await page.getByRole('link', { name: 'Review changes' }).click();
+  await page.getByRole('checkbox', { name: 'Title' }).check();
+  await press('Send 1 change for approval'); await press('Approve this copy for Test site'); await press('Publish to Test site');
+  await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); // Read back from one container by the other.
+
+  // It can read the pages, change none of them, and find neither the private files nor the database.
+  const there = (script: string) => main.compose('exec', '-T', 'site', 'sh', '-c', script);
+  assert.equal((await there('test -r /var/lib/wiblet-published/test/pointer.json')).code, 0);
+  assert.match((await there('touch /var/lib/wiblet-published/test/x')).text, /Read-only file system/);
+  assert.equal((await there('ls -A /var/lib/wiblet /database')).text.replace(/\s|\/var\/lib\/wiblet:|\/database:/g, ''), '');
+  assert.notEqual((await there('getent hosts db')).code, 0);
+
+  await main.good('stop', 'wiblet', 'db');
+  const list = await visit('/exhibitions');
+  assert.equal(list.status, 200); assert.match(list.text, /Salt paper/);
+  const [path] = /\/exhibitions\/[\w-]+/.exec(list.text.split('<ul')[1]!)!;
+  assert.match((await visit(path)).text, /<h1[^>]*>Salt paper<\/h1>/);
+  assert.equal((await main.up()).code, 0); await main.healthy();
 });
 
 test('a first start cut short carries on', { timeout: 200_000 }, async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RecordSchema, RecoveryStore } from '../contracts.ts';
+import { withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
@@ -29,7 +30,7 @@ const named = (d: { recordId: string; fieldId: string }) => ({ recordId: d.recor
 const NOT_MADE = { text: 'The copy wasn’t made. You can try again.' };
 
 export function ReviewChanges(p: ReviewChangesProps) {
-  const { gateway, recordId, destinationId, schema } = p;
+  const { gateway, recordId, destinationId } = p;
   const [comparison, setComparison] = useState<Comparison | null>(null);
   /** Why the last request didn’t go through. Kept apart from `stale`, so a refresh can’t wipe it. */
   const [trouble, setTrouble] = useState<{ text: string; quoted?: boolean } | null>(null);
@@ -154,7 +155,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
   if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>{busy && !lost && <p className="wb-alert" role="status">A copy was being made when access ended. It may still be made. We’re waiting for the answer.</p>}{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
 
-  const place = comparison.destination.label;
+  const place = comparison.destination.label, schema = withNames(p.schema, comparison.names);
   const redesign = !!comparison.design && design === comparison.design.next;
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, design: redesign });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
