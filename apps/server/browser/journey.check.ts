@@ -469,7 +469,7 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     try {
       await holder.query('BEGIN'); await holder.query('SELECT FROM drafts WHERE id = (SELECT draft FROM site_drafts WHERE site = $1 AND name = $2) FOR UPDATE', [SITE, id]);
       await during(() => holder.query('COMMIT'));
-    } finally { await holder.query('ROLLBACK'); holder.release(); }
+    } finally { await holder.query('ROLLBACK').catch(() => {}); holder.release(); }
   };
   const gone = async () => { const { signalCode } = server!; if (!signalCode) await once(server!, 'close'); assert.equal(server!.signalCode, 'SIGKILL'); };
   /** The server dies after PostgreSQL has done the save and before it is told to commit it. */
@@ -493,7 +493,7 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
   const again = async () => assert.equal(await start(new URL(url).port, DIES), url);
   /** From a choice on, one request was made, repeated exactly until answered, and nothing said saved before that answer. */
   const oneRequest = async (who: typeof a, since: number, answer: string) => {
-    await until('an answer', () => who.sent.some(s => s.at > since && s.answer));
+    await until('an answer', () => who.sent.some(s => s.at > since && s.answer), 40_000); // The page waits up to 30 seconds between tries.
     const tries = who.sent.filter(s => s.at > since), answered = tries.find(s => s.answer)!;
     assert.ok(tries.length > 1, 'it was sent again'); for (const s of tries) assert.deepEqual(s.request, tries[0]!.request, 'the same operation, base and body');
     assert.equal(answered, tries.at(-1), 'and not after an answer'); assert.equal(answered.answer!.said.status, answer);
@@ -503,7 +503,8 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     return { operation: tries[0]!.request.operationId as string, cover: tries[0]!.request.body.cover, said: answered.answer!.said, words: words.join(' | ') };
   };
   /** What each person sees is what is stored. */
-  const agree = async (cover: { id: string }) => { const [mine, theirs] = [await a.shows(cover), await b.shows(cover)]; assert.equal(mine, theirs); assert.equal((await edits()).at(-1)!.cover.asset, cover.id); };
+  const pictures = Object.fromEntries((await asOwner("SELECT id, src FROM link_targets WHERE site = $1 AND kind = 'asset'", [SITE])).rows.map(r => [r.id, r.src]));
+  const agree = async (cover: { id: string }) => { assert.deepEqual([await a.shows(cover), await b.shows(cover)], [pictures[cover.id], pictures[cover.id]], 'both pages draw that picture'); assert.equal((await edits()).at(-1)!.cover.asset, cover.id); };
   const settle = async (tabs: number) => { assert.equal(await a.both.evaluate((e: any) => e === e.ownerDocument.activeElement || e.contains(e.ownerDocument.activeElement)), true, 'the keyboard is on the two values'); for (let i = 0; i < tabs; i++) await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.both.waitFor({ state: 'detached' }); };
 
   // 1. Both choose at once. Kit’s is stored first. Jo is shown both, and nothing replaces Kit’s until Jo says so.
@@ -539,16 +540,17 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
   assert.deepEqual([one.operation, one.said.revision], [now.at(-1)!.operation, now.at(-1)!.revision], 'the receipt is for that edit'); assert.match(one.words, /No answer/);
   assert.deepEqual(await edits(), now, 'and there is no second one');
 
-  // 4. Cut off before the commit, and the page is closed. Kit chooses before Jo opens it again: Jo’s wasn’t stored and isn’t lost, and Kit’s isn’t replaced.
+  // 4. Cut off before the commit, and Jo leaves the page, in the same tab. Kit chooses before Jo opens it again: Jo’s wasn’t stored and isn’t lost, and Kit’s isn’t replaced.
   at = await dieBeforeCommit(() => a.choose(red)); await a.says('No answer from the server'); await a.page.goto('about:blank');
   assert.deepEqual(await edits(), now); await again(); await b.shows(river); await b.choose(lines); await b.shows(lines);
   await a.page.goto(address); await a.both.waitFor(); await a.says('Two values, choose one');
   one = await oneRequest(a, at, 'stale'); had = now; now = await edits();
   assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, lines.id]]);
-  assert.match(await a.both.ariaSnapshot(), /tide-lines-red\.svg/, 'Jo’s own choice came back'); await a.both.focus(); await settle(2); await agree(lines);
-  assert.equal(a.sent.filter(s => s.at > at && s.answer).length, 1, 'keeping Kit’s sends nothing'); assert.deepEqual(await edits(), now);
+  assert.match(await a.both.ariaSnapshot(), /tide-lines-red\.svg/, 'Jo’s own choice came back'); await a.both.focus(); /* Nobody was in the field: the page was just opened. */ await settle(2); await agree(lines);
+  await delay(1500); // Well past the half second a change waits before it is sent.
+  assert.equal(a.sent.filter(s => s.at > at).filter((s, _, all) => s.request.operationId !== all[0]!.request.operationId || s.answer).length, 1, 'keeping Kit’s sends nothing'); assert.deepEqual(await edits(), now);
 
-  // 5. Cut off after the commit, and the page is closed. Kit sees Jo’s and replaces it. Opened again, Jo’s old request gets its receipt and changes nothing.
+  // 5. Cut off after the commit, and Jo leaves the page, in the same tab. Kit sees Jo’s and replaces it. Opened again, Jo’s old request gets its receipt and changes nothing.
   at = await dieBeforeAnswer(() => a.choose(red)); await a.says('No answer from the server'); await a.page.goto('about:blank');
   await again(); await b.shows(red); await b.choose(river); await b.shows(river); had = now; now = await edits();
   assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[joId, red.id], [kit.id, river.id]]);

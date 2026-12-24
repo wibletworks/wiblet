@@ -239,10 +239,14 @@ In the third, two people choose covers for one exhibition by keyboard, each at t
 | Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Two values, choose one**, with the keyboard on the two values |
 | Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved to draft** |
 | Killed after the commit, page left open | One edit. The repeat gets that edit's revision and adds nothing | The same |
-| Killed before the commit, page closed, and the other person chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
-| Killed after the commit, page closed, and the other person replaces it | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover |
+| Killed before the commit, the person leaves the page, and the other one chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
+| Killed after the commit, the person leaves the page, and the other one replaces the cover | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover. **Nothing says that theirs was stored first and then replaced** |
 
-Each repeat has the same operation ID, base revision and body, and stops at the first answer. The page's status is watched for every change, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+**Leaving means going to another address in the same tab and coming back.** Unsent work is kept in the tab, so closing the tab loses it, and this check doesn't cover that. After a kill following the commit, the edit is stored even then.
+
+Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+
+Two things this showed are not right yet, and belong to the admin. While a save is unanswered, the field's **Draft** row still calls the old cover the **stored value**, although the new one may be stored. And two competing covers are shown by file name, without their pictures or the other person's name, which the server doesn't send.
 
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds five exhibitions there, one of which nobody can open, two people and two artists. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
