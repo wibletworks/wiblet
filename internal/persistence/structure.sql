@@ -120,7 +120,7 @@ $fn$;
 
 -- Takes away someone's access to these entries, or to every one on the site. **Use this and not a DELETE:** a DELETE that
 -- waits while a field is being added misses that field's grants, and one beside an entry being made misses that entry's.
--- It may also deadlock with a save.
+-- It may also deadlock with a save. To take away the right to make entries too, delete that row after this, in one transaction.
 CREATE OR REPLACE FUNCTION drafts.end_access(place text, who text, names text[] DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
 BEGIN

@@ -258,10 +258,15 @@ test('two changes at once, and a save or an end of access beside one, leave noth
   await waiting(); await making.end(); await end;
   assert.equal(await left(), 0);
   await all();
-  const stopping = await holding(async t => { await t.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'"); await t.query("SELECT end_access('races', 'jo')"); });
+  const stopping = await holding(async t => { await t.query("SELECT end_access('races', 'jo')"); await t.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'"); });
   const made = asServer('SELECT create_once($1, $2, $3, $4)', id, 'own', 'after', 'artist');
   await waiting(); await stopping.end(); await made;
   assert.equal(await left(), 0);
+  // And beside a new field, which holds everyone who can make entries.
+  await all();
+  const last = await holding(t => t.query("SELECT end_access('races', 'jo')")), nine = change(id, 'own', 'nine', { ...four, base: 5, label: 'Nine' });
+  await waiting(); await last.client.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'"); await last.end();
+  assert.equal((await nine).status, 'saved'); assert.equal(await left(), 0);
 
   // The right to change it ends while a change waits.
   const turn = await holding(t => t.query("DELETE FROM site_owners WHERE site = 'races'"));

@@ -130,9 +130,14 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 
 ```sql
 SELECT end_access('north', 'ed', '{home}'); -- leave out the list for every entry on the site
+
+BEGIN; -- everything there, and the right to make entries
+SELECT end_access('north', 'ed');
+DELETE FROM draft_creators WHERE site = 'north' AND actor = 'ed';
+COMMIT;
 ```
 
-It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row first.
+It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row after it in the same transaction. The other way round can deadlock with a change to the structure, and apart from each other they leave a gap.
 
 **Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
 
