@@ -63,7 +63,9 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     await value(`INSERT INTO releases.activations (site, destination, generation, release, bundle, candidate, operation, actor, name, at, heads)
       SELECT $1, $2, $3::bigint, $4, $5, nullif($6, ''), $7, $8, $9, $10::timestamptz, coalesce((SELECT heads FROM releases.attempts WHERE site = $1 AND actor = $8 AND operation = $7), ${HEADS})`,
       [site, at, String(a.generation), a.releaseId, a.bundle, a.approved?.candidateId ?? '', a.operationId, a.actor, a.by, a.at]);
-    if (a.approved) await settle(value, a.actor, a.operationId, intentKey('publish', { candidateId: a.approved.candidateId, digest: a.approved.digest, expectedGeneration: a.generation - 1, policyVersion: a.approved.policy }), a.approved.candidateId);
+    // The folder says it happened. Whatever is here about that request must never keep the rest from being read.
+    if (a.approved) await value("INSERT INTO releases.operations (site, actor, id, request, outcome, candidate) VALUES ($1, $2, $3, $4, 'applied', $5) ON CONFLICT DO NOTHING", [site, a.actor, a.operationId,
+      intentKey('publish', { candidateId: a.approved.candidateId, digest: a.approved.digest, expectedGeneration: a.generation - 1, policyVersion: a.approved.policy }), a.approved.candidateId]);
   }
   /** Null when it can’t be read, or when the folder is older than the record of it. Then nobody knows, and nothing may be done. */
   async function serving(value: Value): Promise<Activation | null> {
@@ -368,7 +370,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const bundle = await bundleOf(value, c.bundle);
       const switched = await p.delivery.activate(bundle, { expected: c.baseGeneration, bundle: c.bundle, operationId: i.operationId, actor, by: who.name, at: new Date().toISOString(),
         approved: { candidateId: c.id, digest: c.digest, approval: given.id, policy: i.policyVersion } }, async () => {
-        // Nothing waits after this. It also proves that this transaction, and with it our turn, is still ours.
+        // Only a rename comes after this. It also proves that this transaction, and with it our turn, is still ours.
         if (!await may(value, 'publish') || !(await approval(value, c)).given) throw denied();
       });
       await record(value, switched);
@@ -399,10 +401,15 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     /** After `not-applied` that ID is spent, so a request still on its way can’t land later. */
     async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
       return run(async value => {
+        // A publish past its last check goes on without the database’s turn. Only its lock on the folder shows that.
+        const busy = await p.delivery.busy();
+        await reconcile(value, true);
+        const live = await value('SELECT candidate FROM releases.activations WHERE site = $1 AND actor = $2 AND operation = $3', [site, actor, operationId]);
+        if (live) return { status: 'applied' as const, candidateId: live };
         const seen = await prior(value, operationId);
         if (seen?.outcome === 'applied') return { status: 'applied' as const, candidateId: seen.candidate! };
         // If the folder can’t be read, a switch may be in it that isn’t recorded yet.
-        if (!seen && !await serving(value)) return { status: 'unknown' as const };
+        if (!seen && (busy || !await serving(value))) return { status: 'unknown' as const };
         if (!seen) await value("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, $2, $3, '', 'refused')", [site, actor, operationId]);
         return { status: 'not-applied' as const };
       }).catch(error => { if (error?.code === '55P03') return { status: 'unknown' as const }; throw error; }); // Someone still has the turn, perhaps that very request.
