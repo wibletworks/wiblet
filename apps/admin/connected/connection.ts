@@ -112,9 +112,17 @@ export interface Installation {
   tool: string;
 }
 
+/** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */
+export interface SignIn { id: number; at: string; what: 'signed-in' | 'signed-out' | 'ended' | 'removed'; person: { id: string; name?: string } }
+export type SignIns = { status: 'ok'; signIns: SignIn[]; more: boolean } | { status: 'denied' };
+const isSignIn = (v: unknown): v is SignIn => plain(v) && Number.isInteger(v.id) && typeof v.at === 'string' && !Number.isNaN(Date.parse(v.at)) && ['signed-in', 'signed-out', 'ended', 'removed'].includes(String(v.what))
+  && plain(v.person) && typeof v.person.id === 'string' && ['string', 'undefined'].includes(typeof v.person.name);
+
 export interface Connection {
   /** Rejects when we can’t tell, and on a server that isn’t an installation. */
   installation(): Promise<Installation>;
+  /** The newest first, or those before one. Rejects when we can’t tell. */
+  signIns(before?: number): Promise<SignIns>;
   /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(): Promise<Entry[] | null>;
   /**
@@ -177,6 +185,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Number.isInteger(said.exhibitions) && Array.isArray(said.plugins)))
         && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && plain(site.schema)))) return said as unknown as Installation;
       throw new Error('Unexpected installation answer');
+    },
+    async signIns(before) {
+      const said = await answered(`/api/sign-ins${before === undefined ? '' : `?before=${before}`}`);
+      await stillUs();
+      if (plain(said) && said.status === 'denied') return { status: 'denied' };
+      if (!plain(said) || said.status !== 'ok' || typeof said.more !== 'boolean' || !Array.isArray(said.signIns) || !said.signIns.every(isSignIn)) throw new Error('Unexpected sign-in list');
+      return { status: 'ok', signIns: said.signIns, more: said.more };
     },
     async entries() {
       const { status, said } = await ask('/api/exhibitions');
