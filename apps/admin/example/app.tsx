@@ -4,7 +4,7 @@ import '../src/ui/admin.css';
 import './example.css';
 import {
   DraftLine, DraftSession, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, Shell,
-  type Change, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served,
+  type Change, type Chosen, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served,
 } from '../src/index.ts';
 import { schema, served as servedRecords } from './fixture.ts';
 import { pages, renderSite, type Records } from './site.ts';
@@ -40,6 +40,8 @@ const preview: PreviewAdapter = {
 };
 
 const useHash = () => useSyncExternalStore(go => { addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, () => location.hash);
+/** What was chosen on each review, for as long as this page is open. */
+const reviews = new Map<string, Chosen>();
 /** Values handed from an outdated copy to the next comparison. */
 let rebuild: Change[] | null = null;
 
@@ -86,7 +88,7 @@ function Editing({ id }: { id: string }) {
   const { session, served, line } = useDraft(id);
   return <Frame current="exhibitions" status={line}>
     <RecordEditor recordId={id} schema={schema} session={session} preview={preview} served={served} listing={{ label: 'Exhibitions', href: '#/exhibitions' }}
-      onReview={field => { location.hash = `#/review/${id}/${field}`; }} actions={<a className="wb-button" href={`#/review/${id}`}>Review changes</a>} />
+      onReview={field => { reviews.delete(`${id}/${field}`); location.hash = `#/review/${id}/${field}`; }} actions={<a className="wb-button" href={`#/review/${id}`}>Review changes</a>} />
   </Frame>;
 }
 
@@ -95,10 +97,11 @@ const corner = (name: string): RecoveryStore => ({ load: k => recovery.load(`${n
 
 function Reviewing({ id, field }: { id: string; field: string | undefined }) {
   const { state, line } = useDraft(id);
-  const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (field ? [{ recordId: id, fieldId: field }] : undefined); });
+  const at = `${id}/${field ?? ''}`, [memory] = useState(() => ({ load: () => reviews.get(at) ?? null, store: (c: Chosen | null) => { if (c) reviews.set(at, c); else reviews.delete(at); } }));
+  const [initial] = useState(() => { const from = rebuild; rebuild = null; if (from) memory.store(null); return from ?? (field ? [{ recordId: id, fieldId: field }] : undefined); });
   const unsettled = { [id]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return <Frame current="review" status={line}>
-    {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} initial={initial} unsettled={unsettled}
+    {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} memory={memory} initial={initial} unsettled={unsettled}
       draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={c => { location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Opening the draft…</p>}
   </Frame>;
 }

@@ -1,4 +1,6 @@
-import { keyOf, type ComposeInput } from './compose.ts';
+import { keyOf, type ComposeInput, type Pick as Choice } from './compose.ts';
+import { same } from './json.ts';
+import type { Json } from './contracts.ts';
 import type { Comparison, Difference } from './release-contracts.ts';
 
 type Picks = ComposeInput['picks'];
@@ -28,4 +30,29 @@ export const missingNames = ({ comparison }: Given, picks: Picks): Difference[] 
 export function ownWork(given: Given, recordId: string): Picks {
   const mine = include(given, {}, given.comparison.differences.filter(d => d.recordId === recordId && d.mine));
   return include(given, mine, missingNames(given, mine).filter(d => d.mine));
+}
+
+/** What someone had chosen on a review when they left it. `saw` is the draft’s value then: a tick covers what the person saw. */
+export interface Chosen { picks: { [key: string]: Choice & { saw: Json } }; /** Ticks they took off themselves. */ outs: string[]; note: string; design: string | null }
+
+export function chosen({ differences }: Comparison, picks: Picks, outs: string[]): Pick<Chosen, 'picks' | 'outs'> {
+  return { outs, picks: Object.fromEntries(differences.flatMap(d => { const pick = picks[keyOf(d)]; return pick ? [[keyOf(d), { ...pick, saw: d.draft }]] : []; })) };
+}
+
+/**
+ * The same choices in a newer comparison. A tick comes back if its value hasn’t moved, if another value was chosen for it on purpose, or
+ * if only this person has worked on it since: going back to correct something mustn’t take it out. Any other is in `untick`, to be looked at
+ * again. `fresh` is what would be ticked for a first visit, for changes they hadn’t seen.
+ */
+export function recall(given: Given, was: Pick<Chosen, 'picks' | 'outs'>, fresh: Picks): { picks: Picks; untick: Difference[] } {
+  const picks: Picks = {}, untick: Difference[] = [];
+  for (const d of given.comparison.differences) {
+    const key = keyOf(d), kept = was.picks[key];
+    if (!kept) { if (fresh[key] && !was.outs.includes(key)) picks[key] = fresh[key]; continue; }
+    const { saw, ...pick } = kept;
+    if (same(saw, d.draft) || !same(pick.value, saw)) picks[key] = pick;
+    else if (d.mine && ready(given, d)) picks[key] = { value: d.draft };
+    else untick.push(d);
+  }
+  return { picks, untick };
 }
