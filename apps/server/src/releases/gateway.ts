@@ -120,9 +120,15 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const manifestOf = async (value: Value, bundle: string) => { const m = await json<Manifest>(value, 'SELECT manifest FROM releases.bundles WHERE hash = $1', [bundle]); if (!m) throw new Error('a release is missing from the database'); return m; };
   const contentOf = async (value: Value, hash: string) => { const c = await json<Content>(value, 'SELECT body FROM releases.contents WHERE hash = $1', [hash]); if (!c) throw new Error('a release’s content is missing from the database'); return c; };
   const bytesOf = (value: Value) => async (hash: string) => { const b = await value("SELECT encode(bytes, 'base64') FROM releases.files WHERE hash = $1", [hash]); if (b === undefined) throw new Error('a published file is missing from the database'); return Buffer.from(b, 'base64'); };
+  /** A release with all its files. Many come in one answer, because there is one for each page, and never more than 8 MB unless one is larger by itself, because pictures can be. */
   async function bundleOf(value: Value, digest: string): Promise<Bundle> {
-    const manifest = await manifestOf(value, digest), bytes = bytesOf(value), files: Bundle['files'] = new Map();
-    for (const hash of new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing))) files.set(hash, await bytes(hash));
+    const manifest = await manifestOf(value, digest), files: Bundle['files'] = new Map(), needed = [...new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing))];
+    const from = 'FROM releases.files WHERE hash = ANY (ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))', sizes = (await json<{ [hash: string]: number }>(value, `SELECT coalesce(json_object_agg(hash, octet_length(bytes)), '{}') ${from}`, [JSON.stringify(needed)]))!;
+    for (let at = 0, next = 0; at < needed.length; at = next) {
+      for (let all = 0; next < needed.length && (next === at || all + sizes[needed[next]!]! <= 8e6); next++) all += sizes[needed[next]!]!;
+      const found = (await json<{ [hash: string]: string }>(value, `SELECT coalesce(json_object_agg(hash, encode(bytes, 'base64')), '{}') ${from}`, [JSON.stringify(needed.slice(at, next))]))!;
+      for (const hash of needed.slice(at, next)) { if (found[hash] === undefined) throw new Error('a published file is missing from the database'); files.set(hash, Buffer.from(found[hash], 'base64')); }
+    }
     return { digest, manifest, files };
   }
   const termsFor = async (value: Value, stage: string): Promise<Terms> => await json<Terms>(value, TERMS, [site, stage]) ?? BEFORE;

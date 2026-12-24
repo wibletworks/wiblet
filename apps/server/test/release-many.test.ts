@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Body, Json } from '../../admin/src/contracts.ts';
 import type { Comparison, Difference } from '../../admin/src/release-contracts.ts';
 import type { Value } from '../../../internal/persistence/gateway.ts';
+import { sha256 } from '../../../internal/publishing/delivery.ts';
 import { draftsHost } from '../src/database.ts';
 import type { Content } from '../src/releases/design.ts';
 import { releases } from '../src/releases/gateway.ts';
@@ -154,13 +155,17 @@ test('so they do on a site with pages, settings and a menu that goes to several 
   assert.deepEqual(await it.freeze([it.change('menu_main', 'menu_items', has(jo, 'menu_main', 'menu_items')!.draft)], {}, 'sam'), { status: 'denied' });
 });
 
+/** What Jo or Kit asks the database in one call, and the answer. */
+async function asked<T>(work: (people: ReturnType<typeof releases>) => Promise<T>, actor = 'jo') {
+  let n = 0;
+  const host = draftsHost(w.server, async () => {}), counting = { transact: <R>(run: (value: Value) => Promise<R>) => host.transact(value => run((...a) => { n++; return value(...a); })) };
+  const said = await work(releases(counting, { actor, name: actor }, w.SITE, w.base));
+  return { n, said };
+}
+let fresh: string[] = [], waiting: Difference[] = [];
+const freezing = (ids: string[]) => asked(async people => { const r = await people.freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), note: '', changes: waiting.filter(d => ids.includes(d.recordId) && d.fieldId !== 'room').map(d => w.change(d.recordId, d.fieldId, d.draft)) }); assert.equal(r.status, 'frozen', JSON.stringify(r)); return r; });
+
 test('it takes as many questions for five hundred new exhibitions as for one, and an answer well inside the limit', async () => {
-  const asked = async <T>(work: (people: ReturnType<typeof releases>) => Promise<T>) => {
-    let n = 0;
-    const host = draftsHost(w.server, async () => {}), counting = { transact: <R>(run: (value: Value) => Promise<R>) => host.transact(value => run((...a) => { n++; return value(...a); })) };
-    const said = await work(releases(counting, { actor: 'jo', name: 'Jo' }, w.SITE, w.base));
-    return { n, said };
-  };
   const compared = () => asked(async people => (await people.compare({ destinationId: 'test' }))!), few = await compared();
   await w.admin.query(`DO $$ DECLARE made text; called text; BEGIN FOR i IN 1..500 LOOP
     called := gen_random_uuid(); made := create_draft('${w.SITE}', called);
@@ -174,8 +179,31 @@ test('it takes as many questions for five hundred new exhibitions as for one, an
   assert.equal(many.n, few.n);
   // That there is an answer says that it took under 7 seconds, because the database ends it then. It takes about 1.5, and field by field there never was one.
   // One copy of a hundred of them asks no more than a copy of one does, but for keeping its pages.
-  const fresh = [...new Set(many.said.differences.filter(d => d.draft === 'North').map(d => d.recordId))].filter(id => !['granite', 'rain', 'cellar'].includes(id));
-  const frozen = (ids: string[]) => asked(async people => { const r = await people.freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), note: '', changes: many.said.differences.filter(d => ids.includes(d.recordId) && d.fieldId !== 'room').map(d => w.change(d.recordId, d.fieldId, d.draft)) }); assert.equal(r.status, 'frozen', JSON.stringify(r)); });
-  const [one, hundred] = [await frozen(fresh.slice(0, 1)), await frozen(fresh.slice(0, 100))];
+  waiting = many.said.differences;
+  fresh = [...new Set(waiting.filter(d => d.draft === 'North').map(d => d.recordId))].filter(id => !['granite', 'rain', 'cellar'].includes(id));
+  const [one, hundred] = [await freezing(fresh.slice(0, 1)), await freezing(fresh.slice(0, 100))];
   assert.equal(hundred.n - one.n, 99);
+});
+
+test('publishing a hundred pages asks as much as publishing three', async () => {
+  const activated = async (ids: string[]) => {
+    const c = await w.made((await freezing(ids)).said);
+    assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+    const { n, said } = await asked(people => people.activate(w.intent(c)), 'kit');
+    assert.deepEqual(said, { status: 'applied' });
+    return n;
+  };
+  assert.equal(await activated(fresh.slice(0, 1)), await activated(fresh.slice(1, 100)));
+});
+
+test('pictures that are too large for one answer together all go out, byte for byte', async () => {
+  const large = [1, 2, 3].map(n => Buffer.alloc(5e6, n));
+  for (const [n, bytes] of large.entries()) {
+    await w.admin.query("INSERT INTO link_targets VALUES ($1, 'asset', $2, 'Large', $3)", [w.SITE, `large-${n}`, `data:image/png;base64,${bytes.toString('base64')}`]);
+    for (const person of ['jo', 'ana', 'kit']) await w.admin.query("INSERT INTO link_grants VALUES ($1, 'asset', $2, $3)", [w.SITE, `large-${n}`, person]);
+    await w.edit('jo', fresh[n]!, { cover: { asset: `large-${n}`, alt: 'Large.' } });
+  }
+  await w.publish(await w.made(await w.freeze(large.map((_, n) => w.change(fresh[n]!, 'cover', { asset: `large-${n}`, alt: 'Large.' })))));
+  const site = w.base.delivery, { media } = await site.manifest((await site.live())!.bundle);
+  for (const bytes of large) assert.ok((await site.file(media.find(m => m.file === sha256(bytes))!.file)).equals(bytes));
 });

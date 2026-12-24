@@ -143,17 +143,24 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
 
   /** Puts every file in place and reads each one back. A damaged copy is replaced. Until the pointer moves, nothing refers to them. */
   async function stage({ digest, manifest, files }: Bundle) {
-    const needed = new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing));
+    const needed = new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing)), absent = await wrong(needed);
     for (const hash of needed) {
       const data = files.get(hash);
       if (!data || sha256(data) !== hash) throw new Error('the release is incomplete');
-      if (await reader.file(hash).then(() => false, () => true)) await durable(join(root, 'files', hash), data);
+      if (absent.has(hash)) await durable(join(root, 'files', hash), data);
     }
     const text = canonical(manifest);
     if (sha256(text) !== digest) throw new Error('the release does not match its digest');
     if (await reader.manifest(digest).then(() => false, () => true)) await durable(join(root, 'releases', `${digest}.json`), text);
-    for (const hash of needed) await reader.file(hash);
+    const [error] = (await wrong(needed)).values();
+    if (error) throw error;
     await reader.manifest(digest);
+  }
+  /** Reads every one of these, and gives those that aren’t there or aren’t what their name says. A few at a time: it only reads, so the order doesn’t matter. Writing stays one by one. */
+  async function wrong(hashes: Iterable<string>): Promise<Map<string, unknown>> {
+    const left = [...hashes], found = new Map<string, unknown>();
+    await Promise.all(Array.from({ length: 8 }, async () => { for (let hash; (hash = left.pop());) { const it = hash; await reader.file(it).catch(error => { found.set(it, error); }); } }));
+    return found;
   }
 }
 

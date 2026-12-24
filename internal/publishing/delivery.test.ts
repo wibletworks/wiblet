@@ -2,7 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonical, digestOf, NotSwitched, readDelivery, sha256, Unreadable, writeDelivery, type Bundle, type Manifest, type Next, type Step } from './delivery.ts';
@@ -62,6 +62,35 @@ test('a changed or missing file is an error, never an answer', async () => {
   }
   writeFileSync(join(root, 'pointer.json'), pointer);
   assert.equal(await words(root), '<p>A</p>');
+});
+
+test('of many files, exactly those that are lost or damaged are written again, and each is read back', async () => {
+  const root = place(), site = writeDelivery(root), one = bundle('One'), files = new Map(one.files);
+  const pages = Array.from({ length: 100 }, (_, n) => { const page = Buffer.from(`<p>Page ${n}</p>`); files.set(sha256(page), page); return { path: `/${n}`, label: `${n}`, file: sha256(page) }; });
+  const manifest = { ...one.manifest, pages }, many: Bundle = { digest: digestOf(manifest), manifest, files };
+  await site.activate(many, next(many, -1), fine);
+  const at = (n: number) => join(root, 'files', pages[n]!.file), kept = statSync(at(50)).ino;
+  for (const n of [0, 41, 99]) writeFileSync(at(n), 'Changed');
+  rmSync(at(7));
+  await site.activate(many, next(many, 0), fine);
+  for (const { file } of pages) assert.deepEqual(await site.file(file), files.get(file));
+  assert.equal(statSync(at(50)).ino, kept, 'what was right stays as it is');
+  files.delete(pages[60]!.file);
+  await assert.rejects(site.activate(many, next(many, 1), fine), /incomplete/);
+  assert.equal((await site.live())!.generation, 1);
+});
+
+test('a file that goes bad right after it was written stops the switch', async () => {
+  const root = place(), site = writeDelivery(root), one = bundle('One'), files = new Map(one.files);
+  await site.activate(one, next(one, -1), fine);
+  const pages = Array.from({ length: 50 }, (_, n) => { const page = Buffer.from(`<p>Page ${n}</p>`); files.set(sha256(page), page); return { path: `/${n}`, label: `${n}`, file: sha256(page) }; });
+  const manifest = { ...one.manifest, pages }, many: Bundle = { digest: digestOf(manifest), manifest, files }, first = join(root, 'files', pages[0]!.file);
+  // Files are written one after the other, so the first is there, whole, long before the last. Nothing else reads it again before the switch.
+  let over = false, bad = false;
+  const damage = (async () => { while (!over && !existsSync(first)) await new Promise(done => setImmediate(done)); if (!over) { assert.ok(!existsSync(join(root, 'files', pages[49]!.file))); writeFileSync(first, 'Changed'); bad = true; } })();
+  const said = await site.activate(many, next(many, 0), fine).then(() => 'switched', (error: unknown) => error); over = true; await damage;
+  assert.ok(bad); assert.ok(said instanceof Unreadable, String(said));
+  assert.equal(await words(root), '<p>One</p>');
 });
 
 test('a release with a wrong or absent file is never staged as live', async () => {
