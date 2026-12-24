@@ -55,6 +55,12 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 5. Stop management. Load an uncached route successfully. Restore a preceding compatible release with management available again and confirm the newer draft survives. Check a build-only rollback keeps the content ID.
 6. A fresh participant repeats the journey with the guides. Retain observations, access results, candidate identity, delivered revision, recovery evidence and timing measurements.
 
+#### Collections made in the admin
+
+**Decided by the owner, 24/12/2026: this is part of G1, and is built once G1A and G1B are joined on `main`.** Neither slice includes it, and G1 isn’t complete without it.
+
+7. A site’s owner makes an Artist collection in the admin and links it to exhibitions, with no rebuild. An editor picks an artist at once. An external agent reads the same structure through MCP. Two exhibitions share one artist through a rename, a field added later, a refused hidden or stale write, a lost answer, a release and the return of an earlier one.
+
 **Stop** on data loss, silent conflict, privilege mismatch, draft leakage, different preview and release render paths, hidden manual repair or an exceeded timebox. Review the evidence before expanding scope.
 
 **Collaboration acceptance for G1.** One shared Main, one management writer. Use the [collaboration checks](architecture/10-collaboration.md). Verify a rejected edit never reaches peers, a lost acknowledgement does not duplicate an edit, and access loss prevents recovery disclosure. Test a stale scalar undo, shared-device sign-out and keyboard and screen-reader conflict handling. G1 disables shared rich-text undo with a visible explanation; never restore the entire paragraph as a shortcut. A scoped MCP scalar update is not an agent assignment. Stop on data loss, unauthorised disclosure, an inaccessible conflict or silent overwrite.
