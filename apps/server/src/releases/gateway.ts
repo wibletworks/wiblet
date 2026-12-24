@@ -367,10 +367,10 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   /**
    * The same for the site’s own pages, and for every menu here: one can link to a page that this copy takes away. `touched` are
    * the pages to look at. A page needs an address only if its draft has one, because clearing it takes the page off the site.
-   * `brought` is for a copy out of what another stage serves: which, and whether its page design comes too.
+   * `brought` is for a copy out of what another stage serves: which, whether its page design comes too, and what both serve, for the title of a page that the copy doesn’t have.
    */
-  function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean }): string[] {
-    const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), drafts[id]?.body);
+  function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): string[] {
+    const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), ...(brought?.known ?? []).map(c => bodyIn(c, id)), drafts[id]?.body);
     const pages = touched.filter(id => s.part(id)?.part === 'pages').flatMap(id => {
       const body = parts[id] ?? {}, title = called(id), design = body[PAGE.template];
       if (blank(body[PAGE.path])) return blank(drafts[id]?.body[PAGE.path]) || !where ? [] : [`${title} needs ${s.label(PAGE.path)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`];
@@ -609,7 +609,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
     for (const { recordId, fieldId } of hold(s, next.records, next.linked).without) wrong.push(`${s.title(recordId, next.records[recordId])}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
     const touched = [...new Set(included.map(i => i.recordId))];
-    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all }));
+    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] })); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
     let pages: PageLink[] = was.pages;
     if (!wrong.length) try { pages = built.design.pages(structuredClone(next.records), structuredClone(next.parts)); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
     const twice = pages.find(({ path }, n) => pages.findIndex(x => x.path === path) !== n);
