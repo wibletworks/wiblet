@@ -218,7 +218,7 @@ SELECT put_parts('north', 'ana', '{"menus": [{"id": "main", "label": "Main menu"
 | `details` | `site_details` | `site_details` | Owners. To read, everyone who can create drafts or read a name in the project's collection |
 | `design` | `site_design` | `site_design` | The same as the details |
 
-- **Each is an ordinary collection,** so everything else here holds for it: grants, saves, history, links and lending it to an agent.
+- **Each is an ordinary collection,** so everything else here holds for it: grants, saves, history, links and lending it to an agent. What a menu holds can’t be lent: `issue_agent` answers `invalid`, because the agent would see nothing of a menu that goes to a page it wasn’t lent.
 - **Everyone with [a job](#giving-people-a-job) gets each one as well,** whether the project brings it or someone makes it. An editor saves pages and menus, and reads the details and the design. A reviewer reads all four. Whoever lost their access gets none.
 - **Its locks come in the usual order:** the site's turn, the entries there are by ID, then the grants. The turn for addresses is always the last.
 - **Repeating it changes nothing.** With a newer project it makes what is missing. It never changes a value, and never takes an entry or a collection away. A setting that is new gets what the project starts it with, as one more edit. A field that is gone is retired, as [above](#a-newer-version-of-the-project).
