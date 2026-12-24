@@ -254,6 +254,21 @@ In the fourth, one tab is shared. A person’s artist choice and new description
 
 It first runs a browser that quietly keeps what it is told to remove, and requires that the checks find it. **Every answer is read to its end.** An answer that can’t be read fails the check within five seconds, because one left unread once held this journey until its time ran out.
 
+One more check frames a cover. Run it by itself, because it uses the same copy and database as the journeys, and two files that stop and start one server can't run at once:
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/browser/crop.check.ts
+```
+
+Two exhibitions use the same picture with the same description. One is framed with the keyboard alone.
+
+1. Its draft gains the crop and changes in nothing else. The other exhibition's stored edits, the answer the server gives for it and its drawn page are the same, byte for byte. So is every shared picture's row.
+2. A crop with a fraction is `invalid`, and the title sent with it isn't stored.
+3. It holds after a reload, after the server and PostgreSQL restart, and in a new browser at 390 pixels wide, where the frame fits the screen and the sliders show the same numbers.
+4. **Reset framing** leaves the draft's content as it was before.
+
+It doesn't publish, because this server has no releases yet. Restarting means stopping both properly, not a crash.
+
 The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
