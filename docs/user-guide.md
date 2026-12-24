@@ -217,7 +217,7 @@ What someone gets covers what is here now and what anyone adds later. What you k
 Choose the person. You can’t change your own access, or that of whoever claimed Wiblet.
 
 - **What they may do** has their jobs. A change holds as soon as you choose **Save**. If they may no longer approve, what they approved and isn’t published yet needs approval again.
-- **Make a sign-in link** is for someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them.
+- **Make a sign-in link** is for someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them. An open one ends when you choose **Take it back**, or when they change their password themselves.
 - **Take it away** ends their access. They are signed out everywhere at once and can’t sign in. What they have open of a [private stage](setup.md#three-stages), or of a whole copy, can stay for up to 15 minutes. What they had typed and not saved is lost. The agents they let in end. What they wrote stays, with their name. You can invite them again.
 
 **What was changed here**, under the list, says who did what, and when.
@@ -241,6 +241,8 @@ For owners of a site. Choose **Settings**, then **General**. People, agents, and
 | **Someone who didn’t work on the change** | Nobody approves their own work, owners included |
 
 What was approved and isn’t published yet needs approval again. What visitors see stays as it is. You can choose the second one only when somebody else may approve, so make someone a Reviewer or an Owner first.
+
+The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
 
 ## Your account
 

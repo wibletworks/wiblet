@@ -66,7 +66,7 @@ function Approving({ p, on, access, read, onSaid }: { p: PublishedAt; on: string
 function Change({ p, on, wanted, access, read, onClose, onDone }: { p: PublishedAt; on: string; wanted: boolean; access: PeopleAccess; read(): Promise<void>; onClose(): void; onDone(): void }) {
   const ask = useAsk({ access, read }, async () => { await read(); onDone(); }), { busy } = ask;
   return <Dialog title={`${wanted ? 'Let nobody approve their own work' : 'Let the owner approve alone'}${on}?`} busy={busy} onClose={onClose}
-    detail={`${wanted ? 'From then on, someone who didn’t work on a change has to approve it, owners included.' : 'From then on, an owner may approve what they worked on too.'} Approvals that haven’t been published yet end, so those copies need approval again. What visitors see now stays.`}>
+    detail={`${wanted ? 'From then on, someone who didn’t work on a change has to approve it, owners included. It guards against mistakes, because an owner can change it back.' : 'From then on, an owner may approve what they worked on too.'} Approvals that haven’t been published yet end, so those copies need approval again. What visitors see now stays.`}>
     <Said>{ask.problem}</Said>
     <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
       <button type="button" className="wb-button" data-main="" aria-disabled={busy} onClick={() => void ask.send({ do: 'approval', destination: p.id, version: p.version, independent: wanted })}><Words of={['Change who approves', 'Saving…', 'Try again']} show={turn(ask)} /></button></div></Dialog>;

@@ -29,7 +29,7 @@ export function useAsk({ access, read }: Asking, onSaved: (said: Extract<PeopleS
     else if (said.status === 'denied') setProblem(said.why === 'self' ? 'You can’t change your own access. Another owner can.' : said.why === 'first' ? 'This is whoever claimed the installation. Their access can’t be changed here.' : 'You can’t change this now. Nothing was done.');
     else setProblem('That wasn’t accepted. Try again.');
   };
-  return { busy, send, issues, problem, unclear: !!open, clear: () => { setIssues({}); setProblem(''); } };
+  return { busy, send, issues, problem, unclear: !!open, /** The one that had no clear answer. */ asked: open?.change, /** It turned out to be done. */ settled: () => { setOpen(null); setIssues({}); setProblem(''); }, clear: () => { setIssues({}); setProblem(''); } };
 }
 /** For `Words` on a button that sends one: what it does, what it is doing, and once more. */
 export const turn = ({ busy, unclear }: { busy: boolean; unclear: boolean }) => busy ? 1 : unclear ? 2 : 0;

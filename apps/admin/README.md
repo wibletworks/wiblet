@@ -358,7 +358,7 @@ An installation’s owners have it at `#/people`, and one person at `#/people/<i
 
 - **What a job permits is in words in [`connected/jobs.ts`](connected/jobs.ts),** shown under the ticks before anything is sent. The rule itself is `due` in the database. If one changes, change the other.
 - **A link is only on the screen that made it.** Its code goes in the address after `#/join/`, which a browser keeps to itself, and from there only into the body of a request. [`connected/join.tsx`](connected/join.tsx) is what it opens, before anyone signs in, also in a browser where someone is. Once it is used, or not wanted, the code goes from the address too.
-- **After no clear answer** the same request can be sent again with the same operation ID. If that made a link, it can’t be shown again, and the screen says so.
+- **After no clear answer** the same request can be sent again with the same operation ID. If that made a link, it can’t be shown again, and the screen says so. If what is read next shows that a change of jobs was done, it counts as saved.
 - **An invitation, a new link and taking access away each have a dialog,** so the list stays where it is. The keyboard goes into it, and back to the button after it. What someone may do is changed on their own screen, with **Save** at the top.
 - **What each choice of jobs permits lies in one place,** as tall as the longest, so ticking one moves nothing.
 - **The list is read** on opening, on returning to the window, every ten seconds and after each change. Someone who has gone from it is announced.

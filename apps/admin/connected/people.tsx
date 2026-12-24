@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Card, Caution, Dialog, Empty, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Waiting, Words } from '../src/index.ts';
 import { turn, useAsk, type Asking } from './asking.tsx';
 import type { Connection } from './connection.ts';
@@ -59,19 +59,22 @@ export function PeopleScreen({ link, at, several }: { link: Pick<Connection, 're
     </div></div>
     {late}
     {asking?.what === 'invite' && <Invite {...{ several, access, read }} onClose={shut} />}
-    {asking?.what === 'take-back' && <TakeBack v={asking.v} {...{ access, read }} onClose={shut} onDone={async said => { shut(); setDone(said); await read(); }} />}
+    {asking?.what === 'take-back' && <TakeBack id={asking.v.id} title={`Take back the invitation for ${asking.v.name}?`} detail="The link stops working. You can invite them again." {...{ access, read }} onClose={shut} onDone={async () => { shut(); setDone(`The invitation for ${asking.v.name} doesn’t work any more.`); await read(); }} />}
   </>;
 }
 
 /** One person: what they may do, a new way in, and at the end the way to take it all away. */
 function Person({ m, others, several, access, read, onGone }: Asking & { m: Member; others: Member[]; several: string; onGone(): void }) {
-  const [jobs, setJobs] = useState<Job[] | null>(null), [saved, setSaved] = useState(false), [asking, setAsking] = useState<'link' | 'remove' | ''>('');
+  const [jobs, setJobs] = useState<Job[] | null>(null), [saved, setSaved] = useState(false), [asking, setAsking] = useState<'link' | 'unlink' | 'remove' | ''>('');
   const now = jobs ?? m.jobs, differs = !sameJobs(now, m.jobs), fixed = m.you || m.first, last = m.acts.includes('approve') && !others.some(o => !o.you && o.acts.includes('approve'));
   const ask = useAsk({ access, read }, async () => { await read(); setJobs(null); setSaved(true); }), { busy } = ask;
+  // Its answer was lost, and what was read since shows that it was done.
+  const did = !busy && ask.asked?.do === 'change' && sameJobs(ask.asked.jobs, m.jobs);
+  useLayoutEffect(() => { if (did) { ask.settled(); setJobs(null); setSaved(true); } }, [did]);
   const loses = differs && m.acts.includes('approve') && !now.includes('reviewer') && !now.includes('owner');
   return <>
-    <PageHead title={m.name} crumb={{ label: 'People', href: PEOPLE }} state={fixed ? undefined : busy ? 'Saving' : differs || ask.unclear ? 'Not saved' : saved ? 'Saved' : ''}
-      actions={!fixed && <button type="button" className="wb-button" data-main="" aria-disabled={busy || !differs || !now.length} onClick={() => { if (!busy && differs && now.length) { setSaved(false); void ask.send({ do: 'change', person: m.id, was: m.jobs, jobs: settled(now) }); } }}><Words of={['Save', 'Saving…', 'Try again']} show={turn(ask)} /></button>} />
+    <PageHead title={m.name} crumb={{ label: 'People', href: PEOPLE }} state={fixed ? undefined : busy ? 'Saving' : differs || ask.problem ? 'Not saved' : saved ? 'Saved' : ''}
+      actions={!fixed && <button type="button" className="wb-button" data-main="" aria-disabled={busy || !differs || !now.length} onClick={() => { if (!busy && differs && now.length) { setSaved(false); void ask.send({ do: 'change', person: m.id, was: m.jobs, jobs: settled(now) }); } }}><Words of={['Save', 'Saving…', 'Try again']} show={differs ? turn(ask) : 0} /></button>} />
     <div className="wb-body"><div className="wb-column wb-people">
       <Card title="What they may do" detail={fixed ? m.you ? 'You can’t change your own access. Another owner can.' : `${m.name} claimed this installation, so this can’t be changed.` : m.jobs.length ? 'It holds from the moment you save it. A page they have open catches up within a few seconds.' : asTheyAre(m, several)}>
         {JOBS.map(j => <SettingRow key={j.id} title={j.label} detail={j.help}>{ids => <input type="checkbox" {...ids} checked={now.includes(j.id) || now.includes('owner')} disabled={fixed || busy || now.includes('owner') && j.id !== 'owner'}
@@ -82,12 +85,13 @@ function Person({ m, others, several, access, read, onGone }: Asking & { m: Memb
       <Card title="Signing in">
         <SettingRow title="Email address" detail="They sign in with it.">{m.email}</SettingRow>
         <SettingRow title="Last signed in">{m.lastSignIn ? <time dateTime={m.lastSignIn}>{when(m.lastSignIn)}</time> : 'No sign-in on record'}</SettingRow>
-        {!fixed && <SettingRow title="A new way in" detail={m.link ? `For someone who lost their password. One is open until ${when(m.link.endsAt)}.` : 'For someone who lost their password.'}><button type="button" className="wb-button" onClick={() => setAsking('link')}>Make a sign-in link</button></SettingRow>}
+        {!fixed && <SettingRow title="A new way in" detail={m.link ? `For someone who lost their password. One is open until ${when(m.link.endsAt)}.` : 'For someone who lost their password.'}><span className="wb-acts">{m.link && <button type="button" className="wb-button" onClick={() => setAsking('unlink')}>Take it back</button>}<button type="button" className="wb-button" onClick={() => setAsking('link')}>Make a sign-in link</button></span></SettingRow>}
       </Card>
       {!fixed && <Card title="Take away their access"><SettingRow title={`${m.name} can’t open this site any more`} detail="Everything they wrote stays, with their name on it.">
         <button type="button" className="wb-button" data-stop="" onClick={() => setAsking('remove')}>Take it away</button></SettingRow></Card>}
     </div></div>
     {asking === 'link' && <NewLink {...{ m, access, read }} onClose={() => setAsking('')} />}
+    {asking === 'unlink' && m.link && <TakeBack id={m.link.id} title={`Take back the sign-in link for ${m.name}?`} detail="The link stops working. You can make another." {...{ access, read }} onClose={() => setAsking('')} onDone={async () => { await read(); setAsking(''); }} />}
     {asking === 'remove' && <Remove {...{ m, last, access, read, onGone }} onClose={() => setAsking('')} />}
   </>;
 }
@@ -122,10 +126,11 @@ function Invite({ several, onClose, ...asking }: Asking & { several: string; onC
     </form></Dialog>;
 }
 
-function TakeBack({ v, onClose, onDone, ...asking }: Asking & { v: Invited; onClose(): void; onDone(said: string): Promise<void> }) {
-  const ask = useAsk(asking, () => onDone(`The invitation for ${v.name} doesn’t work any more.`));
-  return <Dialog title={`Take back the invitation for ${v.name}?`} detail="The link stops working. You can invite them again." busy={ask.busy} onClose={onClose}>
-    <Said>{ask.problem}</Said><Buttons onClose={onClose} busy={ask.busy} keep="Keep it"><button type="button" className="wb-button" data-main="" aria-disabled={ask.busy} onClick={() => void ask.send({ do: 'take-back', invitation: v.id })}><Words of={['Take it back', 'Taking it back…', 'Try again']} show={turn(ask)} /></button></Buttons></Dialog>;
+/** Stops a link that is still open, an invitation or a new way in. */
+function TakeBack({ id, title, detail, onClose, onDone, ...asking }: Asking & { id: string; title: string; detail: string; onClose(): void; onDone(): Promise<void> }) {
+  const ask = useAsk(asking, onDone);
+  return <Dialog title={title} detail={detail} busy={ask.busy} onClose={onClose}>
+    <Said>{ask.problem}</Said><Buttons onClose={onClose} busy={ask.busy} keep="Keep it"><button type="button" className="wb-button" data-main="" aria-disabled={ask.busy} onClick={() => void ask.send({ do: 'take-back', invitation: id })}><Words of={['Take it back', 'Taking it back…', 'Try again']} show={turn(ask)} /></button></Buttons></Dialog>;
 }
 
 function NewLink({ m, onClose, ...asking }: Asking & { m: Member; onClose(): void }) {

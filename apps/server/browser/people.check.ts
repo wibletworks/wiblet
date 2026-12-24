@@ -115,6 +115,15 @@ test('changing a job, a new way in and taking access away work by keyboard, and 
   await row(owner, 'Bo Example').getByRole('link').click(); await heading(owner, 'Bo Example');
   await press(owner, 'Make a sign-in link'); await owner.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click(); assert.equal(await keyboard(owner), 'Make a sign-in link');
   await press(owner, 'Make a sign-in link'); await press(owner, 'Make the link'); await owner.getByRole('dialog', { name: 'The new sign-in link for Bo Example' }).waitFor();
+  const stopped = await linkOf(owner); await owner.getByText(/^For someone who lost their password\. One is open until/).waitFor(); await shot(owner, 'person-link');
+  await press(owner, 'Take it back'); await owner.getByRole('dialog', { name: 'Take back the sign-in link for Bo Example?' }).getByRole('button', { name: 'Take it back' }).click(); await owner.getByText('For someone who lost their password.', { exact: true }).waitFor(); await owner.getByRole('dialog').waitFor({ state: 'detached' });
+  const none = await visit(stopped, 390); await heading(none, 'This link doesn’t work'); await none.context().close();
+  // The answer about a job is lost, and it was done. What is read next says so.
+  let lost = 1;
+  await owner.route('**/api/people', async (route: any) => { if (route.request().method() !== 'POST' || !lost) return route.continue(); lost--; assert.equal((await route.fetch()).status(), 200); await route.abort('connectionreset'); });
+  await owner.getByRole('checkbox', { name: /^Reviewer/ }).check(); await press(owner, 'Save'); await state(owner, 'Saved'); assert.equal(lost, 0); assert.equal(await owner.getByRole('checkbox', { name: /^Reviewer/ }).isChecked(), true);
+  await owner.getByRole('checkbox', { name: /^Reviewer/ }).uncheck(); await state(owner, 'Not saved'); await press(owner, 'Save'); await state(owner, 'Saved'); await owner.unroute('**/api/people');
+  await press(owner, 'Make a sign-in link'); await press(owner, 'Make the link'); await owner.getByRole('dialog', { name: 'The new sign-in link for Bo Example' }).waitFor();
   const hash = await linkOf(owner), again = await visit(hash, 390); await heading(again, 'Choose a new password'); await fits(again, 'the new way in'); await shot(again, 'join-again-phone');
   await fill(again, 'Password', 'other synthetic words'); await turn(); await press(again, 'Save it and sign in'); await heading(again, 'Exhibitions');
   await phone.getByText('Your session has ended. Sign in again to carry on.').waitFor(); await phone.context().close(); phone = again;
