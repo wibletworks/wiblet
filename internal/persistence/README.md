@@ -96,7 +96,11 @@ SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "
 
 A draft on a site with no collection stays exactly as it was. Storage tests use such drafts.
 
+**`fill` looks one row up at a time, by its key.** It runs for every draft that is read. As one join of three tables it depended on what PostgreSQL knew of them, and PostgreSQL gathers no statistics by itself on a table of a few rows, such as a site's fields. With 300 entries it then read all of them again for each field, a minute after an import and from then on: ten times slower. So don't join `collection_fields` to entries for one draft. A site that is there already gets this when its server starts, as with every function here.
+
 `apps/server/test/structure.test.ts` checks all this through the gateway and the server's login.
+
+`apps/server/test/many.test.ts` has 300 entries and only those statistics. It counts the rows that are read, not the time.
 
 ### Changing the structure
 

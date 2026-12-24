@@ -86,13 +86,18 @@ $fn$;
 
 -- A body with null in each field of its collection that it lacks, so a field added later looks the same to
 -- everyone who reads, saves or repeats. A draft in no collection stays as it is.
+-- One row at a time, each by its key. As one join it was planned by what statistics say, and there are none on a few
+-- fields: with some hundred entries it could go through all of them again for each field.
 CREATE OR REPLACE FUNCTION %1$I.fill(stored text, held jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  nothing jsonb := (SELECT jsonb_object_agg(f.id, NULL) FROM %1$I.site_drafts m
-    JOIN %1$I.entry_collections c ON c.site = m.site AND c.name = m.name
-    JOIN %1$I.collection_fields f ON f.site = c.site AND f.collection = c.collection WHERE m.draft = stored);
+  entry record;
+  kind text;
+  nothing jsonb;
 BEGIN
+  SELECT m.site, m.name INTO entry FROM %1$I.site_drafts m WHERE m.draft = stored;
+  kind := (SELECT c.collection FROM %1$I.entry_collections c WHERE c.site = entry.site AND c.name = entry.name);
+  nothing := (SELECT jsonb_object_agg(f.id, NULL) FROM %1$I.collection_fields f WHERE f.site = entry.site AND f.collection = kind);
   RETURN CASE WHEN nothing IS NULL THEN held ELSE nothing || coalesce(held, '{}') END;
 END;
 $fn$;
