@@ -9,7 +9,7 @@ You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image nam
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm local:fixture   # once: an invented person and one empty exhibition
-pnpm local           # then open http://127.0.0.1:4310/workbench/
+pnpm local           # then open http://127.0.0.1:4340/workbench/
 ```
 
 The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. It has a port of its own, so it can run beside [an installation](../../docs/setup.md), which has 4320. Until 24 December 2026 both had 4320. On a Mac with OrbStack, a container started second said it was healthy while the browser still reached the example. Set `PORT` to use another port.
