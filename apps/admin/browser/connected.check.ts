@@ -110,7 +110,11 @@ async function arriveAtList(viewport = { width: 1440, height: 900 }) {
   shelf = new Map([['e-1', new MemoryDrafts({ 'e-1': served.tides! })], ['e-2', new MemoryDrafts({ 'e-2': served.banks! })]]);
   await enter(at.page); await at.page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   const row = (name: string) => at.page.locator('.wb-entries').getByRole('link', { name });
-  const go = (name: string) => at.page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true }).click();
+  /** To the list from the left, or to one entry by its address, as a link from elsewhere or the Back button does. */
+  const go = async (name: string) => {
+    const id = [...shelf!].find(([id, d]) => d.current(id).body.title === name)?.[0];
+    if (id) await at.page.evaluate((id: string) => { location.hash = `#/exhibitions/${id}`; }, id); else await at.page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true }).click();
+  };
   const heading = (name: string) => at.frame.getByRole('heading', { name, level: 1 }).waitFor();
   return { ...at, row, go, heading, hash: () => new URL(at.page.url()).hash };
 }
@@ -287,7 +291,7 @@ test('choose an exhibition, switch to another, and each keeps its own draft and 
   await page.getByRole('textbox', { name: 'Title' }).fill('River banks'); await heading('River banks'); await page.waitForTimeout(800); await saved(page);
   await page.reload(); await heading('River banks');
   assert.equal(hash(), '#/exhibitions/e-2');
-  await go('All exhibitions'); await row('River banks').waitFor();
+  await go('Exhibitions'); await row('River banks').waitFor();
   assert.equal(shelf!.get('e-1')!.current('e-1').body.summary, 'About water.');
   assert.equal(shelf!.get('e-1')!.current('e-1').body.title, 'Tides');
   assert.deepEqual(errors, []);
@@ -303,7 +307,7 @@ test('create an exhibition, then find it by its own identity even when titles ma
   assert.deepEqual(creates.map(c => c.title), ['Tides']);
   await words(page).fill('The second.'); await page.waitForTimeout(800); await saved(page); await shot(page, 'created');
   assert.equal(shelf!.get('e-1')!.current('e-1').revision, 0);
-  await go('All exhibitions');
+  await go('Exhibitions');
   await page.locator('.wb-entries a').nth(2).waitFor();
   assert.equal(await page.locator('.wb-entries a').count(), 3);
   assert.equal(hash(), '#/exhibitions');
@@ -344,14 +348,14 @@ test('after no clear answer, trying again finds the one there or makes it, and n
   const [first, ...rest] = creates.map(c => c.operationId);
   assert.deepEqual(rest.slice(0, 2), [first, first]); assert.notEqual(rest[2], first);
   // It outlasts the form. Losing the right to create doesn’t say what became of the first try.
-  await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
+  await row('Tides').click(); await heading('Tides'); await go('Exhibitions');
   createSays = 403; await again('Low water').click();
   await page.getByRole('alert').getByText('You don’t have permission to create an exhibition.').waitFor(); await unclear('Low water').waitFor();
   createSays = null; await again('Low water').click();
   await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await heading('Low water');
   assert.deepEqual([shelf!.size, creates.length, creates.at(-1)!.operationId], [4, 6, first]);
   // Settled, so the same title now means a new one.
-  await go('All exhibitions'); await unclear('High water').waitFor(); assert.equal(await unclear('Low water').count(), 0);
+  await go('Exhibitions'); await unclear('High water').waitFor(); assert.equal(await unclear('Low water').count(), 0);
   await make('Low water'); await page.waitForFunction(() => location.hash === '#/exhibitions/e-5');
   assert.deepEqual(errors, []);
   await context.close();
@@ -361,10 +365,10 @@ test('an answer lost while someone was elsewhere is waiting when they come back'
   const { page, row, go, heading, hash, context } = await arriveAtList();
   let release = () => {}; createHeld = new Promise(r => { release = r; }); createSays = 'lose-reply';
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click();
-  await page.keyboard.press('Escape'); await row('Tides').click(); await heading('Tides'); release(); createHeld = null; // Closing the window doesn’t call it back.
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Low water', exact: true }).waitFor();
+  await page.keyboard.press('Escape'); await row('Tides').click(); await heading('Tides'); // Closing the window doesn’t call it back.
+  const reread = page.waitForResponse((r: any) => r.url().endsWith('/api/exhibitions') && r.request().method() === 'GET'); release(); createHeld = null; await reread;
   assert.equal(hash(), '#/exhibitions/e-1');
-  await go('All exhibitions'); createSays = null;
+  await go('Exhibitions'); createSays = null;
   await page.locator('.wb-notice').filter({ hasText: '“Low water” may or may not' }).getByRole('button', { name: 'Try again' }).click();
   await heading('Low water'); assert.equal(shelf!.size, 3);
   await context.close();
@@ -459,7 +463,7 @@ test('the list says when it can’t be read, and an ended session or one that ca
   await page.evaluate(() => { location.hash = '#/exhibitions/gone'; });
   await says(page, 'No access');
   sessions.clear();
-  await page.getByRole('link', { name: 'All exhibitions' }).click();
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Exhibitions', exact: true }).click();
   await page.getByText(/Your session has ended/).waitFor();
   await context.close();
 });
@@ -483,7 +487,7 @@ test('nothing moves in the list when something goes wrong or right', async () =>
 test('a list that later answers 404 doesn’t become a server with one draft', async () => {
   const { page, row, go, heading, hash, context } = await arriveAtList();
   await row('Tides').click(); await heading('Tides');
-  listSays = 404; await go('All exhibitions');
+  listSays = 404; await go('Exhibitions');
   await page.getByText(/Can’t read the list of exhibitions\. What you see may be out of date\./).waitFor();
   assert.equal(hash(), '#/exhibitions');
   assert.equal(await page.locator('.wb-entries li').count(), 2);
@@ -495,7 +499,7 @@ test('leaving the list while creating can’t start a second one', async () => {
   let release = () => {}; createHeld = new Promise(r => { release = r; });
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
-  await page.keyboard.press('Escape'); await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
+  await page.keyboard.press('Escape'); await row('Tides').click(); await heading('Tides'); await go('Exhibitions');
   await page.getByRole('button', { name: 'Creating…' }).click({ force: true }); await page.waitForTimeout(300); assert.equal(await page.getByRole('dialog').count(), 0);
   assert.deepEqual(creates.map(c => c.title), ['Low water']);
   release();
@@ -519,7 +523,7 @@ test('a refusal that comes after the window was closed is still said, and a list
 test('two with one title are told apart in the list', async () => {
   const { page, go, context } = await arriveAtList();
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Tides'); await page.getByRole('button', { name: 'Create exhibition' }).click();
-  await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await go('All exhibitions');
+  await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await go('Exhibitions');
   const names = page.locator('.wb-entries li'); await names.nth(2).waitFor();
   assert.deepEqual((await names.allInnerTexts()).map(t => t.split(/\s+/).filter(Boolean)), [['Tides', 'e-1'], ['Banks'], ['Tides', 'e-3']]);
   await context.close();
@@ -621,7 +625,7 @@ test('no answer, nothing to choose from and no lists at all each say so', async 
   await sign(page, 'cover', /This list may be out of date/); await draws(lines);
   assert.equal(await page.getByText(/built-in/).count(), 0);
   choicesSay = null; library!['e-3'] = { cover: [], artist: [] };
-  await go('All exhibitions'); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click(); await heading('Low water');
+  await go('Exhibitions'); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click(); await heading('Low water');
   await sign(page, 'cover', 'There is nothing to choose from yet.'); assert.deepEqual(await images(), ['Choose an image']);
   assert.deepEqual([stored('e-1'), stored('e-2')], [served.tides, served.banks]);
   await context.close();

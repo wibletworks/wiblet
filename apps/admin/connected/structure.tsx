@@ -11,7 +11,7 @@ export function StructureScreen({ link, structure, onRead }: { link: Pick<Connec
   const [done, setDone] = useState(''), [unsure, setUnsure] = useState<{ id: string; title: string; reopen(): void }[]>([]);
   const onUnsure: Asking['onUnsure'] = (id, title, reopen) => setUnsure(was => [...(reopen ? [{ id, title, reopen }] : []), ...was.filter(u => u.id !== id)]);
   const after = async (said: string) => { await onRead(); setDone(said); };
-  return <><PageHead title="Structure" actions={<NewCollection {...{ link, main, onRead, after, onUnsure }} />} /><div className="wb-body"><div className="wb-column wb-structure">
+  return <><PageHead title="Collections and fields" actions={<NewCollection {...{ link, main, onRead, after, onUnsure }} />} /><div className="wb-body"><div className="wb-column wb-structure">
     <p>What this site keeps, and the fields of each. A change here is there for everyone within a few seconds. It changes no text or picture, and visitors see nothing new until a release.</p>
     {collections.map(c => <section key={c.id} aria-labelledby={`wb-in-${c.id}`}>
       <header><h2 id={`wb-in-${c.id}`}>{c.plural}</h2>{c.owner === 'site' && <Rename {...{ link, c, onRead, after, onUnsure }} />}<AddField {...{ link, c, collections, onRead, after, onUnsure }} /></header>
@@ -38,7 +38,8 @@ function useChange({ link, onRead }: Pick<Asking, 'link' | 'onRead'>, onDone: (s
     const asked = before && JSON.stringify(before.change) === JSON.stringify(change) ? before : { operationId: crypto.randomUUID(), change };
     setBusy(true); setIssues({}); setProblem('');
     const said = await link.change(asked.operationId, change).catch(() => null); // Null when the session ended, which has its own screen.
-    if (!said || !here.current) return;
+    if (!said) return;
+    if (!here.current) return void onRead(); // They went on meanwhile, and the list beside the next screen should have it.
     setOpen(said.status === 'unknown' ? asked : null);
     if (said.status === 'saved') await onDone(said, change);
     if (said.status === 'stale') await onRead();
@@ -117,7 +118,7 @@ function NewCollection({ link, main, onRead, after, onUnsure }: Asking & { main:
   const [open, setOpen] = useState(false), [one, setOne] = useState(''), [several, setSeveral] = useState<string | null>(null), [nameLabel, setNameLabel] = useState('Name'), [seenBy, setSeenBy] = useState<'everyone' | 'owners'>('everyone'), [keptBy, setKeptBy] = useState<'creators' | 'owners'>('creators');
   const change = useChange({ link, onRead }, async (_, now) => {
     setOpen(false); setOne(''); setSeveral(null); setNameLabel('Name'); setSeenBy('everyone'); setKeptBy('creators');
-    if (now.make === 'collection') await after(`${now.plural} is on the left now. To use ${lower(now.plural)} elsewhere, add a field that links to them.`);
+    if (now.make === 'collection') await after(`${now.plural} is under Content now, back at the site. To use ${lower(now.plural)} elsewhere, add a field that links to them.`);
   }), { wrong } = change;
   return <><button ref={change.opener} type="button" className="wb-button" data-main="" onClick={() => setOpen(true)}><Icon name="add" />New collection</button>
     {open && <Ask title="New collection" detail="For something this site has several of, that entries can share. An artist with a name is one example." does="Make the collection" doing="Making it…" {...{ change, onUnsure }} onOpen={setOpen} onSubmit={() =>

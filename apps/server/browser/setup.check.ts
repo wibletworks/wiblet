@@ -56,6 +56,7 @@ const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthet
 const type = (p: any, label: string, text: string) => p.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 
 const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+const nav = (p: any, name: string) => p.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 
 test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
   await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
@@ -98,14 +99,14 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
   await page.getByText('There are no exhibitions yet.').waitFor();
-  await page.getByRole('link', { name: 'This installation' }).click();
+  await nav(page, 'Settings').click(); await nav(page, 'This installation').click();
   await page.locator('.wb-inventory').getByText('Ninefold Yard').waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-imported');
 });
 
 test('the owner makes the first exhibition and sees it in the imported template, on a phone too', async () => {
-  await page.getByRole('link', { name: 'All exhibitions' }).click();
+  await nav(page, 'Back to the site').click(); await nav(page, 'Exhibitions').click();
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
@@ -163,9 +164,9 @@ test('a second person joins from the command and both see one edit', async () =>
   await type(theirs, 'Email', kit.email); await type(theirs, 'Password', kit.password);
   await theirs.getByRole('button', { name: 'Sign in' }).click();
   await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
-  assert.equal(await theirs.getByRole('link', { name: 'This installation' }).count(), 0, 'only the owner has that screen');
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
+  assert.equal(await nav(theirs, 'Settings').count(), 0, 'only an owner has those');
   await theirs.context().close();
   assert.deepEqual(problems, []);
 });

@@ -47,19 +47,27 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
   return served;
 }
 
-const none: ReadonlySet<string> = new Set();
-/** The entries whose draft differs from what a destination serves, for someone who may prepare a release there. None while that isn’t known. */
-export function useChanged(releases: Releases, destinationId: string): ReadonlySet<string> {
-  const [changed, setChanged] = useState(none);
+/** The entries that differ from what is served, as far as this person can see. Undefined until it is known, and while there is nowhere to send them. Asked again on coming back, when `when` changes, and now and then. */
+export function useChanges(releases: Releases, destinationId: string | null, when: string): ReadonlySet<string> | undefined {
+  const [changed, setChanged] = useState<ReadonlySet<string>>(), look = useRef<() => unknown>(() => {});
   useEffect(() => {
-    if (!destinationId) return;
-    let turn = 0;
-    // The whole site is compared, so this looks once, and again only when someone comes back to the window.
-    const look = () => { const mine = ++turn; releases.compare({ recordId: 'all', destinationId }).then(c => { if (mine === turn) setChanged(new Set(c?.differences.map(d => d.recordId))); }, () => {}); };
-    look(); addEventListener('focus', look);
-    return () => { turn = Infinity; removeEventListener('focus', look); };
+    if (!destinationId) return setChanged(undefined);
+    let here = true, asking = false, missed = false;
+    look.current = async () => {
+      if (!here || document.visibilityState !== 'visible') return;
+      if (asking) return void (missed = true); // The whole site is compared, and a large one takes a moment, so never ask twice at once.
+      asking = true;
+      const said = await releases.compare({ destinationId }).catch(() => undefined);
+      asking = false;
+      if (here && said !== undefined) setChanged(said ? new Set(said.differences.map(d => d.recordId)) : undefined); // Without an answer the last one stands.
+      if (missed) { missed = false; look.current(); } // Something happened while that was being compared.
+    };
+    const again = () => { look.current(); }, every = setInterval(again, 30_000);
+    addEventListener('focus', again);
+    return () => { here = false; clearInterval(every); removeEventListener('focus', again); };
   }, [releases, destinationId]);
-  return destinationId ? changed : none;
+  useEffect(() => { look.current(); }, [releases, destinationId, when]);
+  return changed;
 }
 
 /** Counts up when the comparison on screen is no longer what the server would answer, also when only what this person may see has changed. */
