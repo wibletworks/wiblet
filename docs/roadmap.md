@@ -71,10 +71,13 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 **Added by the owner, 24/12/2026,** after trying an installation with a site of their own. It comes before G2 and doesn’t change G1: neither slice of G1 is accepted, and [the sessions with people](g1a-handoff.md#what-to-do-next) are still owed.
 
+- **See and edit the whole site.** Pages, menus, site details and design settings, pictures, people and settings, from one sidebar. [The design and its order of work](architecture/01b-site-parts.md). Templates stay in code, with no page builder. Everything goes through the same review and fixed copies, on the same local test site.
 - **Bring in a newer version of a site’s project without losing what is in it.** The operator first sees what it would do. Values that no longer have a field are kept, and a change that would alter what a value means is refused with the reason. If it fails, the site goes on with the version it had.
 - **Bring in existing content in bulk,** with its pictures, as drafts that say who brought them. A trial run lists every problem with its place in the file. Repeating it makes nothing twice.
 
 **Shown when** both work on a Docker installation that already has content, two people and a release, and when stopped half-way.
+
+An owner, without a developer, also edits a page the project brought, adds one from a template, puts it in the menu, changes the phone number once for every page, and publishes all of it.
 
 ### G2–G5 · Earn the next capability
 
