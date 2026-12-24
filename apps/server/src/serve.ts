@@ -7,6 +7,8 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { releases, type Publishing } from './releases/gateway.ts';
+import { askReleases, RELEASES } from './releases/http.ts';
 
 export interface ServerSettings {
   port: number;
@@ -18,6 +20,8 @@ export interface ServerSettings {
   draft: string;
   /** The connected Workbench. It mounts itself into #root. */
   entry?: string;
+  /** Left out, nothing can be published from here. */
+  publishing?: Publishing | undefined;
 }
 
 const LIMIT = 200_000;
@@ -122,6 +126,16 @@ export async function serve(settings: ServerSettings) {
       if (!await agents.end(ending[1]!)) throw new Refused(403, 'denied');
       return reply({ status: 'ended' });
     }
+    if (req.method === 'POST' && path.startsWith(RELEASES)) {
+      const { people } = await signedIn(req);
+      jsonOnly(req);
+      const input = parse(await body(req));
+      if (!people && path === `${RELEASES}destinations`) return reply([]);
+      const said = people ? await askReleases(people, path, input) : null;
+      if (said === null) throw new Refused(404, 'not-found');
+      if (said === 'invalid') throw new Refused(400, 'invalid');
+      return reply(said.answer);
+    }
     const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
@@ -160,7 +174,8 @@ export async function serve(settings: ServerSettings) {
     const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session);
-    return { drafts: draftGateway(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
+    return { drafts: draftGateway(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site),
+      people: settings.publishing && releases(host, session, settings.site, settings.publishing) };
   }
 
   server.requestTimeout = 15_000;

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setUp, type DatabaseSettings } from './database.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from './fixture.ts';
+import { localPublishing } from './releases/local.ts';
 import { serve } from './serve.ts';
 
 interface State { project: string; secret: string; database: DatabaseSettings }
@@ -28,6 +29,13 @@ export async function localState(dir: string): Promise<State> {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+/** Where this copy keeps its private files. The browser checks keep their own beside yours, by name. */
+export function localCopy(): string {
+  const name = process.env.WIBLET_LOCAL_COPY;
+  if (name && !/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('WIBLET_LOCAL_COPY must be a plain name');
+  return fileURLToPath(new URL(`../../../.wiblet-local/${name ? `${name === '1' ? 'journey' : name}/` : ''}`, import.meta.url));
+}
+
 export function compose(state: State, ...args: string[]): string {
   return execFileSync('docker', ['compose', '-p', state.project, '-f', fileURLToPath(new URL('../compose.yaml', import.meta.url)), ...args], {
     encoding: 'utf8', timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -44,8 +52,7 @@ export function fixtureLogin(dir: string): { email: string; password: string } {
 
 async function main(command: string | undefined) {
   if (command !== 'start' && command !== 'fixture' && command !== 'allow-create' && command !== 'add-choices' && command !== 'make-owner') throw new Error('use start, fixture, allow-create, add-choices or make-owner');
-  // The browser check keeps its own copy beside this one.
-  const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}`, import.meta.url));
+  const dir = localCopy();
   const state = await localState(dir);
   startDatabase(state);
   await setUp(state.database, state.secret);
@@ -69,7 +76,7 @@ async function main(command: string | undefined) {
     console.log('The synthetic person owns the site.');
     return;
   }
-  const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });
+  const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT, publishing: await localPublishing(dir, state.database) });
   console.log(`Local Workbench: ${running.origin}/workbench/\n${running.workbench ? '' : 'This checkout has no connected Workbench entry yet, so only the API answers.\n'}Stop with Ctrl+C. Drafts are kept.`);
   let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
