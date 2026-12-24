@@ -2,7 +2,7 @@ import { request as httpRequest } from 'node:http';
 import type { Body, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
-import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, PageCheck, ReleaseGateway } from '../../../admin/src/release-contracts.ts';
+import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { assemble, loadDesign, mismatches, picture, type Built, type Content, type Pinned } from './design.ts';
@@ -20,7 +20,7 @@ export interface Publishing {
 
 type Part = Candidate['included'][number];
 /** The part of a candidate that is stored as it is shown, and that its digest covers together with the bundle. */
-type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt' | 'note' | 'included' | 'leftOut' | 'pages'> & Required<Pick<Candidate, 'removes' | 'design'>>;
+type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt' | 'note' | 'included' | 'leftOut' | 'pages'> & Required<Pick<Candidate, 'removes' | 'design'>> & Pick<Candidate, 'restores'>;
 interface Row { id: string; digest: string; bundle: string; content: string; baseGeneration: number; fixed: Fixed; contributors: string[] }
 interface Author { actor: string; sponsor: string | null; name: string | null; client: string | null; revision: number }
 interface Drafts { [recordId: string]: { revision: number; body: Body } }
@@ -188,7 +188,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return { links, fresh };
   }
 
-  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; note: string; removing?: string[] }
+  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; note: string; restores?: NonNullable<Fixed['restores']>; removing?: string[] }
   async function keep(value: Value, m: Making): Promise<FreezeResult> {
     if (m.bundle.digest === m.live.bundle) throw changed('Nothing here differs from what is served now.');
     const { manifest } = m.bundle, destination = await place(value);
@@ -200,7 +200,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     await value('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [manifest.content, canonical(m.content)]);
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
-      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design } };
+      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(m.restores ? { restores: m.restores } : {}) };
     const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb))) RETURNING id',
       [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)])]);
     await settle(value, actor, m.operationId, m.key, id!);
@@ -278,6 +278,32 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
     .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) }));
 
+  /** An earlier release, or only its page design, as a new copy on top of what is live. No draft is read into it or changed. */
+  async function restore(r: RestoreRequest): Promise<FreezeResult> {
+    if (r.destinationId !== at) return { status: 'denied' };
+    const key = `restore ${sha256(canonical(r))}`;
+    return answered(run(async value => {
+      const start = await begin(value, r, key);
+      if ('again' in start) return { status: 'frozen', candidateId: start.again };
+      const { live, was, content } = start;
+      const old = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation > 0', [site, at, r.releaseId]);
+      if (!old) throw changed('That release isn’t in the history of this destination.');
+      const then = await manifestOf(value, old), built = usable(await designed(then.design));
+      const next = r.part === 'all' ? await contentOf(value, then.content) : content;
+      if (r.part === 'design') { const wrong = gaps(built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
+      const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
+      const included: Part[] = [];
+      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of p.schema.fields) {
+        const before = content.records[recordId]?.[f.id] ?? null, after = next.records[recordId]?.[f.id] ?? null;
+        if (!same(before, after)) included.push({ recordId, recordTitle: titleOf(recordId, content.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
+      }
+      if (!await sees(value, included)) throw denied();
+      const drafts = await readDrafts(value);
+      for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
+      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor], note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
+    }));
+  }
+
   // ---- Reading, approving and publishing a copy ----
 
   const row = (value: Value, id: string) => json<Row>(value, `SELECT json_build_object('id', id, 'digest', digest, 'bundle', bundle, 'content', content, 'baseGeneration', base_generation, 'fixed', fixed, 'contributors', contributors)
@@ -351,7 +377,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   }
 
   return {
-    freeze, candidate,
+    freeze, restore, candidate,
     approve: (i: Intent) => act('approve', i),
     activate: (i: Intent) => act('publish', i),
 
@@ -435,7 +461,25 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body: Object.fromEntries(Object.entries(record).filter(([f]) => fields.has(f))) }];
       }, false);
     },
-  } satisfies ReleaseGateway & { [more: string]: unknown };
+    async releases(destinationId: string): Promise<PastRelease[] | null> {
+      if (destinationId !== at) return null;
+      return run(async value => {
+        if (!await involved(value)) return null;
+        const live = await serving(value);
+        if (!live) throw new Unreadable('what is served now is not known');
+        const was = await manifestOf(value, live.bundle);
+        const past = await json<{ generation: number; releaseId: string; bundle: string; candidate: string | null; by: string; at: string }[]>(value, `SELECT coalesce(json_agg(json_build_object('generation', generation, 'releaseId', release, 'bundle', bundle, 'candidate', candidate, 'by', name, 'at', at) ORDER BY generation DESC), '[]')
+          FROM releases.activations WHERE site = $1 AND destination = $2 AND generation > 0`, [site, at]) ?? [];
+        const list: PastRelease[] = [];
+        for (const { bundle, candidate: id, ...r } of past) {
+          const m = await manifestOf(value, bundle), c = id ? await row(value, id) : undefined;
+          list.push({ ...r, current: r.generation === live.generation, otherDesign: m.design !== was.design, note: c && await sees(value, c.fixed.included) ? c.fixed.note : '',
+            removes: was.pages.filter(x => !m.pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label })) });
+        }
+        return list;
+      }, false);
+    },
+  } satisfies ReleaseGateway & ReleaseHistory & { [more: string]: unknown };
 }
 
 /** Each draft’s newest revision on site $1. */
