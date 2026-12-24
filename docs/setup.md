@@ -110,6 +110,8 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 | `… is here already, from other files than these` | The project has changed since. [Update it](#update-a-site) |
 | `This installation already has a site` | That one stays |
 
+**Pages that nobody can edit?** A page such as Visit may be written in the site’s template. [Let people edit it](editable-pages.md), also on a site that is here already.
+
 **Have content already?** [Bring it in from a file](import.md), many entries and their pictures at once, as drafts.
 
 ## Update a site
