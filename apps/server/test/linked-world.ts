@@ -55,14 +55,15 @@ export async function quarry(name: string) {
     assert.equal(made.status, 'saved', said);
     return made;
   };
+  let artists = '';
   /** Someone new in the owner’s collection. Gives the ID. */
-  async function person(name: string | null, who = 'ana', what = 'artist'): Promise<string> {
+  async function person(name: string | null, who = 'ana', what = artists): Promise<string> {
     const said = (await pool.query({ text: 'SELECT create_once($1, $2, $3, $4)', values: [SITE, who, w.op(), what], rowMode: 'array' })).rows[0]![0] as string, [, id] = said.split(' ');
     if (name !== null) await edit(who, id!, { [await one('SELECT name_field FROM collections WHERE site = $1 AND id = $2', SITE, what)]: name });
     return id!;
   }
-  /** The Artist collection, with the field the design is ready for. */
-  const withArtists = async (artists: object = {}, link: object = {}) => { const { collection } = await structure({ ...ARTIST, ...artists }); return { artists: collection, ...await structure({ ...LINK, target: collection, ...link }) }; };
+  /** The Artist collection, and the field the design is ready for. `artist` is kept for that field, so the collection’s own ID is another. */
+  const withArtists = async (more: object = {}, link: object = {}) => { artists = (await structure({ ...ARTIST, ...more })).collection; return { artists, ...await structure({ ...LINK, target: artists, ...link }) }; };
   const generation = async () => (await base.delivery.live())!.generation;
   const change = (recordId: string, fieldId: string, value: Json, more: Partial<Change> = {}): Change => ({ recordId, fieldId, value, ...more });
   const whole = (id: string, body: Body) => Object.entries(body).map(([f, v]) => change(id, f, v));

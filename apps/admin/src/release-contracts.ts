@@ -7,6 +7,8 @@ export interface Serving { releaseId: string; generation: number }
 export interface Difference {
   recordId: string;
   recordTitle: string;
+  /** What the site calls an entry like this, such as “Artist”. Given only for one that has no pages of its own and is shown by others. */
+  kind?: string;
   fieldId: string;
   live: Json;
   draft: Json;
@@ -75,12 +77,12 @@ export interface Candidate {
   preparedBy: string;
   preparedAt: string;
   note: string;
-  included: { recordId: string; recordTitle: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
+  included: { recordId: string; recordTitle: string; kind?: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
   /** As in a comparison. */
   fields?: Field[];
   names?: Names;
   /** Draft changes that are not in this copy, as they stood when it was made. */
-  leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];
+  leftOut: { recordId: string; recordTitle: string; kind?: string; fieldId: string; changedBy?: string }[];
   /** Every page whose output differs from the base, worked out from the rendered pages. */
   pages: PageLink[];
   /** Pages served now that this copy takes away. */

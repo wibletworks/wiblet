@@ -21,7 +21,7 @@ test('a field added since is known at once, and stays in the draft if the page d
   const people = w.as('jo'); // Opened before the change.
   const { field } = await w.structure(CREDIT);
   await w.edit('ana', 'slow-granite', { [field]: 'Photo by Oona Blyth', title: 'Slower granite' });
-  const seen = (await people.compare({ recordId: 'slow-granite', destinationId: 'test' }))!, words = 'The page design doesn’t show Credit, so it stays in the draft.';
+  const seen = (await people.compare({ recordId: 'slow-granite', destinationId: 'test' }))!, words = 'The page design doesn’t show Credit, so this stays in the draft.';
   assert.deepEqual(seen.differences.map(d => [d.fieldId, d.live, d.draft]), [['title', 'Slow granite', 'Slower granite'], ['credit', null, 'Photo by Oona Blyth']]);
   assert.deepEqual(seen.fields!.map(f => [f.id, f.label, f.type]), [['title', 'Title', 'text'], ['credit', 'Credit', 'text']]);
   assert.deepEqual(seen.blockers.map(b => [b.recordId, b.fieldId, b.message]), [['slow-granite', 'credit', words]]);

@@ -7,8 +7,11 @@ import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../.
 
 /** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
 export interface Pinned { label: string; file?: string; type?: string }
-/** Everything the pages are drawn from. No drafts, people or history. */
-export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } } }
+/**
+ * Everything the pages are drawn from. No drafts, people or history. `linked` has the entries these records link to, such as artists, each
+ * with its name and nothing else. It is left out when there are none, so content from before there could be any keeps its digest.
+ */
+export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } }; linked?: { [recordId: string]: Body } }
 export type Look = (fieldId: string, id: string) => { label: string; src?: string } | string;
 
 /** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
@@ -96,7 +99,8 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
-    const found = content.links[fieldId]?.[linked];
+    // A name from the copy itself, or one pinned beside it. The design can’t tell which.
+    const [name] = Object.values(content.linked?.[linked] ?? {}), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
     if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
     if (!found.file) return { label: found.label };
     const path = addressOf(found);

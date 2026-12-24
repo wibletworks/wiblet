@@ -1,6 +1,6 @@
 # 01a · Collections made in the admin
 
-Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built so far: steps 1 to 3 and 8 of the [order of work](#order-of-work).** Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building.
+Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built so far: steps 1 to 3, 6 and 8 of the [order of work](#order-of-work).** Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building.
 
 **An owner makes Artist, links it to Exhibition, and an editor picks an artist straight away.** Nothing is rebuilt or restarted. An external agent reads the same structure. No code knows what an artist is: the same steps make Venue or Publication.
 

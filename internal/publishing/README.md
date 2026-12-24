@@ -57,7 +57,7 @@ export default {
 } satisfies SiteDesign;
 ```
 
-- **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as pinned in that copy.
+- **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as that copy has it.
 - **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
 - **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap. `ready` is for a field the site may not have yet: nothing is wrong without it, and it is drawn once it is there. If the site has it with another type, that is named as above.
 - **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
@@ -101,9 +101,29 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
-**The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so it stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see.
+**The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see.
 
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
+
+### Entries that exhibitions link to
+
+An owner can make a collection, such as Artist, and link exhibitions to it. An artist is [an entry of its own](../persistence/README.md#a-sites-structure) with no page. To a copy it is a record like any other, **of which only the name counts.** No other field of an artist reaches a page, a copy or a review, whatever it holds.
+
+| Situation | What a copy does |
+| --- | --- |
+| An exhibition links to an artist nobody has published | Stops, and names the artist: include them, or leave the link out |
+| The artist is live, and the name was corrected in the draft | Keeps the live name, and lists the correction as left out |
+| The correction is included | Every page that shows the name changes, and `pages` lists them all |
+| The name changes after the approval | Goes out with the name that was approved |
+| The name is empty | Stops, and says so |
+| An earlier release comes back | Brings its own names. `included` lists each one that differs, even if nothing else does |
+
+- **A copy holds exactly the entries its records link to,** in `linked`, each with its name. It is left out when there are none, so content from before keeps its digest. An artist who is no longer linked to goes, and needs their name again to come back.
+- **Names have an author like other values.** Nobody approves one they wrote, and someone who can’t read the artist can’t open, approve or publish a copy that adds, changes or links to them. A name that is live already and isn’t part of the change stops nobody: every visitor has it.
+- **An artist that came with the project** is pinned in `links` as before. A design asks `look` for either and can’t tell which it got.
+- **An entry that is linked to and has pages too,** as when exhibitions link to each other, goes by the title the same copy has for it.
+- **`kind`** on a listed value says what the site calls such an entry, as in **Artist: Iris Calloway**. It is the collection’s label now. No code here knows what an artist is.
+- **An entry is compared once something links to it,** in a draft the person can read or in what is served. Others can’t go out, so they aren’t listed.
 
 ### Who may do what
 
@@ -184,7 +204,7 @@ Repeating it with the other argument switches between the two, which ends earlie
 node --test --test-concurrency=1 apps/server/test/release*.test.ts
 ```
 
-These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. `release-world.ts` is a site whose fields are fixed in code. `linked-world.ts` is [Quarry Steps](../../projects/quarry-steps/README.md) as an import leaves it, whose owner can change its structure. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
+These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. `release-world.ts` is a site whose fields are fixed in code. `linked-world.ts` is [Quarry Steps](../../projects/quarry-steps/README.md) as an import leaves it, whose owner can change its structure. `release-upgrade.test.ts` goes on with copies stored before a site had any. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
 
 ### The journey in a browser
 
