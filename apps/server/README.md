@@ -203,6 +203,15 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 **Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
+## Reading a site project
+
+`pnpm wiblet preview`, `check` and `build` work on a folder such as [`projects/gallery`](../../projects/gallery/README.md), whose guide has the steps and the messages. They need no database.
+
+- **`src/project.ts`** reads the manifest and fixtures, and bundles the template with `esbuild` from the project’s own files alone. The result is one JavaScript module and a digest of the name, fields, pictures, records and template. Fixtures aren’t in it. Neither is the folder’s path, so the digest is the same anywhere.
+- **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
+- **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
+- **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check.
+
 ## Libraries
 
 Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install script, which `--ignore-scripts` skips and it does not need. `pnpm audit --prod` reported nothing known.
@@ -211,7 +220,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | --- | --- | --- |
 | `better-auth` 1.7.31 | MIT | Password hashing, sessions and rate limits. Only `src/identity.ts` knows it. A replacement provides `Identity`, and the database function `identity.hold_session(session, actor)`. Telemetry is off and no outside provider is configured. |
 | `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. |
-| `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts. |
+| `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and a site project’s template. |
 | `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
 
 Better Auth also prints whole database errors by default, which can include private values. `onAPIError.throw` stops that. Its sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep both.
@@ -280,6 +289,8 @@ The editor now distinguishes a last confirmed value from an unanswered save. See
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
+
+`test/project.test.ts` copies the gallery project, breaks it in one way at a time and reads what the commands say. It needs neither Docker nor a network.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
 

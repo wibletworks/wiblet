@@ -1,0 +1,29 @@
+{
+  "paper-weather": {
+    "title": "Paper weather",
+    "artist": "iris-calloway",
+    "opens": "2027-03-06",
+    "closes": "2027-05-16",
+    "room": "Upper loft",
+    "cover": { "asset": "kite-field", "alt": "A red kite high on the right, over a striped green field.", "crop": { "x": 76, "y": 24, "zoom": 180 } },
+    "summary": "Kites, flags and folded rain. Iris Calloway spent a year writing down the wind and then drew it."
+  },
+  "second-hand-light": {
+    "title": "Second-hand light",
+    "artist": "tomas-reve",
+    "opens": "2027-05-29",
+    "closes": "2027-08-01",
+    "room": "Rope room",
+    "cover": { "asset": "lamp-window", "alt": "One lit window low on the left of a dark wall." },
+    "summary": "Lamps mended from other lamps, each lit by the one before it.\n\nPlease bring nothing that flashes."
+  },
+  "a-very-long-title-about-bowls": {
+    "title": "Everything that has ever been carried across the yard in a bowl, and some of the bowls",
+    "artist": "oona-blyth",
+    "opens": "2027-08-14",
+    "closes": "2027-08-15",
+    "room": "",
+    "cover": null,
+    "summary": ""
+  }
+}

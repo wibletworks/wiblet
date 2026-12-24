@@ -1,7 +1,10 @@
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { compose, freePort, projectName, startDatabase } from './local.ts';
+import { preview } from './preview.ts';
+import { build, sound } from './project.ts';
 import { serve } from './serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
@@ -28,8 +31,9 @@ async function ready(): Promise<Here> {
   return found;
 }
 
-const commands: { [name: string]: () => Promise<void> } = {
-  async start() {
+/** Each takes the words after its name, exactly as many as `needs` allows. */
+const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
+  start: { needs: [0, 0], how: 'start', async run() {
     const { state, stopDatabase } = await ready();
     const running = await serve({ port: PORT, secret: state.secret, database: state.database, tool: 'pnpm wiblet' });
     console.log(`Wiblet: ${running.origin}/workbench/\nStop with Ctrl+C. Everything is kept.`);
@@ -38,17 +42,35 @@ const commands: { [name: string]: () => Promise<void> } = {
       if (stopping) return; stopping = true;
       void running.stop().then(stopDatabase).then(() => process.exit(0), () => { console.error('The database may still be running.'); process.exit(1); });
     });
-  },
-  async claim() {
+  } },
+  claim: { needs: [0, 0], how: 'claim', async run() {
     const { state } = await ready();
     const code = await newClaimCode(state.database);
     console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`);
-  },
+  } },
+  // These need no installation, database, network or Git. They run the project's own code.
+  preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {
+    const shown = await preview(at!, { port: Number(process.env.PREVIEW_PORT ?? 4321), tell: said => { console.log(`\n${said}`); } });
+    console.log(`\nSave a file to see it. Stop with Ctrl+C.`);
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
+  } },
+  check: { needs: [1, 1], how: 'check <project folder>', async run(at) {
+    const p = await sound(at!);
+    console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\nNot checked: types, how it looks, accessibility.`);
+  } },
+  build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {
+    const made = await build(at!, to);
+    console.log(`Fixture build in ${made.out}: ${made.files.length} pages, digest ${made.digest}\nIt holds invented content and can’t be published.`);
+  } },
 };
 
 const [name = '', ...rest] = process.argv.slice(2);
-const command = Object.hasOwn(commands, name) && !rest.length ? commands[name]! : async () => { throw new Stop(`Use one of: ${Object.keys(commands).join(', ')}.`); };
-command().catch(error => {
+async function main() {
+  const command = Object.hasOwn(commands, name) ? commands[name]! : undefined;
+  if (!command || rest.length < command.needs[0] || rest.length > command.needs[1]) throw new Stop(`Use one of:\n${Object.values(commands).map(c => `  wiblet ${c.how}`).join('\n')}`);
+  await command.run(...rest);
+}
+main().catch(error => {
   // Compose and database errors can repeat their input. Give the first line only, unless the words are our own.
   console.error(error instanceof Stop ? error.message : String(error?.message ?? error).split('\n')[0]);
   process.exitCode = 1;

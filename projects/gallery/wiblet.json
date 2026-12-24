@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "ninefold-yard",
+  "name": "Ninefold Yard",
+  "template": "template/site.ts",
+  "fixtures": "fixtures.json",
+  "schema": {
+    "label": "Exhibition",
+    "titleField": "title",
+    "fields": [
+      { "id": "title", "label": "Title", "type": "text", "display": "title" },
+      { "id": "artist", "label": "Artist", "type": "choice", "records": "artists" },
+      { "id": "opens", "label": "Opens", "type": "date" },
+      { "id": "closes", "label": "Closes", "type": "date", "notBefore": "opens" },
+      { "id": "room", "label": "Room", "type": "text", "help": "Where visitors should go, such as Upper loft." },
+      { "id": "cover", "label": "Cover image", "type": "image" },
+      { "id": "summary", "label": "Description", "type": "long-text" }
+    ]
+  },
+  "records": {
+    "artists": [
+      { "id": "iris-calloway", "label": "Iris Calloway" },
+      { "id": "tomas-reve", "label": "Tomas Reve" },
+      { "id": "oona-blyth", "label": "Oona Blyth" }
+    ]
+  },
+  "pictures": [
+    { "id": "kite-field", "label": "Kite over a field", "file": "pictures/kite-field.svg" },
+    { "id": "lamp-window", "label": "Lamp in a window", "file": "pictures/lamp-window.svg" },
+    { "id": "stacked-bowls", "label": "Stacked bowls", "file": "pictures/stacked-bowls.svg" }
+  ]
+}
