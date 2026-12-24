@@ -447,6 +447,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing gets out, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
+`browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
+
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
 
 ## Not done

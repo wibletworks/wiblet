@@ -210,6 +210,17 @@ test('nothing is created as someone else', async () => {
   assert.deepEqual(ended, [['changed', 'none']]);
 });
 
+test('the list of who signed in is whole and understood, or not shown', async () => {
+  const one = { id: 7, at: '2026-12-24T10:15:00Z', what: 'ended', person: { id: 'u-kit', name: 'Kit' } }, gone = { ...one, id: 6, person: { id: 'u-old' } };
+  const ask = (a: unknown, before?: number) => linked({ 'GET /api/sign-ins': () => a, 'GET /api/sign-ins?before=7': () => a }).whole.signIns(before);
+  assert.deepEqual(await ask({ status: 'ok', more: true, signIns: [one, gone] }), { status: 'ok', more: true, signIns: [one, gone] });
+  assert.deepEqual(await ask({ status: 'ok', more: false, signIns: [gone] }, 7), { status: 'ok', more: false, signIns: [gone] });
+  assert.deepEqual(await ask({ status: 'denied' }), { status: 'denied' });
+  for (const bad of [503, 404, {}, { status: 'ok', signIns: [] }, ...[{ id: '7' }, { at: 'soon' }, { what: 'left' }, { person: {} }].map(x => ({ status: 'ok', more: false, signIns: [{ ...one, ...x }] }))]) await assert.rejects(ask(bad), JSON.stringify(bad));
+  const over = linked({ 'GET /api/sign-ins': () => 401 });
+  await assert.rejects(over.whole.signIns()); assert.deepEqual(over.ended, [['expired', 'none']]);
+});
+
 test('each entry has its own address, draft name and kept work', async () => {
   const draftOf = (id: string) => () => ({ status: 'ok', draft: { ...draft, draftId: `server-${id}` } });
   const { whole, calls, kept } = linked({ 'GET /api/exhibitions/e-1/draft': draftOf('1'), 'GET /api/exhibitions/e-2/draft': draftOf('2'), 'POST /api/exhibitions/e-2/draft': () => ({ status: 'saved', revision: 4 }) });
