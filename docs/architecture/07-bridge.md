@@ -62,7 +62,7 @@ The private admin can pull pending records over an outbound authenticated connec
 
 ## Operating contract
 
-**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. No part of the Bridge is built.
+**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. No Bridge implementation has been found in this repository, which is a finding from reading and searching, not a proof.
 
 ### Who runs what
 
@@ -152,9 +152,9 @@ Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members
 | Secrets are made on the computer at first start, and an agent’s token is stored only as a hash | Built | [Setup](../setup.md#what-is-kept-and-who-can-read-it) and the [server guide](../../apps/server/README.md#issue-list-and-end) |
 | A missing or mismatched volume stops the start and nothing is replaced | Built, checked | [Setup](../setup.md#if-a-volume-is-missing) and its [Docker check](../setup.md#what-was-tried-and-what-wasnt) |
 | Backup and restore | Not built | [Setup](../setup.md#if-a-volume-is-missing): “There is no backup command yet” |
-| The Bridge, form intake, outbox, pull and acknowledge, pairing, scoped management API, policy expiry, key rotation, stage secret references, a member store and high availability | Not built, nothing checked | The command below |
+| The Bridge, form intake, outbox, pull and acknowledge, pairing, scoped management API, policy expiry, key rotation, stage secret references, a member store and high availability | No implementation found, nothing checked | The guides above, and the search below |
 
-Reproduce the last row from the repository root. It prints nothing and exits 1 while no such code exists. A match means someone has started the work: read it, then move that row.
+Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table.
 
 ```sh
 git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
@@ -168,15 +168,16 @@ git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compos
 
 | What fails | Pages | New enquiries | What to know afterwards |
 |---|---|---|---|
-| Management stopped, or the Bridge cannot reach it | Served from the active release | Default form: refused clearly, no receipt. Eligible form: accepted until its window ends, then refused. High-risk writes and external effects: refused | Management pulls, deduplicates by receipt ID and acknowledges on return. A revocation made meanwhile applies at expiry at the latest. Protected member features end when their claims expire |
-| Management’s PostgreSQL stopped | Served | As above. A co-hosted handler stops, so it is not independent | Admin saves fail. Intake follows the row above |
+| Management stopped, or the Bridge cannot reach it | Served from the active release | Default form: refused clearly, no receipt. Eligible form: accepted until its window ends, then refused. High-risk writes and external effects: refused | Management pulls, deduplicates by receipt ID and acknowledges on return. A revocation made meanwhile applies at expiry at the latest. Member sign-in follows the [disconnected sign-in rule](#website-membership) |
+| Management’s PostgreSQL stopped | Served, if delivery does not depend on it | As above. A co-hosted handler stops, so it is not independent | Admin saves fail and policy cannot be renewed. Intake follows the row above |
 | The Bridge has no internet but reaches management | Served | Accepted. Sends wait in the outbox | Not a policy outage. A receipt means stored, not delivered |
 | An email or analytics provider is down | Served | Accepted. The outbox holds | Never switch provider automatically. An unknown send is reconciled, not replayed |
-| The Bridge is stopped or unreachable | Served | The native form shows a failure. No success message. Nothing is stored | Committed receipts stay in its store. An attempt in flight is unknown, so flag possible duplicates, not silently merge |
-| The Bridge’s storage is full or unavailable | Served | Refused before confirming. A bounded queue pushes back | Pull and acknowledge continue for what is stored. The admin shows headroom |
-| Object storage is down | The active release loads | Unaffected, except attachments, which are refused rather than half stored | New releases are blocked |
-| One host holds both Bridge and management, and is lost | Lost unless delivery is elsewhere | Lost | Everything since the last independent copy is gone. A management-server copy on that host does not help ([31](31-recovery.md#when-the-bridge-is-lost)) |
-| The Bridge host is lost and management survives | Served | Refused until a Bridge is paired again | The gap is the receipts accepted since the last pull and backup ([31](31-recovery.md#when-the-bridge-is-lost)) |
+| The Bridge is stopped or unreachable | Served | The native form shows a failure. No success message. Nothing is stored | Committed receipts remain in its store unless the store is lost or damaged. An attempt in flight is unknown, so flag possible duplicates, not silently merge |
+| The Bridge’s storage is full | Served | Refused before confirming. A bounded queue pushes back | Stored records can still be read, so pull and acknowledge can continue. The admin shows headroom |
+| The Bridge’s storage is unavailable or damaged | Served | Refused. No confirmation | Stored records may be unreadable, so pulls fail and what they held is unknown until the store is recovered or restored |
+| Object storage is down | A self-contained release loads. One that needs the store may not | Unaffected, except attachments, which are refused rather than half stored | New releases are blocked |
+| One host holds both Bridge and management, and is lost | Unavailable unless delivery is elsewhere | Unavailable | Anything accepted since the last independent copy may be lost. How much is unknown until recovery. A management-server copy on that host does not help ([31](31-recovery.md#when-the-bridge-is-lost)) |
+| The Bridge host is lost and management survives | Served | Refused until a Bridge is paired again | Possible gap: receipts accepted since the last pull and backup. Its size is unknown until a restore shows what the last set held ([31](31-recovery.md#when-the-bridge-is-lost)) |
 
 **High availability is optional and not decided.** A second Bridge for one stage needs a single intake authority, a fencing token and a store with one writer. A standby that confirms from a stale copy can duplicate or lose receipts. It is no dependency of G1 to G3, and one VPS stays one failure domain. To earn it, kill the primary during an accept and show one record, one writer and a truthful receipt.
 
@@ -188,7 +189,7 @@ Proposed G3 check, corrected 25/12/2026. The earlier wording stopped management 
 
 Use the exact same page source on both server and file-only hosts. Verify generated actions, native submission with scripts disabled, local preview isolation, indirect component discovery, a newly enabled form on a content-only edit, missing destination and safe rollback. Then run the outage cases below. No real customer data or external sends.
 
-**Reproduce with synthetic data.** None has been run, because the Bridge is not built. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
+**Reproduce with synthetic data.** None has been run, because no Bridge implementation has been found. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
 
 | Case | Do | Expect |
 |---|---|---|
