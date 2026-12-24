@@ -5,7 +5,7 @@ import { same } from '../../../admin/src/json.ts';
 import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
-import { assemble, loadDesign, mismatches, picture, type Built, type Content, type Pinned } from './design.ts';
+import { assemble, loadDesign, mismatches, picture, Unfit, type Built, type Content, type Pinned } from './design.ts';
 
 /** What the server knows about publishing. The same for everyone. */
 export interface Publishing {
@@ -44,6 +44,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   /** A refusal undoes whatever was written on the way to it. */
   const answered = <T>(work: Promise<T>) => work.catch((error: unknown) => {
     if (error instanceof Stop) return error.answer;
+    if (error instanceof Unfit) return changed(error.message).answer;
     if (error instanceof NotSwitched) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
     throw error;
   });
@@ -170,7 +171,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return touched.flatMap(id => {
       const body = records[id]!, title = titleOf(id, body, drafts[id]?.body), out: string[] = [];
       for (const [fieldId, { required }] of Object.entries(built.design.contract.fields)) {
-        const empty = (v: Json | undefined) => v === undefined || v === null || v === '';
+        const empty = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim());
         if (!required || !empty(body[fieldId])) continue;
         out.push(empty(drafts[id]?.body[fieldId]) ? `${title} needs ${label(fieldId)} before it can go out.` : `${title} needs ${label(fieldId)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`);
       }
@@ -282,7 +283,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         for (const a of difference?.authors ?? []) contributors.push(a.actor, ...(a.sponsor ? [a.sponsor] : []));
       }
       if (!await sees(value, included)) throw denied(); // They would make a copy they can’t open.
-      wrong.push(...gaps(built, records, [...new Set(included.map(i => i.recordId))], drafts, where));
+      // A new design can need more of every page, not only of those with a change.
+      wrong.push(...gaps(built, records, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(records), drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
       const { links, fresh } = await pin(value, records, content.links), next: Content = { records, links }, stored = bytesOf(value);

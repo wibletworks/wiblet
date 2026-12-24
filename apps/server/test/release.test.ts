@@ -98,7 +98,7 @@ test('what is only in the draft stops a copy until it is included or finished', 
   const c = await w.publish(await w.frozen(await all()));
   assert.ok(c.pages.some(p => p.path === '/exhibitions/low-water'));
   assert.equal((await w.visit('/exhibitions/low-water')).status, 200);
-  assert.match((await w.visit('/exhibitions')).text, /Tides|Banks.*Low water/s);
+  assert.match((await w.visit('/exhibitions')).text, /(?=.*Tides)(?=.*Banks).*Low water/s);
 });
 
 test('nobody approves work they had a part in unless the site’s rules say an owner may', async () => {

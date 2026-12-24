@@ -6,7 +6,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Candidate, Intent } from '../../admin/src/release-contracts.ts';
+import type { Candidate, Change, Intent } from '../../admin/src/release-contracts.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { buildDesign } from '../src/releases/design.ts';
@@ -26,6 +26,8 @@ async function approved(): Promise<{ c: Candidate; date: string; words: RegExp }
   assert.deepEqual(await kit().approve(w.intent(c)), { status: 'applied' });
   return { c: await w.copy(c.id), date, words: new RegExp(`>${at.getUTCDate()} ${at.getUTCMonth() === 1 ? 'February' : 'March'}`) };
 }
+/** Agrees to replace a newer correction, if there is one. */
+const replacing = async (recordId: string, fieldId: string) => { const d = (await w.as('jo').compare({ recordId, destinationId: 'test' }))!.differences.find(x => x.recordId === recordId && x.fieldId === fieldId); return d?.corrected ? { replaces: d.corrected.releaseId } : {}; };
 const page = async () => (await w.visit('/exhibitions/tides')).text;
 const history = async () => (await w.admin.query('SELECT generation::int, operation FROM releases.activations ORDER BY generation')).rows;
 async function crash(intent: Intent, step: string) {
@@ -231,6 +233,19 @@ test('a new page design goes out only when chosen, and going back to the old one
   assert.match(await page(), newer.words); assert.doesNotMatch(await page(), /#a4472c/);
 });
 
+test('a page design that needs more stops at every page without it, and so do spaces and a picture nobody can show', async () => {
+  const live = (await w.as('jo').served('banks'))[0]!.body.summary as string;
+  await w.publish(await w.frozen([w.change('banks', 'summary', null, await replacing('banks', 'summary'))]));
+  const strict = await redesign('strict', code => code.replace("summary: { type: 'long-text' }", "summary: { type: 'long-text', required: true }"));
+  const ask = async (changes: Change[]) => w.as('jo', { design: strict }).freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), changes, note: '', design: strict.id });
+  refused(await ask([]), /Banks needs Description/);
+  refused(await ask([w.change('banks', 'summary', ' \n ', await replacing('banks', 'summary'))]), /Banks needs Description/);
+  assert.equal((await ask([w.change('banks', 'summary', live, await replacing('banks', 'summary'))])).status, 'frozen');
+  refused(await w.freeze([w.change('banks', 'title', '   ', await replacing('banks', 'title'))]), /needs Title/);
+  await w.admin.query("INSERT INTO link_targets VALUES ($1, 'asset', 'odd', 'odd.avif', 'data:image/avif;base64,AAAA')", [SITE]); await w.admin.query("INSERT INTO link_grants VALUES ($1, 'asset', 'odd', 'jo')", [SITE]);
+  refused(await w.freeze([w.change('banks', 'cover', { asset: 'odd', alt: 'Odd' }, await replacing('banks', 'cover'))]), /kind that can’t be published/);
+});
+
 test('fields that no longer fit the page design stop a copy, and stop one already approved', async () => {
   const schema = (change: (f: RecordSchema['fields']) => unknown[]): RecordSchema => ({ ...w.schema, fields: change(w.schema.fields) as RecordSchema['fields'] });
   const { c } = await approved(), was = await page();
@@ -247,7 +262,8 @@ test('fields that no longer fit the page design stop a copy, and stop one alread
 
 test('a page design that leaves editing marks in, or was changed after it was built, is refused', async () => {
   const marked = await redesign('marked', code => code.replace("'public', look)", "'preview', look)"));
-  await assert.rejects(w.as('jo', { design: marked }).freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), changes: [], note: '', design: marked.id }), /editing marks/);
+  refused(await w.as('jo', { design: marked }).freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), changes: [], note: '', design: marked.id }), /editing marks/);
+  assert.equal((await w.frozen([w.change('tides', 'summary', 'Written about <b data-wb-field="x"> and data-wb-part.'), w.change('tides', 'cover', { asset: 'tide-lines', alt: 'A label that says data-wb-field.' })])).included.length, 2, 'the same letters as words are only words');
   const { c } = await approved(), file = join(w.builds, `${c.design!.after}.mjs`), code = readFileSync(file);
   const other = await redesign('other', x => `${x}\n// a comment is dropped, so say it in code\nexport const other = 1;`);
   writeFileSync(file, `${code}\nglobalThis.changed = true;`);

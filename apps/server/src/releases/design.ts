@@ -20,6 +20,8 @@ export interface SiteDesign {
   render(path: string, content: Content['records'], look: Look): string | null;
   missing(content: Content['records'], look: Look): string;
 }
+/** Why this content and this design don’t make a release, for the person who asked. */
+export class Unfit extends Error {}
 export interface Built { id: string; design: SiteDesign }
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -56,9 +58,11 @@ const ENDINGS: { [type: string]: string } = { 'image/svg+xml': 'svg', 'image/png
 /** The bytes in a `data:` picture. */
 export function picture(url: string): { type: string; bytes: Buffer } {
   const [, type = '', coded, data = ''] = /^data:([\w/+.-]+)(?:;charset=[\w-]+)?(;base64)?,(.*)$/s.exec(url) ?? [];
-  if (!ENDINGS[type]) throw new Error('a picture is of a kind that can’t be published');
+  if (!ENDINGS[type]) throw new Unfit('A picture here is of a kind that can’t be published. Use SVG, PNG, JPEG, WebP or GIF.');
   return { type, bytes: coded ? Buffer.from(data, 'base64') : Buffer.from(decodeURIComponent(data)) };
 }
+/** Marks are attributes. The same letters in someone’s words are only words. */
+const marked = (html: string) => (html.match(/<[a-z](?:[^>"']|"[^"]*"|'[^']*')*>/gi) ?? []).some(tag => /\sdata-wb-/i.test(tag.replace(/"[^"]*"|'[^']*'/g, '""')));
 const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`;
 
 /** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
@@ -67,19 +71,19 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
     const found = content.links[fieldId]?.[linked];
-    if (!found) throw new Error(`a page names something in ${fieldId} that isn’t in this copy`);
+    if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
     if (!found.file) return { label: found.label };
     const path = addressOf(found);
     media.set(path, { path, type: found.type!, file: found.file });
     return { label: found.label, src: path };
   };
   const draw = (html: string | null) => {
-    if (html === null) throw new Error('the page design lists a page it doesn’t draw');
-    if (html.includes('data-wb-')) throw new Error('the page design left editing marks in a public page');
+    if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
+    if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
     return keep(Buffer.from(html));
   };
   const pages = design.pages(content.records).map(({ path, label }) => ({ path, label, file: draw(design.render(path, content.records, look)) }));
-  if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Error('the page design uses one address twice');
+  if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Unfit('The page design uses one address twice.');
   const missing = draw(design.missing(content.records, look));
   for (const m of media.values()) keep(await bytes(m.file));
   const manifest: Manifest = { format: 1, content: sha256(canonical(content)), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
