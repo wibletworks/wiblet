@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, sound, type Problem } from '../src/project.ts';
 import { templateDesign } from '../src/releases/design.ts';
@@ -127,6 +128,43 @@ for (const [what, file, from, to, says] of [
   const at = copy(t);
   change(at, file, from, to);
   assert.ok((await wrong(at)).some(p => says.test(p.says)), String(says));
+});
+
+for (const [what, file, from, to, says] of [
+  ['picture', 'template/components/page.ts', '<footer>', '<img alt="" src="data:image/png;base64,iVBORw0KGgo="><footer>', /^\S+ has a picture written into it as a data: address.*The same is wrong on 5 more/],
+  ['picture in a style', 'template/components/page.ts', 'main{', 'main{background:url("data:image/png;base64,iVBORw0KGgo=");', /has a picture written into it/],
+  ['font', 'template/components/page.ts', 'const style = `', 'const style = `@font-face{font-family:Own;src:url(data:font/woff2;base64,d09GMg==)}', /has a font written into it/],
+  ['picture only on the page for an address there isn’t', 'template/site.ts', 'Page not found</h1>', 'Page not found</h1><img alt="" src="data:image/png;base64,iVBORw0KGgo=">', /^\/not-found has a picture written into it/],
+  ['picture in place of one an entry doesn’t have, only in a list', 'template/site.ts', "${shown.map(([id, body]) => `<li><a href=\"${pathOf(id)}\">${cover(m, request, 'card-cover', id, body)}",
+    "${shown.filter(([, body]) => body.opens).map(([id, body]) => `<li><a href=\"${pathOf(id)}\">${cover(m, request, 'card-cover', id, body) || '<img alt=\"\" src=\"data:image/png;base64,iVBORw0KGgo=\">'}", /has a picture written into it/],
+  ['picture in place of one an entry doesn’t have', 'template/components/cover.ts', "</div>` : '';\n  const found", "</div>` : '<img alt=\"\" src=\"data:image/png;base64,iVBORw0KGgo=\">';\n  const found", /has a picture written into it/],
+] as const) test(`check refuses a ${what} that an editor would see and visitors wouldn’t`, async t => {
+  const at = copy(t);
+  change(at, file, from, to);
+  // The one fixture without a picture, so that nothing but `check` itself tries an entry like that.
+  if (what.includes('in place of')) { const all = join(at, 'fixtures.json'); writeFileSync(all, JSON.stringify(Object.fromEntries(Object.entries<any>(JSON.parse(readFileSync(all, 'utf8'))).filter(([, body]) => body.cover?.asset)))); }
+  const problems = await wrong(at);
+  assert.ok(problems.length && problems.every(p => says.test(p.says) && /look\(\)|system-ui/.test(p.fix)), JSON.stringify(problems));
+});
+
+test('a list of pages that isn’t one is said once, however often it is asked for', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', "path: '/exhibitions'", "path: '/exhibi tions'");
+  assert.equal((await wrong(at)).filter(p => p.says.startsWith('pages() must')).length, 1);
+});
+
+test('what a page writes into itself is found where a browser would load it, and nowhere else', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=', svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+  for (const html of [`<img src="${png}">`, `<img alt='>' SRC='${png}'>`, `<img src=${png}>`, `<img src="data&#58;image/png,x">`, `<img srcset="/a.png 1x, ${png} 2x">`, `<video poster="${png}">`, `<link rel="icon" href="${png}">`, `<svg><image xlink:href="${png}"/></svg>`,
+    `<p style="background:url(${png})">`, `<p style="background:url(&quot;${png}&quot;)">`, `<svg><path fill="url(${png}#a)"/></svg>`, `<style>p{background:URL( "${svg}" )}</style>`, `<style media="print">/* x */p{background:image-set("${png}" 1x)}</style>`,
+    `<p style='background:image-set("${png}" 1x)'>`, `<style>p{background:image-set(url(/a.png) type("image/png") 1x, "${png}" 2x)}</style>`, `<img srcset="/a 1x,${png} 2x">`, `<style>p{background:url("\\64 ata:image/png,x")}q{background:\\75rl(x)}</style>`, '<img src="da\nta:image/png,x">', '<img src="&#100ata:image/png,x">',
+    `<!--><img src="${png}">`, `<!-- --!><img src="${png}">`, `<style><!-- p{background:url(${png})} --></style>`, `<style>p{background:url(${png})}`, `<title><!--</title><img src="${png}">`, `<svg><title/><image href="${png}"/></svg>`, `<style>.before\\:content-\\[\\'\\'\\]{color:red}p{background:url('${png}')}</style>`]) assert.deepEqual([...embedded(html)], ['picture'], html);
+  assert.deepEqual([...embedded(`<style>@font-face{font-family:a;src:local("a"),url('data:font/woff2,x')}p{background:url(${png})}</style>`)].sort(), ['font', 'picture']);
+  for (const html of ['<link rel="icon" href="data:,">', '<link rel="icon" href="data:;base64,=">', `<a href="${png}">x</a>`, `<p title="${png}">url(${png})</p>`, `<!-- <img src="${png}"> -->`, '<img src="/media/a.png">', `<style>/* url(${png}) */</style>`, '<p>data: one, two</p>', '<p constructor>x</p>',
+    `<img src="/a.png" alt="url(${png})">`, `<meta name="description" content="url(${png})">`, `<title><img src="${png}"></title>`, `<textarea><img src="${png}"></textarea>`, `<style>p::after{content:"url(${png})"}q{content:"${png}"}</style>`,
+    // The editor and the preview don't load these either.
+    '<link rel="stylesheet" href="data:text/css,p{}">', '<style>@import url("data:text/css,p{}");</style>', '<audio src="data:audio/wav,x"></audio>']) assert.deepEqual([...embedded(html)], [], html);
+  for (const html of [`<img src="${png}">`, `<img srcset="${png}, ${png} 2x">`, `<p style="background:url('${png}')">`]) assert.deepEqual([...embedded(html, new Set([png]))], [], 'a picture that look() gave');
 });
 
 test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {

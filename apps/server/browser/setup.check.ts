@@ -92,7 +92,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(0, 2), ['Site', 'None yet']);
 
-  assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures/);
+  assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 pictures and what its fields can choose from: artists \(3\)\.\nIt has no exhibitions yet/);
   assert.match(await wiblet('add-colleague'), /There are none to edit yet, so run this again after the first/);
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();

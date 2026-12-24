@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Broken, publicPages, sound, type Project } from './project.ts';
 
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const POLICY = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /** Asks for the version the page was drawn from, and draws it again when that changes. */
 const SCRIPT = `const bar = document.getElementById('wiblet-bar'), mine = bar.dataset.version;
 setInterval(() => fetch('/_wiblet/version', { cache: 'no-store' }).then(r => r.text()).then(now => { if (now !== mine) location.reload(); })
