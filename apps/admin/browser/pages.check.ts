@@ -65,7 +65,13 @@ test('Home says so when everything is out, and what couldn’t be read', async (
   const none = await open('#/home'); await none.page.getByText('Can’t show the front page now.').waitFor(); assert.match(await none.page.getByRole('figure').ariaSnapshot(), /Can’t show the front page now/); await none.close();
   quarry.says = { 'POST /api/release/waiting': 500, 'POST /api/release/compare': 500 };
   const dumb = await open('#/home'); await dumb.page.getByText('Can’t tell all that needs you now.').waitFor(); await dumb.page.getByText('Can’t compare the draft with Test site now.').waitFor(); assert.equal(await dumb.page.getByText('Nothing needs you now.').count(), 0);
-  quarry.says = {}; await dumb.page.evaluate("void dispatchEvent(new Event('focus'))"); await dumb.page.getByText('Nothing needs you now.').waitFor(); await dumb.page.getByText('Test site has everything.').waitFor(); await dumb.close();
+  quarry.says = {}; await dumb.page.evaluate("void dispatchEvent(new Event('focus'))"); await dumb.page.getByText('Nothing needs you now.').waitFor(); await dumb.page.getByText('Test site has everything.').waitFor();
+  // A colleague publishes. Nothing here differs before or after, and the picture still follows.
+  const asked = quarry.posts.filter(p => p.path === '/api/release/served-page').length; await dumb.page.waitForTimeout(300); await dumb.page.evaluate("void dispatchEvent(new Event('focus'))"); await dumb.page.waitForTimeout(300);
+  assert.equal(quarry.posts.filter(p => p.path === '/api/release/served-page').length, asked, 'the page isn’t asked for again while the same release is served');
+  quarry.published.home!.lead = quarry.content.entries.home!.body.lead = 'Newer work in an old quarry.'; quarry.generation++;
+  await dumb.page.evaluate("void dispatchEvent(new Event('focus'))"); await dumb.page.frameLocator('.wb-live iframe').getByRole('heading', { name: 'Newer work in an old quarry.' }).waitFor({ state: 'attached' });
+  await dumb.close();
   quarry.says = { 'GET /api/site': 500 };
   const lost = await open('#/home'); await lost.page.getByText('Can’t read the site.').waitFor(); quarry.says = {}; await lost.page.getByRole('button', { name: 'Try again' }).click(); await lost.page.getByText('Test site has everything.').waitFor(); await lost.close();
 });

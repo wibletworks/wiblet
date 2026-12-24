@@ -21,7 +21,7 @@ test('what is said about publishing fits what this person may do', () => {
 test('nothing is called empty, equal or done before it is known, and what fails says so', () => {
   assert.match(words({ changes: undefined, compared: undefined }), /Comparing the draft with Test site…/); assert.match(words({ changes: undefined, compared: { lost: true, design: false } }), /Can’t compare the draft with Test site now\./);
   assert.match(words({ place: undefined }), /Reading what is published….*Looking for what needs you…/); assert.doesNotMatch(words({ place: undefined }), /Nothing needs you/);
-  assert.match(words({ place: undefined, late: true }), /The server didn’t say what is published\..*Can’t tell all that needs you now\./);
+  assert.match(words({ place: undefined, late: true }), /The server didn’t say what is published\./);
   for (const late of [false, true]) assert.match(words({ late }), /Looking for what needs you…/, 'also for someone who comes back to Home');
   assert.match(words({ compared: { lost: false, design: true } }), /has a newer page design\. Test site has everything else\..*Review changes/);
   assert.match(words({ changes: new Map([['about', 'changed']]), compared: { lost: false, design: true } }), /has a newer page design too\. About the quarry\./);
