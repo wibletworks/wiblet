@@ -45,13 +45,18 @@ One word beside the title says how the draft stands. Anything about one field is
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **… things aren’t on … yet, or have changed since** | What visitors don’t have, as far as you can see | Choose **Review and publish**, or **Review changes** if someone else approves |
-| **… has everything** | Visitors have all that is in the draft | Nothing |
-| **Someone else publishes to …** | You can write, and others send it out | Nothing. Tell them when it is ready |
+| **… has everything** | Visitors have all that is in the draft, as far as you can see | Nothing |
+| **The site’s code has a newer page design** | A developer brought one, and visitors still have the one before | Choose **Review and publish**, and tick **Use the new page design** |
+| **Someone else publishes to …** | You can write or read, and others send it out | Nothing. If you wrote something, tell them when it is ready |
+| **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
 | **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
-| **Stops publishing** beside something under **Needs you** | A menu item goes nowhere, a page needs a template, or two pages have one address. It can’t go out like that | Open it and put it right |
+| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, or a picture has no words for people who can’t see it. It can’t go out like that | Open it and put it right |
 | **To begin** | The site has none of these yet | Open the list and make the first |
-| **To fill in** | A picture has no words for people who can’t see it | Open it and write a **Description for people who can’t see it** |
-| **Nothing is at its front page yet** | Nothing was published there, or it couldn’t be read | Publish the front page, or wait |
+| **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
+| **Can’t tell all that needs you now** | The copies couldn’t be read, or the site’s template stopped | Wait for the first. Tell your developer about the second |
+| **Nothing is at its front page yet** | Visitors who open the site find no front page | Publish one |
+| **Can’t show the front page now**, or **Can’t compare the draft with …** | The server didn’t answer. It is asked again by itself | Wait. If it stays, look whether Wiblet is running |
+| **The server didn’t say what is published** | Publishing may not be running. Writing and saving still work | Ask whoever looks after the installation |
 
 ## Pages
 

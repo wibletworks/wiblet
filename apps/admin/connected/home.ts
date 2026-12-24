@@ -6,30 +6,32 @@ import { listed, titleOf, type Everything } from './site-preview.ts';
 import type { Place } from './release-connection.ts';
 
 /** One thing that waits for this person, with the place where it is put right. */
-export interface Need { title: string; detail: string; href: string; icon: IconName; tone: 'stop' | 'draft'; /** What kind of thing it is, in a few words. */ status: 'Stops publishing' | 'Waiting' | 'To fill in' | 'To begin' }
+export interface Need { title: string; detail: string; href: string; icon: IconName; tone: 'stop' | 'draft'; /** What kind of thing it is, in a few words. */ status: 'Stops publishing' | 'Waiting' | 'To begin' }
 
-/** What waits for this person: copies first, because others wait for those, and then what stops something or isn’t whole. `all` is null while the template stops. */
-export function needsOf({ all, content, collections, copies, place, me, address }: {
+/** What waits for this person: copies first, because others wait for those, and then what can’t go out as it is. `all` is null while the template stops. */
+export function needsOf({ all, content, collections, copies, place, owns, address }: {
   all: Everything | null; content: { entries: { [id: string]: { collection: string; body: Body } } }; collections: Collection[];
-  copies: WaitingCopy[]; place: Place | null; me: string; address(id: string): string;
+  copies: WaitingCopy[]; place: Place | null; /** Site details and the design are changed by owners only. */ owns: boolean; address(id: string): string;
 }): Need[] {
   const named = { entries: content.entries, collections }, edits = collections.some(c => c.mayAdd), name = (id: string) => titleOf(named, id);
   const waits = !place ? [] : copies.flatMap((c): Need[] => {
-    const by = `${c.preparedBy === me ? 'You' : c.preparedBy} made it, with ${c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, href = `#/releases/${c.candidateId}`;
+    const by = `${c.preparedBy} made it, with ${c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, href = `#/releases/${c.candidateId}`;
     return c.approved ? place.may.includes('publish') ? [{ title: `Copy ${c.candidateId} can be published`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : []
-      // Their own waits for someone else, unless they may do all of it.
-      : place.may.includes('approve') && (place.alone || c.preparedBy !== me) ? [{ title: `Copy ${c.candidateId} waits for your approval`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : [];
+      // Whoever worked on it may have to leave it to someone else. The server knows.
+      : c.mayApprove ? [{ title: `Copy ${c.candidateId} waits for your approval`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : [];
   });
   if (!edits) return waits; // Someone who only reads can’t put the rest right.
   const pages = all ? listed(all) : { site: [], records: [], off: [] }, lost = new Map<string, string[]>();
-  for (const l of all?.lost ?? []) lost.set(l.menu, [...lost.get(l.menu) ?? [], l.label]);
+  // One that no page shows any more stops nothing.
+  const shown = collections.find(c => c.part === 'menus')?.menus;
+  for (const l of all?.lost ?? []) if (!shown || shown.includes(l.menu)) lost.set(l.menu, [...lost.get(l.menu) ?? [], l.label]);
   const main = collections.find(c => c.main), empty = main?.mayAdd && !Object.values(content.entries).some(e => e.collection === main.id);
   return [...waits,
-    ...(empty ? [{ title: main.label, detail: 'There are none yet. Open the list to make the first.', href: '#/exhibitions', icon: 'entries', tone: 'draft', status: 'To begin' } satisfies Need] : []),
+    ...(empty ? [{ title: main.plural, detail: 'There are none yet. Open the list to make the first.', href: '#/exhibitions', icon: 'entries', tone: 'draft', status: 'To begin' } satisfies Need] : []),
     ...pages.site.filter(p => p.entry !== undefined && p.twice).map((p): Need => ({ title: name(p.entry!), detail: `Another page has the address ${p.path} too.`, href: address(p.entry!), icon: 'page', tone: 'stop', status: 'Stops publishing' })),
     ...pages.off.filter(p => p.entry !== undefined && p.path && !p.template).map((p): Need => ({ title: name(p.entry!), detail: 'It needs a template.', href: address(p.entry!), icon: 'page', tone: 'stop', status: 'Stops publishing' })),
     ...[...lost].map(([menu, items]): Need => ({ title: name(menu), detail: `${items.join(' and ')} ${items.length === 1 ? 'goes' : 'go'} nowhere.`, href: address(menu), icon: 'menu', tone: 'stop', status: 'Stops publishing' })),
-    ...undescribed(content.entries, collections).map(({ id, fields }): Need => ({ title: name(id), detail: `${fields.join(' and ')} ${fields.length === 1 ? 'has' : 'have'} no description.`, href: address(id), icon: 'picture', tone: 'draft', status: 'To fill in' })),
+    ...undescribed(content.entries, collections.filter(c => owns || c.part !== 'details' && c.part !== 'design')).map(({ id, fields }): Need => ({ title: name(id), detail: `${fields.join(' and ')} ${fields.length === 1 ? 'has' : 'have'} no description.`, href: address(id), icon: 'picture', tone: 'stop', status: 'Stops publishing' })),
   ];
 }
 
