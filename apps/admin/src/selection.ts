@@ -2,6 +2,7 @@ import { keyOf, type ComposeInput, type Pick as Choice } from './compose.ts';
 import { same } from './json.ts';
 import type { Json } from './contracts.ts';
 import type { Comparison, Difference } from './release-contracts.ts';
+import { DESIGN, DETAILS, MENUS, PAGE } from './site.ts';
 
 type Picks = ComposeInput['picks'];
 type Given = Pick<ComposeInput, 'comparison' | 'unsettled'>;
@@ -22,6 +23,14 @@ export function include(given: Given, picks: Picks, rows: Difference[]): Picks {
 /** Names of entries that these picks link to and that aren’t out yet. Without its name such a link can’t go. */
 export const missingNames = ({ comparison }: Given, picks: Picks): Difference[] =>
   comparison.differences.filter(n => n.kind && n.live === null && !picks[keyOf(n)] && comparison.differences.some(d => picks[keyOf(d)]?.value === n.recordId));
+
+const bare = (v: Json | undefined) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+/** Pages, menus and settings that aren’t out at all, while something of them isn’t ticked. A page design that is made for them draws an empty menu, a page without its opening words, or no such page. One row for each. */
+export const missingParts = (given: Given, picks: Picks): Difference[] => {
+  const { comparison } = given, rows = (id: string) => comparison.differences.filter(d => d.recordId === id);
+  return comparison.differences.filter((d, n, all) => all.findIndex(x => x.recordId === d.recordId) === n && rows(d.recordId).every(x => bare(x.live)) && rows(d.recordId).some(x => ready(given, x) && !picks[keyOf(x)])
+    && (d.recordId === DETAILS || d.recordId === DESIGN || d.recordId.startsWith(MENUS) || rows(d.recordId).some(x => x.fieldId === PAGE.path && !bare(x.draft))));
+};
 
 /**
  * What is ticked for someone who came to send one entry: their own work in it, and the names it needs that are theirs too. Nothing in

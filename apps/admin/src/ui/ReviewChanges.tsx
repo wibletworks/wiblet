@@ -4,7 +4,7 @@ import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import { PAGE } from '../site.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
-import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
+import { allPartners, chosen, include, missingNames, missingParts, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
 import { Both, Card, Dialog, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
 import { entryName, valueName } from '../release-status.ts';
@@ -242,7 +242,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   // A value that isn’t the draft’s, as from a copy being started again, is never folded away: the row alone wouldn’t show it.
   const apart = (d: Difference) => !!picks[keyOf(d)] && !same(picks[keyOf(d)]!.value, d.draft);
   for (const d of comparison.differences) if (apart(d)) asking.current.add(d.recordId);
-  const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks);
+  const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks), parts = redesign ? missingParts(given, picks) : [];
   /** Where a page goes that answers at this address now, if what is ticked only moves it. */
   const movedTo = (path: string) => { const d = comparison.differences.find(d => d.fieldId === PAGE.path && d.live === path), to = d && picks[keyOf(d)]?.value; return typeof to === 'string' && to ? to : null; };
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
@@ -293,6 +293,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
         {stale && <Notice actions={<button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}>{why} This list may be out of date.</Notice>}
         {refusal}
         {names.length > 0 && <Notice actions={names.map(n => <button key={keyOf(n)} type="button" className="wb-button" data-to="sending" disabled={busy || !!lost} onClick={() => set(keyOf(n), { value: n.draft })}>Include {entryName(n)} too</button>)}>{few(names.map(entryName))} {names.length === 1 ? 'isn’t' : 'aren’t'} on {place} yet, and something you ticked links there.</Notice>}
+        {parts.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" disabled={busy || !!lost} onClick={() => setAll(comparison.differences.filter(d => parts.some(x => x.recordId === d.recordId)), true)}>Tick all of {parts.length === 1 ? 'it' : 'them'}</button>}>Not all of {few(parts.map(entryName))} is on {place} yet or ticked. The new page design may leave a gap there.</Notice>}
         {unticked.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" onClick={() => setUnticked([])}>OK</button>}>These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => valueName(d, label(d.fieldId))).join(', ')}. Look again and tick what should go.</Notice>}
         {shared.length > 0 && <Notice><strong>This includes work by {few(allPartners(shared))}:</strong> {few(shared.map(nameOf))}. {alone ? 'Publish' : 'Send'} it only if they’ve finished.</Notice>}
         {unsent.length > 0 && <Notice>{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</Notice>}
