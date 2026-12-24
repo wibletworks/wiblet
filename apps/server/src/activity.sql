@@ -147,6 +147,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('create', place, who, attempt)::text, 0));
   SELECT r.name INTO made FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt;
   IF FOUND THEN
+    PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place)); -- before the row that lets them, as when it is new
     IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
     RETURN CASE WHEN EXISTS (SELECT FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
       WHERE e.site = place AND e.name = made AND CASE WHEN what IS NULL THEN c.owner <> 'project' ELSE c.id <> what END) THEN 'mismatch' ELSE 'again ' || made END;

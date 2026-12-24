@@ -263,6 +263,12 @@ test('two changes at once, and a save or an end of access beside one, leave noth
   const made = asServer('SELECT create_once($1, $2, $3, $4)', id, 'own', 'after', 'artist');
   await waiting(); await stopping.end(); await made;
   assert.equal(await left(), 0);
+  // And beside someone's own repeat of a request whose answer they lost. It goes on to that entry's draft in the same transaction.
+  await all();
+  const repeat = () => asServer('SELECT create_once($1, $2, $3, $4)', id, 'jo', 'lost', 'artist'); assert.match(await repeat() as string, /^new /);
+  const ends = await holding(t => t.query("SELECT end_access('races', 'jo')")), again = repeat();
+  await waiting(); await ends.client.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'"); await ends.end();
+  assert.equal(await again, null); assert.equal(await left(), 0);
   // And beside a new field, which holds everyone who can make entries.
   await all();
   const last = await holding(t => t.query("SELECT end_access('races', 'jo')")), nine = change(id, 'own', 'nine', { ...four, base: 5, label: 'Nine' });
