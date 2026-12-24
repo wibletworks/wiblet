@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
+import type { Field, PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
 import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
 import { accessOf, type DraftSession } from '../draft-session.ts';
 import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
@@ -8,7 +8,7 @@ import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
 import { FieldToolsContext } from './field-tools.ts';
 import { Icon } from './icons.tsx';
-import { Caution, Empty, More, Notice, PageHead, Words } from './parts.tsx';
+import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
@@ -24,6 +24,10 @@ export interface RecordEditorProps {
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
   listing: { label: string; href: string };
+  /** All of the entry’s fields, where `schema` has only some of them, such as those that a page’s design shows. */
+  all?: Field[] | undefined;
+  /** What else can be done with this entry, for the menu in its top row. */
+  more?: MoreItem[] | undefined;
   /** Collection records usually open in the sheet, pages in the page. */
   initialView?: 'page' | 'sheet';
   onView?(view: 'page' | 'sheet'): void;
@@ -159,9 +163,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const names = useRef<{ [fieldId: string]: string }>({}), [gone, setGone] = useState<{ [label: string]: boolean }>({});
   useEffect(() => {
     for (const f of p.schema.fields) names.current[f.id] = f.label;
-    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !p.schema.fields.some(f => f.id === id))));
+    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !(p.all ?? p.schema.fields).some(f => f.id === id))));
     if (settled.length) setGone(was => ({ ...was, ...Object.fromEntries(settled.map(([id, kept]) => [names.current[id] ?? 'one of its fields', kept])) }));
-  }, [p.schema, session, state]);
+  }, [p.schema, p.all, session, state]);
   const status = describeDraft(state), leftOutId = useId(), readList = async (id: string) => { await choices?.read(id); };
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
   // The signs beside the fields. One that comes while someone is in that field waits until they leave it.
@@ -206,6 +210,7 @@ export function RecordEditor(p: RecordEditorProps) {
       ...(actualFit === 'fill' ? [] : [{ label: 'Fill the space', onSelect: () => setFit('fill') }]),
     ] : []),
     ...(state.phase === 'read-only' && !state.unsaved.length ? [{ label: 'Check again what I may change', onSelect: () => session.retry() }] : []),
+    ...(p.more ?? []),
   ];
 
   // Something else on screen changed while a field was above the page. If the keyboard was there, it goes to the same field at the side.

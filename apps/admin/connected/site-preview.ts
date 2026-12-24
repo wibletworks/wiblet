@@ -81,7 +81,7 @@ export interface SitePreviewOptions {
 
 /** The whole site, drawn around one entry’s open draft. Make a new one when what it is made from changes. */
 export function sitePreview({ template, collections, content, pictures, entry, lists, address, served }: SitePreviewOptions): PreviewAdapter {
-  const kept = collections.find(c => c.id === entry.collection)?.part === 'pages', stored = content.entries[entry.id]?.body ?? {};
+  const part = collections.find(c => c.id === entry.collection)?.part, kept = part === 'pages', stored = content.entries[entry.id]?.body ?? {};
   /** A page that is off the site gets an address of its own here, and only here. */
   const placed = (body: Body): Body => kept && !body[PAGE.path] ? { ...body, [PAGE.path]: NOWHERE } : body;
   const with_ = (body: Body): Everything => {
@@ -102,7 +102,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
     if (links) return links;
     const { [entry.id]: _, ...rest } = content.entries, without = everything(template, collections, { entries: rest }), there = new Set(without.pages.map(p => p.path));
     const showing = others(now).filter(p => { try { const page = draw(now, p.path, plainly); return mine(now, page).length > 0 || !there.has(p.path) || page.html !== draw(without, p.path, plainly).html; } catch { return false; } });
-    return links = [...own, ...(kept ? showing : showing.length || own.length ? showing : others(now)).map(({ path, label }) => ({ path, label }))];
+    return links = [...own, ...(part && !kept && !showing.length ? others(now) : showing).map(({ path, label }) => ({ path, label }))];
   };
   return {
     pages: pagesOf,
@@ -124,7 +124,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
       }) };
     },
     async showing({ fieldId, body }) {
-      const all = with_(body), not = with_({ ...body, [fieldId]: another(fieldOf(all, fieldId)?.f, body[fieldId]) });
+      const all = with_(body), not = with_({ ...body, [fieldId]: another(fieldOf(all, fieldId)?.f as Field | undefined, body[fieldId]) });
       return pagesOf().filter(({ path }) => {
         const page = draw(all, at(all, path), plainly);
         return mine(all, page).some(o => o.fieldIds.includes(fieldId)) || (Object.hasOwn(body, fieldId) && not.pages.some(p => p.path === at(not, path)) && page.html !== draw(not, at(not, path), plainly).html);

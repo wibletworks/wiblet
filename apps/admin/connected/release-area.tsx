@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DraftLine, DraftSession, Empty, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Body, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Addresses in this area. Null for one that belongs to the rest of the Workbench. */
@@ -47,9 +47,12 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
   return served;
 }
 
+/** Entries that differ from what is served: `new` for one that visitors don’t have, such as a page without an address there. */
+export type Changes = ReadonlyMap<string, 'new' | 'changed'>;
+const standing = (live: Body | undefined) => !live || !Object.keys(live).length || (Object.hasOwn(live, PAGE.path) && !live[PAGE.path]) ? 'new' as const : 'changed' as const;
 /** The entries that differ from what is served, as far as this person can see. Undefined until it is known, and while there is nowhere to send them. Asked again on coming back, when `when` changes, and now and then. */
-export function useChanges(releases: Releases, destinationId: string | null, when: string): ReadonlySet<string> | undefined {
-  const [changed, setChanged] = useState<ReadonlySet<string>>(), look = useRef<() => unknown>(() => {});
+export function useChanges(releases: Releases, destinationId: string | null, when: string): Changes | undefined {
+  const [changed, setChanged] = useState<Changes>(), look = useRef<() => unknown>(() => {});
   useEffect(() => {
     if (!destinationId) return setChanged(undefined);
     let here = true, asking = false, missed = false;
@@ -59,7 +62,7 @@ export function useChanges(releases: Releases, destinationId: string | null, whe
       asking = true;
       const said = await releases.compare({ destinationId }).catch(() => undefined);
       asking = false;
-      if (here && said !== undefined) setChanged(said ? new Set(said.differences.map(d => d.recordId)) : undefined); // Without an answer the last one stands.
+      if (here && said !== undefined) setChanged(said ? new Map(said.differences.map(({ recordId: id }) => [id, standing(said.records[id])])) : undefined); // Without an answer the last one stands.
       if (missed) { missed = false; look.current(); } // Something happened while that was being compared.
     };
     const again = () => { look.current(); }, every = setInterval(again, 30_000);

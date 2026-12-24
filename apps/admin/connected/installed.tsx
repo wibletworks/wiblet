@@ -1,19 +1,15 @@
 // An installation. Its site, with its own fields and page template, is whatever was imported into it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Empty, Shell, type Body, type PageLink, type RecordSchema, type RenderedPage } from '../src/index.ts';
+import { Empty, Shell, type RecordSchema } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Agents } from './agents.tsx';
 import { ownership, type Entry, type Installation } from './connection.ts';
 import { Door } from './door.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
-import { ACCOUNT, settingsList, start, Workbench, type Inside, type Look, type Project, type Screen } from './workbench.tsx';
+import type { Template } from './site-preview.ts';
+import { ACCOUNT, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
-/** What an imported template exports. The server passes on what the operator’s import checked. */
-interface Template {
-  pages(records: { [id: string]: Body }): PageLink[];
-  render(request: { path: string; records: { [id: string]: Body }; purpose: 'preview'; look: Look }): RenderedPage;
-}
 const HERE = '#/installation';
 
 function Installed({ person, link, onSignOut, onNamed }: Inside) {
@@ -30,8 +26,9 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
         // A browser can remember that an address failed, so each try has its own.
         const template: Template = await import(`/workbench/site/${site.digest}.js?${++tries.current}`);
         loaded.current = site.digest;
-        setProject({ name: site.name, address: 'On this computer', pagesOf: id => template.pages({ [id]: {} }),
-          render: (path, records, purpose, look) => template.render({ path, records, purpose, look }) });
+        const none = { pages: {}, menus: {}, details: {}, design: {} };
+        setProject({ name: site.name, address: 'On this computer', template, pagesOf: id => template.pages({ [id]: {} }, none),
+          render: (path, records, purpose, look) => template.render({ path, records, purpose, look, site: none, page: null }) });
       }
       setHere(was => JSON.stringify(was) === JSON.stringify(now) ? was : now); setOld(false);
     } catch { setOld(true); }

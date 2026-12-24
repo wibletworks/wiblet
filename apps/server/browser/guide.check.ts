@@ -45,6 +45,17 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
     'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
     .map(words => [words, 'apps/server/browser/people.check.ts'])),
+  'In the site’s code': 'apps/admin/browser/pages.check.ts',
+  'New page': 'apps/admin/browser/pages.check.ts',
+  'Open it': 'apps/admin/browser/pages.check.ts',
+  'Make the page': 'apps/admin/browser/pages.check.ts',
+  'Change': 'apps/admin/browser/pages.check.ts',
+  'Use Words': 'apps/admin/browser/pages.check.ts',
+  'Take off the site': 'apps/admin/browser/pages.check.ts',
+  'Off the site': 'apps/admin/browser/pages.check.ts',
+  'Template': 'apps/admin/browser/pages.check.ts',
+  'Address': 'apps/admin/browser/pages.check.ts',
+  'Pages': 'apps/admin/browser/pages.check.ts',
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
 const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];

@@ -7,7 +7,7 @@ const HOLDS = { text: 'One line of text', 'long-text': 'Longer text', date: 'A d
 
 /** The site’s collections and their fields, for an owner. The server decides every change. This only asks. */
 export function StructureScreen({ link, structure, onRead }: { link: Pick<Connection, 'change'>; structure: Structure; onRead(): Promise<unknown> }) {
-  // Nobody made the site’s own pages, menus and settings as a collection, and their fields come from its design.
+  // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
   const collections = structure.collections.filter(c => !c.part), main = collections.find(c => c.main), called = (id: string | undefined) => collections.find(c => c.id === id)?.plural;
   const [done, setDone] = useState(''), [unsure, setUnsure] = useState<{ id: string; title: string; reopen(): void }[]>([]);
   const onUnsure: Asking['onUnsure'] = (id, title, reopen) => setUnsure(was => [...(reopen ? [{ id, title, reopen }] : []), ...was.filter(u => u.id !== id)]);
