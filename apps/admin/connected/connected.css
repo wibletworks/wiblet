@@ -5,6 +5,7 @@ html,body{height:100%;margin:0}#root{height:100dvh}
 .wb-door input{height:44px;padding:0 10px;border:1px solid var(--edge);border-radius:4px;background:var(--sheet);color:var(--ink);font-size:16px}
 .wb-door pre{margin:0;padding:10px 12px;overflow-x:auto;border:1px solid var(--edge);border-radius:4px;background:var(--sheet);font-size:14px}.wb-door .wb-button{min-height:44px}.wb-door [role=alert]{padding:9px 12px;border-left:3px solid var(--stop);background:var(--sheet)}.wb-door [role=alert]:empty{display:none}
 .wb-list>p{margin-bottom:14px}
+.wb-inventory{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 24px;margin:18px 0 0}.wb-inventory dt{color:var(--ink-2)}.wb-inventory dd{margin:0}.wb-inventory dd span{color:var(--ink-2)}.wb-inventory ul{margin:0;padding:0;list-style:none}
 .wb-create{display:grid;gap:10px;max-width:420px;margin-top:28px}.wb-create label{display:grid;gap:4px;color:var(--ink-2)}.wb-create .wb-button{justify-self:start;min-height:36px}
 .wb-create input{height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:4px;background:var(--sheet);color:var(--ink)}
 @media (max-width:700px){.wb-create input{height:44px;font-size:16px}}
