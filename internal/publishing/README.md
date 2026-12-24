@@ -240,7 +240,9 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **Going [from one stage to another](#from-one-stage-to-another), they go value by value** like a record’s fields. A menu is one value. A copy whose menu would go to a page that isn’t in it is refused, and so are two pages with one address.
 - **An earlier release brings its own.** Only its page design can’t come back if a page now uses a template that it doesn’t have.
 
-`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any.
+- **What another template hides isn’t said by itself yet.** If Test gives a page a template that doesn’t show what was corrected here, `between` has the correction under `kept` and nothing in `drops`. Only the line with the template tells of it.
+
+`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any. `test/release-stages-parts.test.ts` has three stages that each serve their own: a page and its menu brought to a Production that corrected others, a menu changed on both, a newer page design, a page taken off, a whole copy, one approval for two stages and an earlier release.
 
 ### Who may do what
 
