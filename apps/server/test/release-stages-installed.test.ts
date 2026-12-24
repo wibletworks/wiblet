@@ -1,13 +1,14 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Json } from '../../admin/src/contracts.ts';
 import type { Candidate } from '../../admin/src/release-contracts.ts';
+import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { freePort } from '../src/checkout.ts';
 import { identityPool } from '../src/database.ts';
@@ -23,7 +24,7 @@ const work = mkdtempSync(join(tmpdir(), 'wiblet-stages-')), entry = join(work, '
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
 const gallery = fileURLToPath(new URL('../../../projects/gallery', import.meta.url)), fixtures = JSON.parse(readFileSync(join(gallery, 'fixtures.json'), 'utf8'));
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' }, kit = { name: 'Kit Example', email: 'kit@example.test', password: 'synthetic password 2' };
-let state: Installation, on: Running, owner: string, show = '', ports: { dev: number; test: number; production: number }, waiting: Candidate;
+let state: Installation, on: Running, owner: string, show = '', ports: { dev: number; test: number; production: number }, waiting: Candidate, copies: Awaited<ReturnType<typeof serveCopies>>;
 const sites: Awaited<ReturnType<typeof serveSite>>[] = [];
 
 const ask = async (cookie: string, name: string, body: object = {}) => { const r = await on.http('POST', `/api/release/${name}`, { cookie, body }); assert.equal(r.status, 200, `${name}: ${r.text}`); return r.json; };
@@ -53,7 +54,8 @@ const enter = async (cookie: string, id: string) => { const { url: at } = await 
 before(async () => {
   ports = { dev: await freePort(), test: await freePort(), production: await freePort() };
   sites.push(await serveSite(join(folders.delivery, 'test'), ports.test));
-  state = await bare(); on = await run(state, entry, { publishing: installedPublishing(folders) });
+  sites.push(copies = await serveCopies({ dev: join(folders.apart.dev, 'dev'), test: join(folders.delivery, 'test'), production: join(folders.apart.production, 'production') }, 0));
+  state = await bare(); on = await run(state, entry, { publishing: installedPublishing(folders, {}, copies.origin) });
   assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
   owner = await on.signIn(ada);
   await importSite(state.database, gallery);
@@ -80,6 +82,7 @@ test('until its operator adds stages, a test site from before them stays what it
   assert.equal((await ask(owner, 'candidate', { candidateId: waiting.id })).candidate.approval.by, 'Ada Example');
   await assert.rejects(setStage(state.database, folders, 'test', { access: 'private' }), /has no stages yet/);
   assert.deepEqual(await ask(owner, 'visit', { destinationId: 'test' }), { url: url('test', '/') });
+  assert.equal(await ask(owner, 'preview', { candidateId: waiting.id }), null, 'there is no key to let anyone in with');
 });
 
 test('stages keep its releases, history and address, make it private and end what was approved, without a restart', async () => {
@@ -218,9 +221,35 @@ test('another address is another version of the terms, and a folder left half-ch
   rmSync(join(folders.apart.dev, 'dev/stage.json'));
   writeFileSync(join(folders.delivery, 'test/stage.json'), readFileSync(join(folders.apart.production, 'production/stage.json')));
   assert.equal((await visit('test', '/exhibitions')).status, 200, 'the wrong file lies there');
-  await on.stop(); on = await run(state, entry, { publishing: installedPublishing(folders) });
+  await on.stop(); on = await run(state, entry, { publishing: installedPublishing(folders, {}, copies.origin) });
   for (let i = 0; i < 40 && (await visit('test', '/exhibitions')).status !== 401; i++) await new Promise(r => setTimeout(r, 100)); // Nobody has asked for anything.
   assert.equal((await visit('test', '/exhibitions')).status, 401);
   owner = await on.signIn(ada);
   assert.equal((await visit('dev', '/exhibitions', await enter(owner, 'dev'))).status, 200);
+});
+
+test('a copy opens as whole pages by an ordinary link, and what is left of one that ended goes when the server starts', async () => {
+  await save(owner, { title: 'Paper weather, as a copy' });
+  const c = await freeze(owner, 'production', { title: 'Paper weather, as a copy' }), link = `/open/copy/${c.id}`;
+  const enterCopy = async () => { const r = await on.http('GET', link, { cookie: owner }); assert.equal(r.status, 303); const got = await fetch(r.headers.location, { redirect: 'manual' }); assert.equal(got.status, 303); return got.headers.get('set-cookie')!.split(';')[0]!; };
+  const page = (cookie: string) => fetch(`${copies.origin}/exhibitions/${show}`, { headers: { cookie } }), cookie = await enterCopy();
+  assert.match(await (await page(cookie)).text(), /Paper weather, as a copy/); assert.doesNotMatch((await visit('production', `/exhibitions/${show}`)).text, /as a copy/);
+  assert.equal((await on.http('GET', link)).headers.location, '/workbench/');
+  assert.equal((await on.http('GET', link, { cookie: owner, 'sec-fetch-site': 'cross-site' })).status, 403);
+  for (const path of ['/open/copy/c-999', '/open/copy', '/open/copy/']) assert.equal((await on.http('GET', path, { cookie: owner })).status, 404, path);
+  assert.match((await on.http('GET', '/open/copy/c-999', { cookie: owner })).text, /no copy here that you can open/);
+
+  // Taking a right away with the command ends it, though this stage is open to anyone.
+  const theirs = readdirSync(join(folders.apart.production, 'production/copies'));
+  await allowOn(state.database, folders, ada.email, 'production', ['prepare', 'approve']);
+  assert.equal((await page(cookie)).status, 401); assert.equal((await visit('production', '/')).status, 200);
+  const again = await enterCopy();
+  assert.equal((await page(again)).status, 200);
+  assert.deepEqual(await ask(owner, 'end-preview', { candidateId: c.id }), {});
+  assert.equal((await page(again)).status, 401);
+  mkdirSync(join(folders.apart.production, 'production/copies', theirs[0]!, 'files'), { recursive: true }); // As if it had not been removed.
+  await on.stop(); on = await run(state, entry, { publishing: installedPublishing(folders, {}, copies.origin) });
+  const left = () => readdirSync(join(folders.apart.production, 'production/copies'));
+  for (let i = 0; i < 40 && left().length; i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(left(), []);
 });

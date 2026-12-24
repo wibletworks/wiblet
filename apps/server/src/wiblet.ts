@@ -18,6 +18,7 @@ import { a, lower } from '../../admin/connected/words.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { addContent, describeContent, differs } from './content.ts';
 import { planned, updateSite } from './update.ts';
+import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
@@ -29,6 +30,8 @@ const port = (name: string, usual: number) => { const said = process.env[name]; 
 const PORT = port('PORT', PORTS.installation), PREVIEW_PORT = port('PREVIEW_PORT', 4321), SITE_PORT = port('SITE_PORT', 4322);
 /** Each stage is a site at a port of its own. */
 const STAGE_PORTS: { [stage in StageId]: number } = { dev: port('DEV_PORT', 4323), test: SITE_PORT, production: port('PRODUCTION_PORT', 4324) };
+/** Whole copies, for a limited time. Not `PREVIEW_PORT`, which is a developer’s preview of a project folder. */
+const COPIES_PORT = port('COPIES_PORT', PORTS.copies);
 const addressOf = (stage: StageId) => `http://127.0.0.1:${STAGE_PORTS[stage]}`;
 /** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
@@ -99,7 +102,7 @@ const frontAt = (address: string): string => {
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach), intake: { folder: join(dir, 'intake') } });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') } });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -156,7 +159,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   stages: { needs: [0, 1], how: 'stages [solo or team]', async run(mode) {
     if (mode !== undefined && mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
-    if (new Set([PORT, ...Object.values(STAGE_PORTS)]).size < 4) throw new Stop('PORT, DEV_PORT, SITE_PORT and PRODUCTION_PORT have to differ. Nothing was changed.');
+    if (new Set([PORT, COPIES_PORT, ...Object.values(STAGE_PORTS)]).size < 5) throw new Stop('PORT, COPIES_PORT, DEV_PORT, SITE_PORT and PRODUCTION_PORT have to differ. Nothing was changed.');
     const { dir, state } = await ready();
     const { mode: now, added, moved, arranged, empty, ajar } = await openStages(state.database, folders(dir), { dev: addressOf('dev'), test: addressOf('test'), production: addressOf('production') }, mode, () => kitIn(dir, state), reach);
     const where = arranged.length === Object.keys(STAGES).length ? 'all three' : listed(arranged);
@@ -183,13 +186,15 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(may.length ? `${name} may ${listed(may)} on ${label}, and nothing else there.` : `${name} takes no part in ${label} any more.`);
   } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
-  site: { needs: [0, 1], how: 'site [stage or all]', async run(which = DESTINATION) {
-    if (CONTAINED) throw new Stop(`It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
-    if (which !== 'all' && !isStage(which)) throw new Stop(`Say one of ${Object.keys(STAGES).join(', ')}, or all.`);
-    for (const id of which === 'all' ? Object.keys(STAGES) as StageId[] : [which as StageId]) {
-      const { origin } = await serveSite(folderOf(folders(checkout()), id), STAGE_PORTS[id]);
+  site: { needs: [0, 1], how: 'site [stage, copies or all]', async run(which = DESTINATION) {
+    if (CONTAINED) throw new Stop(which === 'copies' ? 'Wiblet in Docker shows no whole copies yet. Look at one in the Workbench.' : `It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
+    if (which !== 'all' && which !== 'copies' && !isStage(which)) throw new Stop(`Say one of ${Object.keys(STAGES).join(', ')}, copies, or all.`);
+    const at = (id: string) => folderOf(folders(checkout()), id);
+    for (const id of which === 'copies' ? [] : which === 'all' ? Object.keys(STAGES) as StageId[] : [which as StageId]) {
+      const { origin } = await serveSite(at(id), STAGE_PORTS[id]);
       console.log(`${STAGES[id].label}: ${origin}/`);
     }
+    if (which === 'all' || which === 'copies') console.log(`Whole copies, opened from Wiblet: ${(await serveCopies(Object.fromEntries(Object.keys(STAGES).map(id => [id, at(id)])), COPIES_PORT)).origin}/`);
     console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {

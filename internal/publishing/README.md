@@ -229,9 +229,9 @@ So no command has to remember it, and it ends the same with management and the d
 - **One browser shows one at a time.** A second one asks first, on a page under `/-/`, also if the visit to the first has run out. A yes counts only for the copy it was asked about.
 - **Ended, unknown and never made give one `401`.**
 - **`copy.json` is written last,** and nobody gets a link before the database has kept the row. So a server that stops half-way leaves files that nobody can open.
-- **What is over is removed** when someone next opens a copy on that stage.
+- **What is over is removed** when someone next opens a copy on that stage. An installation’s server looks too when it starts, and at most once a minute while someone uses its addresses about releases. It doesn’t wait for a stage that is busy.
 - **`releases.previews` keeps who opened which copy and until when.** Its end can only be moved to sooner. One that a release or a lost right ended gets its time when it is removed, which is later than it really ended.
-- **Not for** an external agent, a test site from before stages, which has no key, or a server without `copies`, the address of that program.
+- **Not for** an external agent, a test site from before stages, which has no key, or a server without `copies`, the address of that program. [An installation](../../docs/setup.md#a-whole-copy-before-it-is-published) with Node has one. `pnpm local` and Docker don’t yet.
 
 Making one writes all its pages in the stage’s turn, so a publish there waits meanwhile. With two exhibitions it took 40 ms, 49 at the 95th. With 300 pages of 15 KB it took 0.2 s, and with 3,000 2.2 s. `release-previews.test.ts` has these, each ending again with the old cookie, a used and an unused link, pages and pictures, and PostgreSQL stopped. It moves the clock instead of waiting. A stop half-way is a refused commit and a folder without its last file, not a killed server. No real browser was used.
 

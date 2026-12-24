@@ -157,7 +157,7 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 
 ### A copy, for a limited time
 
-**Open this copy** shows a fixed copy as whole pages in a window of its own, on an address used for nothing else. It takes the same right as opening the copy in the admin.
+**Open this copy** shows a fixed copy as whole pages in a window of its own, on an address used for nothing else: port 4328, or `COPIES_PORT`. (`PREVIEW_PORT` was taken by a developer’s preview of a project folder.) `/open/copy/<its ID>` on the server is an ordinary link to it, like `/open/test`. Docker has no service for it yet, because each stage there has a volume that no other program reads. It takes the same right as opening the copy in the admin.
 
 - One browser shows one copy at a time. Opening a second while the first is still open says so, and asks before it takes its place, so no window changes to another copy unseen. That holds after the 15 minutes of a visit too, because a window may still show it.
 - Each person opens their own, and ends their own. Opening it again doesn’t move its end.
@@ -215,6 +215,7 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 | `wiblet stages [solo\|team]` | Adds the stages that are missing. Repeating it changes nothing that is there, unless the word differs or a port does |
 | `wiblet stage <stage> <setting>` | One term at a time: `open` or `private`, `after-test` or `any-time`, `together` or `apart`, `search` or `no-search`, `needs <check>` or `needs-nothing`, `front <address>` or `no-fronts` |
 | `wiblet allow <email> <stage> <rights>` | `prepare`, `approve`, `publish` or `nothing`. Replaces what they had there |
+| `wiblet site copies` | Shows whole copies for a limited time. `wiblet site all` does so beside the stages |
 | `wiblet runner <name>` | Makes a runner’s token |
 
 `wiblet publishing` is for a site without stages, and says so on one that has them. With Docker the extra sites are in a Compose profile, `stages`, each with a volume of its own, so no stage can read another’s.

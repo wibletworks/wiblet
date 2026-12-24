@@ -5,7 +5,8 @@ What visitors get. A small server for one [stage](../../docs/architecture/08a-st
 ```sh
 node apps/site/src/serve.ts                      # http://127.0.0.1:4321/, from .wiblet-local/delivery/test
 SITE_PORT=4400 node apps/site/src/serve.ts /path/to/delivery
-pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation. `site all` serves its three stages
+pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation. `site all` serves its three stages and whole copies
+pnpm wiblet site copies                          # http://127.0.0.1:4328/, whole copies alone
 node --test apps/site/test/*.test.ts   # `pnpm test` runs it too
 ```
 
