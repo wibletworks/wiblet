@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Dialog, Said, Status, type Tone } from '../src/index.ts';
+import { Dialog, Said, Status, Words as OneOf, type Tone } from '../src/index.ts';
 import type { Connection } from './connection.ts';
 import { pictureConnection, type Library, type Picture, type Pictures, type Words } from './picture-connection.ts';
 import type { Part } from './picture-words.ts';
@@ -111,5 +111,5 @@ export function AddOne({ uploads, onOne, onSaid }: { uploads: Uploads; onOne(id:
   }, [u?.state]);
   const take = (files: File[]) => { if (files[0]) setMine(uploads.add([files[0]])[0]!); };
   return <><input ref={input} type="file" accept="image/*" hidden aria-label="Picture to add" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; take(files); }} />
-    <button type="button" className="wb-button" title={HOW} onClick={() => u?.state === 'unclear' ? uploads.again(u.key) : input.current!.click()}>{u?.state === 'unclear' ? 'Try again' : 'Add a new picture'}</button></>;
+    <button type="button" className="wb-button" title={HOW} onClick={() => u?.state === 'unclear' ? uploads.again(u.key) : input.current!.click()}><OneOf of={['Add a new picture', 'Try again']} show={u?.state === 'unclear' ? 1 : 0} /></button></>;
 }

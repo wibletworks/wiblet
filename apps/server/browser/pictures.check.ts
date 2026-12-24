@@ -182,7 +182,10 @@ test('it is replaced where someone wants it, with each description kept, and a c
   assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
   for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
   await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
-  await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.locator('.wb-shots button').first().waitFor();
+  let go = () => {}; const read = new Promise<void>(ok => { go = ok; }); await phone.route('**/api/pictures', async (route: any) => { await read; await route.continue(); });
+  await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.getByText('Reading the pictures…').waitFor(); assert.equal(await dialog.getByRole('button', { name: 'Add a new picture' }).count(), 0);
+  assert.deepEqual(await moved(phone, async () => { go(); await dialog.getByRole('button', { name: 'Add a new picture' }).waitFor(); }), [], 'the button has its room before it is there'); await phone.unroute('**/api/pictures'); await dialog.locator('.wb-shots button').first().waitFor();
+  assert.ok(await dialog.evaluate((d: any) => d.scrollHeight <= d.clientHeight && d.scrollWidth <= d.clientWidth), 'all of it is in sight');
   const box = await dialog.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= 390); await shot(phone, 'choose-phone');
   await dialog.getByLabel('Picture to add').setInputFiles({ name: 'From a phone.png', mimeType: 'image/png', buffer: png(60, 40) }); await dialog.waitFor({ state: 'hidden' });
   const fresh = await listed('From a phone'); assert.equal(await cover(phone).locator('select').inputValue(), fresh.id); assert.equal(await cover(phone).getByText('isn’t available to you').count(), 0);

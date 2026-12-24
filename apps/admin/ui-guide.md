@@ -19,7 +19,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 
 | When | Do |
 | --- | --- |
-| Something may appear later | Keep its place from the start: the word of state, the sign beside a field, the end of a row |
+| Something may appear later | Keep its place from the start: the word of state, the sign beside a field, the end of a row, a button that only some people have |
 | There is more to say | Put it above the page, where it covers and pushes nothing: a tip, a menu, a `Notice` over the foot of the sheet, a `Dialog` |
 | A list is being read | Keep the title, the filters and the sidebar. Show `Waiting` rows as tall as the real ones, only in place of the list |
 | It is read again | Leave what is there until the new one has come |
