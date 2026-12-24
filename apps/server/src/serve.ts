@@ -186,9 +186,9 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let text: string;
       try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
-      const { title, operationId } = Object(parse(text));
-      const made = await here.create(title, operationId, collection);
-      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422 }[made], made);
+      const { title, operationId, values } = Object(parse(text));
+      const made = await here.create(title, operationId, collection, values);
+      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422, address: 422, values: 422 }[made], made);
       return reply(made, 201);
     }
     const inside = /^\/api\/collections\/([\w-]{1,100})\/entries$/.exec(path)?.[1];

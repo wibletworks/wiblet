@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { admin, artist, ARTIST, as, asServer, body, change, database, exhibition, FIELDS, holding, one, PROJECT, record, rows, save, waiting } from './structure-world.ts';
-import { setUp } from '../src/database.ts';
+import { admin, artist, ARTIST, as, asServer, body, change, database, exhibition, FIELDS, holding, one, pool, PROJECT, record, rows, save, waiting } from './structure-world.ts';
+import { draftsHost, setUp } from '../src/database.ts';
+import { entriesOf } from '../src/entries.ts';
 
 // A site's own pages, menus, details and design settings, in the real database.
 const field = (id: string, type: string, more = {}) => ({ id, label: id[0]!.toUpperCase() + id.slice(1), type, ...more });
@@ -202,6 +203,52 @@ test('nobody adds to a part, renames it or links to it under Structure', async (
   assert.equal((await change('fixed', 'ada', 'same', { ...ARTIST, label: 'Sheet', plural: 'Pages' })).issues?.plural, 'Something here has that name already.');
   // Their IDs are used like any other’s, so an owner's field gets another.
   assert.equal((await change('fixed', 'ada', 'phone', { make: 'field', collection: 'exhibition', base: 1, label: 'Phone', type: 'text', shared: true })).field.startsWith('phone-'), true);
+});
+
+test('a page is made with its title, template and address at once, or not at all', async () => {
+  await made('making');
+  const by = (who: string) => entriesOf(draftsHost(pool, async () => {}), who, 'making'), make = (values?: unknown, title = 'Find us', operation = 'make', who = 'kit') => by(who).create(title, operation, 'site_pages', values);
+  const count = () => one("SELECT count(*)::int FROM site_drafts WHERE site = 'making'"), before = await count();
+  assert.equal(await make({ page_path: '/about', page_template: 'plain' }), 'address');
+  for (const no of [{ page_path: 'find us' }, { page_template: 'gone' }, { phone: '1' }, { nothing: 1 }, { page_title: 'Another' }, [], 'plain', null, { lead: '\0' }]) assert.equal(await make(no), 'values', JSON.stringify(no));
+  assert.equal(await make({}, ' '), 'title');
+  assert.equal(await make({ page_template: 'plain' }, 'Find us', 'make', 'jo'), 'denied');
+  assert.equal(await count(), before);
+
+  // Twice at once, as after a lost answer, is one page.
+  const values = { page_path: '/find-us', page_template: 'plain', lead: 'By the steps.' }, [one_, two] = await Promise.all([make(values), make(values)]) as { id: string; title: string }[];
+  assert.deepEqual(one_, two); assert.equal(await count(), Number(before) + 1);
+  const { revision, body: held } = await body('making', one_!.id, 'ada');
+  assert.deepEqual([revision, held], [1, { page_title: 'Find us', ...values, words: null, poster: null }]);
+  assert.equal((await save('making', one_!.id, 'ada', 'moves', { page_path: null })).status, 'saved');
+  assert.equal((await save('making', 'about', 'ada', 'takes', { page_path: '/find-us' })).status, 'saved');
+  assert.deepEqual(await make(values), one_, 'its own first answer still');
+  for (const other of [{ ...values, lead: 'Other' }, { page_path: '/find-us', page_template: 'plain' }, {}, undefined]) assert.equal(await make(other), 'mismatch', JSON.stringify(other));
+  assert.equal(await make(values, 'Another title'), 'mismatch');
+
+  // What an older screen sends. The rest can wait.
+  const bare = await make(undefined, 'Later', 'later') as { id: string };
+  assert.equal((await body('making', bare.id, 'kit')).body.page_template, null);
+  assert.deepEqual(await make(undefined, 'Later', 'later'), bare);
+  assert.deepEqual(await by('kit').entries('site_pages'), [{ id: 'about', title: 'About' }, { id: one_!.id, title: 'Find us' }, { id: bare.id, title: 'Later' }, { id: 'home', title: 'Visit' }]);
+  assert.deepEqual(await by('kit').entries('site_details'), [{ id: 'site_details', title: 'Site details' }]);
+});
+
+test('a page an editor makes is there for the team with all it began with, and one that is refused is nobody’s', async () => {
+  await made('teams');
+  const give = (who: string, ...jobs: string[]) => admin.query("SELECT give_jobs('teams', $1, $2::text[], 'ada')", [who, jobs]);
+  await give('ed', 'editor'); await give('eve', 'editor'); await give('rea', 'reviewer'); await give('left', 'editor'); await give('left');
+  const make = (who: string, path: string) => entriesOf(draftsHost(pool, async () => {}), who, 'teams').create('Find us', `make ${path}`, 'site_pages', { page_path: path, page_template: 'plain' });
+  const grants = () => one("SELECT count(*)::int FROM draft_grants WHERE site = 'teams'"), before = await grants();
+  assert.equal(await make('ed', '/about'), 'address'); assert.equal(await make('rea', '/us'), 'denied'); assert.equal(await make('left', '/us'), 'denied');
+  assert.equal(await grants(), before);
+  const { id } = await make('ed', '/us') as { id: string }, whole = { page_title: 'Find us', page_path: '/us', page_template: 'plain', lead: null, words: null, poster: null };
+  for (const who of ['ada', 'eve', 'rea']) assert.deepEqual((await body('teams', id, who)).body, whole, who);
+  assert.equal((await save('teams', id, 'eve', 'words', { words: 'By the steps.' })).status, 'saved'); assert.deepEqual(await save('teams', id, 'rea', 'no', { words: 'Mine' }), { status: 'denied' });
+  assert.deepEqual(await as('left', 'teams').read(id), { status: 'denied' });
+  // Whoever made it has it only for as long as they have the job.
+  await give('ed');
+  assert.deepEqual(await as('ed', 'teams').read(id), { status: 'denied' }); assert.equal(await make('ed', '/us'), 'denied', 'nor by asking again');
 });
 
 test('an agent lent a page is held to the same rules, and its refusals are on the record', async () => {

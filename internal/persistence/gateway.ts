@@ -103,6 +103,7 @@ export function draftGateway(host: Host, actor: string, site: string) {
   };
 }
 
+export const TAKEN = 'Another page has this address. Choose another.';
 /** What a value of each type has to be, for someone whose value wasn't. */
 const SHAPES: { [type: string]: string } = {
   date: 'This has to be a real date, such as 2027-03-06.', address: 'This has to be an address on this site, such as /about.', option: 'This isn’t one of the choices. Choose another.',
@@ -116,7 +117,7 @@ function settled(reply: string | undefined): SaveResult {
   const [, type, field] = /^type (\S+) (.+)$/s.exec(reply ?? '') ?? [];
   if (field) return { status: 'invalid', issues: Object.fromEntries([[field, SHAPES[type!] ?? 'This has to be text.']]) };
   // It says nothing of which page, because this actor may not see it.
-  if (reply?.startsWith('taken ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(6), 'Another page has this address. Choose another.']]) };
+  if (reply?.startsWith('taken ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(6), TAKEN]]) };
   if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
   return { status: 'saved', revision: Number(reply) };
 }
