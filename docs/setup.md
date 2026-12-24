@@ -48,6 +48,8 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
 - **One site for each installation, once.** Repeating the import of the same files changes nothing. This version can’t update, replace or remove a site. To try a changed project, use a new installation.
 
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **Create exhibition**, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+
 | It says | Do this |
 | --- | --- |
 | A file, a line and **To fix it** | The project didn’t pass its check. Correct it and repeat. Nothing was stored |
