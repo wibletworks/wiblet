@@ -251,6 +251,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | After the grant for a field or an artist ran out | `denied`, and `invalid` for the artist |
 | An exhibition that wasn’t given, is only on another site or never existed | One answer: `denied` |
 | The same request again after its answer was lost, with someone else’s edit between | The first revision, and one edit |
+| The same request again after its value was put back, as Undo does, and PostgreSQL restarted | The first revision. The draft keeps the old value, and nothing is added |
 | An operation ID used again for something else | `mismatch` |
 | A value that can’t be stored | `invalid` |
 | After the person, or the agent’s sponsor, loses the field while connected | `denied`, a repeat of what was stored too. Given back, `saved` |
