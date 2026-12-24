@@ -117,7 +117,7 @@ test('plans stay out of search until they are asked for', async () => {
   assert.ok(await box.isChecked(), 'they are wanted there');
   await other.keyboard.press('Escape');
   await other.locator('.navbar').getByRole('link', { name: 'Use Wiblet' }).click();
-  await other.waitForURL('**/use/');
+  await other.getByRole('heading', { level: 1, name: 'Use Wiblet' }).waitFor(); // The address changes before the page does.
   await other.keyboard.press('/');
   assert.ok(!await box.isChecked(), 'and not after leaving');
   await end();
