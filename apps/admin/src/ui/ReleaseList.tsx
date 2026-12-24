@@ -32,7 +32,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState('');
   const [lost, setLost] = useState<string | null>(null);
-  const here = useRef(true), asked = useRef(0), shown = useRef(0), heading = useRef<HTMLHeadingElement>(null), body = useRef<HTMLDivElement>(null);
+  const here = useRef(true), asked = useRef(0), shown = useRef(0), heading = useRef<HTMLHeadingElement>(null), body = useRef<HTMLDivElement>(null), all = useRef<HTMLDivElement>(null);
   const chosen = useRef(choice);
   chosen.current = choice;
   const id = useId();
@@ -74,9 +74,9 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   // A button can go once it is answered. If it had the keyboard, hand that to what is served now, or to the list if nothing is.
   const held = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (!held.current || held.current.isConnected) return;
-    held.current = null;
-    if (document.activeElement === document.body) (heading.current ?? body.current)?.focus();
+    if (held.current && !held.current.isConnected) { held.current = null; if (document.activeElement === document.body) (heading.current ?? body.current)?.focus({ preventScroll: true }); }
+    // React hears nothing when a window that closes hands the keyboard back.
+    if (all.current!.contains(document.activeElement)) held.current = document.activeElement as HTMLElement;
   });
 
   const now = list?.find(r => r.current);
@@ -100,17 +100,18 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
 
   const earlier = list?.filter(r => !r.current) ?? [], asking = !!choice && !!now && !lost, off = busy || !!lost;
   const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
-  const said = (words: string, note: string) => <>{words}{note && <q>{note}</q>}</>;
+  const said = (words: string, note: string) => <span className="wb-in-full">{words}{note && <q>{note}</q>}</span>;
+  const outdated = `Can’t read what ${place} has served.${list ? ' What you see may be out of date.' : ''}`;
   const published = (r: PastRelease) => said(`${r.by} published it, ${when(r.at)}.${r.otherDesign ? ' It has another page design.' : ''}`, r.note);
-  return <div className="wb-whole" onFocus={e => { held.current = e.target; }} onBlur={e => { if (document.activeElement !== e.target) held.current = null; }}><PageHead title={`Releases of ${place}`} />
+  return <div ref={all} className="wb-whole" onFocus={e => { held.current = e.target; }} onBlur={e => { if (document.activeElement !== e.target) held.current = null; }}><PageHead title={`Releases of ${place}`} />
     <div className="wb-body" tabIndex={-1} ref={body}>
       {!list ? list === null ? <Empty title={`You can’t see the releases of ${place}.`}>Ask a site administrator if you need to.</Empty>
         : unread ? <div role="alert"><Empty title={`Can’t read what ${place} has served.`} action={again}>The server didn’t answer. Nothing has been lost.</Empty></div> : <Waiting label="Reading the releases…" rows={4} />
         : <>
-          {/* Always there, so that the first copy to arrive moves nothing. */}
-          <Rows label="Waiting to go out">{waiting.length ? waiting.map(c => <Row key={c.candidateId} href={`#/releases/${c.candidateId}`} title={`Copy ${c.candidateId}`}
+          {/* Always there and as tall as one with a short note, so that the first copy to arrive moves nothing. */}
+          <div className="wb-waits"><Rows label="Waiting to go out">{waiting.length ? waiting.map(c => <Row key={c.candidateId} href={`#/releases/${c.candidateId}`} title={`Copy ${c.candidateId}`}
             detail={said(`${c.preparedBy} made it, ${when(c.preparedAt)}. ${c.changes === 0 ? 'It changes no fields' : c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, c.note)}
-            status={<Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status>} />) : <li className="wb-row"><div><small>Nothing is waiting.</small></div></li>}</Rows>
+            status={<Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status>} />) : <li className="wb-row"><div><small>Nothing is waiting.</small></div></li>}</Rows></div>
           {now && <Rows label={`${place} serves ${now.releaseId}`} at={heading}><Row title={now.releaseId} detail={published(now)} status={<Status tone="ok">Served now</Status>} /></Rows>}
           {earlier.length > 0 ? <Rows label="Earlier releases">{earlier.map(r => <Row key={r.generation} title={r.releaseId} detail={published(r)}
             actions={mayPrepare && now && <><button type="button" className="wb-button" aria-disabled={off} onClick={() => { if (!off) pick({ release: r, part: 'all', over: now.generation }); }}>Bring back {r.releaseId}</button>
@@ -121,7 +122,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     <Notices>
       {trouble && !asking && <Notice actions={<button type="button" className="wb-square" aria-label="Close" onClick={() => setTrouble('')}><Icon name="close" /></button>}>{trouble}</Notice>}
       {lost && <Notice actions={<button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}><Words of={['Find out', 'Looking it up…']} show={busy ? 1 : 0} /></button>}>The reply was lost, so the copy may or may not have been made.</Notice>}
-      {unread && list && <Notice actions={again}>Can’t read what {place} has served. What you see may be out of date.</Notice>}
+      {unread && list !== undefined && <Notice actions={again}>{outdated}</Notice>}
     </Notices>
     {asking && <Dialog title={choice.part === 'all' ? `Bring back ${choice.release.releaseId}` : `Use the page design of ${choice.release.releaseId}`} busy={busy} onClose={() => pick(null)}
       detail={choice.part === 'all' ? `Every page goes back to how it was in ${choice.release.releaseId}. The copy shows you exactly what that changes.` : `The content stays as ${place} has it now. Only the design of the pages goes back.`}>
@@ -130,7 +131,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
           <label className="wb-agree"><input type="checkbox" checked={agreed} aria-describedby={`${id}-gone`} onChange={e => { setAgreed(e.currentTarget.checked); setTrouble(''); }} />Take {removes.length === 1 ? 'this page' : 'these pages'} off {place}</label></>}
         <label>Note for the reviewer (optional)<textarea value={note} onChange={e => setNote(e.currentTarget.value)} /></label>
         <p className="wb-small">This makes a fixed copy, which needs approval like any other. It replaces {now.releaseId} only once it is approved and published. No draft changes.</p>
-        <Said>{trouble}</Said>
+        <Said>{trouble || (unread && outdated)}</Said>
         <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) pick(null); }}>Cancel</button>
           <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make a fixed copy for approval', 'Making a fixed copy…']} show={busy ? 1 : 0} /></button></div>
       </form></Dialog>}

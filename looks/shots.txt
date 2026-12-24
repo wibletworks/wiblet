@@ -1,1 +1,1 @@
-history-back,history-lost,history-phone,copy,published,out-of-date,mismatch,copy-390,copy-320,unknown
+steps-1280,steps-1024,steps-760,steps-390,steps-320,copy,history-phone,published,out-of-date

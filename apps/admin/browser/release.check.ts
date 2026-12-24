@@ -64,6 +64,19 @@ test('correct only the date, have it approved and publish it to the test site', 
   await close();
 });
 
+for (const [width, height] of [[1280, 800], [1024, 768], [760, 900], [390, 844], [320, 700]] as const) {
+  test(`approving and publishing move nothing at ${width}px`, async () => {
+    const { page, close } = await open({ width, height });
+    await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+    await page.goto(new URL('#/review/tides/opens', page.url()).href); await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
+    await be(page, 'Kit'); await status(page, 'Waiting for approval'); await page.waitForTimeout(500); // The page being compared has arrived.
+    assert.deepEqual(await moved(page, async () => { await button(page, /^Approve/).click(); await status(page, 'Approved, not published'); }), []);
+    assert.deepEqual(await moved(page, async () => { await button(page, 'Publish to Test site').click(); await status(page, 'Published and checked'); }), []);
+    await shot(page, `steps-${width}`);
+    await close();
+  });
+}
+
 test('a lost publish reply is looked up and sent once', async () => {
   const { page, close } = await open();
   await toCopy(page);
@@ -336,7 +349,7 @@ test('buttons that disappear hand the keyboard on', async () => {
 });
 
 /** What has the keyboard, by the name a person would hear. */
-const holding = (page: any) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute('aria-label') ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? (e === document.body ? 'BODY' : e.textContent); });
+const holding = (page: any) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute('aria-label') ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? (e === document.body ? 'BODY' : e.innerText); });
 /** Decides how each comparison is answered from here on, and says when one has been. */
 async function comparing(page: any) {
   const how = { fail: false, denied: false, wait: 0 };

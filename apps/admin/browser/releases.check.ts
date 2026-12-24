@@ -85,7 +85,7 @@ test('copies waiting to go out are listed, so a reviewer needs no address', asyn
   assert.equal(await s.page.getByRole('button', { name: /Bring back|More/ }).count(), 0, 'someone who can’t prepare isn’t offered it');
   // The first one to arrive takes the place of the words that said there was none.
   await s.set('world.held = world.copies; world.copies = []; dispatchEvent(new Event("focus"))'); await s.page.getByText('Nothing is waiting.').waitFor();
-  assert.deepEqual(await moved(s.page, async () => { await s.set('world.copies = world.held.map(c => ({ ...c, note: "" })); dispatchEvent(new Event("focus"))'); await s.page.getByRole('link', { name: 'Copy c-7' }).waitFor(); }), []);
+  assert.deepEqual(await moved(s.page, async () => { await s.set('world.copies = world.held; dispatchEvent(new Event("focus"))'); await s.page.getByRole('link', { name: 'Copy c-7' }).waitFor(); }), []);
   await s.close();
 });
 

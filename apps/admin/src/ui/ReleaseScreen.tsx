@@ -41,7 +41,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
     if (was.current && !doing && (document.activeElement === document.body || (document.activeElement as HTMLButtonElement | null)?.disabled)) headline.current?.focus();
     was.current = doing;
   }, [doing]);
-  // Look again goes when the copy opens. If it still had the keyboard, hand that to the result.
+  // The button in the top row goes when the copy opens. If it still had the keyboard, hand that to the result.
   const look = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!look.current || look.current.isConnected) return;
@@ -62,6 +62,8 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const step = (at: 'approve' | 'publish' | 'check', words: string[], main = true, rest = 0) => <button type="button" className="wb-button" data-main={main ? '' : undefined} aria-disabled={!!doing} onClick={() => { if (!doing) void session[at](); }}><Words of={words} show={doing === at ? words.length - 1 : rest} /></button>;
   /** What one changed value was and is. A field nobody described can’t be shown, and must not look empty. */
   const values = (i: Candidate['included'][number]) => { const f = schema.fields.find(x => x.id === i.fieldId); return f ? [showValue(f, i.before), showValue(f, i.after)] as const : ['Can’t be shown here', 'Can’t be shown here'] as const; };
+  /** All of a long text can be read, in a box that scrolls, so that the pages under it stay in reach. */
+  const long = (name: string, words: string) => words.length > 300 ? <div className="wb-long" role="region" aria-label={name} tabIndex={0}>{words}</div> : words;
   const entries = [...new Set(c?.included.map(i => i.recordId))].map(id => c!.included.filter(i => i.recordId === id));
   const answers = new Map(a?.check.pages.map(p => [p.path, p.result]));
   /** A page of this copy, and beside it what visitors got when it was read back. That has a place from the start. */
@@ -70,9 +72,10 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
 
   return (
     <div className="wb-whole">
-      <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={(wantsLook || (c && uncertain)) && <>
-        {wantsLook && <button type="button" className="wb-button" data-main={c && uncertain ? undefined : ''} onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }} onClick={() => void session.open()}>Look again</button>}
-        {c && uncertain && <button type="button" className="wb-button" data-main="" aria-disabled={!!doing} onClick={() => { if (!doing) void session.settle(); }}><Words of={['Find out', 'Looking it up…']} show={doing ? 1 : 0} /></button>}</>} />
+      <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={(wantsLook || (c && uncertain)) &&
+        // One button, so it keeps its place and the keyboard. Looking again also asks about a lost reply.
+        <button type="button" className="wb-button" data-main="" aria-disabled={!!doing} onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }}
+          onClick={() => { if (!doing) void (wantsLook ? session.open() : session.settle()); }}><Words of={['Look again', 'Find out', 'Looking it up…']} show={doing === 'settle' ? 2 : wantsLook ? 0 : 1} /></button>} />
       <div className="wb-columns">
         <div className="wb-main">
           <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline}><Dot tone={status.tone} />{status.short}</h2><p className="wb-lede">{status.detail}</p></div>
@@ -85,21 +88,22 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
               <li data-done={c.approval ? '' : undefined}><div><h3>Approval</h3>{c.approval
                 ? <p>{c.approval.by} approved this exact copy for {place}, {when(c.approval.at)}.</p>
                 : <p>{moved ? 'A new copy is needed first.' : c.may.approve === true ? `Approving records that this exact copy may go to ${place}. It doesn’t publish it.` : c.may.approve}</p>}</div>
-                {(c.may.approve === true || c.approval) && <div className="wb-do">{(can.approve || doing === 'approve') && step('approve', [`Approve this copy for ${place}`, 'Approving…'])}</div>}
+                {c.may.approve === true && <div className="wb-do">{(can.approve || doing === 'approve') && step('approve', [`Approve this copy for ${place}`, 'Approving…'])}</div>}
               </li>
               <li data-done={a ? '' : undefined}><div><h3>Publish to {place}</h3>{!a
                 ? <p>{moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}` : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
                 : <dl className="wb-facts"><div><dt>Switched</dt><dd>{a.by} published {a.releaseId}, {when(a.at)}</dd></div>
                     <div><dt>Checked</dt><dd>{[describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ')}</dd></div></dl>}</div>
-                {(c.may.publish === true || can.rebuild || a) && <div className="wb-do">{!a
+                <div className="wb-do">{!a
                   ? <>{(can.publish || doing === 'publish') && step('publish', [`Publish to ${place}`, 'Publishing…'])}
                     {can.rebuild && onRebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined)}>Start again from {c.serving!.releaseId}</button>}</>
                   : <>{(can.check || doing === 'check') && step('check', ['Check the pages', 'Check again', 'Checking…'], false, a.check.state === 'not-checked' ? 0 : 1)}
-                    {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</>}</div>}
+                    {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</>}</div>
               </li>
             </ol>
             {entries.length > 0 && <section aria-label="What changes"><h3>What changes</h3>{entries.map(of => <div key={of[0]!.recordId} className="wb-differs"><h4>{entryName(of[0]!)}</h4>
-              <Both label={`What changes in ${entryName(of[0]!)}`} head={[c.base.releaseId, 'This copy']} rows={of.map(i => { const [was, now] = values(i); return { name: label(i.fieldId), was, now: i.differsFromDraft ? <>{now}<small>The draft had a different value and keeps it.</small></> : now }; })} /></div>)}</section>}
+              <Both label={`What changes in ${entryName(of[0]!)}`} head={[c.base.releaseId, 'This copy']} rows={of.map(i => { const [was, now] = values(i); const name = label(i.fieldId);
+                return { name, was: long(`${name}, ${c.base.releaseId}`, was), now: <>{long(`${name}, this copy`, now)}{i.differsFromDraft && <small>The draft had a different value and keeps it.</small>}</> }; })} /></div>)}</section>}
             <Compare candidate={c} preview={preview} label={label} />
           </>}
         </div>
@@ -111,7 +115,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
           {others.length > 0 && <section><h2>Also read back</h2><ul className="wb-pagelist">{others.map(path => page({ path, label: '' }))}</ul></section>}
         </aside>}
       </div>
-      <Notices>{state.refusal && !closed && <Notice actions={<button type="button" className="wb-square" aria-label="Close" onClick={() => { setClosed(true); headline.current?.focus(); }}><Icon name="close" /></button>}>{state.refusal}</Notice>}</Notices>
+      <Notices>{state.refusal && !closed && <Notice actions={<button type="button" className="wb-square" aria-label="Close" onClick={() => { setClosed(true); headline.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}>{state.refusal}</Notice>}</Notices>
     </div>
   );
 }
