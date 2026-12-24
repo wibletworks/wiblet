@@ -976,7 +976,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
           AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 50) c`, [site, at, String(live.generation)]);
         for (const id of ids ?? []) {
           const c = (await row(value, id))!;
-          if (await seesCopy(value, s, c, actor, found)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, s, c, found)).given });
+          if (!await seesCopy(value, s, c, actor, found)) continue;
+          const approved = !!(await approval(value, s, c, found)).given;
+          list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved, mayApprove: !approved && await mayApprove(value, c) === true });
         }
         return list;
       }, false);

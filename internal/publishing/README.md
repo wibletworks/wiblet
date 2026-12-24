@@ -260,7 +260,7 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 
 **One person, one act.** `alone` in a comparison and in `destinations` says that this person has all three rights, owns the site, and the rules let them approve their own work. A screen may then offer it as one act. It is advice: the act is still a `freeze`, an `approve` and an `activate`, each recorded and each checked again here, and the last two name the digest of the copy that was made. No call does all three, so a request can’t skip one.
 
-`waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
+`waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open. `approved` says whether it has its approval, and `mayApprove` whether this person may give that.
 
 ### Several stages
 
