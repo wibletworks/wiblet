@@ -13,6 +13,7 @@
     "local:make-owner": "node apps/server/src/local.ts make-owner",
     "local:publishing": "node apps/server/src/releases/local.ts",
     "local:site": "node apps/site/src/serve.ts",
+    "local:docs": "node tools/docs-site/start.mts",
     "test": "node --test internal/persistence/*.test.ts internal/publishing/*.test.ts apps/site/test/*.test.ts",
     "test:server": "node --test --test-concurrency=1 apps/server/test/*.test.ts apps/server/test/mcp/*.test.ts",
     "test:container": "node --test apps/server/browser/container.rehearsal.ts",

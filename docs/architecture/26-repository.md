@@ -10,7 +10,7 @@ Acceptance check: start fresh offline, verify an empty plugin inventory and no s
 
 ## Source ownership
 
-Use one pnpm workspace and lockfile for the platform. Multiple repositories for mutually dependent core changes make atomic review difficult. One repository for every site, integration and brand asset would instead couple permissions and release schedules. Keep customer sites, private brand masters, operational data and credentials outside the platform. A plugin may move to a separate repo without changing its qualified ID, package format or grants. Start with Forms in-tree for conformance; develop PostHog out of tree as the independent integration test. No extra repository needed until that work starts.
+Use one pnpm workspace and lockfile for the platform. A tool that the platform never imports or ships may keep its own, as [the documentation site](../../tools/docs-site/README.md#why-it-has-its-own-install) does. Multiple repositories for mutually dependent core changes make atomic review difficult. One repository for every site, integration and brand asset would instead couple permissions and release schedules. Keep customer sites, private brand masters, operational data and credentials outside the platform. A plugin may move to a separate repo without changing its qualified ID, package format or grants. Start with Forms in-tree for conformance; develop PostHog out of tree as the independent integration test. No extra repository needed until that work starts.
 
 ```text
 wiblet/
