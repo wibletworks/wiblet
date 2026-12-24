@@ -18,6 +18,8 @@ Stop with Ctrl+C. That also stops the database and keeps its contents, so a draf
 
 A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
 
+A copy made before a site had an owner needs `pnpm local:make-owner` once. It makes the same person the owner of the example site, also if you removed that. A new copy's fixture already does.
+
 A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Stop `pnpm local` first. If it says `a draft already holds a value in this field that links to nothing`, nothing changed: start the server, choose a listed cover and artist in each exhibition, and run it again. Until then, that copy answers `404` for choices and stores any cover or artist it is sent.
 
 `.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
@@ -160,7 +162,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices` and start commands above, and uses the real Workbench in Chromium:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.

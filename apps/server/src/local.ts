@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setUp, type DatabaseSettings } from './database.ts';
-import { addFixture, allowCreating, DRAFT, offerChoices, SITE } from './fixture.ts';
+import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from './fixture.ts';
 import { serve } from './serve.ts';
 
 interface State { project: string; secret: string; database: DatabaseSettings }
@@ -43,7 +43,7 @@ export function fixtureLogin(dir: string): { email: string; password: string } {
 }
 
 async function main(command: string | undefined) {
-  if (command !== 'start' && command !== 'fixture' && command !== 'allow-create' && command !== 'add-choices') throw new Error('use start, fixture, allow-create or add-choices');
+  if (command !== 'start' && command !== 'fixture' && command !== 'allow-create' && command !== 'add-choices' && command !== 'make-owner') throw new Error('use start, fixture, allow-create, add-choices or make-owner');
   // The browser check keeps its own copy beside this one.
   const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}`, import.meta.url));
   const state = await localState(dir);
@@ -62,6 +62,11 @@ async function main(command: string | undefined) {
   if (command === 'add-choices') {
     await offerChoices(state.database, fixtureLogin(dir).email);
     console.log('The synthetic person can choose the example pictures and artists.');
+    return;
+  }
+  if (command === 'make-owner') {
+    await makeOwner(state.database, fixtureLogin(dir).email);
+    console.log('The synthetic person owns the site.');
     return;
   }
   const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });

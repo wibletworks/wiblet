@@ -44,7 +44,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
   await local('fixture');
   // A copy kept from before these existed needs them.
-  await local('allow-create'); await local('add-choices');
+  await local('allow-create'); await local('add-choices'); await local('make-owner');
   const dir = join(root, '.wiblet-local/journey/'), login = fixtureLogin(dir), stamp = Date.now();
   const url = await start('0'), hidden = `hidden-${stamp}`;
   const settings = (await localState(dir)).database;

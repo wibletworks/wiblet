@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { adminPool, draftsPool, identityPool, setUp } from '../src/database.ts';
 import { schema } from '../../admin/example/fixture.ts';
-import { addFixture, allowCreating, DRAFT, offerChoices, SITE } from '../src/fixture.ts';
+import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
 import { serve, type ServerSettings } from '../src/serve.ts';
@@ -338,6 +338,17 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
     await holder.query('ROLLBACK'); holder.release();
     await admin.query('DELETE FROM draft_creators'); await admin.query('INSERT INTO draft_creators VALUES ($1, $2, $3, $4, $5)', [permit.site, permit.actor, permit.declared, permit.granted, permit.expires_at]);
   }
+});
+
+test('the fixture\'s person owns the site, and only the command for that gives it back', async () => {
+  const owners = async () => (await admin.query('SELECT o.site, u.email FROM site_owners o JOIN identity."user" u ON u.id = o.actor')).rows;
+  const own = [{ site: SITE, email: login.email }];
+  assert.deepEqual(await owners(), own);
+  await admin.query('DELETE FROM site_owners');
+  await addFixture(database, state.secret, login);
+  assert.deepEqual(await owners(), []);
+  await makeOwner(database, login.email); await makeOwner(database, login.email);
+  assert.deepEqual(await owners(), own);
 });
 
 const options = (id: string) => (schema.fields.find(f => f.id === id) as { options: { value: string }[] }).options;
