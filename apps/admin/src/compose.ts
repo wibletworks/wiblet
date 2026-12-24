@@ -48,7 +48,7 @@ export function compose({ comparison, picks, schema, unsettled, design = false }
     const state = unsettled[d.recordId]?.[d.fieldId];
     if (state === 'conflict') say(`Choose between the two values for ${label(d.fieldId)} first.`);
     else if (state === 'unsaved') say(`${label(d.fieldId)} isn’t saved to the draft yet.`);
-    if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${place} was corrected in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
+    if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${label(d.fieldId)} was corrected on ${place} in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
     else if (same(pick.value, d.live)) say(`${place} already has this value for ${label(d.fieldId)}.`);
     // A link to an entry that isn’t out yet can’t go without its name.
     const first = comparison.differences.find(x => x.kind && x.recordId === pick.value && x.live === null && !picks[keyOf(x)]);

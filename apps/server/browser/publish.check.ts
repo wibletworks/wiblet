@@ -67,7 +67,7 @@ async function person(who: { email: string; password: string }, size = { width: 
 }
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 /** Opens every entry of a review, so each change has its own tick on screen. */
-const unfold = async (page: any) => { const shut = button(page, /^Show changes/); await button(page, /^(Show|Hide) changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
+const unfold = async (page: any) => { const shut = page.getByRole('button', { name: /^Show changes/, expanded: false }); await button(page, /^Show changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 const headline = (page: any, name: string) => page.getByRole('heading', { level: 2, name, exact: true }).waitFor();
 const go = (page: any, hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
 const visit = async (path: string) => { const r = await fetch(siteUrl + path); return { status: r.status, text: await r.text() }; };
@@ -95,7 +95,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await jo.unroute('**/draft'); await jo.locator('.wb-release').getByRole('link', { name: 'Tides', exact: true }).click(); await jo.getByRole('textbox', { name: 'Opens', exact: true }).waitFor();
   await type(jo, 'Opens', '12 feb 2027');
   await justThis(jo, 'Opens');
-  assert.match(await jo.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image[\s\S]*Description/);
+  await jo.getByRole('region', { name: 'Tides' }).getByText(/^Left out: Cover image.*Description/).waitFor();
   await shot(jo, 'publish-review');
   await button(jo, 'Send 1 change for approval').click();
   await headline(jo, 'Waiting for approval');
@@ -106,7 +106,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   const kit = await person(colleagueLogin(dir));
   await kit.getByRole('link', { name: 'Releases of Test site' }).click();
   await shot(kit, 'publish-waiting');
-  await kit.getByRole('link', { name: 'Copy c-2' }).click(); // Nobody has to pass the address on.
+  await kit.getByRole('link', { name: 'Open copy c-2' }).click(); // Nobody has to pass the address on.
   await headline(kit, 'Waiting for approval');
   await kit.frameLocator('iframe').getByText('12 February').waitFor();
   assert.match(await kit.frameLocator('iframe').locator('.text').innerText(), /one for each day/);
@@ -190,7 +190,7 @@ test('the screens follow what someone may see and do, and keep the keyboard', { 
     await headline(jo, 'Waiting for approval');
     assert.equal(await at(jo), 'wb-main');
     await go(kit, '#/review/tides');
-    await kit.getByText('You can’t prepare a release for Test site.').waitFor();
+    await kit.getByRole('heading', { name: 'You can’t prepare a release for Test site' }).waitFor();
     await go(kit, '#/releases/c-999');
     await kit.getByText('or there is none at this address').waitFor();
     assert.deepEqual(problems, []);
@@ -206,7 +206,7 @@ test('one person alone, on a phone, corrects, approves and publishes when the si
   await jo.getByRole('button', { name: 'Show fields' }).click();
   await type(jo, 'Closes', '20 mar 2027');
   await jo.getByRole('link', { name: 'Review and publish' }).click(); // Two presses from the draft to visitors having it.
-  await jo.getByText('1 change goes out.').waitFor(); await shot(jo, 'publish-phone-alone');
+  await jo.getByText('1 change goes out').waitFor(); await shot(jo, 'publish-phone-alone');
   await button(jo, 'Publish 1 change to Test site').click();
   await headline(jo, 'Published and checked');
   await jo.getByText(/approved this exact copy for Test site/).waitFor(); // Recorded, though nobody was asked twice.

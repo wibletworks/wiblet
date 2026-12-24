@@ -48,8 +48,8 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
   }
   const place = c.destination.label, now = c.serving;
   if (s.uncertain) return { tone: 'stop', short: unknown(s.uncertain.what), detail: `${lost} We’ll look it up and won’t send it again.${s.uncertain.what === 'publish' ? ` Until then, treat ${place} as possibly changed.` : ''}` };
-  if (s.doing === 'publish') return { tone: 'busy', short: `Publishing to ${place}`, detail: '' };
-  if (s.doing === 'approve') return { tone: 'busy', short: 'Recording the approval', detail: '' };
+  if (s.doing === 'publish') return { tone: 'busy', short: 'Publishing', detail: `${place} changes in one step. Then its pages are read back.` };
+  if (s.doing === 'approve') return { tone: 'busy', short: 'Recording the approval', detail: `${place} still serves ${now?.releaseId ?? 'what it did'}.` };
   if (!s.fresh) return { tone: 'stop', short: 'This may be out of date', detail: 'The server didn’t answer the last time we looked. Look again before you decide anything.' };
   if (!now) return { tone: 'stop', short: `Can’t read ${place}`, detail: 'We can’t tell what it serves now, so nothing can be approved or published.' };
   const a = c.activation;

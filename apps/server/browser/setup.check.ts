@@ -178,12 +178,12 @@ test('the owner publishes the imported site’s pages, and they stay up when Wib
   await page.getByRole('link', { name: 'Review and publish' }).click();
   await page.getByRole('heading', { name: 'Review changes' }).waitFor();
   await page.getByRole('checkbox', { name: 'Everything in Salt paper' }).check(); // One tick for all of it.
-  await page.getByText('All 7 changes go out.').waitFor(); await page.getByRole('button', { name: 'Show changes in Salt paper' }).click();
+  await page.getByText('All 7 changes go out').waitFor(); await page.getByRole('button', { name: 'Show changes in Salt paper' }).click();
   // What a field links to is named, although this site's lists are only on the server.
-  for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.locator('.wb-changes').getByText(words, { exact: true }).waitFor();
+  for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.getByRole('table', { name: 'Changes in Salt paper' }).getByText(words, { exact: true }).waitFor();
   await shot(page, 'setup-review');
   await page.getByRole('button', { name: /^Publish \d changes to Test site$/ }).click();
-  await page.getByText(/→ Oona Blyth/).first().waitFor();
+  await page.getByRole('table', { name: 'What goes out' }).getByText('Oona Blyth').waitFor();
   await page.getByRole('heading', { name: 'Published and checked' }).waitFor();
   await shot(page, 'setup-published');
 
