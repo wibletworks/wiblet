@@ -36,6 +36,25 @@ export async function signIn(email: string, password: string, send: Send = web):
   } catch { return 'unknown'; }
 }
 
+export type Ownership = { claimed: true } | { claimed: false; /** Prints a code, on the computer Wiblet runs on. */ command: string };
+/** Whether an installation has an owner. Rejects when we can’t tell. */
+export async function ownership(send: Send = web): Promise<Ownership> {
+  const r = await send('/api/setup', options()), said: unknown = r.ok ? await r.json() : null;
+  if (plain(said) && said.claimed === true) return { claimed: true };
+  if (plain(said) && said.claimed === false && typeof said.command === 'string') return { claimed: false, command: said.command };
+  throw new Error(`Setup answered ${r.status}`);
+}
+export type Claimed = 'claimed' | 'closed' | 'code' | 'name' | 'email' | 'password' | 'unknown';
+/** Asks once. After `unknown` it may have an owner. */
+export async function claim(given: { code: string; name: string; email: string; password: string }, send: Send = web): Promise<Claimed> {
+  try {
+    const r = await send('/api/claim', options(given)), said: unknown = await r.json();
+    if (r.status === 201) return 'claimed';
+    const why = plain(said) ? said.error : undefined;
+    return why === 'closed' || why === 'code' || why === 'name' || why === 'email' || why === 'password' ? why : 'unknown';
+  } catch { return 'unknown'; }
+}
+
 /** False means this browser may still be signed in. */
 export async function signOut(send: Send = web): Promise<boolean> {
   try { return (await send('/api/auth/sign-out', options({}))).ok; } catch { return false; }

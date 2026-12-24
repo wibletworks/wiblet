@@ -4,6 +4,8 @@ import type { Host, Value } from '../../../internal/persistence/gateway.ts';
 import { createIdentityTables, type Session } from './identity.ts';
 
 export interface DatabaseSettings {
+  /** This computer, unless it is another container. */
+  host?: string;
   port: number;
   database: string;
   adminPassword: string;
@@ -13,7 +15,7 @@ export interface DatabaseSettings {
 
 function pool(s: DatabaseSettings, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
   const made = new Pool({
-    host: '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
+    host: s.host ?? '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
     options: `-c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
   });
   made.on('error', () => {}); // An idle connection ended, as in a database restart. The next request opens another.

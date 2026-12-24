@@ -1,6 +1,6 @@
 # Local server
 
-Signs a person in, serves the Workbench and saves exhibition drafts to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. It is not an installation, and the libraries below are not adopted for production.
+Signs a person in, serves the Workbench and saves exhibition drafts to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. The libraries below are not adopted for production. This guide’s commands run an example with invented people and content. For an empty installation that you claim yourself, see [Set up Wiblet](../../docs/setup.md).
 
 ## Run it
 
@@ -95,13 +95,30 @@ Draft and choice results are always `200`, including `denied`. See [what each me
 
 An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
 
+### Claiming an installation
+
+Only `pnpm wiblet start` answers these. The local example has no such address.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
+| `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
+
+`409` `closed` means it has an owner, for good. `403` `code` covers a code that is wrong, old, replaced, spent or tried five times, and doesn’t say which. `422` names the detail to correct: `name`, `email` or `password`. It costs no try. `503` is an unknown outcome: ask `GET /api/setup`.
+
+- **`src/installation.sql` owns the rules,** as functions the server’s account login may call. That login can’t read the code’s hash, make a code or name an owner without one.
+- **One transaction** checks the code, makes the person through Better Auth, names the owner and spends the code. `within` in `src/identity.ts` gives Better Auth that one connection and turns its own `BEGIN` and `COMMIT` into a savepoint. A second claim waits for the first, then gets `closed`.
+- **`establish` in `src/installation.ts`** compares the ID in the private file with the one in the database before it changes anything.
+
+`serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
 - **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
-- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
+- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP. Claiming makes the first person, once.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the functions that check the right to. Only the local commands use the administrator's password.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
@@ -205,7 +222,7 @@ pnpm test:server
 `test:server` sends real HTTP to a real server and database, and includes the [MCP adapter's tests](src/mcp/README.md#test-it). It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
 
 ```sh
-WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey # also runs setup.check.ts, below
 ```
 
 `test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has four journeys. In the first, one person works alone:
@@ -260,9 +277,11 @@ It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs 
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
 
+`browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
+
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record of what people do, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, an audit record of what people do, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.

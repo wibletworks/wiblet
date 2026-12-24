@@ -7,17 +7,24 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { claim, isClaimed } from './installation.ts';
 
 export interface ServerSettings {
   port: number;
   secret: string;
   database: DatabaseSettings;
-  /** The one site this prototype serves. Never taken from a request. */
-  site: string;
+  /** The one site this prototype serves. Never taken from a request. Left out, this is an installation, which starts with none. */
+  site?: string;
   /** The draft at /api/draft. */
-  draft: string;
+  draft?: string;
   /** The connected Workbench. It mounts itself into #root. */
   entry?: string;
+  /** The address it listens on. Only a container, whose port is published on loopback alone, needs another. */
+  listen?: string;
+  /** The port people use, where a container's own is published under another number. */
+  publicPort?: number;
+  /** What the operator types to get a claim code here. */
+  claimCommand?: string;
 }
 
 const LIMIT = 200_000;
@@ -31,7 +38,7 @@ const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src
 class Refused extends Error { status: number; constructor(status: number, reason: string) { super(reason); this.status = status; } }
 
 export async function serve(settings: ServerSettings) {
-  const workbench = await bundle(settings.entry ?? fileURLToPath(new URL('../../admin/connected/main.tsx', import.meta.url)));
+  const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
@@ -64,18 +71,28 @@ export async function serve(settings: ServerSettings) {
     if (route === 'POST /api/agent/draft/set-field') {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
-      const proof = await proveAgent(pool, req.headers.authorization, settings.site);
+      const site = settings.site;
+      const proof = site && await proveAgent(pool, req.headers.authorization, site);
       if (!proof) throw new Refused(401, 'invalid-proof');
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const said = await agentDrafts(pool, proof.agent, settings.site).setField(sent);
+      const said = await agentDrafts(pool, proof.agent, site).setField(sent);
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
+    if (!settings.site) switch (route) {
+      case 'GET /api/setup': return reply(await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: settings.claimCommand ?? 'pnpm wiblet claim' });
+      case 'POST /api/claim': {
+        jsonOnly(req);
+        const said = await claim(accounts, settings.secret, parse(await body(req)));
+        if (said !== 'claimed') throw new Refused(said === 'closed' ? 409 : said === 'code' ? 403 : 422, said);
+        return reply({ status: said }, 201);
+      }
+    }
     switch (route) {
       case 'GET /': return send(302, 'text/plain', '', { location: '/workbench/' });
       case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', PAGE) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
@@ -159,13 +176,14 @@ export async function serve(settings: ServerSettings) {
   async function signedIn(req: IncomingMessage) {
     const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
-    const host = sessionHost(pool, session);
-    return { drafts: draftGateway(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
+    const host = sessionHost(pool, session), site = settings.site;
+    if (!site) throw new Refused(404, 'no-site');
+    return { drafts: draftGateway(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site) };
   }
 
   server.requestTimeout = 15_000;
-  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, '127.0.0.1', ok); });
-  origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
+  origin = `http://127.0.0.1:${settings.publicPort ?? (server.address() as { port: number }).port}`;
   identity = betterAuthIdentity(accounts, origin, settings.secret);
   return {
     origin, workbench: Boolean(workbench),
