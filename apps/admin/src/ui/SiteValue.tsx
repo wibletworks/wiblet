@@ -41,9 +41,9 @@ function OptionValue({ field, value, locked, common, set }: ControlProps & { fie
 }
 
 function ColourValue(p: ControlProps) {
-  const { field, value, locked, common, set } = p, now = typeof value === 'string' && isColour(value) ? value : null;
+  const { field, value, locked, common } = p, now = typeof value === 'string' && isColour(value) ? value : null;
   const { text, type, finish, wrong } = useText(p, t => t.trim() === '' ? '' : tidyColour(t) ?? t, t => t === '' || isColour(t) ? null : 'Write a colour as # and six letters or digits, as in #1d2526.');
-  return <span className="wb-with"><input type="color" aria-label={`Choose ${field.label}`} disabled={locked} value={now ?? '#808080'} data-none={now ? undefined : ''} onChange={e => { p.hold(null); set(e.currentTarget.value); }} />
+  return <span className="wb-with"><input type="color" aria-label={`Choose ${field.label}`} disabled={locked} value={now ?? '#808080'} data-none={now ? undefined : ''} onChange={e => p.finish(e.currentTarget.value)} />
     <input {...common} data-focus="" type="text" autoComplete="off" spellCheck={false} placeholder="Not set" readOnly={locked} value={text} aria-invalid={wrong ? true : undefined}
       onChange={e => type(e.currentTarget.value)} onBlur={() => { if (!locked) finish(); }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!locked) finish(); } else common.onKeyDown(e); }} /></span>;
 }
