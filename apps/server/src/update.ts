@@ -20,8 +20,8 @@ export interface Now {
   others: { id: string; label: string; plural: string; entries: { id: string; name: string }[] }[];
   /** What each earlier version of the project said a field is, in the form or only ready for. A release can still be drawn with that design. */
   past: { [fieldId: string]: string[] };
-  /** Pictures and lists that came with the project. `sum` is of a picture’s bytes. */
-  targets: { kind: string; id: string; label: string; sum: string | null }[];
+  /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
+  targets: { kind: string; id: string; label: string; sum: string | null; added: boolean }[];
   entries: { id: string; body: Body }[];
   /** Copies that could still be published, and what external agents may set now. */
   waiting: number; agents: { client: string; fields: string[] }[]; publishes: boolean;
@@ -151,9 +151,9 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (was.label !== t.label) no(`${what} was called ${was.label}, and would be called ${t.label}. Whatever uses it would change without anyone choosing that.`, `put the name back, or give ${t.label} an ID of its own.`);
     else if (was.sum !== (t.src ? sum(t.src) : null)) no(`${what} is another file than before. Whatever uses it would change without anyone choosing that.`, 'put the file back, or give the new picture an ID of its own. People then choose it where they want it.');
   }
-  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.length ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
+  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.some(t => !t.added) ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
   // One that came with content, under the hash of its bytes, was never in the project.
-  const dropped = now.targets.filter(t => !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
+  const dropped = now.targets.filter(t => !t.added && !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
   if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
 
   about('Names', names); about('Fields', fields); about('Pictures and lists', lists); about('Ready for', ready);
@@ -196,13 +196,17 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   return { problems, lines };
 }
 
+/** Whether the target `t` is a picture that someone added in the admin. */
+const ADDED = "(t.kind = 'asset' AND EXISTS (SELECT FROM pictures x WHERE x.site = t.site AND x.id = t.id))";
+/** Every other target: from the project, or from content. */
+const BROUGHT = `SELECT FROM link_targets t WHERE t.site = $1 AND NOT ${ADDED}`;
 async function read(client: PoolClient): Promise<Now | undefined> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, s.digest, s.template, c.id AS collection, n.revision::int, c.name_field AS "titleField", n.definition,
       (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
       (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural',
         'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
         FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site') AS others,
-      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', encode(sha256(convert_to(t.src, 'UTF8')), 'hex')) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
+      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', encode(sha256(convert_to(t.src, 'UTF8')), 'hex'), 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,
       (SELECT count(*)::int FROM releases.candidates k WHERE k.site = s.id AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = k.id)
@@ -289,15 +293,16 @@ export async function addTargets(client: PoolClient, site: string, added: Projec
   if (!added.length) return;
   // A right that ends just now ends first, or waits for this and then ends here too. So what counts is read after these.
   await client.query('SELECT FROM link_grants WHERE site = $1 ORDER BY kind, id, actor FOR SHARE', [site]);
-  await client.query(`SELECT FROM releases.grants WHERE site = $1 AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1) ORDER BY destination, actor, action FOR SHARE`, [site]);
-  // Owners, everyone with a job here, and whoever could use every picture and list entry there was, until the first of those
-  // rights ends. If there were none, whoever may make an entry, and whoever has to see one before it goes out.
+  await client.query(`SELECT FROM releases.grants WHERE site = $1 AND NOT EXISTS (${BROUGHT}) ORDER BY destination, actor, action FOR SHARE`, [site]);
+  // Owners, everyone with a job here, and whoever could use every picture and list entry there was that nobody added in the
+  // admin, until the first of those rights ends. If there were none, whoever may make an entry, and whoever has to see one before it goes out.
   const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
       SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
       UNION ALL SELECT actor, NULL, 0 FROM team($1)
-      UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
+      UNION ALL SELECT g.actor, min(g.expires_at), 1 FROM link_grants g JOIN link_targets t USING (site, kind, id) WHERE g.site = $1 AND NOT ${ADDED} AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
+        GROUP BY g.actor HAVING count(*) = (SELECT count(*) FROM (${BROUGHT}) b)
       UNION ALL SELECT actor, expires_at, 1 FROM (SELECT site, actor, expires_at FROM draft_creators UNION ALL SELECT site, actor, expires_at FROM releases.grants WHERE action IN ('approve', 'publish')) c
-        WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
+        WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (${BROUGHT})) w
     WHERE NOT EXISTS (SELECT FROM delegations d WHERE d.actor = w.actor) ORDER BY actor, rank, ends DESC NULLS FIRST`, [site]);
   for (const t of added) {
     await client.query('INSERT INTO link_targets (site, kind, id, label, src) VALUES ($1, $2, $3, $4, $5)', [site, t.kind, t.id, t.label, t.src ?? null]);
