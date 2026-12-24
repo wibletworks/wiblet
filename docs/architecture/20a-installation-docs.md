@@ -58,6 +58,20 @@ Claude review: keep the data model independent of Docusaurus. A topic has a stab
 
 Adopt machine-checkable minimums for activation, not a subjective rating. Do not introduce a general undocumented production bypass. Inspecting incomplete packages and recovering data remain available. Show documentation coverage changes during update review and retain the documentation lock in exports. Do not make search availability a condition of emergency disablement or recovery.
 
+## What the first documentation site shows
+
+[A documentation site](../../tools/docs-site/README.md) for core’s own guides runs on a contributor’s computer. It is the “prebuilt core” half of the hybrid only, and evidence for the choice below, not the choice.
+
+| Question | Observed on 24 December 2026, with Docusaurus 3.10.2 |
+| --- | --- |
+| Can the guides stay ordinary Markdown in this repository? | Yes. None was copied or given front matter, and a broken link or heading stops the build. |
+| Does reading need a network or an outside service? | No. Search is a file built with the pages and read in the browser. |
+| What does a build cost? | About 1,100 packages and 280 MB to build under 6 MB of pages, in about 20 seconds. That can’t be asked of a customer’s host. |
+| Can an installed plugin add a guide? | Not to this site. Its pages, menus and search are fixed when it is built, so the hybrid needs a second, live reader for those. |
+| Can a page be private? | No. Everything built is in the files, search included, so only unrestricted core guides can be. |
+
+A native reader hasn’t been tried. Whether one reader for everything is simpler than this shell with a live one beside it is still open.
+
 ## Proof before adopting the reader
 
 Start with one core guide and a synthetic Forms release. Without network access, install Forms, add a provider and a local procedure. Find the email task without knowing the provider name. Compare editor, developer and restricted agent views. Promote only Test, retain old Production and open an older receipt. Verify direct links and contract IDs after rollback. Repeat with a missing mandatory topic, a broken optional link, an unavailable search index and an untrusted code example. Ensure restricted document titles and assets never enter the static output. Require no production build, public website change or external search service. G1 needs working docs with each implemented feature; the full reader is not a new G1 gate.

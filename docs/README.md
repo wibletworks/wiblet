@@ -31,3 +31,5 @@ For people who connect an outside program, such as an AI agent, and for the agen
 ## Maintain Wiblet
 
 For people who work on Wiblet. The [delivery plan](roadmap.md), [specification](specification.md) and architecture drafts say what Wiblet should become. **They describe much that doesn’t exist yet**, so don’t follow them as instructions. Start with [how we work](../CONTRIBUTING.md).
+
+[Read these guides as one searchable site](../tools/docs-site/README.md) on your own computer.
