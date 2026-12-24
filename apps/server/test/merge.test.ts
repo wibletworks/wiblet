@@ -29,7 +29,7 @@ test('two copies approved in one act count as one once both are live', () => {
   assert.deepEqual(nearest([...h, ...history('t-2', 'p-2')], 't-2', 'p-2', [['t 1', 'p 1']]), ['p-1']);
 });
 
-const links: Links = { target: (f, v) => f === 'cover' ? (v as { asset?: string } | null)?.asset ?? null : f === 'artist' ? v as string || null : null, name: id => id.startsWith('artist') ? 'name' : null };
+const links: Links = { targets: (f, v) => [f === 'cover' ? (v as { asset?: string } | null)?.asset : f === 'artist' ? v as string : f === 'items' ? (v as { entry?: string }[] | null)?.map(i => i.entry) : null].flat().filter((id): id is string => typeof id === 'string' && id !== ''), name: id => id.startsWith('artist') ? 'name' : null };
 const side = (records: { [id: string]: Body }, more: Partial<Content> = {}, design = 'one'): Side => ({ design, content: { records, links: {}, ...more } });
 const lines = (m: ReturnType<typeof merge>) => m.lines.map(l => `${l.recordId}.${l.fieldId ?? '*'} ${l.verdict} ${l.take ?? '?'}`);
 const start: Side = { design: null, content: { records: {}, links: {} } };
@@ -103,4 +103,18 @@ test('a picture is what it was when it went out, so new bytes under one name are
 test('a choice about something that is the same on both sides is said to be strange', () => {
   const s = side({ tides: { title: 'Tides' } });
   assert.deepEqual(merge([s], s, s, links, [{ recordId: 'tides', fieldId: 'title', take: 'source' }]).strange.length, 1);
+});
+
+test('the site’s own pages, menus and settings go value by value too, and stay beside the records', () => {
+  const kept = (records: { [id: string]: Body }, parts: { [id: string]: Body }, more: Partial<Content> = {}) => side(records, { parts, ...more });
+  const home = { page_title: 'Home', page_path: '/' }, was = kept({ tides: { title: 'Tides' } }, { home, menu_main: { items: [{ label: 'Home', entry: 'home' }] }, site_design: { accent: '#111111' } });
+  const items = [{ label: 'Home', entry: 'home' }, { label: 'About', entry: 'about' }];
+  const test = kept({ tides: { title: 'Tides' } }, { home, about: { page_title: 'About', page_path: '/about' }, menu_main: { items }, site_design: { accent: '#222222' } });
+  const live = kept({ tides: { title: 'High tides' } }, { home: { ...home, page_title: 'Welcome' }, menu_main: { items: [{ label: 'Home', entry: 'home' }] }, site_design: { accent: '#333333' } });
+  const m = merge([was], test, live, links, [{ recordId: 'site_design', fieldId: 'accent', take: 'target' }]);
+  assert.deepEqual(lines(m), ['about.* goes source', 'home.page_title kept target', 'menu_main.items goes source', 'site_design.accent choose target', 'tides.title kept target']);
+  assert.deepEqual(m.content, { records: { tides: { title: 'High tides' } }, links: {}, parts: { about: { page_title: 'About', page_path: '/about' }, home: { ...home, page_title: 'Welcome' }, menu_main: { items }, site_design: { accent: '#333333' } } });
+  // An empty menu and none are the same, and a side without any has no parts at all.
+  assert.deepEqual(lines(merge([start], kept({}, { menu_main: { items: [] } }), kept({}, { menu_main: { items: null } }), links)), []);
+  assert.equal('parts' in merge([start], side({ tides: { title: 'Tides' } }), side({}), links).content, false);
 });
