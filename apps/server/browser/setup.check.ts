@@ -123,7 +123,7 @@ test('the owner makes the first exhibition and sees it in the imported template,
   assert.equal(await frame.getByText(/Alder Street|Alex Lee/).count(), 0, 'nothing of the local example');
   // The page leads back to the site's own field.
   await frame.getByText('Rope room', { exact: true }).click();
-  assert.equal(await box('Room').evaluate((e: any) => e === e.ownerDocument.activeElement), true);
+  await page.locator('[data-field=room] :focus').waitFor(); // The page's message to the Workbench takes a moment.
   await shot(page, 'setup-edited');
 
   const phone = await visit(390, 844);
