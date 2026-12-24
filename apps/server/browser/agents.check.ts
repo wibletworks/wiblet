@@ -65,11 +65,12 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
 
   const owner = await visit(context, ''), region = (name: string | RegExp) => owner.getByRole('region', { name });
   await owner.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Agents' }).click();
-  const form = region('Let an agent in');
+  await owner.getByRole('button', { name: 'Let an agent in', exact: true }).click();
+  const form = owner.getByRole('dialog', { name: 'Let an agent in' });
   await form.getByLabel('Name of the agent').fill('Label writer'); await form.getByLabel('Exhibition').selectOption(DRAFT);
   await form.getByRole('checkbox', { name: 'Title' }).check(); await form.getByLabel('For how long').selectOption('1');
   await form.getByRole('button', { name: 'Make its token' }).click();
-  const shown = region('The token for Label writer'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
+  const shown = owner.getByRole('dialog', { name: 'The token for Label writer' }), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
   assert.match(token, /^wiblet_agent_[\w-]{43}$/);
   const file = join(mkdtempSync(join(tmpdir(), 'wiblet-agents-')), 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
   const agent = connect(await shown.locator('pre').last().innerText(), file); await agent.start();
@@ -82,9 +83,9 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   await editing.frameLocator('iframe').getByRole('heading', { name: 'Set by an agent' }).waitFor();
   assert.equal(await editing.evaluate(() => (globalThis as any).sameDocument), true, 'without a reload');
 
-  owner.once('dialog', (d: any) => d.accept());
   const now = region('Agents with access'); await now.getByRole('button', { name: 'End Label writer' }).click();
-  await now.getByText('Label writer has ended. Nothing it sends from now on is saved.').waitFor(); await now.getByText('No agent has access now.').waitFor();
+  await owner.getByRole('dialog', { name: 'End Label writer?' }).getByRole('button', { name: 'End it' }).click();
+  await owner.getByText('Label writer has ended. Nothing it sends from now on is saved.').waitFor(); await now.getByText('No agent has access now.').waitFor();
   assert.deepEqual(await agent.set('second', 1, 'After the end'), { status: 'invalid-proof', operationId: 'second' });
   assert.deepEqual((await admin.query('SELECT revision::int, body ->> $1 AS title FROM edits', ['title'])).rows, [{ revision: 1, title: 'Set by an agent' }]);
 
