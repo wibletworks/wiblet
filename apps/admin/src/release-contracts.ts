@@ -13,6 +13,10 @@ export interface Difference {
   live: Json;
   draft: Json;
   changedBy?: string;
+  /** Everything in the draft’s value since it last matched what is served is this person’s own. Left out when that isn’t known, or an agent did some of it. */
+  mine?: true;
+  /** Everyone else with a part in it, newest first, an agent with the person who let it in. */
+  others?: string[];
   /** What is served was corrected after this draft value was written. Including the field needs a choice between the two. */
   corrected?: { releaseId: string };
 }
