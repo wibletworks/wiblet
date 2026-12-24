@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
-import { withNames } from '../choice-lists.ts';
+import { withFields, withNames } from '../choice-lists.ts';
 import type { Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
 import { describeCheck, describeRelease } from '../release-status.ts';
@@ -46,7 +46,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
     look.current = null;
     if (document.activeElement === document.body) headline.current?.focus();
   });
-  const schema = withNames(fields, c?.names);
+  const schema = withNames(withFields(fields, c?.fields), c?.names);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
   const a = c?.activation;

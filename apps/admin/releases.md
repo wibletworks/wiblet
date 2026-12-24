@@ -20,6 +20,10 @@ If an even newer design arrives before you send, the tick comes off. **Start aga
 
 `Comparison.design` offers it, and `FreezeRequest.design` names the one that was ticked, so the server can refuse a different one. A choice about a corrected value goes with its change as `replaces`.
 
+## Fields added since the screen opened
+
+An owner can add a field while someone has these screens open. `fields` in a comparison or a copy describes every field in its lists, and comes before the schema the screen was given. A copy goes by its fields’ names as they are now, also when it was made before.
+
 ## Copies that wait
 
 **Waiting to go out** lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.

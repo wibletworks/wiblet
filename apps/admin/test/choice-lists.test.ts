@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChoiceLists, choiceNote, withChoices, withNames } from '../src/choice-lists.ts';
+import { ChoiceLists, choiceNote, withChoices, withFields, withNames } from '../src/choice-lists.ts';
 import { showValue } from '../src/values.ts';
 import type { Choice, ChoicesResult, Field, RecordSchema } from '../src/index.ts';
 
@@ -116,4 +116,10 @@ test('names that came with a comparison go before the schema’s own, and into n
   const { fields: [title, artist] } = withNames(own, { artist: { a: 'Ada', c: 'Cy' }, title: { x: 'no' } });
   assert.deepEqual(title, own.fields[0]);
   assert.deepEqual(['a', 'b', 'c', 'd'].map(v => showValue(artist!, v)), ['Ada', 'Bo', 'Cy', 'A choice we can’t show']);
+});
+
+test('fields that came with a comparison go before the schema’s own, and keep its lists', () => {
+  assert.deepEqual(withFields(schema), schema);
+  const { fields } = withFields(schema, [{ id: 'credit', label: 'Credit', type: 'text' }, { id: 'cover', label: 'Picture', type: 'image', options: [] }]);
+  assert.deepEqual(fields, [schema.fields[0], { ...cover, label: 'Picture' }, { id: 'credit', label: 'Credit', type: 'text' }]);
 });

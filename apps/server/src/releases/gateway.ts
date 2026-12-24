@@ -1,11 +1,12 @@
 import { request as httpRequest } from 'node:http';
-import type { Body, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
+import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
 import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { assemble, loadDesign, mismatches, picture, Unfit, type Built, type Content, type Pinned } from './design.ts';
+import { structureOf, type Structure } from './structure.ts';
 
 /** What the server knows about publishing. The same for everyone. */
 export interface Publishing {
@@ -15,6 +16,7 @@ export interface Publishing {
   builds: string;
   /** The design the site’s code has now. A release keeps the one it was made with. */
   design: Built;
+  /** The fields the site came with. What the database has for them now comes first, once it has any. */
   schema: RecordSchema;
   /** Where this server finds the destination, if not at the address people use. */
   reach?: string;
@@ -22,7 +24,9 @@ export interface Publishing {
 
 type Part = Candidate['included'][number];
 /** The part of a candidate that is stored as it is shown, and that its digest covers together with the bundle. */
-type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt' | 'note' | 'included' | 'leftOut' | 'pages'> & Required<Pick<Candidate, 'removes' | 'design'>> & Pick<Candidate, 'restores'>;
+type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt' | 'note' | 'included' | 'leftOut' | 'pages'> & Required<Pick<Candidate, 'removes' | 'design'>> & Pick<Candidate, 'restores'>
+  /** The structure it was made under, by collection. It stays here: a number that jumps tells of a field someone can’t see. */
+  & { schemas?: { [collection: string]: number } };
 interface Row { id: string; digest: string; bundle: string; content: string; baseGeneration: number; fixed: Fixed; contributors: string[] }
 interface Author { actor: string; sponsor: string | null; name: string | null; client: string | null; revision: number }
 interface Drafts { [recordId: string]: { revision: number; body: Body } }
@@ -34,14 +38,13 @@ const denied = () => new Stop({ status: 'denied' });
 /** Take `who` and `site` from the server’s own session, never from a request. */
 export function releases(host: Host, who: { actor: string; name: string }, site: string, p: Publishing) {
   const { actor } = who, at = p.destination;
-  const label = (fieldId: string) => p.schema.fields.find(f => f.id === fieldId)?.label ?? fieldId;
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. */
-  const run = <T>(work: (value: Value) => Promise<T>, turn = true) => host.transact(async value => {
+  const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true) => host.transact(async value => {
     await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true)", []);
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = $2 FOR UPDATE', [site, at]);
     await reconcile(value, turn);
-    return work(value);
+    return work(value, await structureOf(value, site, p.schema));
   });
   /** A refusal undoes whatever was written on the way to it. */
   const answered = <T>(work: Promise<T>, operationId?: string) => work.catch(async (error: unknown) => {
@@ -94,7 +97,6 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, person, act]) === 't';
   const involved = async (value: Value) => await may(value, 'prepare') || await may(value, 'approve') || await may(value, 'publish');
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
-  const linkKinds = async (value: Value) => await json<{ [fieldId: string]: string }>(value, "SELECT coalesce(json_object_agg(field, kind), '{}') FROM link_fields WHERE site = $1", [site]) ?? {};
   const linked = (kind: string, v: Json | undefined): string | null => {
     const id = kind === 'asset' ? (v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null) : v;
     return typeof id === 'string' && id ? id : null;
@@ -109,10 +111,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     };
   };
   /** What these values link to is called: as the copy or the release has it, and otherwise now. For values this person may see. */
-  async function namesOf(value: Value, parts: { fieldId: string; values: (Json | undefined)[] }[], pinned: Content['links']): Promise<Names> {
-    const kinds = await linkKinds(value), names: Names = {};
+  async function namesOf(value: Value, s: Structure, parts: { fieldId: string; values: (Json | undefined)[] }[], pinned: Content['links']): Promise<Names> {
+    const names: Names = {};
     for (const { fieldId, values } of parts) for (const v of values) {
-      const kind = kinds[fieldId], id = kind ? linked(kind, v) : null;
+      const kind = s.links[fieldId], id = kind ? linked(kind, v) : null;
       if (!id || names[fieldId]?.[id] !== undefined) continue;
       const name = pinned[fieldId]?.[id]?.label ?? await value('SELECT label FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3', [site, kind!, id]);
       if (name !== undefined) (names[fieldId] ??= {})[id] = name;
@@ -120,20 +122,20 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return names;
   }
   /** Whether one value is this person’s to see: the field, and what it links to. */
-  async function visible(value: Value): Promise<(recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean>> {
-    const fields = fieldsFor(value, 'read'), kinds = await linkKinds(value);
+  function visible(value: Value, s: Structure): (recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean> {
+    const fields = fieldsFor(value, 'read');
     return async (recordId, fieldId, v) => {
       if (!(await fields(recordId)).has(fieldId)) return false;
-      const kind = kinds[fieldId], id = kind ? linked(kind, v) : null;
+      const kind = s.links[fieldId], id = kind ? linked(kind, v) : null;
       return !id || mayUse(value, kind!, id);
     };
   }
   /** Every value in the copy, on both sides, or nothing. A reviewer never approves something with a part left out. */
-  async function sees(value: Value, included: Part[], person = actor): Promise<boolean> {
-    const fields = fieldsFor(value, 'read', person), kinds = await linkKinds(value);
+  async function sees(value: Value, s: Structure, included: Part[], person = actor): Promise<boolean> {
+    const fields = fieldsFor(value, 'read', person);
     for (const i of included) {
       if (!(await fields(i.recordId)).has(i.fieldId)) return false;
-      const kind = kinds[i.fieldId];
+      const kind = s.links[i.fieldId];
       if (kind) for (const v of [i.before, i.after]) { const id = linked(kind, v); if (id && !await mayUse(value, kind, id, person)) return false; }
     }
     return true;
@@ -146,6 +148,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return await value('SELECT releases.owns($1, $2)', [site, person]) === 't' || 'Only an owner of the site may approve their own work.';
   }
 
+  /** What each of these fields is now, for a screen that was opened before an owner added one. Only fields it is given values for. */
+  const fieldsOf = (s: Structure, parts: { fieldId: string }[]): Field[] => [...new Set(parts.map(x => x.fieldId))].flatMap(id => s.field(id) ?? []);
+  const notShown = (s: Structure, fieldId: string) => `The page design doesn’t show ${s.label(fieldId)}, so it stays in the draft.`;
+
   // ---- Comparing drafts with what is live ----
 
   const readDrafts = async (value: Value) => await json<Drafts>(value, `SELECT coalesce(json_object_agg(m.name, json_build_object('revision', d.revision, 'body', d.body)), '{}')
@@ -154,11 +160,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const authors = async (value: Value, recordId: string, fieldId: string, live: Json, upTo: number) => await json<Author[]>(value, `SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
     'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, $2, $3, $4::jsonb, $5::bigint) a`, [site, recordId, fieldId, JSON.stringify(live), String(upTo)]) ?? [];
   const nameOf = (a: Author | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
-  const titleOf = (id: string, ...bodies: (Body | undefined)[]) => bodies.map(b => b?.[p.schema.titleField]).find((t): t is string => typeof t === 'string' && t !== '') ?? id;
 
-  async function differences(value: Value, content: Content, drafts: Drafts): Promise<(Difference & { authors: Author[] })[]> {
-    const found: (Difference & { authors: Author[] })[] = [], may = await visible(value);
-    for (const [recordId, { body, revision }] of Object.entries(drafts)) for (const f of p.schema.fields) {
+  async function differences(value: Value, s: Structure, content: Content, drafts: Drafts): Promise<(Difference & { authors: Author[] })[]> {
+    const found: (Difference & { authors: Author[] })[] = [], may = visible(value, s);
+    for (const [recordId, { body, revision }] of Object.entries(drafts)) for (const f of s.schema.fields) {
       if (!Object.hasOwn(body, f.id)) continue; // Withheld. It leaves no trace here either.
       const live = content.records[recordId]?.[f.id] ?? null, draft = body[f.id]!;
       if (same(live, draft) || (live === null && draft === '') || !await may(recordId, f.id, live)) continue;
@@ -167,7 +172,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', c.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
         WHERE a.site = $1 AND a.destination = $2 AND c.fixed -> 'included' @> jsonb_build_array(jsonb_build_object('recordId', $3::text, 'fieldId', $4::text)) ORDER BY a.generation DESC LIMIT 1`, [site, at, recordId, f.id]);
       const corrected = before && before.head !== null && before.head >= (by[0]?.revision ?? 0);
-      found.push({ recordId, recordTitle: titleOf(recordId, content.records[recordId], body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
+      found.push({ recordId, recordTitle: s.title(recordId, content.records[recordId], body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
     }
     return found;
   }
@@ -175,8 +180,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   // ---- Making a fixed copy ----
 
   /** Why a value can’t go on a page, whoever wrote it. The draft may hold it: a draft can be unfinished. */
-  function unfit(fieldId: string, v: Json): string | null {
-    const f = p.schema.fields.find(x => x.id === fieldId)!;
+  function unfit(s: Structure, fieldId: string, v: Json): string | null {
+    const f = s.field(fieldId)!;
     if (v === null) return null;
     if (f.type === 'date') return isDate(v) ? null : `${f.label} isn’t a date.`;
     if (f.type === 'image') return typeof v !== 'object' || Array.isArray(v) || typeof v.asset !== 'string' || !v.asset ? `Choose a picture for ${f.label}, or take it out.`
@@ -184,32 +189,32 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return typeof v === 'string' ? null : `${f.label} isn’t text.`;
   }
   /** Whether each of these records can stand on its pages. Values that exist only in the draft are named, never added. */
-  function gaps(built: Built, records: Content['records'], touched: string[], drafts: Drafts, where: string): string[] {
+  function gaps(s: Structure, built: Built, records: Content['records'], touched: string[], drafts: Drafts, where: string): string[] {
     return touched.flatMap(id => {
-      const body = records[id]!, title = titleOf(id, body, drafts[id]?.body), out: string[] = [];
+      const body = records[id]!, title = s.title(id, body, drafts[id]?.body), out: string[] = [];
       for (const [fieldId, { required }] of Object.entries(built.design.contract.fields)) {
         const empty = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim());
         if (!required || !empty(body[fieldId])) continue;
-        out.push(empty(drafts[id]?.body[fieldId]) ? `${title} needs ${label(fieldId)} before it can go out.` : `${title} needs ${label(fieldId)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`);
+        out.push(empty(drafts[id]?.body[fieldId]) ? `${title} needs ${s.label(fieldId)} before it can go out.` : `${title} needs ${s.label(fieldId)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`);
       }
-      for (const f of p.schema.fields) {
+      for (const f of s.schema.fields) {
         if (f.type !== 'date' || !f.notBefore) continue;
         const [start, end] = [body[f.notBefore], body[f.id]];
-        if (isDate(start) && isDate(end) && end < start) out.push(`${title}: ${f.label} would be before ${label(f.notBefore)}.`);
+        if (isDate(start) && isDate(end) && end < start) out.push(`${title}: ${f.label} would be before ${s.label(f.notBefore)}.`);
       }
       return out;
     });
   }
   /** Pins what each link means now, and keeps what an earlier release already pinned. */
-  async function pin(value: Value, records: Content['records'], before: Content['links']): Promise<{ links: Content['links']; fresh: Map<string, Buffer> }> {
-    const kinds = await linkKinds(value), links: Content['links'] = {}, fresh = new Map<string, Buffer>();
-    for (const body of Object.values(records)) for (const [fieldId, kind] of Object.entries(kinds)) {
+  async function pin(value: Value, s: Structure, records: Content['records'], before: Content['links']): Promise<{ links: Content['links']; fresh: Map<string, Buffer> }> {
+    const links: Content['links'] = {}, fresh = new Map<string, Buffer>();
+    for (const body of Object.values(records)) for (const [fieldId, kind] of Object.entries(s.links)) {
       const id = linked(kind, body[fieldId]);
       if (!id || links[fieldId]?.[id]) continue;
       let pinned: Pinned | undefined = before[fieldId]?.[id];
       if (!pinned) {
         const t = await json<{ label: string; src: string | null }>(value, "SELECT json_build_object('label', label, 'src', src) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3", [site, kind, id]);
-        if (!t) throw changed(`${label(fieldId)} names something that isn’t there.`);
+        if (!t) throw changed(`${s.label(fieldId)} names something that isn’t there.`);
         pinned = { label: t.label };
         if (t.src) { const { type, bytes } = picture(t.src), file = sha256(bytes); fresh.set(file, bytes); pinned = { ...pinned, file, type }; }
       }
@@ -219,7 +224,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   }
 
   interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; heads: { [recordId: string]: number }; note: string; restores?: NonNullable<Fixed['restores']>; removing?: string[] }
-  async function keep(value: Value, m: Making): Promise<FreezeResult> {
+  async function keep(value: Value, s: Structure, m: Making): Promise<FreezeResult> {
     if (m.bundle.digest === m.live.bundle) throw changed('Nothing here differs from what is served now.');
     const { manifest } = m.bundle, destination = await place(value);
     const file = (pages: Manifest['pages'], path: string) => pages.find(x => x.path === path)?.file;
@@ -230,7 +235,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     await value('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [manifest.content, canonical(m.content)]);
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
-      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(m.restores ? { restores: m.restores } : {}) };
+      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(Object.keys(s.kinds).length ? { schemas: s.revisions() } : {}), ...(m.restores ? { restores: m.restores } : {}) };
     const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors, heads) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)), $9::jsonb) RETURNING id',
       [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)]), JSON.stringify(m.heads)]);
     await settle(value, actor, m.operationId, m.key, id!);
@@ -260,42 +265,42 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     const was = await manifestOf(value, live.bundle);
     return { live, was, content: await contentOf(value, was.content) };
   }
-  const usable = (built: Built) => { const wrong = mismatches(built.design, p.schema); if (wrong.length) throw changed(wrong.join(' ')); return built; };
+  const usable = (s: Structure, built: Built) => { const wrong = mismatches(built.design, s.schema); if (wrong.length) throw changed(wrong.join(' ')); return built; };
   const designed = (id: string) => id === p.design.id ? Promise.resolve(p.design) : loadDesign(id, p.builds);
 
   async function freeze(r: FreezeRequest): Promise<FreezeResult> {
     if (r.destinationId !== at) return { status: 'denied' };
     const key = `freeze ${sha256(canonical(r))}`;
-    return answered(run(async value => {
+    return answered(run(async (value, s) => {
       const start = await begin(value, r, key);
       if ('again' in start) return { status: 'frozen', candidateId: start.again };
       const { live, was, content } = start, { label: where } = await place(value);
       if (r.design !== undefined && r.design !== p.design.id) throw changed('The page design changed since you looked. Compare again.');
-      const built = usable(await designed(r.design ?? was.design));
+      const built = usable(s, await designed(r.design ?? was.design));
 
-      const drafts = await readDrafts(value), all = await differences(value, content, drafts);
-      const savable = fieldsFor(value, 'save'), kinds = await linkKinds(value), records = structuredClone(content.records);
+      const drafts = await readDrafts(value), all = await differences(value, s, content, drafts);
+      const savable = fieldsFor(value, 'save'), records = structuredClone(content.records);
       const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [];
       for (const c of r.changes) {
         const draft = drafts[c.recordId]?.body, id = `${c.recordId}.${c.fieldId}`;
         // One answer for a field out of sight and one that isn’t there.
-        if (!draft || !Object.hasOwn(draft, c.fieldId) || !p.schema.fields.some(f => f.id === c.fieldId)) throw denied();
-        if (seen.has(id)) throw changed(`${label(c.fieldId)} is in this request twice.`);
+        if (!draft || !Object.hasOwn(draft, c.fieldId) || !s.schema.fields.some(f => f.id === c.fieldId)) throw denied();
+        if (seen.has(id)) throw changed(`${s.label(c.fieldId)} is in this request twice.`);
         seen.add(id);
-        if (!Object.hasOwn(built.design.contract.fields, c.fieldId)) throw changed(`The page design doesn’t use ${label(c.fieldId)}.`);
-        const theirs = same(c.value, draft[c.fieldId]), kind = kinds[c.fieldId], before = content.records[c.recordId]?.[c.fieldId] ?? null;
+        if (!Object.hasOwn(built.design.contract.fields, c.fieldId)) throw changed(notShown(s, c.fieldId));
+        const theirs = same(c.value, draft[c.fieldId]), kind = s.links[c.fieldId], before = content.records[c.recordId]?.[c.fieldId] ?? null;
         // Sending a value the draft doesn’t have is writing one, so it takes the right to.
         if (!theirs && !(await savable(c.recordId)).has(c.fieldId)) throw denied();
         const target = kind ? linked(kind, c.value) : null;
         if (target && !await mayUse(value, kind!, target)) throw denied();
         const difference = all.find(d => d.recordId === c.recordId && d.fieldId === c.fieldId);
-        if (difference?.corrected && c.replaces !== difference.corrected.releaseId) throw changed(`${where} was corrected in ${difference.corrected.releaseId}, after the draft’s ${label(c.fieldId)} was written. Choose which one goes out.`);
-        const unready = unfit(c.fieldId, c.value) ?? (kind && await value('SELECT link_shaped($1, $2::jsonb)', [kind, JSON.stringify(c.value)]) !== 't' ? `${label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
-        if (unready) wrong.push(`${titleOf(c.recordId, content.records[c.recordId], draft)}: ${unready}`);
+        if (difference?.corrected && c.replaces !== difference.corrected.releaseId) throw changed(`${where} was corrected in ${difference.corrected.releaseId}, after the draft’s ${s.label(c.fieldId)} was written. Choose which one goes out.`);
+        const unready = unfit(s, c.fieldId, c.value) ?? (kind && await value('SELECT link_shaped($1, $2::jsonb)', [kind, JSON.stringify(c.value)]) !== 't' ? `${s.label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
+        if (unready) wrong.push(`${s.title(c.recordId, content.records[c.recordId], draft)}: ${unready}`);
         if (same(before, c.value)) continue;
-        records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).map(f => [f, null]));
+        records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).filter(f => s.schema.fields.some(x => x.id === f)).map(f => [f, null]));
         records[c.recordId]![c.fieldId] = c.value;
-        included.push({ recordId: c.recordId, recordTitle: titleOf(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
+        included.push({ recordId: c.recordId, recordTitle: s.title(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever had a part in exactly this value
         // before, because the draft can have gone back to what is live in between, or what is live have moved to something it once held: so counted from
         // what each earlier copy started from as well. If it was changed on the way out, only that copy knows of it.
@@ -306,13 +311,13 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
           ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i, unnest(c.contributors) who
             WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb AND (i -> 'differsFromDraft')::boolean`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
       }
-      if (!await sees(value, included)) throw denied(); // They would make a copy they can’t open.
+      if (!await sees(value, s, included)) throw denied(); // They would make a copy they can’t open.
       // A new design can need more of every page, not only of those with a change.
-      wrong.push(...gaps(built, records, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(records), drafts, where));
+      wrong.push(...gaps(s, built, records, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(records), drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
-      const { links, fresh } = await pin(value, records, content.links), next: Content = { records, links }, stored = bytesOf(value);
-      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads: headsOf(drafts), note: r.note, leftOut: left(all, included) });
+      const { links, fresh } = await pin(value, s, records, content.links), next: Content = { records, links }, stored = bytesOf(value);
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads: headsOf(drafts), note: r.note, leftOut: left(all, included) });
     }));
   }
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
@@ -328,25 +333,25 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   async function restore(r: RestoreRequest): Promise<FreezeResult> {
     if (r.destinationId !== at) return { status: 'denied' };
     const key = `restore ${sha256(canonical(r))}`;
-    return answered(run(async value => {
+    return answered(run(async (value, s) => {
       const start = await begin(value, r, key);
       if ('again' in start) return { status: 'frozen', candidateId: start.again };
       const { live, was, content } = start;
       const old = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation > 0', [site, at, r.releaseId]);
       if (!old) throw changed('That release isn’t in the history of this destination.');
-      const then = await manifestOf(value, old), built = usable(await designed(then.design));
+      const then = await manifestOf(value, old), built = usable(s, await designed(then.design));
       const next = r.part === 'all' ? await contentOf(value, then.content) : content;
-      if (r.part === 'design') { const wrong = gaps(built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
+      if (r.part === 'design') { const wrong = gaps(s, built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
       const included: Part[] = [];
-      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of p.schema.fields) {
+      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of s.schema.fields) {
         const before = content.records[recordId]?.[f.id] ?? null, after = next.records[recordId]?.[f.id] ?? null;
-        if (!same(before, after)) included.push({ recordId, recordTitle: titleOf(recordId, content.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
+        if (!same(before, after)) included.push({ recordId, recordTitle: s.title(recordId, content.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
       }
-      if (!await sees(value, included)) throw denied();
+      if (!await sees(value, s, included)) throw denied();
       const drafts = await readDrafts(value);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts), included) });
     }));
   }
 
@@ -355,14 +360,14 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const row = (value: Value, id: string) => json<Row>(value, `SELECT json_build_object('id', id, 'digest', digest, 'bundle', bundle, 'content', content, 'baseGeneration', base_generation, 'fixed', fixed, 'contributors', contributors)
     FROM releases.candidates WHERE id = $1 AND site = $2 AND destination = $3`, [id, site, at]);
   /** The approval that counts now, or why the last one doesn’t. */
-  async function approval(value: Value, c: Row): Promise<{ given: { id: string; by: string; at: string; actor: string } | null; ended?: string }> {
+  async function approval(value: Value, s: Structure, c: Row): Promise<{ given: { id: string; by: string; at: string; actor: string } | null; ended?: string }> {
     const last = await json<{ id: string; by: string; at: string; actor: string; policy: number; digest: string }>(value, `SELECT json_build_object('id', id::text, 'by', name, 'at', at, 'actor', actor, 'policy', policy, 'digest', digest)
       FROM releases.approvals WHERE candidate = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
     if (!last || last.digest !== c.digest) return { given: null };
     if (last.policy !== (await policy(value)).version) return { given: null, ended: 'The review rules changed after this was approved.' };
     // A right given back doesn’t bring back what ended with it.
     const over = await value('SELECT EXISTS (SELECT FROM releases.ended WHERE site = $1 AND destination = $2 AND actor = $3 AND at > (SELECT at FROM releases.approvals WHERE id = $4::bigint))', [site, at, last.actor, last.id]) === 't';
-    if (over || await mayApprove(value, c, last.actor) !== true || !await sees(value, c.fixed.included, last.actor)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
+    if (over || await mayApprove(value, c, last.actor) !== true || !await sees(value, s, c.fixed.included, last.actor)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
     return { given: last };
   }
   async function activated(value: Value, c: Row): Promise<Shown | null> {
@@ -370,21 +375,21 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       'check', json_strip_nulls(json_build_object('state', check_state, 'at', check_at, 'pages', check_pages))) FROM releases.activations WHERE candidate = $1 AND site = $2 AND destination = $3`, [c.id, site, at]) ?? null;
   }
   /** What would stop this copy although nothing about it changed: the site’s fields no longer fit its page design. */
-  async function blockers(c: Row): Promise<Blocker[]> {
-    return mismatches((await designed(c.fixed.design.after)).design, p.schema).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
+  async function blockers(s: Structure, c: Row): Promise<Blocker[]> {
+    return mismatches((await designed(c.fixed.design.after)).design, s.schema).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
   }
 
   async function candidate(id: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }> {
-    return run(async value => {
+    return run(async (value, s) => {
       const c = await involved(value) ? await row(value, id) : undefined;
       // One answer for a copy out of sight and one that isn’t there. The numbers would otherwise tell how many there are.
-      if (!c || !await sees(value, c.fixed.included)) return { status: 'denied' };
+      if (!c || !await sees(value, s, c.fixed.included)) return { status: 'denied' };
       const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], { records: going, links } = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
-      for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(p.schema.titleField) ? l : { ...l, recordTitle: titleOf(l.recordId, going[l.recordId]) }); }
-      const { given, ended } = await approval(value, c), live = await serving(value);
-      return { status: 'ok', candidate: { ...c.fixed, names: await namesOf(value, c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), links), id: c.id, digest: c.digest, leftOut, policyVersion: `p${(await policy(value)).version}`,
-        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(c), activation: await activated(value, c),
+      for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.schema.titleField) ? l : { ...l, recordTitle: s.title(l.recordId, going[l.recordId]) }); }
+      const { given, ended } = await approval(value, s, c), live = await serving(value), { schemas: _, ...fixed } = c.fixed;
+      return { status: 'ok', candidate: { ...fixed, fields: fieldsOf(s, [...fixed.included, ...leftOut]), names: await namesOf(value, s, c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), links), id: c.id, digest: c.digest, leftOut, policyVersion: `p${(await policy(value)).version}`,
+        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(s, c), activation: await activated(value, c),
         serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: await mayApprove(value, c), publish: await may(value, 'publish') || 'A publisher needs to do this.' } } };
     }, false);
   }
@@ -392,18 +397,18 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   async function act(what: 'approve' | 'publish', i: Intent): Promise<ActResult> {
     if (i.destinationId !== at) return { status: 'denied' };
     const key = intentKey(what, i);
-    return answered(run(async value => {
+    return answered(run(async (value, s) => {
       const c = await row(value, i.candidateId);
-      if (!c || !await may(value, what) || !await sees(value, c.fixed.included)) throw denied();
+      if (!c || !await may(value, what) || !await sees(value, s, c.fixed.included)) throw denied();
       if (await repeated(value, i.operationId, key)) return { status: 'applied' };
       const live = await serving(value), rules = await policy(value), { label: where } = c.fixed.destination;
       if (!live) throw changed(`We can’t read what ${where} serves now, so nothing was done.`);
       if (i.digest !== c.digest || i.expectedGeneration !== c.baseGeneration) throw changed('This isn’t the copy you reviewed.');
       if (i.policyVersion !== `p${rules.version}`) throw changed('The review rules changed. Look again before going on.');
       if (live.generation !== c.baseGeneration) throw changed(`${where} has moved on to ${live.releaseId}.`);
-      const blocked = await blockers(c);
+      const blocked = await blockers(s, c);
       if (blocked.length) throw changed(blocked.map(b => b.message).join(' '));
-      const { given } = await approval(value, c);
+      const { given } = await approval(value, s, c);
       if (what === 'approve') {
         if (given) throw changed('This is already approved.');
         if (await mayApprove(value, c) !== true) throw denied();
@@ -416,7 +421,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const switched = await p.delivery.activate(bundle, { expected: c.baseGeneration, bundle: c.bundle, operationId: i.operationId, actor, by: who.name, at: new Date().toISOString(),
         approved: { candidateId: c.id, digest: c.digest, approval: given.id, policy: i.policyVersion } }, async () => {
         // Only a rename comes after this. It also proves that this transaction, and with it our turn, is still ours.
-        if (!await may(value, 'publish') || !await sees(value, c.fixed.included) || !(await approval(value, c)).given) throw denied();
+        if (!await may(value, 'publish') || !await sees(value, s, c.fixed.included) || !(await approval(value, s, c)).given) throw denied();
       });
       await record(value, switched);
       return { status: 'applied' };
@@ -430,22 +435,25 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
 
     async compare({ destinationId }: { recordId: string; destinationId: string }): Promise<Comparison | null> {
       if (destinationId !== at) return null;
-      return run(async value => {
+      return run(async (value, s) => {
         if (!await involved(value)) return null;
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
         const was = await manifestOf(value, live.bundle), content = await contentOf(value, was.content), drafts = await readDrafts(value);
-        const found = (await differences(value, content, drafts)).map(({ authors: _, ...d }) => d);
-        const may = await visible(value), records: Comparison['records'] = {};
-        for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of p.schema.fields) { const v = content.records[id]?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
-        return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: found, blockers: [], records, names: await namesOf(value, found.map(d => ({ fieldId: d.fieldId, values: [d.live, d.draft] })), content.links),
+        const found = (await differences(value, s, content, drafts)).map(({ authors: _, ...d }) => d);
+        const may = visible(value, s), records: Comparison['records'] = {};
+        for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of s.schema.fields) { const v = content.records[id]?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
+        // Neither the design served now nor the site’s newest one has a place for these.
+        const designs = [await designed(was.design), p.design], unused = found.filter(d => !designs.some(b => Object.hasOwn(b.design.contract.fields, d.fieldId)));
+        return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: found, records, fields: fieldsOf(s, found),
+          blockers: unused.map(({ recordId, fieldId }) => ({ id: `unused-${recordId}.${fieldId}`, recordId, fieldId, message: notShown(s, fieldId) })), names: await namesOf(value, s, found.map(d => ({ fieldId: d.fieldId, values: [d.live, d.draft] })), content.links),
           ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }) };
       }, false);
     },
 
     /** After `not-applied` that ID is spent, so a request still on its way can’t land later. */
     async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
-      return run(async value => {
+      return run(async (value, s) => {
         const held = await busy();
         await reconcile(value, true);
         // Their own, so they may know it even after losing every right here.
@@ -464,9 +472,9 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     /** Asks the destination itself for every page, as a visitor would. It never switches anything. */
     async check({ candidateId, generation }: { candidateId: string; generation: number }): Promise<void> {
       const now = async (value: Value) => { const live = await serving(value); return live?.generation === generation && live.approved?.candidateId === candidateId ? live : null; };
-      const asked = await run(async value => {
+      const asked = await run(async (value, s) => {
         const c = await row(value, candidateId);
-        if (!c || !await involved(value) || !await sees(value, c.fixed.included) || !await now(value)) return null;
+        if (!c || !await involved(value) || !await sees(value, s, c.fixed.included) || !await now(value)) return null;
         return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url };
       }, false);
       if (!asked) return;
@@ -484,7 +492,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
 
     /** Where this person can take part in publishing, and how. */
     async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[] })[]> {
-      return run(async value => {
+      return run(async (value, s) => {
         const mine: ('prepare' | 'approve' | 'publish')[] = [];
         for (const a of ['prepare', 'approve', 'publish'] as const) if (await may(value, a)) mine.push(a);
         return mine.length ? [{ ...await place(value), may: mine }] : [];
@@ -492,23 +500,23 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     },
     /** One page of a copy or of the release it was built on: the stored public bytes, with pictures put inside, because the preview may not fetch. */
     async page(candidateId: string, side: 'before' | 'after', path: string): Promise<string | null> {
-      return run(async value => {
+      return run(async (value, s) => {
         const c = await row(value, candidateId);
-        if (!c || !await involved(value) || !await sees(value, c.fixed.included)) return null;
+        if (!c || !await involved(value) || !await sees(value, s, c.fixed.included)) return null;
         const bundle = side === 'after' ? c.bundle : await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]);
         return bundle ? shown(await bundleOf(value, bundle), path) : null;
       }, false);
     },
     /** What visitors get at one address now. */
     async servedPage(path: string): Promise<string | null> {
-      return run(async value => { const live = await serving(value); return live && shown(await bundleOf(value, live.bundle), path); }, false);
+      return run(async (value, s) => { const live = await serving(value); return live && shown(await bundleOf(value, live.bundle), path); }, false);
     },
     /** What each destination has for one exhibition, for the fields this person may read. */
     async served(recordId: string): Promise<Served[]> {
-      return run(async value => {
+      return run(async (value, s) => {
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
-        const record = (await contentOf(value, (await manifestOf(value, live.bundle)).content)).records[recordId], may = await visible(value), body: Body = {};
+        const record = (await contentOf(value, (await manifestOf(value, live.bundle)).content)).records[recordId], may = visible(value, s), body: Body = {};
         for (const [f, v] of Object.entries(record ?? {})) if (await may(recordId, f, v)) body[f] = v;
         if (!Object.keys(body).length) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
@@ -517,21 +525,21 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     },
     async waiting(destinationId: string): Promise<WaitingCopy[] | null> {
       if (destinationId !== at) return null;
-      return run(async value => {
+      return run(async (value, s) => {
         if (!await involved(value)) return null;
         const live = await serving(value), list: WaitingCopy[] = [];
         const ids = live && await json<string[]>(value, `SELECT coalesce(json_agg(id ORDER BY n DESC), '[]') FROM (SELECT id, n FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint
           AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 50) c`, [site, at, String(live.generation)]);
         for (const id of ids ?? []) {
           const c = (await row(value, id))!;
-          if (await sees(value, c.fixed.included)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, c)).given });
+          if (await sees(value, s, c.fixed.included)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, s, c)).given });
         }
         return list;
       }, false);
     },
     async releases(destinationId: string): Promise<PastRelease[] | null> {
       if (destinationId !== at) return null;
-      return run(async value => {
+      return run(async (value, s) => {
         if (!await involved(value)) return null;
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
@@ -541,7 +549,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         const list: PastRelease[] = [];
         for (const { bundle, candidate: id, ...r } of past) {
           const m = await manifestOf(value, bundle), c = id ? await row(value, id) : undefined;
-          list.push({ ...r, current: r.generation === live.generation, otherDesign: m.design !== was.design, note: c && await sees(value, c.fixed.included) ? c.fixed.note : '',
+          list.push({ ...r, current: r.generation === live.generation, otherDesign: m.design !== was.design, note: c && await sees(value, s, c.fixed.included) ? c.fixed.note : '',
             removes: was.pages.filter(x => !m.pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label })) });
         }
         return list;

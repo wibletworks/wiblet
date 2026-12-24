@@ -83,6 +83,12 @@ export function withChoices(schema: RecordSchema, lists: ChoiceState): RecordSch
   }) };
 }
 
+/** The schema with these fields as they are now, and at its end any it lacked. Its own lists stay: a field comes without one. */
+export function withFields(schema: RecordSchema, given: Field[] = []): RecordSchema {
+  const now = (f: Field): Field => { const g = given.find(x => x.id === f.id); return !g ? f : 'options' in f && 'options' in g ? { ...g, options: f.options } as Field : g; };
+  return { ...schema, fields: [...schema.fields.map(now), ...given.filter(g => !schema.fields.some(f => f.id === g.id))] };
+}
+
 /** The schema with the names a comparison or a fixed copy came with, before any of its own. */
 export function withNames(schema: RecordSchema, names: { [fieldId: string]: { [id: string]: string } } | undefined): RecordSchema {
   return !names ? schema : { ...schema, fields: schema.fields.map(f => {

@@ -1,4 +1,4 @@
-import type { Body, Json, PageLink } from './contracts.ts';
+import type { Body, Field, Json, PageLink } from './contracts.ts';
 
 export interface Destination { id: string; label: string; url: string }
 /** `generation` rises on every switch, including a return to an earlier release, which gets a new `releaseId` too. Generation 0 is an empty site. */
@@ -28,6 +28,8 @@ export interface Comparison {
   blockers: Blocker[];
   /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
   records: { [recordId: string]: Body };
+  /** What each field listed above is now, by its own ID. An owner can add one while a screen is open, so these come before the schema the screen has. */
+  fields?: Field[];
   names?: Names;
   /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
   design?: { live: string; next: string };
@@ -74,6 +76,8 @@ export interface Candidate {
   preparedAt: string;
   note: string;
   included: { recordId: string; recordTitle: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
+  /** As in a comparison. */
+  fields?: Field[];
   names?: Names;
   /** Draft changes that are not in this copy, as they stood when it was made. */
   leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];

@@ -101,6 +101,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
+**The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so it stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see.
+
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
 ### Who may do what
@@ -182,7 +184,7 @@ Repeating it with the other argument switches between the two, which ends earlie
 node --test --test-concurrency=1 apps/server/test/release*.test.ts
 ```
 
-These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
+These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. `release-world.ts` is a site whose fields are fixed in code. `linked-world.ts` is [Quarry Steps](../../projects/quarry-steps/README.md) as an import leaves it, whose owner can change its structure. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
 
 ### The journey in a browser
 
