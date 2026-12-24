@@ -208,7 +208,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.template), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, changes, place }} compared={answer} late={waited} owns={structure.mayChange} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
+  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, places, place, stage }} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={waited} owns={structure.mayChange} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** For whoever has a field that holds one. */
   const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
@@ -293,8 +293,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const served = place && paged ? servedNow : [];
   const prepares = mayPrepare(place), [answer, setAnswer] = useState<Answered>();
   /** For whoever sends changes, and beside each page and menu for whoever else takes part in publishing. */
-  const heard = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`, setAnswer), compared = heard && places?.some(p => p.id === heard.of) ? heard : undefined, several = !!places && places.length > 1;
-  /** With several stages, the one that the count and every list are about. */
+  const heard = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`, setAnswer), compared = heard && places?.some(p => p.id === heard.of) ? heard : undefined, several = !!places && (places.length > 1 || !!places[0]?.private);
+  /** With several stages, or only a private one, which has no visitors: the one that the count and every list are about. */
   const stage = several ? compared?.label ?? place?.label : undefined, changes = useMemo(() => compared && (several ? onStage(compared, [MENU.items, ...kinds.map(k => k.schema.titleField)]) : compared.changes), [compared, several, kinds]), [waited, setWaited] = useState(false);
   useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
   useEffect(() => {

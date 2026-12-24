@@ -44,8 +44,8 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
 export type Changes = ReadonlyMap<string, 'new' | 'changed'>;
 /** What `useChanges` last heard, and which place that was about. It stays while the answer for another place is on its way, so whoever shows it names the place from here. */
 export interface Compared { of: string; label: string; changes: Changes; records: { [recordId: string]: Body } }
-/** The rest of what a comparison said: whether the last one didn’t come, whether a newer page design waits, and which release was served. After one that didn’t come, the last two stand. */
-export interface Answered { lost: boolean; design: boolean; serving?: number | undefined }
+/** The rest of what a comparison with `of` said: whether the last one didn’t come, whether a newer page design waits, and which release was served. After one that didn’t come, the last two stand. */
+export interface Answered { of: string; lost: boolean; design: boolean; serving?: number | undefined }
 /** With several stages it also counts as new if the stage has nothing of it. Then what it goes by there, one of `heads`, is empty. A page goes by its address instead. */
 export const onStage = ({ changes, records }: Compared, heads: string[]): Changes => new Map([...changes].map(([id, state]) => {
   const live = records[id] ?? {}, blank = (f: string) => Object.hasOwn(live, f) && (live[f] === null || live[f] === '' || Array.isArray(live[f]) && !live[f].length);
@@ -64,7 +64,7 @@ export function useChanges(releases: Releases, destinationId: string | null, whe
       asking = true;
       const said = await releases.compare({ destinationId }).catch(() => undefined);
       asking = false;
-      if (here) tell?.(was => said === undefined ? { lost: true, design: !!was?.design, serving: was?.serving } : { lost: false, design: !!said?.design, serving: said?.serving.generation });
+      if (here) tell?.(was => said === undefined ? { design: false, ...(was?.of === destinationId ? was : {}), of: destinationId, lost: true } : { of: destinationId, lost: false, design: !!said?.design, serving: said?.serving.generation });
       if (here && said !== undefined) setChanged(said ? { of: destinationId, label: said.destination.label, changes: new Map(said.differences.map(({ recordId: id }) => [id, standing(said.records[id])])), records: said.records } : undefined); // Without an answer the last one stands.
       if (missed) { missed = false; look.current(); } // Something happened while that was being compared.
     };

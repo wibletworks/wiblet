@@ -306,7 +306,7 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Menus says what is i
 });
 
 /** Three stages: nothing is on Development yet, and Production has one page at another address. */
-const three = () => { const production = { label: 'Production', published: structuredClone(quarry.published) }; production.published.about!.page_path = '/old-quarry'; quarry.stages = { dev: { label: 'Development', published: {} }, production }; };
+const three = () => { const production = { label: 'Production', published: structuredClone(quarry.published) }; production.published.about!.page_path = '/old-quarry'; quarry.stages = { dev: { label: 'Development', private: true, published: {} }, production }; };
 for (const size of [WIDE, PHONE, SMALL]) test(`at ${size.width}px, with several stages every list says which one it is about, and nothing moves when that is known`, async () => {
   three(); body('visit').hours = 'Later than before';
   const { page, row, go, close } = await open('#/changes', size), yet = page.getByText('Not on Development yet', { exact: true }), foot = (words: string) => page.locator('footer').getByText(words, { exact: true }).waitFor(), list = (words: string) => page.getByRole('list', { name: words, exact: true }).waitFor();
@@ -326,6 +326,27 @@ for (const size of [WIDE, PHONE, SMALL]) test(`at ${size.width}px, with several 
   await go('#/changes'); await choose('Test site'); await go('#/pages'); await list('On the site 3, compared with Test site');
   assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | On Test site | Front page', 'About the quarry | /about | On Test site | Words', 'Visit | /visit | Changed | Visit']);
   await go('#/exhibitions'); await foot('3 exhibitions, compared with Test site'); assert.equal(await page.locator('.wb-entries .wb-word').count(), 0, 'as with one stage, only what differs is marked');
+  await close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, with several stages Home is about the one that changes go to, and has the copies of each`, async () => {
+  three(); body('visit').hours = 'Later than before';
+  quarry.waiting = [{ candidateId: 't-2' }, { candidateId: 'p-1', on: 'production' }].map(c => ({ ...c, preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false, mayApprove: true }));
+  const { page, go, close } = await open('#/home', size), opens = (name: string) => page.getByRole('link', { name: `Open ${name}`, exact: true });
+  await page.getByText('1 thing isn’t on Test site yet').waitFor(); await page.getByRole('heading', { name: 'Ready for Test site' }).waitFor(); await page.getByText('What visitors see on Test site').waitFor();
+  assert.deepEqual(await rows(page, 'Needs you'), ['Copy t-2 waits for your approval | Kit Example made it for Test site, with 2 changes. | Waiting', 'Copy p-1 waits for your approval | Kit Example made it for Production, with 2 changes. | Waiting']);
+  await go('#/in/pages/visit'); await page.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await go('#/changes'); await page.getByRole('group', { name: 'Where the changes go' }).getByRole('button', { name: 'Development', exact: true }).click(); await go('#/home');
+  await page.getByRole('heading', { name: 'Ready for Development' }).waitFor(); if (size === WIDE) for (const width of [900, 320]) { await page.setViewportSize({ width, height: 800 }); assert.ok(await page.locator('.wb-out figcaption').evaluate((e: any) => e.getBoundingClientRect().height < 30 && e.scrollWidth <= e.clientWidth), `one line at ${width}px`); } await page.setViewportSize(size); await page.getByText('The front page on Development').waitFor(); assert.equal(await opens('Development').getAttribute('href'), '/open/dev', 'only this server lets someone in there');
+  await page.getByText(/things aren’t on Development yet/).waitFor(); await page.waitForFunction(() => /Not on Development yet/.test(document.querySelector('.wb-home')!.textContent!)); assert.deepEqual(await rows(page, 'Where you left off'), ['Visit | Page | Not on Development yet']);
+  assert.equal(await page.locator('.wb-home .wb-slot').evaluateAll((all: any[]) => all.every(e => e.scrollWidth <= e.clientWidth)), true); await shot(page, `home-stages${size === PHONE ? '-phone' : ''}`);
+  await close();
+});
+
+test('a stage that says nothing hides no copies of another, and a private one is named also for someone who has only that', async () => {
+  three(); quarry.silent = 'production'; quarry.waiting = [{ candidateId: 't-2', preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false, mayApprove: true }];
+  const some = await open('#/home'); await some.page.getByText('Copy t-2 waits for your approval').waitFor(); await some.page.getByText('Can’t tell all that needs you now.').waitFor(); await some.close();
+  quarry.only = 'dev'; const { page, close } = await open('#/home');
+  await page.getByRole('heading', { name: 'Ready for Development' }).waitFor(); await page.getByText('The front page on Development').waitFor(); await page.getByText('Nothing needs you now.').waitFor(); assert.doesNotMatch(await page.locator('main').innerText(), /visitors|published/i);
   await close();
 });
 

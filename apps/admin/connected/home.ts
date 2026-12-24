@@ -8,15 +8,17 @@ import type { Place } from './release-connection.ts';
 /** One thing that waits for this person, with the place where it is put right. */
 export interface Need { title: string; detail: string; href: string; icon: IconName; tone: 'stop' | 'draft'; /** What kind of thing it is, in a few words. */ status: 'Stops publishing' | 'Waiting' | 'To begin' }
 
+/** A copy, with the place that it is for. */
+export type Copy = WaitingCopy & { place: Place };
 /** What waits for this person: copies first, because others wait for those, and then what can’t go out as it is. `all` is null while the template stops. */
-export function needsOf({ all, content, collections, copies, place, owns, address }: {
+export function needsOf({ all, content, collections, copies, several, owns, address }: {
   all: Everything | null; content: { entries: { [id: string]: { collection: string; body: Body } } }; collections: Collection[];
-  copies: WaitingCopy[]; place: Place | null; /** Site details and the design are changed by owners only. */ owns: boolean; address(id: string): string;
+  copies: Copy[]; /** They take part in several places, so each copy says which it is for. */ several: boolean; /** Site details and the design are changed by owners only. */ owns: boolean; address(id: string): string;
 }): Need[] {
   const named = { entries: content.entries, collections }, edits = collections.some(c => c.mayAdd), name = (id: string) => titleOf(named, id);
-  const waits = !place ? [] : copies.flatMap((c): Need[] => {
-    const by = `${c.preparedBy} made it, with ${c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, href = `#/releases/${c.candidateId}`;
-    return c.approved ? place.may.includes('publish') ? [{ title: `Copy ${c.candidateId} can be published`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : []
+  const waits = copies.flatMap((c): Need[] => {
+    const by = `${c.preparedBy} made it${several ? ` for ${c.place.label}` : ''}, with ${c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, href = `#/releases/${c.candidateId}`;
+    return c.approved ? c.place.may.includes('publish') ? [{ title: `Copy ${c.candidateId} can be published`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : []
       // Whoever worked on it may have to leave it to someone else. The server knows.
       : c.mayApprove ? [{ title: `Copy ${c.candidateId} waits for your approval`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : [];
   });

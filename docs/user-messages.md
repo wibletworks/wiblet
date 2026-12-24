@@ -44,9 +44,9 @@ One word beside the title says how the draft stands. Anything about one field is
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **… things aren’t on … yet, or have changed since** | What visitors don’t have, as far as you can see | Choose **Review and publish**, or **Review changes** if someone else approves |
-| **… has everything** | Visitors have all that is in the draft, as far as you can see | Nothing |
-| **The site’s code has a newer page design** | A developer brought one, and visitors still have the one before | Choose **Review and publish**, and tick **Use the new page design** |
+| **… things aren’t on … yet, or have changed since** | What the site, or the stage that is named, doesn’t have, as far as you can see | Choose **Review and publish**, or **Review changes** if someone else approves |
+| **… has everything** | Your changes are all there, as far as you can see. With [several stages](user-guide.md#several-stages), it is about the one named, and the others may not have them | Nothing |
+| **The site’s code has a newer page design** | A developer brought one, and the site still has the one before | Choose **Review and publish**, and tick **Use the new page design** |
 | **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
 | **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
 | **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, or a picture has no words for people who can’t see it. It can’t go out like that | Open it and put it right |
