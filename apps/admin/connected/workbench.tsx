@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Said, Shell, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
@@ -127,15 +127,16 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
     setBusy(false);
     setProblem(said === 'refused' ? 'That email and password don’t match an account.'
       : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
-        : person === null ? 'You signed in, but this browser didn’t keep it. Allow cookies for this address, then try again.'
+        : person === null ? 'This browser didn’t keep your sign-in. Allow cookies for this address, then try again.'
           : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
   };
-  return <Door title="Sign in to Wiblet"><p role="alert">{problem}</p>
+  return <Door title="Sign in to Wiblet" foot={what}>
     <form method="post" onSubmit={e => void submit(e)}>
       <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-    </form>{what && <p>{what}</p>}</Door>;
+      <Said>{problem}</Said>
+      <button className="wb-button" data-main aria-disabled={busy}><Words of={['Sign in', 'Signing in…']} show={busy ? 1 : 0} /></button>
+    </form></Door>;
 }
 
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */

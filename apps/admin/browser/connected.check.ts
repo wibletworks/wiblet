@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import { assets, served } from '../example/fixture.ts';
 import type { Choice } from '../src/index.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
+import { moved } from './still.ts';
 
 /**
  * TRANSPORT DOUBLE. These checks cover the entry, its requests and what it clears. Sign-in, sessions and storage here are
@@ -233,6 +234,14 @@ test('sign-in and the workbench fit a phone', async () => {
   assert.equal(await fits(), true);
   await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
   await context.close();
+});
+
+test('nothing moves when a sign-in is refused', async () => {
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { page, context } = await arrive({ viewport: size }); await door(page);
+    assert.deepEqual(await moved(page, async () => { await enter(page, 'jo@example.test', 'wrong'); await page.getByText('That email and password don’t match an account').waitFor(); }), [], 'a refused sign-in');
+    await context.close();
+  }
 });
 
 test('an exhibition with nothing in it yet can be filled in', async () => {
