@@ -60,7 +60,8 @@ test('an empty installation is claimed with a code from this computer, and is st
   await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
   await page.getByText('pnpm wiblet claim', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).count(), 0);
-  const code = /^\S+/.exec(await wiblet('claim'))![0];
+  const told = await wiblet('claim'), code = /^\S+/.exec(told)![0], [which] = /installation [0-9a-f]{8}/.exec(told)!;
+  await page.getByText(which, { exact: true }).waitFor(); // The page and the terminal name the same one.
   await type(page, 'Code', 'AAAA-AAAA-AAAA'); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByText('That code isn’t right, or it has ended.').waitFor();
@@ -73,6 +74,7 @@ test('an empty installation is claimed with a code from this computer, and is st
   // Everyone else now gets sign-in, and no second code exists.
   const other = await visit(390, 844);
   await other.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
+  await other.getByText(`This is ${which}, which has an owner.`).waitFor();
   await other.context().close();
   await assert.rejects(wiblet('claim'), /has an owner already/);
   assert.ok(!printed.join('').includes(code) && !printed.join('').includes(ada.password));

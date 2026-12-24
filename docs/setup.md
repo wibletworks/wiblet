@@ -34,7 +34,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated**, another program has 4320, or 4322, where the test site is. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -49,7 +49,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ## Claim it
 
-1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`.
+1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
 
@@ -57,12 +57,31 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 | It says | Do this |
 | --- | --- |
-| **That code isn’t right, or it has ended** | Check it. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
+| **Sign in to Wiblet**, and an email and password, though you haven’t claimed it | [Another Wiblet has this address](#if-another-page-answers) |
+| **That code isn’t right, or it has ended** | Check it, and that the page and the command name the same installation. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
 | **This installation has an owner now** | Someone claimed it. If that’s you, sign in. Claiming never opens again |
 | **The server didn’t give a clear answer** | Try again. If the first try worked, you are asked to sign in |
 | `This installation has an owner already` | The same, from the command |
 | `This installation’s database is missing or empty` | Its Docker volume has gone. Put it back. Wiblet won’t start an empty one in its place |
 | `This database belongs to another installation` | The private files and the volume are from different copies. Bring back the pair |
+
+### If another page answers
+
+Two copies of Wiblet can run on one computer, and one port leads to only one of them. Each says which it is. `wiblet claim` ends with **installation 3f9a2c1d**, or whatever yours is called, and the page to claim it or sign in has the same name. The [local example](../apps/server/README.md#run-it) says that it is the example.
+
+Docker can’t tell you this. `docker compose ps` says **healthy** when Wiblet answers inside its container, and nothing in there can see where your computer’s port leads. Ask from the computer itself, in a terminal:
+
+```sh
+curl http://127.0.0.1:4320/api/setup
+```
+
+| It answers | Do this |
+| --- | --- |
+| `"installation":"3f9a2c1d"`, the name `wiblet claim` gave | This is the right one. Reload the page |
+| Another name, `{"error":"not-found"}` or anything else | Another program has the port. Stop it, then do what the next row says. Or leave it and [use another port](#start-it-with-docker) |
+| `Connection refused`, while Docker says it is healthy | Docker never got the port, or lost it. Run `docker compose up -d --force-recreate --no-deps wiblet` |
+
+Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
 **There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 

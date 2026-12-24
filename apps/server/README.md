@@ -147,7 +147,7 @@ Only an installation answers these. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
+| `GET /api/setup` | `{claimed: true, installation}`, or `{claimed: false, command, installation}` with what the operator types to get a code. `installation` is the first eight characters of its ID, for [telling two apart](../../docs/setup.md#if-another-page-answers). Nothing is allowed because of it. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
 | `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
 

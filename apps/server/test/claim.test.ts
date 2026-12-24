@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { draftsPool, identityPool, setUp } from '../src/database.ts';
-import { establish, freshInstallation, newClaimCode, type Installation } from '../src/installation.ts';
+import { establish, freshInstallation, nameOf, newClaimCode, type Installation } from '../src/installation.ts';
 import { freePort } from '../src/local.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
@@ -21,7 +21,8 @@ const people = async () => (await on.admin.query('SELECT count(*)::int AS n FROM
 const said = (r: { status: number; json: any }) => [r.status, r.json.error ?? r.json.status];
 
 test('a new installation has nobody and nothing in it, and says how to claim it', async () => {
-  assert.deepEqual((await on.http('GET', '/api/setup')).json, { claimed: false, command: 'pnpm wiblet claim' });
+  assert.deepEqual((await on.http('GET', '/api/setup')).json, { claimed: false, command: 'pnpm wiblet claim', installation: nameOf(state) });
+  assert.ok(nameOf(state).length === 8 && state.id.startsWith(nameOf(state)));
   for (const table of ['identity."user"', 'drafts.drafts', 'drafts.site_owners', 'drafts.link_targets', 'installation.claim_code']) {
     assert.equal((await on.admin.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n, 0, table);
   }
@@ -111,7 +112,7 @@ test('two claims at once make one owner, the code is spent, and it stays closed 
   await on.stop();
   state = { ...state, established: true };
   on = await run(state, entry);
-  assert.deepEqual((await on.http('GET', '/api/setup')).json, { claimed: true });
+  assert.deepEqual((await on.http('GET', '/api/setup')).json, { claimed: true, installation: nameOf(state) }, 'still says which one it is');
   assert.deepEqual(said(await claim(code)), [409, 'closed']);
   assert.ok(await on.signIn(winner));
   assert.ok(!printed.join('\n').includes(ada.password) && !printed.join('\n').includes(code), 'neither is logged');

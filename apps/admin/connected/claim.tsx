@@ -10,8 +10,8 @@ const wrong = {
   unknown: 'The server didn’t give a clear answer, so this may be claimed already. Try again. If it was, you’ll be asked to sign in.',
 };
 
-/** Before an installation has an owner. `command` prints the code on the computer it runs on. */
-export function Claim({ command, onIn, onClosed }: { command: string; onIn(person: Person): void; onClosed(note: string): void }) {
+/** Before an installation has an owner. `command` prints the code on the computer it runs on, and `installation` is what it says the code is for. */
+export function Claim({ command, installation, onIn, onClosed }: { command: string; installation: string | undefined; onIn(person: Person): void; onClosed(note: string): void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -30,7 +30,7 @@ export function Claim({ command, onIn, onClosed }: { command: string; onIn(perso
   return <Door title="Claim this installation">
     <p>Nobody owns this copy of Wiblet yet. On the computer it runs on, open a terminal in Wiblet’s folder and run:</p>
     <pre><code>{command}</code></pre>
-    <p>It prints a code that works once, for 15 minutes.</p>
+    <p>It prints a code that works once, for 15 minutes.{installation && <> The code has to be for this one, which is <strong>installation {installation}</strong>.</>}</p>
     <p role="alert">{problem}</p>
     <form method="post" onSubmit={e => void submit(e)}>
       <label>Code<input name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} required autoFocus /></label>

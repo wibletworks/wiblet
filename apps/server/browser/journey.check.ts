@@ -255,7 +255,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   assert.deepEqual(await refused(hidden), await refused(`never-${stamp}`));
 
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor(); await page.getByText('This is the local example, with invented people and content. It can’t be claimed.').waitFor();
   assert.deepEqual([(await stored(page, low.id)).status, (await stored(page, high.id)).status], [401, 401]);
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   assert.equal((await stored(phone, low.id)).status, 200, 'signing out ends this session, not the other one');

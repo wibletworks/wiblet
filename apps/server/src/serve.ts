@@ -27,6 +27,8 @@ export interface ServerSettings {
   listen?: string;
   /** The port people use, where a container's own is published under another number. */
   publicPort?: number;
+  /** What this installation is called on the pages for someone who isn’t in yet, and by `wiblet claim`. */
+  installation?: string;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
@@ -95,7 +97,7 @@ export async function serve(settings: ServerSettings) {
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
     if (!settings.site) switch (route) {
-      case 'GET /api/setup': return reply(await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` });
+      case 'GET /api/setup': return reply({ ...await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` }, installation: settings.installation });
       case 'POST /api/claim': {
         jsonOnly(req);
         const said = await claim(accounts, settings.secret, parse(await body(req)));

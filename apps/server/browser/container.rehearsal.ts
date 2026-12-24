@@ -52,6 +52,9 @@ test('one command starts it offline, and only this computer can reach it', { tim
   // Straight after, as someone pasting the guide's lines does, while the server is still setting up its database.
   for (const claim of await Promise.all([main.wiblet('claim'), main.wiblet('claim')])) assert.equal(claim.code, 0, claim.text);
   await main.healthy();
+  // What docs/setup.md has someone compare when another program may have the port: asked from this computer, not from inside.
+  const [, which] = /installation ([0-9a-f]{8})/.exec((await main.wiblet('claim')).text)!;
+  assert.equal((await (await fetch(new URL('/api/setup', main.url))).json() as { installation: string }).installation, which);
   const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
   console.log(ps);
   assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /site\s+running\s+127\.0\.0\.1:\d+->4322\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
@@ -89,7 +92,8 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   page.setDefaultTimeout(15_000);
   await page.goto(main.url);
   await page.getByText('docker compose exec wiblet wiblet claim', { exact: true }).waitFor();
-  const code = /^\S+/.exec((await main.wiblet('claim')).text)![0];
+  const claiming = (await main.wiblet('claim')).text, code = /^\S+/.exec(claiming)![0];
+  await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
   await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();

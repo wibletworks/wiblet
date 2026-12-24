@@ -14,6 +14,8 @@ export interface Installation {
   secret: string;
   database: DatabaseSettings;
 }
+/** What a person compares to know which installation answered. Nothing is allowed because of it, so it isn’t a secret. */
+export const nameOf = ({ id }: Pick<Installation, 'id'>) => id.slice(0, 8);
 /** Something the operator can act on. Only these are printed whole. */
 export class Stop extends Error {}
 

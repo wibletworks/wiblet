@@ -26,7 +26,8 @@ export interface Project {
 }
 /** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, and its fields. */
 export interface Screen { label: string; href: string; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
-interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership> }
+/** `what` says which Wiblet this is, for someone who isn’t in yet. Two can run on one computer. */
+interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership>; what?: string }
 export interface Inside { person: Person; link: Connection; onSignOut(): void }
 
 /** What an older server’s single draft is called here. */
@@ -61,15 +62,18 @@ const previewOf = (project: Project, schema: RecordSchema, id: string, lists: Ch
 type Where =
   | { at: 'checking' | 'unreachable' | 'leaving' }
   | { at: 'out' | 'stuck'; note: string }
-  | { at: 'unclaimed'; command: string }
+  | { at: 'unclaimed'; command: string; installation: string | undefined }
   | { at: 'in'; person: Person; link: Connection };
 
 const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t saved were removed from this browser.'
   : left === 'failed' ? ' This browser didn’t let us remove its copy of your unsaved changes. Close this tab and clear its site data.' : '';
 
 /** `inside` is what a signed-in person gets. `ownership` is for a server that can be without an owner. */
-function App({ inside, ownership }: Entrance) {
+function App({ inside, ownership, what: given = '' }: Entrance) {
   const [where, setWhere] = useState<Where>({ at: 'checking' });
+  const [what, setWhat] = useState(given);
+  // Someone who was signed in when this opened hasn’t needed it before. Without an answer they can still sign in.
+  useEffect(() => { if (where.at === 'out' && !what) ownership?.().then(o => { if (o.claimed && o.installation) setWhat(`This is installation ${o.installation}, which has an owner.`); }, () => {}); }, [where.at, what]);
 
   const enter = (person: Person) => {
     const link = connect({ person, onEnd: (why, left) => setWhere({ at: 'out',
@@ -82,7 +86,7 @@ function App({ inside, ownership }: Entrance) {
       const person = await whoIsHere();
       if (person) return enter(person);
       const note = lost(forget(sessionStorage)).trim(), owned = await ownership?.();
-      setWhere(owned && !owned.claimed ? { at: 'unclaimed', command: owned.command } : { at: 'out', note });
+      setWhere(owned && !owned.claimed ? { at: 'unclaimed', command: owned.command, installation: owned.installation } : { at: 'out', note });
     } catch { setWhere({ at: 'unreachable' }); }
   };
   const leave = async (note: string) => {
@@ -96,8 +100,8 @@ function App({ inside, ownership }: Entrance) {
       const left = where.link.leave();
       void leave(left === 'failed' ? lost(left).trim() : '');
     } })}</Fragment>;
-    case 'unclaimed': return <Claim command={where.command} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
-    case 'out': return <SignIn note={where.note} onIn={enter} />;
+    case 'unclaimed': return <Claim command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
+    case 'out': return <SignIn note={where.note} what={what} onIn={enter} />;
     case 'stuck': return <Door title="You may still be signed in"><p role="alert">The server didn’t confirm that you signed out. The draft is gone from this screen, but someone using this browser could open it again. {where.note}</p>
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void leave(where.note)}>Try signing out again</button></Door>;
     case 'unreachable': return <Door title="Can’t reach Wiblet"><p role="alert">The server didn’t answer, so we don’t know if you’re signed in.</p>
@@ -106,7 +110,7 @@ function App({ inside, ownership }: Entrance) {
   }
 }
 
-function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
+function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person: Person): void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(note);
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -129,7 +133,7 @@ function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
       <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
       <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-    </form></Door>;
+    </form>{what && <p>{what}</p>}</Door>;
 }
 
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */

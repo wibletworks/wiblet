@@ -41,12 +41,14 @@ export async function signIn(email: string, password: string, send: Send = web):
   } catch { return 'unknown'; }
 }
 
-export type Ownership = { claimed: true } | { claimed: false; /** Prints a code, on the computer Wiblet runs on. */ command: string };
+/** `installation` is its name, to compare with what the operator’s command says. */
+export type Ownership = ({ claimed: true } | { claimed: false; /** Prints a code, on the computer Wiblet runs on. */ command: string }) & { installation?: string };
 /** Whether an installation has an owner. Rejects when we can’t tell. */
 export async function ownership(send: Send = web): Promise<Ownership> {
   const r = await send('/api/setup', options()), said: unknown = r.ok ? await r.json() : null;
-  if (plain(said) && said.claimed === true) return { claimed: true };
-  if (plain(said) && said.claimed === false && typeof said.command === 'string') return { claimed: false, command: said.command };
+  const which = plain(said) && typeof said.installation === 'string' ? { installation: said.installation } : {};
+  if (plain(said) && said.claimed === true) return { claimed: true, ...which };
+  if (plain(said) && said.claimed === false && typeof said.command === 'string') return { claimed: false, command: said.command, ...which };
   throw new Error(`Setup answered ${r.status}`);
 }
 export type Claimed = 'claimed' | 'closed' | 'code' | 'name' | 'email' | 'password' | 'unknown';
