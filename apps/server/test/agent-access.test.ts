@@ -105,6 +105,20 @@ test('only a signed-in owner issues, from this site’s own page', async () => {
   assert.deepEqual(await list(other), []);
 });
 
+test('one request lets in one agent, however often it is sent', async () => {
+  const before = (await list(owner)).length, body = wish({ operationId: 'issue-1' });
+  const both = await Promise.all([issue(owner, body), issue(owner, body)]); // As a browser does when a connection drops.
+  assert.deepEqual(both.map(r => r.status).sort(), [201, 409]);
+  const again = await issue(owner, body);
+  assert.deepEqual([again.status, again.json], [409, { error: 'repeated' }], 'its token can’t be shown again');
+  assert.equal((await list(owner)).length, before + 1);
+  // A refused one made nothing, so it can be corrected under the same ID. Someone else's ID is their own.
+  assert.equal((await issue(owner, wish({ operationId: 'issue-2', fields: ['nothing'] }))).status, 403);
+  assert.equal((await issue(owner, wish({ operationId: 'issue-2' }))).status, 201);
+  assert.equal((await issue(other, body)).status, 403);
+  for (const operationId of ['', 7, null, 'a\0b', 'x'.repeat(201)]) assert.equal((await issue(owner, wish({ operationId }))).status, 422, JSON.stringify(operationId));
+});
+
 test('an agent sets a field it was lent, as itself, and a lost reply can be repeated', async () => {
   const { id, token } = await agent({ fields: ['title', 'artist'], links: { artist: ['sam-ray'] } }), base = await head();
   const first = await set(token, title('a', base, 'From an agent'));

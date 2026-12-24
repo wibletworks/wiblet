@@ -103,6 +103,24 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents TO wiblet_drafts;
+-- Which requests let an agent in. A browser may send one twice by itself, and each would make an agent.
+CREATE TABLE IF NOT EXISTS drafts.issue_requests (
+  site text NOT NULL,
+  actor text NOT NULL,
+  operation text NOT NULL,
+  agent text NOT NULL REFERENCES drafts.delegations(actor),
+  PRIMARY KEY (site, actor, operation)
+);
+-- False if this person's request already let one in. Then the caller must undo what it just did. It waits
+-- for the same request already under way.
+CREATE OR REPLACE FUNCTION drafts.claim_issue(place text, who text, attempt text, agent text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+BEGIN
+  INSERT INTO drafts.issue_requests VALUES (place, who, attempt, agent) ON CONFLICT DO NOTHING;
+  RETURN FOUND;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue TO wiblet_drafts;
 GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;

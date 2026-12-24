@@ -138,7 +138,7 @@ export async function serve(settings: ServerSettings) {
       const { agents } = await signedIn(req);
       jsonOnly(req);
       const made = await agents.issue(parse(await body(req)));
-      if (typeof made === 'string') throw new Refused(made === 'denied' ? 403 : 422, made);
+      if (typeof made === 'string') throw new Refused({ denied: 403, invalid: 422, repeated: 409 }[made], made);
       return reply(made, 201);
     }
     const ending = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/end$/.exec(path);

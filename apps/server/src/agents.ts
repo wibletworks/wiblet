@@ -22,10 +22,11 @@ export function agentAccess(host: Host, person: string, site: string) {
   return {
     list: () => host.transact(async value => JSON.parse((await value('SELECT lent_agents($1, $2)', [site, person]))!) as { owner: boolean; agents: unknown[] }),
     /** The token is in this answer and nowhere else. */
-    async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid'> {
-      const { client, draftId, fields, links = {}, hours = 24, ...more } = Object(asked) as { [name: string]: unknown };
+    async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid' | 'repeated'> {
+      const { client, draftId, fields, links = {}, hours = 24, operationId, ...more } = Object(asked) as { [name: string]: unknown };
       // One line that can be seen, and nothing hidden in it.
       if (Object.keys(more).length || typeof client !== 'string' || !/^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u.test(client) || !/[\p{L}\p{N}]/u.test(client)) return 'invalid';
+      if (operationId !== undefined && !usable(operationId)) return 'invalid';
       if (!usable(draftId) || !names(fields) || !Number.isInteger(hours) || (hours as number) < 1 || (hours as number) > 720) return 'invalid';
       if (typeof links !== 'object' || links === null || Array.isArray(links) || !Object.entries(links).every(([field, ids]) => usable(field) && names(ids))) return 'invalid';
       const token = `wiblet_agent_${randomBytes(32).toString('base64url')}`;
@@ -33,14 +34,17 @@ export function agentAccess(host: Host, person: string, site: string) {
         await value("SELECT set_config('transaction_timeout', '5s', true)", []);
         const id = await value('SELECT issue_agent($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::int, $8)', [site, person, client, draftId as string, JSON.stringify(fields), JSON.stringify(links), String(hours), hashed(token)]);
         if (id === 'denied' || id === 'invalid') return id;
+        // Throwing undoes the second one.
+        if (operationId !== undefined && await value('SELECT claim_issue($1, $2, $3, $4)', [site, person, operationId as string, id!]) !== 't') throw new Repeated();
         const expiresAt = await value(`SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM delegations WHERE actor = $1`, [id!]);
         return { id: id!, token, expiresAt: expiresAt! };
-      });
+      }).catch(error => { if (error instanceof Repeated) return 'repeated'; throw error; });
     },
     /** Waits for a save of that agent already under way. Safe to repeat. */
     end: (agent: string) => host.transact(async value => (await value('SELECT end_agent($1, $2, $3)', [site, person, agent])) === 'ended'),
   };
 }
+class Repeated extends Error {}
 const names = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 100 && value.every(usable);
 
 /** This ID is not an agent on this site. The caller's proof of who is calling is wrong, so nothing was done. */
