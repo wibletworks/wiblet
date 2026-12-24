@@ -20,7 +20,12 @@ const deliveryIn = (dir: string) => join(dir, 'delivery', DESTINATION);
 
 /** What the local server needs to publish, or undefined until someone has run the command below. */
 export async function localPublishing(dir: string, database: DatabaseSettings): Promise<Publishing | undefined> {
-  if (!existsSync(join(deliveryIn(dir), 'pointer.json'))) return undefined;
+  const admin = adminPool(database);
+  try {
+    // A folder that has gone missing must not look like one that never was. With a history, the screens say that it can’t be read.
+    const known = (await admin.query("SELECT to_regclass('releases.activations') IS NOT NULL AS there")).rows[0].there && (await admin.query('SELECT FROM releases.activations LIMIT 1')).rowCount;
+    if (!known && !existsSync(join(deliveryIn(dir), 'pointer.json'))) return undefined;
+  } finally { await admin.end(); }
   await setUpPublishing(database); // As the drafts’ own set-up does, on every start.
   const builds = join(dir, 'designs');
   return { destination: DESTINATION, delivery: writeDelivery(deliveryIn(dir)), builds, schema, design: await buildDesign(fileURLToPath(new URL('./gallery.ts', import.meta.url)), builds) };

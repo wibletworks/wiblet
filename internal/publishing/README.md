@@ -153,6 +153,8 @@ pnpm local                           # in another terminal
 | `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/reviewer-login.json` |
 | `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves an unfinished cover and description in the draft |
 
+If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
+
 Repeating it with the other argument switches between the two, which ends earlier approvals. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
 
 ### Set it up and test it
