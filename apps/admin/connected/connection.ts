@@ -152,6 +152,8 @@ export interface Installation {
   plugins?: { id: string; name: string; version: string }[];
   /** What the operator types before a command. */
   tool: string;
+  /** It runs in Docker. */
+  contained?: boolean;
 }
 
 /** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */

@@ -151,7 +151,7 @@ const noPages: PreviewAdapter = { pages: () => [], render: () => Promise.reject(
 /** A collection as the screens use it. `id` is null for the site’s own. */
 interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema }
 /** What a field may hold is asked for each entry. The project’s own options stand only where the server has no list. */
-const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, schema: { label: c.label, titleField: c.nameField ?? '',
+const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, schema: { label: c.label, plural: c.plural, titleField: c.nameField ?? '',
   fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
     const mine = own?.fields.find(o => o.id === f.id);
     return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;

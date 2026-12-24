@@ -46,7 +46,7 @@ function Installed({ person, link, onSignOut }: Inside) {
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for the owner. */
   const screens: Screen[] = here.owner ? [{ label: 'This installation', href: HERE, render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
-    ...(project ? [{ label: 'Agents', href: '#/agents', render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} /> }] : [])] : [];
+    ...(project ? [{ label: 'Agents', href: '#/agents', render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> }] : [])] : [];
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} project={project} screens={screens} />;
   return <Shell site={{ name: 'Wiblet', address: 'No site yet' }} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
     account={<button type="button" className="wb-button" onClick={onSignOut}>Sign out</button>} status={<span role="status">No site yet</span>}
