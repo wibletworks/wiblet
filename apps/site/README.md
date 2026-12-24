@@ -5,6 +5,7 @@ What visitors get. A small server for the one local destination in [G1B](../../d
 ```sh
 node apps/site/src/serve.ts                      # http://127.0.0.1:4321/, from .wiblet-local/delivery/test
 SITE_PORT=4400 node apps/site/src/serve.ts /path/to/delivery
+pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation
 node --test apps/site/test/*.test.ts   # `pnpm test` runs it too
 ```
 
@@ -13,7 +14,7 @@ Run it in its own terminal. It needs no login, password or database, and stops w
 - **Every request asks again what is live,** and gets all of its answer from that one release. Pages are never cached. Pictures are named by their contents, so browsers may keep them.
 - **Only what the live release lists has an address.** Anything else gets that release’s own **Page not found**. Copies waiting for approval are never in the folder.
 - **The bytes are checked on each request.** If a file was changed, the answer is `500`, not an older page.
-- **It is a test site:** every answer asks search engines to stay away. It listens on this computer only and refuses any other name.
+- **It is a test site:** every answer asks search engines to stay away. It listens on this computer only and refuses any other name. In [the root `compose.yaml`](../../compose.yaml) it has a container of its own, where `WIBLET_SITE_LISTEN` opens it to the published port.
 
 | You see | It means |
 | --- | --- |

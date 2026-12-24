@@ -69,6 +69,16 @@ The gallery has a home page only once **Tides** is published, because that page 
 node --test apps/server/test/release-design.test.ts   # no database
 ```
 
+### An imported site
+
+[`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
+
+- **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty.
+- **Records go to it in the order of their IDs.** A list it doesn’t sort is then the same each time.
+- **A page of one record is listed by that record’s title.** The template may call each of them **Its own page**.
+- **For an address it doesn’t have,** the template is asked for `/not-found`. If it stops or gives no whole page, visitors get a plain one.
+- **If it stops on a page, no copy is made.** The person is told which page. What it said is left out, because it can quote someone’s words.
+
 ## Reviewed copies
 
 [`release.sql`](release.sql) keeps what was reviewed, who allowed it and what was switched, in a `releases` schema beside the drafts. [`gateway.ts`](../../apps/server/src/releases/gateway.ts) is the only way to use it. It answers the admin’s [`ReleaseGateway`](../../apps/admin/src/release-contracts.ts) for one signed-in person, taken from the server’s own session.
@@ -157,7 +167,11 @@ pnpm local                           # in another terminal
 
 If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
 
-Repeating it with the other argument switches between the two, which ends earlier approvals. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+Repeating it with the other argument switches between the two, which ends earlier approvals. Repeating it with the same one doesn’t. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+
+### In an installation
+
+[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
 
 ### Set it up and test it
 

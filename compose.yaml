@@ -20,7 +20,7 @@ services:
     command: [wiblet, prepare]
     network_mode: none
     environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database }
-    volumes: ["private:/var/lib/wiblet", "database:/database"]
+    volumes: ["private:/var/lib/wiblet", "database:/database", "published:/var/lib/wiblet-published"] # The last only so that it is made for the right user.
 
   db:
     image: wiblet-local-database
@@ -48,13 +48,25 @@ services:
     restart: unless-stopped
     networks: [inside, front]
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, PORT: "${PORT:-4320}" }
-    volumes: ["private:/var/lib/wiblet", "./projects:/app/projects:ro"]
+    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}" }
+    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "./projects:/app/projects:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
       interval: 5s
       timeout: 5s
       retries: 12
+
+  # What visitors would get, once something is published. It reads that one volume and can't change it. It has no secrets
+  # and no database, so it keeps answering when the rest has stopped.
+  site:
+    <<: *app
+    depends_on: { prepare: { condition: service_completed_successfully } }
+    command: [node, apps/site/src/serve.ts, /var/lib/wiblet-published/test]
+    restart: unless-stopped
+    networks: [front]
+    ports: ["127.0.0.1:${SITE_PORT:-4322}:4322"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${SITE_PORT:-4322}" }
+    volumes: ["published:/var/lib/wiblet-published:ro"]
 
   # Only when asked for: `docker compose up preview` draws a project's fixtures. It has no secrets and no database.
   preview:
@@ -78,3 +90,4 @@ networks:
 volumes:
   private:
   database:
+  published:

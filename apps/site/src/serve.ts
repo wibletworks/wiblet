@@ -9,7 +9,8 @@ const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'cache-contr
 // Its name is its contents, so it can be kept for good. An SVG opened by itself runs nothing.
 const MEDIA = { ...BASE, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
 
-export async function serveSite(folder: string, port: number) {
+/** `listen` and `publicPort` are for a container, whose port is published on this computer under another number. */
+export async function serveSite(folder: string, port: number, { listen = '127.0.0.1', publicPort }: { listen?: string | undefined; publicPort?: number | undefined } = {}) {
   const site = readDelivery(folder);
   let origin = '';
   const server = createServer((req, res) => {
@@ -34,8 +35,8 @@ export async function serveSite(folder: string, port: number) {
   }
 
   server.requestTimeout = 10_000;
-  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', ok); });
-  origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, listen, ok); });
+  origin = `http://127.0.0.1:${publicPort ?? (server.address() as { port: number }).port}`;
   return { origin, stop: () => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }) };
 }
 
@@ -45,6 +46,7 @@ if (import.meta.main) {
   // The same copy as the server's `localCopy`, which this program must not import.
   const copy = process.env.WIBLET_LOCAL_COPY;
   const folder = process.argv[2] ?? fileURLToPath(new URL(`../../../.wiblet-local/${copy ? `${copy === '1' ? 'journey' : copy}/` : ''}delivery/test/`, import.meta.url));
-  const { origin } = await serveSite(folder, Number(process.env.SITE_PORT ?? 4321));
+  const contained = process.env.WIBLET_SITE_LISTEN, port = Number(process.env.SITE_PORT ?? 4321);
+  const { origin } = await (contained ? serveSite(folder, 4322, { listen: contained, publicPort: port }) : serveSite(folder, port));
   console.log(`Test site: ${origin}/\nIt keeps serving when the Workbench stops. Stop it with Ctrl+C.`);
 }

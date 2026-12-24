@@ -16,10 +16,10 @@ if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)), dir = join(root, '.wiblet-local/setup-check/');
-const PORT = String(await freePort()), url = `http://127.0.0.1:${PORT}/workbench/`;
-const env = { ...process.env, WIBLET_LOCAL_COPY: '1', PORT }, tool = join(root, 'apps/server/src/wiblet.ts');
+const PORT = String(await freePort()), SITE_PORT = String(await freePort()), siteUrl = `http://127.0.0.1:${SITE_PORT}`, url = `http://127.0.0.1:${PORT}/workbench/`;
+const env = { ...process.env, WIBLET_LOCAL_COPY: '1', PORT, SITE_PORT }, tool = join(root, 'apps/server/src/wiblet.ts');
 const printed: string[] = [];
-let server: ChildProcess | undefined, browser: any, page: any;
+let server: ChildProcess | undefined, site: ChildProcess | undefined, browser: any, page: any;
 
 const wiblet = async (...args: string[]) => (await promisify(execFile)('node', [tool, ...args], { cwd: root, env })).stdout;
 async function start() {
@@ -38,7 +38,7 @@ function wipe() {
   rmSync(dir, { recursive: true, force: true });
 }
 before(async () => { wipe(); await start(); browser = await chromium.launch(); page = await visit(1440, 900); });
-after(async () => { await browser?.close(); await stop(); wipe(); });
+after(async () => { await browser?.close(); if (site?.exitCode === null) { const gone = once(site, 'close'); site.kill('SIGINT'); await gone; } await stop(); wipe(); });
 
 const problems: string[] = [];
 async function visit(width: number, height: number, more: object = {}) {
@@ -160,5 +160,36 @@ test('a second person joins from the command and both see one edit', async () =>
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
   await theirs.context().close();
+  assert.deepEqual(problems, []);
+});
+
+test('the owner publishes the imported site’s pages, and they stay up when Wiblet stops', async () => {
+  assert.match(await wiblet('publishing'), /The owner can now prepare, approve and publish/);
+  site = spawn('node', [tool, 'site'], { cwd: root, env });
+  await new Promise<void>((ok, no) => { site!.once('close', code => no(new Error(`the test site ended with ${code}`))); site!.stdout!.on('data', d => { if (String(d).includes(siteUrl)) ok(); }); });
+  const visitor = await (await browser.newContext()).newPage(), press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await visitor.goto(`${siteUrl}/exhibitions`);
+  assert.equal(await visitor.getByText('Salt paper').count(), 0);
+
+  await page.evaluate('dispatchEvent(new Event("focus"))'); // As coming back from the terminal does. No reload.
+  await page.getByRole('link', { name: 'Review changes' }).click();
+  await page.getByRole('heading', { name: 'Review changes' }).waitFor();
+  for (const box of await page.getByRole('checkbox').all()) await box.check();
+  // What a field links to is named, although this site's lists are only on the server.
+  for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.locator('.wb-changes').getByText(words, { exact: true }).waitFor();
+  await shot(page, 'setup-review');
+  await page.getByRole('button', { name: /^Send \d changes for approval$/ }).click();
+  await page.getByText(/→ Oona Blyth/).first().waitFor();
+  await press('Approve this copy for Test site'); await press('Publish to Test site');
+  await page.getByRole('heading', { name: 'Published and checked' }).waitFor();
+  await shot(page, 'setup-published');
+
+  await stop(); // The server and its database.
+  await visitor.goto(`${siteUrl}/exhibitions`);
+  await visitor.getByRole('link', { name: 'Salt paper' }).click();
+  for (const words of ['Oona Blyth', '14 August 2027', 'Upper loft', 'Bowls, and what they carried.']) await visitor.getByText(words, { exact: true }).first().waitFor();
+  assert.ok(await visitor.getByRole('img', { name: 'Four bowls in a stack.' }).evaluate((i: any) => i.complete && i.naturalWidth > 0));
+  await shot(visitor, 'setup-visitor');
+  await visitor.context().close();
   assert.deepEqual(problems, []);
 });

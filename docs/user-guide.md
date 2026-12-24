@@ -4,7 +4,7 @@ For people who look after a site’s words and pictures. You need no technical k
 
 Words in bold are on your screen, spelled the same way. The example is a small gallery with exhibitions, so your own site may have other fields.
 
-> This version is a private prototype. Use invented content only. Publishing works in the [built-in example](../internal/publishing/README.md#try-it-on-this-computer), not yet on a site you import. If you see no **Releases of Test site** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. On a site that publishes, someone else may still send out what you save.
+> This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases of Test site** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
 
 ## Saved isn’t published
 

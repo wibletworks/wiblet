@@ -3,23 +3,31 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
-import { adminPool, forServing } from './database.ts';
+import { adminPool, forServing, identityPool } from './database.ts';
+import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
+import { DESTINATION, installedPublishing, openPublishing, type Folders } from './releases/installed.ts';
 import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
+import { serveSite } from '../../site/src/serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321);
-/** In the container this is the volume with the private files. Its two ports are fixed, and published as the two above. */
+const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
+/** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
 const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
 const listening = (port: number, inside: number) => CONTAINED ? { port: inside, publicPort: port, listen: '0.0.0.0' } : { port };
+
+/** This checkout’s own, beside the example and never sharing its database. The browser check keeps another beside that. */
+const checkout = () => fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'setup-check' : 'installation'}/`, import.meta.url));
+/** In the container what is published has a volume of its own, so the test site never holds the private files. */
+const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs') });
 
 async function here(): Promise<Here> {
   if (CONTAINED) {
@@ -27,8 +35,7 @@ async function here(): Promise<Here> {
     if (!state) throw new Stop('This installation’s private files are missing. Run docker compose up -d, and read docker compose logs prepare if it stops.');
     return { dir: CONTAINED, state, stopDatabase() {} };
   }
-  // This checkout’s own, beside the example and never sharing its database. The browser check keeps another beside that.
-  const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'setup-check' : 'installation'}/`, import.meta.url));
+  const dir = checkout();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   type Local = Installation & { project: string };
   if (!readInstallation(dir)) keepInstallation(dir, { project: projectName(), ...freshInstallation({ port: await freePort() }) } as Local);
@@ -44,11 +51,13 @@ async function ready(): Promise<Here> {
   return found;
 }
 
+const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
+
 /** Each takes the words after its name, exactly as many as `needs` allows. */
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
-    const { state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL });
+    const { dir, state, stopDatabase } = await ready();
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -74,7 +83,23 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
     const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
-    console.log(`Kit Example, an invented second person, can create exhibitions. ${now}.\n${CONTAINED ? `Sign-in details: docker compose exec wiblet cat ${join(dir, COLLEAGUE)}` : `Sign-in details: ${join(dir, COLLEAGUE)}`}`);
+    console.log(`Kit Example, an invented second person, can create exhibitions. ${now}.\n${signIn(dir)}`);
+  } },
+  publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
+    if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
+    const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
+    await openPublishing(state.database, folders(dir), url, mode, async () => {
+      const accounts = identityPool(state.database);
+      try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
+    });
+    console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
+      + (CONTAINED ? `Visitors see it at ${url}/, once something is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/, once something is published.`));
+  } },
+  // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
+  site: { needs: [0, 0], how: 'site', async run() {
+    if (CONTAINED) throw new Stop(`It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
+    const { origin } = await serveSite(join(folders(checkout()).delivery, DESTINATION), SITE_PORT);
+    console.log(`Test site: ${origin}/\nIt keeps serving when Wiblet stops. Stop it with Ctrl+C.`);
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
     const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);

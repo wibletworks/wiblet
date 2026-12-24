@@ -13,7 +13,7 @@ import { addPerson } from '../identity.ts';
 import { COLLEAGUE, colleagueLogin, fixtureLogin, localCopy, localState, startDatabase } from '../checkout.ts';
 import { buildDesign } from './design.ts';
 import { releases, type Publishing } from './gateway.ts';
-import { addDestination, allowReleasing, setPolicy, setUpPublishing } from './setup.ts';
+import { addDestination, setUpPublishing, takeParts } from './setup.ts';
 
 const DESTINATION = 'test';
 const deliveryIn = (dir: string) => join(dir, 'delivery', DESTINATION);
@@ -43,18 +43,7 @@ async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: '
     const ana = known ?? await addPerson(accounts, secret, { name: 'Ana Example', email: 'ana@example.test', password: randomBytes(24).toString('base64url') });
     const builds = join(dir, 'designs'), design = await buildDesign(fileURLToPath(new URL('./gallery.ts', import.meta.url)), builds);
     await addDestination(s, SITE, { id: DESTINATION, label: 'Test site', url: `http://127.0.0.1:${sitePort}` }, deliveryIn(dir), design);
-    await setPolicy(s, SITE, DESTINATION, mode === 'team');
-    await admin.query('DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = ANY ($3)', [SITE, DESTINATION, [jo, kit]]);
-    if (mode === 'solo') {
-      await admin.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [SITE, jo]);
-      await allowReleasing(s, SITE, DESTINATION, jo, ['prepare', 'approve', 'publish']);
-    } else {
-      await allowReleasing(s, SITE, DESTINATION, jo, ['prepare']);
-      await allowReleasing(s, SITE, DESTINATION, kit, ['approve', 'publish']);
-      // A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat the command after adding an exhibition.
-      await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', unnest($3::text[]) FROM drafts.site_drafts m WHERE m.site = $1 ON CONFLICT DO NOTHING`, [SITE, kit, schema.fields.map(f => f.id)]);
-      await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [SITE, kit]);
-    }
+    await takeParts(s, SITE, DESTINATION, jo, schema.fields.map(f => f.id), mode === 'team' ? kit : undefined);
     return { jo, kit, ana };
   } finally { await Promise.all([accounts.end(), admin.end()]); }
 }

@@ -16,6 +16,8 @@ export interface Publishing {
   /** The design the site’s code has now. A release keeps the one it was made with. */
   design: Built;
   schema: RecordSchema;
+  /** Where this server finds the destination, if not at the address people use. */
+  reach?: string;
 }
 
 type Part = Candidate['included'][number];
@@ -106,8 +108,6 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       return known.get(recordId)!;
     };
   };
-  /** Whether one value is this person’s to see: the field, and what it links to. */
-  async function visible(value: Value): Promise<(recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean>> {
   /** What these values link to is called: as the copy or the release has it, and otherwise now. For values this person may see. */
   async function namesOf(value: Value, parts: { fieldId: string; values: (Json | undefined)[] }[], pinned: Content['links']): Promise<Names> {
     const kinds = await linkKinds(value), names: Names = {};
@@ -119,6 +119,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     }
     return names;
   }
+  /** Whether one value is this person’s to see: the field, and what it links to. */
+  async function visible(value: Value): Promise<(recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean>> {
     const fields = fieldsFor(value, 'read'), kinds = await linkKinds(value);
     return async (recordId, fieldId, v) => {
       if (!(await fields(recordId)).has(fieldId)) return false;
@@ -377,7 +379,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const c = await involved(value) ? await row(value, id) : undefined;
       // One answer for a copy out of sight and one that isn’t there. The numbers would otherwise tell how many there are.
       if (!c || !await sees(value, c.fixed.included)) return { status: 'denied' };
-      const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = (await contentOf(value, c.content)).records;
+      const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], { records: going, links } = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
       for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(p.schema.titleField) ? l : { ...l, recordTitle: titleOf(l.recordId, going[l.recordId]) }); }
       const { given, ended } = await approval(value, c), live = await serving(value);
@@ -470,7 +472,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       if (!asked) return;
       const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file }))];
       const pages = await Promise.all(wants.map(async ({ path, status, file }): Promise<PageCheck> => {
-        const got = await visit(asked.url, path).catch(() => null);
+        const got = await visit(asked.url, path, p.reach).catch(() => null);
         return { path, result: !got || got.status >= 500 ? 'unreachable' : got.status === status && sha256(got.body) === file ? 'matched' : 'different' };
       }));
       await run(async value => {
@@ -559,10 +561,10 @@ function shown({ manifest, files }: Bundle, path: string): string {
   return html;
 }
 
-const visit = (origin: string, path: string) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
+const visit = (origin: string, path: string, reach = origin) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
   const url = new URL(path, origin);
   if (url.origin !== new URL(origin).origin) return no(new Error('another address'));
-  const req = httpRequest(url, { agent: false, headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(3000) }, res => {
+  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { 'cache-control': 'no-cache', host: url.host }, signal: AbortSignal.timeout(3000) }, res => {
     const got: Buffer[] = [];
     res.on('data', c => got.push(c)).on('end', () => ok({ status: res.statusCode!, body: Buffer.concat(got) })).on('error', no);
   }).on('error', no);

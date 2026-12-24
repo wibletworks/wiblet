@@ -15,10 +15,12 @@ export function releaseRoute(hash: string): ReleaseRoute | null {
 export function usePlace(releases: Releases): Place | null | undefined {
   const [place, setPlace] = useState<Place | null | undefined>(undefined);
   useEffect(() => {
-    let here = true, wait = 1000, timer: ReturnType<typeof setTimeout>;
-    const ask = () => releases.places().then(p => { if (here) setPlace(p[0] ?? null); }, () => { if (here) timer = setTimeout(ask, wait = Math.min(wait * 2, 15_000)); });
-    void ask();
-    return () => { here = false; clearTimeout(timer); };
+    let here = true, known = false, wait = 1000, timer: ReturnType<typeof setTimeout>;
+    const ask = () => releases.places().then(p => { known ||= !!p[0]; if (here) setPlace(was => p[0] ?? was ?? null); }, () => { if (here) timer = setTimeout(ask, wait = Math.min(wait * 2, 15_000)); });
+    // Publishing is set up in a terminal, so ask again on coming back from one, until there is a place.
+    const back = () => { if (!known) { clearTimeout(timer); void ask(); } };
+    void ask(); addEventListener('focus', back);
+    return () => { here = false; clearTimeout(timer); removeEventListener('focus', back); };
   }, [releases]);
   return place;
 }
