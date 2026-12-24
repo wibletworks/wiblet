@@ -103,7 +103,7 @@ The published site gives visitors only files of its own. So everything a page sh
 
 ## Pages that only a developer changes
 
-`/` and `/exhibitions` are written in [`site.ts`](template/site.ts), so an editor can see them under **Pages** and not change their words. To let them, [keep the pages in Wiblet](../quarry-steps/README.md#pages-a-menu-and-settings) as the other example does.
+`/` and `/exhibitions` are written in [`site.ts`](template/site.ts), so an editor can see them under **Pages** and not change their words. [Let people edit them](../../docs/editable-pages.md) has the steps, done on `/`.
 
 ## Fields
 

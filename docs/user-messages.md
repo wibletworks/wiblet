@@ -60,7 +60,7 @@ One word beside the title says how the draft stands. Anything about one field is
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it |
+| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it, or to [let you edit it here](editable-pages.md) |
 | **Off the site** | The page has no address, so visitors can’t reach it and menus leave it out | Give it an address when it should be there |
 | **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
 | **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |

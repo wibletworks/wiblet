@@ -1,0 +1,72 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { missingParts } from '../../admin/src/selection.ts';
+import { serveSite } from '../../site/src/serve.ts';
+import { freePort } from '../src/checkout.ts';
+import { importSite } from '../src/import.ts';
+import { newClaimCode } from '../src/installation.ts';
+import { publicPages, sound } from '../src/project.ts';
+import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
+import { planned, updateSite } from '../src/update.ts';
+import { bare, run, stopDatabase } from './installation-kit.ts';
+
+// Does what docs/editable-pages.md says to a copy of the example, line for line, and then to a site that was imported from it.
+const root = fileURLToPath(new URL('../../../', import.meta.url)), guide = readFileSync(join(root, 'docs/editable-pages.md'), 'utf8');
+
+/** Every change the guide shows, with the file it names last before it, and the step it is in. */
+const changes = (step: (n: number) => boolean) => guide.split(/^## /m).slice(1).flatMap(part => {
+  let file = '';
+  return !step(parseInt(part)) ? [] : [...part.matchAll(/In `([\w./-]+)`:|in `([\w./-]+)`:|```diff\n([\s\S]*?)\n```/g)].flatMap(([, one, other, diff]) => { file = one ?? other ?? file; return diff === undefined ? [] : [{ file, lines: diff.split('\n') }]; });
+});
+function follow(at: string, step: (n: number) => boolean): number {
+  const all = changes(step);
+  for (const { file, lines } of all) {
+    const now = readFileSync(join(at, file), 'utf8'), side = (not: string) => lines.filter(l => l[0] !== not).map(l => l.slice(1)).join('\n');
+    assert.equal(now.split(side('+')).length, 2, `${file} has this once:\n${side('+')}`);
+    writeFileSync(join(at, file), now.replace(side('+'), () => side('-')));
+  }
+  return all.length;
+}
+
+function example(t: TestContext): string {
+  const at = join(mkdtempSync(join(tmpdir(), 'wiblet-editable-')), 'site'); t.after(() => rmSync(join(at, '..'), { recursive: true, force: true }));
+  cpSync(join(root, 'projects/gallery'), at, { recursive: true, filter: file => !file.endsWith('/dist') });
+  return at;
+}
+
+test('the guide’s steps make the example’s front page editable, and visitors get the same pages', async t => {
+  const at = example(t), drawn = async () => Object.fromEntries(publicPages(await sound(at)).map(p => [p.path, p.html()])), before = await drawn();
+  assert.equal(follow(at, n => n <= 3), 5); assert.deepEqual(await drawn(), before, 'nobody can tell');
+  assert.equal(follow(at, n => n === 4), 5); const after = await drawn();
+  assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
+  for (const [path, html] of Object.entries(after)) assert.equal(html.replace('<span>01632 960 077</span> ', ''), before[path], path);
+});
+
+test('a site that has pages in its code gets them to edit in Wiblet, and visitors see it once they publish', { timeout: 90_000 }, async t => {
+  const at = example(t), folders = { delivery: join(at, '../delivery'), builds: join(at, '../designs') }, ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+  const site = await serveSite(join(folders.delivery, 'test'), await freePort()), state = await bare(), on = await run(state, join(root, 'apps/admin/connected/installed.tsx'), { publishing: installedPublishing(folders) });
+  t.after(async () => { await on.stop(); await site.stop(); stopDatabase(); });
+  assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
+  const owner = await on.signIn(ada), post = async (path: string, body: object) => (await on.http('POST', path, { cookie: owner, body })).json, release = (name: string, body: object) => post(`/api/release/${name}`, body), front = async () => (await fetch(site.origin)).text();
+  await importSite(state.database, at); await openPublishing(state.database, folders, site.origin, 'solo', () => { throw new Error('nobody else takes part here'); });
+  const before = await front(); assert.match(before, /<h1>Three rooms round a yard\.<\/h1>/);
+
+  follow(at, n => n <= 4);
+  const look = await updateSite(state.database, at, { agreed: undefined, builds: folders.builds }); assert.ok('plan' in look); assert.match(planned(look.plan), /Visitors see no change until someone publishes one/);
+  assert.equal((await updateSite(state.database, at, { agreed: look.mark, builds: folders.builds })).status, 'done');
+  const { draft } = (await on.http('GET', '/api/entries/home/draft', { cookie: owner })).json; assert.deepEqual([draft.body.page_path, draft.body.lead], ['/', 'Three rooms round a yard.']); assert.equal(await front(), before);
+
+  const saved = await post('/api/entries/home/draft', { draftId: 'home', operationId: randomUUID(), baseRevision: draft.revision, body: { ...draft.body, lead: 'Three rooms, and a fourth.' } }); assert.equal(saved.status, 'saved', JSON.stringify(saved));
+  const comparison = await release('compare', { destinationId: 'test' }), { serving, design, differences } = comparison;
+  assert.deepEqual(missingParts({ comparison, unsettled: {} }, {}).map(d => d.recordId).sort(), ['home', 'menu_main', 'site_details'], 'whoever ticks the design is offered these');
+  const alone = await release('freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', design: design.next, changes: [] }); assert.deepEqual([alone.status, alone.removes?.map((r: any) => r.path)], ['changed', ['/']], JSON.stringify(alone));
+  const made = await release('freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', design: design.next, changes: differences.map((d: any) => ({ recordId: d.recordId, fieldId: d.fieldId, value: d.draft })) }); assert.equal(made.status, 'frozen', JSON.stringify(made));
+  const { candidate: c } = await release('candidate', { candidateId: made.candidateId });
+  for (const act of ['approve', 'activate']) assert.deepEqual(await release(act, { operationId: randomUUID(), candidateId: c.id, digest: c.digest, destinationId: 'test', expectedGeneration: c.base.generation, policyVersion: c.policyVersion }), { status: 'applied' }, act);
+  assert.equal(await front(), before.replace('Three rooms round a yard.', 'Three rooms, and a fourth.').replace('<footer>', '<footer><span>01632 960 077</span> '));
+});
