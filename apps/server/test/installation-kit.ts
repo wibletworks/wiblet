@@ -42,7 +42,7 @@ export async function run(installation: Installation, entry: string, more: objec
 }
 export function http(origin: string, method: string, path: string, { body, cookie, from = '127.0.0.1', port = new URL(origin).port, ...headers }: More = {}): Promise<Reply> {
   const { host } = new URL(origin);
-  const text = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
+  const text = body === undefined ? undefined : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   const all: Record<string, any> = { host, ...(method === 'POST' ? { origin, 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...headers };
   for (const [k, v] of Object.entries(all)) if (v === null) delete all[k];
   return new Promise((ok, no) => {
