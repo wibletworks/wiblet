@@ -19,9 +19,11 @@ export interface DateFieldProps {
   /** Text in the box that isn’t the stored value, or null when there is none. */
   onHold(text: string | null): void;
   onLeave?(): void;
+  /** Takes why the text can’t be used, or null, to show beside the field’s name. Then it is only read out here, and nothing under the field moves. */
+  onWrong?: ((why: string | null) => void) | undefined;
 }
 
-export function DateField({ label, labelId, value, other, order = 'dmy', disabled, readOnly, describedBy, typed, onCommit, onHold, onLeave }: DateFieldProps) {
+export function DateField({ label, labelId, value, other, order = 'dmy', disabled, readOnly, describedBy, typed, onCommit, onHold, onLeave, onWrong }: DateFieldProps) {
   const [text, setText] = useState<string | null>(typed ?? null);
   const [calendar, setCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -41,14 +43,18 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
   const reselect = () => requestAnimationFrame(() => { if (document.activeElement === input.current) input.current?.select(); });
   const failed = parsed && !parsed.ok ? parsed : null;
   const [left, setLeft] = useState(false);
-  const problem = failed && left ? failed.reason : null;
+  const problem = failed && left ? `${failed.reason} Still ${formatDate(value) || 'empty'}.` : null;
+  const tell = useRef(onWrong);
+  tell.current = onWrong;
+  useEffect(() => { tell.current?.(problem); }, [problem]);
+  useEffect(() => () => tell.current?.(null), []);
 
   return (
     <div className="wb-date" ref={box}>
       <input
         ref={input} data-focus="" type="text" autoComplete="off" spellCheck={false} disabled={disabled} readOnly={readOnly}
         aria-labelledby={labelId} aria-invalid={problem ? true : undefined}
-        aria-describedby={[hintId, describedBy].filter(Boolean).join(' ')}
+        aria-describedby={[!(problem && onWrong) && hintId, describedBy].filter(Boolean).join(' ')}
         value={text ?? formatDate(value)}
         onFocus={e => { setLeft(false); e.currentTarget.select(); }}
         onChange={e => type(e.currentTarget.value)}
@@ -67,8 +73,8 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
       />
       <button type="button" className="wb-square" disabled={disabled || readOnly} aria-label={`Choose ${label} from a calendar`}
         aria-haspopup="dialog" aria-expanded={calendar} onClick={() => setCalendar(c => !c)}><CalendarIcon /></button>
-      <p className={problem ? 'wb-hint wb-problem' : 'wb-hint'} id={hintId} role={problem ? 'alert' : undefined}>
-        {problem ? `${problem} Still ${formatDate(value) || 'empty'}.` : parsed?.ok && !readOnly ? `${formatDate(parsed.iso)}. Enter to use it.` : ''}
+      <p className={onWrong ? 'wb-vh' : problem ? 'wb-hint wb-problem' : 'wb-hint'} id={hintId} role={problem ? 'alert' : undefined}>
+        {problem ?? (parsed?.ok && !readOnly ? `${formatDate(parsed.iso)}. Enter to use it.` : '')}
       </p>
       {calendar && !readOnly && <Calendar label={label} value={parsed?.ok ? parsed.iso : near} other={other} anchor={box}
         onClose={() => { setCalendar(false); input.current?.focus(); }}

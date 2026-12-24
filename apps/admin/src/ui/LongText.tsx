@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Json } from '../contracts.ts';
 import type { Arrival, DraftSession } from '../draft-session.ts';
 import { follow } from '../text-merge.ts';
@@ -9,16 +9,18 @@ export interface LongTextProps {
   locked: boolean;
   session: DraftSession;
   arrival: Arrival | undefined;
+  /** The browser’s undo was asked for, and would have taken out someone else’s words. */
+  onRefuse(): void;
   /** Names, describes and leads out of the control, as for every field. */
-  common: { 'aria-describedby': string; [attribute: string]: unknown };
+  common: { [attribute: string]: unknown };
 }
 
 /** Asked for by a key, a menu or a gesture. Not every browser lets it be stopped before it happens, so it is ignored afterwards too. */
 const undoes = (e: InputEvent) => e.inputType === 'historyUndo' || e.inputType === 'historyRedo';
 
 /** Plain text that can change under the person typing in it, because someone else edits it too. */
-export function LongText({ fieldId, value, locked, session, arrival, common }: LongTextProps) {
-  const text = String(value ?? ''), box = useRef<HTMLTextAreaElement>(null), offId = useId();
+export function LongText({ fieldId, value, locked, session, arrival, onRefuse, common }: LongTextProps) {
+  const text = String(value ?? ''), box = useRef<HTMLTextAreaElement>(null);
   // React replaces the whole text, which sends the caret to the end. Note where it is before that, and put it back beside the same words.
   const before = useRef<{ text: string; from: number; to: number; way: 'forward' | 'backward' | 'none'; top: number } | null>(null);
   const e = box.current;
@@ -41,22 +43,22 @@ export function LongText({ fieldId, value, locked, session, arrival, common }: L
   }, [arrival]);
 
   // The browser’s undo puts back the whole text as it was, without the other person’s words.
-  const off = !!arrival && !locked, refuse = () => setSaid('Nothing was undone. This text may include someone else’s words.');
+  const off = !!arrival && !locked, refuse = useRef(onRefuse);
+  refuse.current = onRefuse;
   useEffect(() => {
     if (!off) return;
     const input = box.current!;
-    const stop = (e: InputEvent) => { if (undoes(e)) { e.preventDefault(); refuse(); } };
+    const stop = (e: InputEvent) => { if (undoes(e)) { e.preventDefault(); refuse.current(); } };
     input.addEventListener('beforeinput', stop);
     return () => input.removeEventListener('beforeinput', stop);
   }, [off]);
   useEffect(() => () => session.compose(null), [session]);
 
   return <>
-    <textarea {...common} ref={box} aria-describedby={off ? `${common['aria-describedby']} ${offId}` : common['aria-describedby']} readOnly={locked} value={text}
-      onChange={e => { if (off && undoes(e.nativeEvent as InputEvent)) refuse(); else session.edit(fieldId, e.currentTarget.value); }}
+    <textarea {...common} ref={box} readOnly={locked} value={text}
+      onChange={e => { if (off && undoes(e.nativeEvent as InputEvent)) refuse.current(); else session.edit(fieldId, e.currentTarget.value); }}
       onCompositionStart={() => session.compose(fieldId)} onCompositionEnd={() => session.compose(null)}
       onBlur={() => { session.compose(null); setSaid(''); }} />
-    <p className="wb-note wb-news" role="status">{said}</p>
-    {off && <p className="wb-note" id={offId}>Undo is off here, because this text may include someone else’s words. Change it by hand instead.</p>}
+    <p className="wb-vh" role="status">{said}</p>
   </>;
 }

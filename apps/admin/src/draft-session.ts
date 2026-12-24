@@ -186,7 +186,8 @@ export class DraftSession {
     delete this.#issues[fieldId];
     this.#refused = false;
     const conflict = this.#conflicts[fieldId];
-    if (conflict) this.#conflicts[fieldId] = { ...conflict, mine: value };
+    // New words are the person’s own, also where an undo had asked.
+    if (conflict) { const { undo: _, ...open } = conflict; this.#conflicts[fieldId] = { ...open, mine: value }; }
     this.#later(); this.#persist(); this.#emit();
   }
 
@@ -235,6 +236,25 @@ export class DraftSession {
     this.#typed = typed; delete this.#conflicts[fieldId]; delete this.#issues[fieldId]; this.#undoing.delete(fieldId);
     this.#local = put(this.#local, fieldId, this.#base.body[fieldId]);
     this.#later(); this.#persist(); this.#emit();
+  }
+
+  /**
+   * The site no longer has these fields, so nobody can choose between two values there, finish a word, or correct what was refused. Settles all of that, and says for each field where it did whether the person’s own value goes to the draft.
+   * It does if they were asked about it, as if they had kept it. Someone else’s was saved before it, so both are in the history. Once it is refused, it is dropped.
+   */
+  retire(fields: string[]): { [fieldId: string]: boolean } {
+    const dirty = this.#dirty(), stuck = (f: string) => dirty.includes(f) && (!this.#may(f) || !!this.#issues[f]);
+    const waiting = this.#halt || this.#inflight ? [] : fields.filter(f => this.#conflicts[f] || this.#typed[f] !== undefined || stuck(f));
+    const said: { [fieldId: string]: boolean } = {};
+    for (const f of waiting) {
+      const conflict = this.#conflicts[f], { [f]: _, ...typed } = this.#typed;
+      said[f] = !!conflict && !conflict.undo && !stuck(f); // An undo that asked isn’t something they wrote.
+      if ((conflict || stuck(f)) && !said[f]) this.#local = put(this.#local, f, this.#base.body[f]);
+      if (this.#issues[f]) this.#refused = false;
+      this.#typed = typed; delete this.#conflicts[f]; delete this.#issues[f]; this.#undoing.delete(f);
+    }
+    if (waiting.length) { this.#later(); this.#persist(); this.#emit(); }
+    return said;
   }
 
   dismissWithdrawn(): void { this.#withdrawn = []; this.#emit(); }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { pages } from '../example/site.ts';
-import { example, open as openExample, shot, visit } from './open.ts';
+import { example, more, open as openExample, shot, visit } from './open.ts';
 
 /** A rendered date range leads to Opens and Closes by field ID, however the template prints it and however it is chosen. */
 const { chromium } = createRequire(join(process.env.WIBLET_PLAYWRIGHT!, 'package.json'))('playwright');
@@ -74,7 +74,7 @@ test('a range stays tied to Opens and Closes when its template prints them the o
 
 test('each end of a range can be chosen by keyboard, in the order the page prints them', async () => {
   const { page, frame, end, change, in: into, close } = await open('reversed');
-  await page.getByRole('button', { name: /Hide fields/ }).click();
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Hide fields' }).click();
   await frame.locator('.by').focus();
   assert.deepEqual(await walk(page, frame, 3), ['closes', 'opens', 'summary']);
   assert.equal(await end('closes').getAttribute('aria-description'), 'Press Enter to edit Closes');
@@ -93,7 +93,7 @@ test('an area of another record is not offered, and a part that isn’t in its a
   const banks = frame.locator('li', { hasText: 'Banks' });
   assert.equal(await banks.locator('[tabindex], [aria-description]').count(), 0);
   await banks.getByText('14 March 2027').click(); await page.waitForTimeout(200);
-  assert.equal(await page.locator('.wb-standing').count(), 0, 'and pressing it chooses nothing');
+  assert.equal(await page.locator('.wb-cell[data-current]').count(), 0, 'and pressing it chooses nothing');
   assert.equal(await frame.locator('li', { hasText: 'Tides' }).locator('time[tabindex]').count(), 2);
   await page.getByLabel('Page to show').selectOption('/exhibitions/tides'); await change('mistaken');
   await frame.locator('.when').getByText('4 April 2027').click(); await into('opens');

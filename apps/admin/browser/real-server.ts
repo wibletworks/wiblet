@@ -57,7 +57,7 @@ const begin = async (page: any, title: string) => {
 };
 const field = (page: any, name: string) => page.getByRole('textbox', { name, exact: true });
 /** Settled, with nothing newer waiting. The line says “Saved” for a moment before an edit is noticed. */
-const saved = async (page: any) => { await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).waitFor(); };
+const saved = async (page: any) => { await page.waitForTimeout(700); await page.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor(); };
 const shot = (page: any, name: string) => process.env.WIBLET_SHOTS && page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) });
 
 test('sign in, save, restart everything, and reopen the same draft and page', async () => {
@@ -81,7 +81,7 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
   // The server and its database go away with an edit on screen. It is kept, not called saved, and settles afterwards.
   await stop();
   await field(page, 'Description').fill(later);
-  await page.locator('.wb-status').getByText(/No answer from the server/).waitFor();
+  await page.locator('.wb-notice').getByText(/No answer from the server/).waitFor();
   await start();
   await page.getByRole('button', { name: 'Try now' }).click().catch(() => {}); // It may have asked again by itself.
   await saved(page);

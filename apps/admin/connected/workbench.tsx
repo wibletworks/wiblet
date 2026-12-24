@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Notices, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanged, usePlace, useServed } from './release-area.tsx';
@@ -173,7 +173,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given] : [];
   const [unread, setUnread] = useState(false);
-  const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
+  const asked = useRef(0), hasList = useRef(false), hasStructure = useRef(false), mark = useRef<string | null | undefined>(undefined);
   /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
   const [creating, setCreating] = useState<{ [kind: string]: string }>({});
   /** Titles that had no clear answer, each with the operation ID to ask again with. */
@@ -182,11 +182,12 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     const turn = ++asked.current;
     try {
       const [now, list] = await Promise.all([link.structure(), link.entries()]);
+      if (now) hasStructure.current = true;
       if (list) hasList.current = true; // Even a late one says what kind of server this is.
       const more = Object.fromEntries(await Promise.all((now?.collections ?? []).filter(c => !c.main).map(async c => [c.id, await link.entries(c.id) ?? []] as const)));
       const late = turn !== asked.current;
       if (late && !list) return;
-      if (!list && hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
+      if ((!list && hasList.current) || (!now && hasStructure.current)) return setUnread(true); // It had these, so this isn’t an older server. What was read stays.
       // A late one is better than none, until a later read replaces it.
       setStructure(was => late && was !== undefined ? was : now); setOthers(was => late ? { ...more, ...was } : more); setEntries(was => late ? was ?? list : list);
       if (!late) { mark.current = now ? now.mark : null; setUnread(false); }
@@ -284,11 +285,11 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;
   const count = kind && listing ? listed(kind).length : 0;
   return frame(<>
-    {leaving && state && kind && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
-        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></>
+        ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
+        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}>Review<span className="wb-wide">{place?.alone ? 'and publish' : 'changes'}</span></a> } : {})} /></>
       : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
@@ -327,9 +328,9 @@ function Leaving({ state, schema, name, onStay, onLeave }: { state: SessionState
   const unsure = state.unsaved.some(f => Object.hasOwn(state.unsure, f));
   // Asking again about a save with no answer is also ‘saving’. It mustn’t sound like news, or move the buttons, each time.
   const saving = !unsure && ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
-  return <Notices><Notice actions={<><button type="button" className="wb-button" onClick={onStay}>Stay here</button><button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></>}>
+  return <Notice actions={<><button type="button" className="wb-button" onClick={onStay}>Stay here</button><button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></>}>
     {saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {unsure ? 'may not be' : state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
-      ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</Notice></Notices>;
+      ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</Notice>;
 }
 
 export function start(entrance: Entrance): void {

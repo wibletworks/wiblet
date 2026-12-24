@@ -57,7 +57,7 @@ test('a creation whose answer is lost is found by trying again, and there is one
     lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset');
   });
   await owner.getByRole('button', { name: 'New exhibition' }).click(); await owner.getByLabel('Title of the new exhibition').fill('Salt paper'); await owner.getByRole('button', { name: 'Create exhibition' }).click();
-  await owner.getByRole('alert').filter({ hasText: '“Salt paper” may or may not have been created' }).getByRole('button', { name: 'Try again' }).click();
+  await owner.locator('.wb-notice').filter({ hasText: '“Salt paper” may or may not have been created' }).getByRole('button', { name: 'Try again' }).click();
   await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   assert.equal((await on.admin.query('SELECT count(*)::int AS n FROM site_drafts')).rows[0].n, 1);
 });

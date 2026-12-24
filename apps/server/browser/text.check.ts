@@ -12,6 +12,7 @@ import { adminPool, identityPool } from '../src/database.ts';
 import { SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { choose, noteEvery, saved, says, sign, state } from './editor.ts';
 
 // Two people writing one description. No doubles, as in journey.check.ts, whose local copy this shares: run one file at a time.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -66,19 +67,16 @@ async function together(name: string, words: string) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage();
     const sent: { operationId: string; body: any }[] = [], heard: Promise<string>[] = [], status: string[] = [];
     await context.exposeBinding('noteStatus', (_: unknown, text: string) => { status.push(text); });
-    await context.addInitScript(() => { // Every status there is, however briefly.
-      const w = globalThis as any; if (w.top !== w) return; let last = '';
-      new w.MutationObserver(() => { const text = w.document.querySelector('.wb-status')?.textContent ?? ''; if (text !== last) { last = text; if (text) w.noteStatus(text); } }).observe(w.document, { subtree: true, childList: true, characterData: true });
-    });
+    await context.addInitScript(noteEvery);
     page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/draft')) sent.push(JSON.parse(q.postData())); });
     page.on('response', (r: any) => { if (new URL(r.url()).pathname.startsWith('/api/exhibitions')) heard.push(r.text().catch(() => '')); });
     page.setDefaultTimeout(20_000); page.on('pageerror', (e: Error) => problems.push(e.message)); page.on('dialog', (d: any) => d.accept().catch(() => {}));
     await page.goto(at); await page.getByLabel('Email').fill(who.email);
     await page.getByLabel('Password').fill(who.password).catch(() => { throw new Error('the password could not be typed'); }); // Its own message quotes what was typed.
     await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByRole('navigation', { name: 'Admin' }).waitFor();
-    const about = page.getByRole('textbox', { name: 'Description', exact: true }), says = (text: string) => page.locator('.wb-status').getByText(text).first().waitFor();
+    const about = page.getByRole('textbox', { name: 'Description', exact: true });
     return {
-      page, about, sent, status, says, heard: async () => (await Promise.all(heard)).join('\n'),
+      page, about, sent, status, says: (text: string) => says(page, text), heard: async () => (await Promise.all(heard)).join('\n'),
       /** Put the caret after some words, by the text and not by the mouse, and type. */
       async write(after: string, words: string) {
         await about.focus(); await about.evaluate((e: any, after: string) => { const at = e.value.indexOf(after) + after.length; e.setSelectionRange(at, at); }, after); await page.keyboard.type(words);
@@ -87,8 +85,8 @@ async function together(name: string, words: string) {
       async replace(word: string, by: string) {
         await about.focus(); await about.evaluate((e: any, word: string) => { const at = e.value.indexOf(word); e.setSelectionRange(at, at + word.length); }, word); await page.keyboard.type(by);
       },
-      has: async (words: string) => { await until(`“${words}” on the page`, async () => await about.count() === 1 && await about.inputValue() === words); await says('Saved to draft'); await page.frameLocator('iframe').getByText(words, { exact: true }).first().waitFor(); },
-      reach: async (name: string) => { for (let i = 0; i < 60; i++) { if (await page.evaluate(() => (globalThis as any).document.activeElement.innerText?.replace(/\s+/g, ' ')) === name) return; await page.keyboard.press('Tab'); } assert.fail(`${name} was never reached`); },
+      has: async (words: string) => { await until(`“${words}” on the page`, async () => await about.count() === 1 && await about.inputValue() === words); await saved(page); await page.frameLocator('iframe').getByText(words, { exact: true }).first().waitFor(); },
+      reach: async (name: string) => { for (let i = 0; i < 60; i++) { if (await page.evaluate(() => { const e = (globalThis as any).document.activeElement; return e.getAttribute('aria-label') ?? e.innerText?.replace(/\s+/g, ' '); }) === name) return; await page.keyboard.press('Tab'); } assert.fail(`${name} was never reached`); },
     };
   };
   const a = await arrive(jo);
@@ -133,8 +131,8 @@ test('two people write one description at once and through two outages, and both
   await agree('Pencil and ink on card. Forty sheets. Framed in oak.');
   let now = await edits();
   assert.deepEqual(by(now.slice(had.length)), [[kitId, 'Pencil on card. Forty sheets. Framed in oak.'], [joId, 'Pencil and ink on card. Forty sheets. Framed in oak.']]);
-  await a.page.getByText('Someone else also changed this. Both edits were put together here.').waitFor();
-  await a.page.getByText('Undo is off here, because this text may include someone else’s words. Change it by hand instead.').waitFor();
+  await a.page.locator('[data-field=summary]').getByRole('status').getByText('Someone else also changed this. Both edits were put together here.').waitFor(); // Said aloud, and kept in the sign.
+  await sign(a.page, 'summary', /^Someone else also changed this\. Both edits were put together here\./);
   assert.equal(await a.about.evaluate((e: any) => e === e.ownerDocument.activeElement && e.value.slice(0, e.selectionStart)), 'Pencil and ink', 'the caret is where Jo was typing');
   // Added at one place, by both.
   had = now; await whileLocked(async waiting => { await b.write('in oak.', ' Glazed.'); await waiting(1); await a.write('in oak.', ' Unsigned.'); await waiting(2); });
@@ -152,17 +150,17 @@ test('two people write one description at once and through two outages, and both
   await dieBeforeAnswer(() => a.write('oak.', ' On loan.')); await a.says('No answer from the server');
   assert.deepEqual(by((await edits()).slice(had.length)), [[joId, 'New work. Pencil and ink on card. Forty large sheets. Framed in oak. On loan. Glazed. Unsigned.']], 'it was stored');
   await stop(); await a.page.keyboard.type(' Until June.'); await b.write('sheets', ' of card'); await b.says('No answer from the server');
-  assert.doesNotMatch(a.status.slice(seen).join(' | ').replace(/^[^|]*Saved to draft[^|]*\|/, ''), /Saved to draft/, 'nothing says saved before an answer');
+  assert.doesNotMatch(a.status.slice(seen).join(' | ').replace(/^[^|]*Saved[^|]*\|/, ''), /Saved/, 'nothing says saved before an answer');
   await again(); await agree('New work. Pencil and ink on card. Forty large sheets of card. Framed in oak. On loan. Until June. Glazed. Unsigned.');
   now = await edits(); assert.equal(now.length, had.length + 3, 'Jo’s first save once, then one each');
   const [first, repeat] = a.sent.slice(from); assert.deepEqual(repeat, first, 'the same request again');
 
   // 4. The same word. Nobody’s is replaced until Jo says, by keyboard.
   had = now; await whileLocked(async waiting => { await b.replace('oak', 'ash'); await waiting(1); await a.replace('oak', 'pine'); await waiting(2); });
-  const both = a.page.getByRole('group', { name: 'Two values for Description' }); await both.waitFor(); await a.says('Two values, choose one');
-  assert.equal(await both.evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'the keyboard is on the two values');
+  const both = a.page.getByRole('group', { name: 'Two values for Description' }); await both.waitFor(); await a.says('Description has two values.'); await state(a.page, 'Not saved');
+  assert.deepEqual(await a.about.evaluate((e: any) => [e === e.ownerDocument.activeElement, /pine/.test(e.value)]), [true, true], 'the question takes neither the keyboard nor Jo’s words from the text');
   assert.deepEqual((await edits()).slice(had.length).map(e => [e.actor, /ash/.test(e.body.summary)]), [[kitId, true]]); await shot(a.page, 'text-asks');
-  await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+  await choose(a.page, 'Description'); await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
   const last = 'New work. Pencil and ink on card. Forty large sheets of card. Framed in ash. On loan. Until June. Glazed. Unsigned.';
   await agree(last); now = await edits(); assert.equal(now.length, had.length + 1, 'keeping Kit’s sends nothing');
 
@@ -183,11 +181,12 @@ test('someone who may no longer save reaches nobody with what they type, and wit
   const had = await edits(); let release!: () => void; const ended = new Promise<void>(ok => { release = ok; });
   await b.page.route('**/draft', async (route: any) => { if (route.request().method() === 'POST') await ended; await route.continue(); });
   const from = b.sent.length; await b.write('card.', ` ${mine}.`); await until('Kit’s save sent', () => b.sent.length > from); await withdraw('save'); release();
-  await b.says('Not saved, read only'); assert.match(await b.about.inputValue(), new RegExp(mine), 'still there for Kit to copy');
+  await b.says('Not saved, read only'); await state(b.page, 'Not saved'); assert.match(await b.about.inputValue(), new RegExp(mine), 'still there for Kit to copy');
   assert.deepEqual(await edits(), had, 'nothing was stored');
-  // Jo goes on. Kit sees that beside the refused words, not mixed with them, and nothing of Kit’s reaches Jo.
+  // Jo goes on. Kit sees that apart from the refused words, not mixed with them, and nothing of Kit’s reaches Jo.
   await a.write('sheets.', ' Framed.'); await a.has('Pencil on card. Forty sheets. Framed.');
-  await b.page.locator('[data-field=summary]').getByText(/You can’t change this now, so your value isn’t saved: Pencil on card\. Quartz\. Forty sheets\.\. The draft has Pencil on card\. Forty sheets\. Framed\./).waitFor();
+  await sign(b.page, 'summary', 'You can’t change this now, so what you wrote here isn’t saved.');
+  await b.page.getByRole('group', { name: 'Your change to Description' }).getByText(/You can’t change this now, so your value isn’t saved: Pencil on card\. Quartz\. Forty sheets\.\. The draft has Pencil on card\. Forty sheets\. Framed\./).waitFor();
   assert.equal(await b.page.getByText('The text here was updated.').count(), 0, 'Kit’s words are still the ones in the box');
   assert.deepEqual(by((await edits()).slice(had.length)), [[joId, 'Pencil on card. Forty sheets. Framed.']]); await nowhere(); await shot(b.page, 'text-refused');
 
@@ -204,30 +203,36 @@ test('undoing a date someone else has changed since keeps theirs, even if the pa
   const { a, b, joId, kitId, edits, whileLocked, end } = await together('Bore', 'Pencil on card.');
   const opens = (p: typeof a) => p.page.getByRole('textbox', { name: 'Opens', exact: true }), stored = async () => (await edits()).at(-1)!;
   const set = async (p: typeof a, typed: string) => { await opens(p).focus(); await p.page.keyboard.press('Control+a'); await p.page.keyboard.type(typed); await p.page.keyboard.press('Enter'); };
+  /** By keyboard: along from the field to its menu, which says what Undo would do and has the keyboard on it. */
+  const reachUndo = async (p: typeof a, about: string) => {
+    await p.reach('More for Opens'); await p.page.keyboard.press('Enter');
+    const words = p.page.getByRole('group', { name: 'Opens', exact: true }).getByText(about); await words.waitFor();
+    assert.equal(await p.page.evaluate(() => (globalThis as any).document.activeElement.innerText), 'Undo my change'); return words;
+  };
   const shows = (p: typeof a, day: string) => until(`${day} on the page`, async () => await opens(p).count() === 1 && await opens(p).inputValue() === day);
   await set(a, '5 feb 2027'); await until('Jo’s first date', async () => (await stored()).body.opens === '2027-02-05'); await a.page.getByRole('textbox', { name: 'Closes', exact: true }).focus();
-  await set(a, '12 feb 2027'); await until('Jo’s second date', async () => (await stored()).body.opens === '2027-02-12'); await a.says('Saved to draft');
+  await set(a, '12 feb 2027'); await until('Jo’s second date', async () => (await stored()).body.opens === '2027-02-12'); await saved(a.page);
 
   // Undone with nobody in between, it is a new edit.
-  await a.page.getByText('Puts back Fri 5 Feb 2027.').waitFor(); await a.reach('Undo my change'); await a.page.keyboard.press('Enter');
+  await reachUndo(a, 'Undo puts back Fri 5 Feb 2027.'); await a.page.keyboard.press('Enter');
   await until('the first date again', async () => (await stored()).body.opens === '2027-02-05'); await shows(b, 'Fri 5 Feb 2027');
-  await a.page.getByRole('textbox', { name: 'Closes', exact: true }).focus(); await set(a, '12 feb 2027'); await shows(b, 'Fri 12 Feb 2027'); await a.says('Saved to draft');
+  await a.page.getByRole('textbox', { name: 'Closes', exact: true }).focus(); await set(a, '12 feb 2027'); await shows(b, 'Fri 12 Feb 2027'); await saved(a.page);
 
   // Kit’s change and Jo’s undo meet at the database, Kit’s first.
-  const had = await edits(); await a.page.getByText('Puts back Fri 5 Feb 2027.').waitFor(); await a.reach('Undo my change');
-  await whileLocked(async waiting => { await set(b, '19 feb 2027'); await waiting(1); assert.ok(await a.page.getByText('Puts back Fri 5 Feb 2027.').isVisible(), 'Jo’s page hasn’t heard'); await a.page.keyboard.press('Enter'); await waiting(2); });
+  const had = await edits(), words = await reachUndo(a, 'Undo puts back Fri 5 Feb 2027.');
+  await whileLocked(async waiting => { await set(b, '19 feb 2027'); await waiting(1); assert.ok(await words.isVisible(), 'Jo’s page hasn’t heard'); await a.page.keyboard.press('Enter'); await waiting(2); });
   const both = a.page.getByRole('group', { name: 'Two values for Opens' }); await both.waitFor();
   await both.getByText('Someone else changed this after you, so nothing was undone. The draft has their value until you choose.').waitFor();
-  await a.page.locator('.wb-strip[role=alert]').getByText('Two values, choose one').waitFor(); await shot(a.page, 'undo-asks');
-  assert.equal(await both.evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'the keyboard is on the two values');
+  await a.says('Opens has two values.'); await state(a.page, 'Not saved'); await shot(a.page, 'undo-asks');
+  assert.equal(await opens(a).evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'the keyboard is back in the field, and the question leaves it there');
   assert.deepEqual((await edits()).slice(had.length).map(e => [e.actor, e.body.opens]), [[kitId, '2027-02-19']]);
-  await a.reach('Fri 19 Feb 2027 Keep theirs, already in the draft'); await a.page.keyboard.press('Enter'); await shows(a, 'Fri 19 Feb 2027');
+  await choose(a.page, 'Opens'); await a.reach('Fri 19 Feb 2027 Keep theirs, already in the draft'); await a.page.keyboard.press('Enter'); await shows(a, 'Fri 19 Feb 2027');
   assert.equal(await opens(a).evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'and then back in the field');
 
   // Kit’s next change has already arrived when Jo tries.
   await a.page.getByRole('textbox', { name: 'Closes', exact: true }).focus(); await set(a, '26 feb 2027'); await shows(b, 'Fri 26 Feb 2027'); await set(b, '5 mar 2027'); await shows(a, 'Fri 5 Mar 2027');
-  await a.page.getByText('Someone else has changed this since. You’ll see both values first.').waitFor();
-  const before = await edits(); await a.reach('Undo my change'); await a.page.keyboard.press('Enter'); await both.waitFor(); await delay(1500); assert.deepEqual(await edits(), before, 'nothing was written');
+  const before = await edits(); await reachUndo(a, 'Someone else has changed this since you did. Undo shows you both values first.'); await a.page.keyboard.press('Enter'); await both.waitFor();
+  assert.equal(await both.evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'the keyboard is on the two values, which Jo asked for'); await delay(1500); assert.deepEqual(await edits(), before, 'nothing was written');
   await a.reach('Fri 19 Feb 2027 Put back what was there before your change'); await a.page.keyboard.press('Enter');
   await until('Jo’s choice', async () => (await stored()).body.opens === '2027-02-19'); await shows(b, 'Fri 19 Feb 2027');
   assert.deepEqual((await edits()).slice(before.length).map(e => [e.actor, e.body.summary]), [[joId, 'Pencil on card.']]); end();

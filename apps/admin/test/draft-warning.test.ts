@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { draftWarning } from '../src/ui/FieldSheet.tsx';
+import { draftWarning } from '../src/field-note.ts';
 import { comparisonNote, showValue } from '../src/values.ts';
 import type { RecordSchema } from '../src/index.ts';
 
