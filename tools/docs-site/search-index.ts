@@ -13,7 +13,7 @@ const has = (node: Element, name: string) => attribute(node, 'class')?.split(/\s
 export function sections(html: string, url: string, reader: Reader): Section[] {
   const body = find(parse(html), node => has(node, 'theme-doc-markdown'));
   if (!body) throw new Error(`${url} has no guide to search.`);
-  const found: Section[] = [{ url, reader, title: '', heading: '', text: '' }];
+  const found: Section[] = [{ url, reader, title: '', heading: '', text: '', said: [] }];
   read(body);
   const title = found[0]!.title;
   return found.map(section => ({ ...section, title, text: section.text.replace(/\s+/g, ' ').trim() })).filter(section => section.heading || section.text || section === found[0]);
@@ -25,9 +25,10 @@ export function sections(html: string, url: string, reader: Reader): Section[] {
     if (node.tagName === 'h1') { found[0]!.title = words(node); return; }
     if (/^h[2-6]$/.test(node.tagName)) {
       const id = attribute(node, 'id');
-      found.push({ url: id ? `${url}#${id}` : url, reader, title: '', heading: words(node), text: '' });
+      found.push({ url: id ? `${url}#${id}` : url, reader, title: '', heading: words(node), text: '', said: [] });
       return;
     }
+    if (node.tagName === 'strong') found.at(-1)!.said.push(words(node).trim());
     node.childNodes.forEach(read);
     if (/^(p|li|td|th|tr|pre|div|br|blockquote)$/.test(node.tagName)) found.at(-1)!.text += ' ';
   }

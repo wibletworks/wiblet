@@ -12,7 +12,7 @@ pnpm local:docs   # then open http://127.0.0.1:4322/
 
 The first time needs a network, for about 280 MB of packages. After that nothing does. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. Without pnpm, `npx pnpm@12.30.1 local:docs` does the same.
 
-- **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. Up and down move through the results, and Escape closes it.
+- **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
 - **Another port:** `DOCS_PORT=4400 pnpm local:docs`. It doesn’t clash with the Workbench (4320) or the test site (4321).
 - **Only build it,** into `tools/docs-site/dist/`: `pnpm local:docs --build-only`. **Without opening a browser:** `pnpm local:docs --no-open`.
@@ -23,7 +23,7 @@ The first time needs a network, for about 280 MB of packages. After that nothing
 | `… links to …, which isn't there` | A guide names a file that was moved or removed. Correct the link in that guide |
 | `Docusaurus found broken links` or `broken anchors` | A guide links to a page or heading that isn’t there. The list says which. Changing a heading changes its address |
 | `Docusaurus found duplicate routes` | Two guides have one address in `guides.ts` |
-| `… left out raw HTML or a picture from another server` | Only a warning. Write it as Markdown, with a picture from this repository |
+| `… is HTML, which isn't shown`, or `… is a picture from another server` | Put a `<placeholder>` in backticks, write the rest as Markdown, and keep pictures in this repository. Comments are left out |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | Someone changed `package.json` here without its lockfile. In this folder, run `pnpm install --ignore-scripts` and commit both |
 
 ## Who sees what
@@ -46,8 +46,8 @@ Everyone can open every part. This isn’t access control, and there is nothing 
 | --- | --- |
 | [`guides.ts`](guides.ts) | Finds the guides and gives each a reader, an address and a name in the menu |
 | [`sidebars.ts`](sidebars.ts) | The menus |
-| [`links.ts`](links.ts) | Sends a link to a source file to GitHub’s `main`, stops at one to nothing, and leaves out raw HTML and pictures from other servers |
-| [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading |
+| [`links.ts`](links.ts) | Sends a link to a source file to GitHub’s `main`, and stops the build at one to nothing, at raw HTML and at pictures from other servers |
+| [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading, with what is bold under it |
 | [`src/search.ts`](src/search.ts) | Finds and orders results, in the browser |
 | [`src/theme/`](src/theme) | The search box, and the note above a plan |
 | [`start.mts`](start.mts) | Builds, then serves the files to this computer only |
@@ -69,11 +69,11 @@ There is no `"type": "module"` in `package.json`, because the files Docusaurus g
 ```sh
 pnpm local:docs --build-only
 pnpm --dir tools/docs-site typecheck
-pnpm --dir tools/docs-site test           # places, links, search and the server
+pnpm --dir tools/docs-site test           # places, links, search on the built guides, and the server
 pnpm --dir tools/docs-site test:browser   # the built site, with WIBLET_PLAYWRIGHT set as for the admin
 ```
 
-`test:browser` opens every guide at computer and phone width, and checks that none is wider than the screen, that nothing is requested from anywhere else, that text has a contrast of at least 4.5 in both colour schemes, and that search, the menu and the way past it work by keyboard. Set `WIBLET_PICTURES` to a folder to keep pictures.
+`test:browser` opens every guide at computer and phone width, and checks that none is wider than the screen and that nothing is requested from anywhere else. On five pages it checks that text has a contrast of at least 4.5 in both colour schemes. It also checks that search, the menu and the way past it work by keyboard. Set `WIBLET_PICTURES` to a folder to keep pictures.
 
 ## Not done
 

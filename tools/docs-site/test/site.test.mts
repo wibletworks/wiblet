@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,32 +39,37 @@ test('a link to a guide stays, one to a source file goes to GitHub, and one to n
   assert.throws(() => follow('../../elsewhere.md'), /isn't there/);
 });
 
-test('raw HTML and pictures from other servers are left out', () => {
-  const tree = { type: 'root', children: [{ type: 'html' }, { type: 'paragraph', children: [{ type: 'html' }, { type: 'image', url: 'https://example.org/a.png' }, { type: 'image', url: '//example.org/a.png' }, { type: 'image', url: 'a.png' }, { type: 'text' }] }] };
-  links()(tree, { path: join(ROOT, 'README.md') });
-  assert.deepEqual(tree, { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'image', url: 'a.png' }, { type: 'text' }] }] });
+test('HTML that would vanish, and a picture from another server, stop the build', () => {
+  const read = (child: { type: string; [more: string]: unknown }, from = 'docs/setup.md') => { const tree = { type: 'root', children: [{ type: 'paragraph', children: [child, { type: 'text' }] }] }; links()(tree, { path: join(ROOT, from) }); return tree.children[0]!.children.length; };
+  assert.throws(() => read({ type: 'html', value: '<name>', position: { start: { line: 7 } } }), /docs\/setup\.md, line 7: <name> is HTML/);
+  assert.throws(() => read({ type: 'html', value: '<script>x</script>' }, 'README.md'), /README\.md/);
+  for (const url of ['https://example.org/a.png', '//example.org/a.png']) assert.throws(() => read({ type: 'image', url }), /another server/);
+  assert.equal(read({ type: 'image', url: 'a.png' }), 2);
+  assert.equal(read({ type: 'html', value: '<!-- A note. -->' }), 1);
+  assert.equal(read({ type: 'html', value: '<picture>…</picture>' }, 'README.md'), 1);
 });
 
 test('a page is searched by heading, without its buttons', () => {
   const html = '<nav>Menu</nav><div class="theme-doc-markdown markdown"><header><h1>Use it</h1></header><p>First.</p><h2 class="anchor" id="save">Save<a class="hash-link" href="#save">​</a></h2><table><tr><td><strong>Not saved</strong></td><td>Wait</td></tr></table><pre>run<button>Copy</button></pre></div><footer>End</footer>';
   assert.deepEqual(sections(html, '/use/', 'use'), [
-    { url: '/use/', reader: 'use', title: 'Use it', heading: '', text: 'First.' },
-    { url: '/use/#save', reader: 'use', title: 'Use it', heading: 'Save', text: 'Not saved Wait run' },
+    { url: '/use/', reader: 'use', title: 'Use it', heading: '', text: 'First.', said: [] },
+    { url: '/use/#save', reader: 'use', title: 'Use it', heading: 'Save', text: 'Not saved Wait run', said: ['Not saved'] },
   ]);
   assert.throws(() => sections('<p>Nothing</p>', '/x/', 'use'), /no guide/);
 });
 
-const made = (url: string, heading: string, text: string, reader: Section['reader'] = 'use'): Section => ({ url, reader, title: 'Guide', heading, text });
+const made = (url: string, heading: string, text: string, reader: Section['reader'] = 'use'): Section => ({ url, reader, title: 'Guide', heading, text, said: [] });
 const some = [
   made('/a/', 'Send it', 'Choose Approve, then Publish. Visitors see it.'),
   made('/b/', 'Messages', 'It says No answer from the server. Your café’s draft isn’t saved. Set template/site.ts.'),
   made('/c/', 'Publishing', 'Nothing here may go out yet.', 'build'),
   made('/m/', 'Publishing plan', 'One day it publishes on a schedule.', 'maintain'),
 ];
-const urls = (query: string, everything = false) => search(some, query, everything).found.map(entry => entry.url);
+const urls = (query: string, everything = false) => search(some, query, { everything }).found.map(entry => entry.url);
 
 test('search finds tasks, screen words and errors, whatever their form', () => {
-  assert.deepEqual(urls('How do I publish?'), ['/c/', '/a/']);
+  assert.deepEqual(urls('How do I publish?'), ['/a/', '/c/'], 'using Wiblet comes first');
+  assert.deepEqual(search(some, 'publish', { near: 'build' }).found[0]!.url, '/c/', 'unless the reader is elsewhere');
   assert.deepEqual(urls('no answer from the server'), ['/b/']);
   assert.deepEqual(urls("CAFE'S isn't"), ['/b/']);
   assert.deepEqual(urls('site.ts'), ['/b/']);
@@ -77,9 +82,9 @@ test('search finds tasks, screen words and errors, whatever their form', () => {
 test('plans are found only when asked for, and some of the words only if nothing has them all', () => {
   assert.deepEqual(urls('schedule'), []);
   assert.deepEqual(urls('schedule', true), ['/m/']);
-  assert.deepEqual(urls('publishing', true).slice(0, 2), ['/c/', '/m/'], 'a guide comes before a plan that fits as well');
-  assert.equal(search(some, 'publish approve', false).partly, false);
-  assert.equal(search(some, 'visitors zebra', false).partly, true);
+  assert.equal(urls('publishing', true).at(-1), '/m/');
+  assert.equal(search(some, 'publish approve').partly, false);
+  assert.equal(search(some, 'visitors zebra').partly, true);
 });
 
 test('an extract marks what was found and keeps the original words', () => {
@@ -90,6 +95,30 @@ test('an extract marks what was found and keeps the original words', () => {
   assert.deepEqual(extract('Approved, not published', 'publish').filter(piece => piece.hit).map(piece => piece.text), ['published']);
   assert.deepEqual(extract('', 'publish'), []);
   assert.deepEqual(extract('Short.', 'zebra'), [{ text: 'Short.', hit: false }]);
+});
+
+// Needs a build. `pnpm local:docs --build-only` makes one.
+let index: Section[] | undefined;
+const built = () => index ??= JSON.parse(readFileSync(new URL('../dist/search.json', import.meta.url), 'utf8')) as Section[];
+const pages = (query: string, options = {}) => search(built(), query, options).found.map(entry => entry.url);
+
+test('every message in the list of messages finds that list, or the guide with the steps, first', () => {
+  const messages = built().filter(section => section.url.startsWith('/use/messages/')).flatMap(section => section.said).filter(words => /\p{L}{2}/u.test(words));
+  assert.ok(messages.length > 80, `${messages.length} messages`);
+  for (const message of messages) for (const typed of [message, `“${message}.”`]) {
+    const first = pages(typed)[0];
+    assert.match(first ?? 'nothing', /^\/use\//, `${typed} finds ${first}`);
+  }
+});
+
+test('ordinary questions find the right place first', () => {
+  for (const [question, place] of Object.entries({
+    'how do I publish': '/use/#approve-and-publish', 'undo': '/use/#change-something', 'how do i log in': '/use/', 'go back to an earlier release': '/use/#go-back-to-an-earlier-release',
+    'No answer from the server.': '/use/#if-the-connection-drops', 'phone': '/use/#see-it-on-a-phone', 'port is already allocated': '/use/setup/#start-it-with-docker', 'install wiblet': '/use/setup/',
+    'setField': '/build/server/#what-setfield-answers', 'EADDRINUSE': '/build/',
+  })) assert.ok(pages(question).slice(0, 3).some(url => url.startsWith(place)), `${question}: ${pages(question).slice(0, 5)}`);
+  assert.match(pages('publish', { near: 'build' })[0]!, /^\/build\//);
+  assert.match(pages('invalid-arguments', { near: 'agents' })[0]!, /^\/agents\/#the-tool/);
 });
 
 let folder = '', site: Awaited<ReturnType<typeof serve>>;

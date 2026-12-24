@@ -19,10 +19,12 @@ after(async () => { await browser?.close(); await site?.stop(); });
 /** A page that notes every request to somewhere else and every error. */
 async function visit(path: string, options: object = {}) {
   const context = await browser.newContext({ viewport: WIDE, ...options }), page = await context.newPage(), wrong: string[] = [];
+  page.setDefaultTimeout(5000);
   page.on('request', (request: any) => { if (!request.url().startsWith(`${site.origin}/`) && !request.url().startsWith('data:')) wrong.push(request.url()); });
   page.on('pageerror', (error: Error) => wrong.push(String(error)));
   page.on('console', (message: any) => { if (message.type() === 'error') wrong.push(message.text()); });
   await page.goto(site.origin + path);
+  await page.locator('html[data-has-hydrated="true"]').waitFor();
   return { page, wrong, close: () => context.close() };
 }
 const picture = async (page: any, name: string) => { if (process.env.WIBLET_PICTURES) await page.screenshot({ path: join(process.env.WIBLET_PICTURES, `${name}.png`) }); };
@@ -85,6 +87,7 @@ test('search works by keyboard and goes to the right heading', async () => {
   await page.waitForURL('**/use/#if-the-connection-drops');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.waitForFunction(() => { const top = document.getElementById('if-the-connection-drops')!.getBoundingClientRect().top; return top >= 40 && top < innerHeight / 2; });
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'if-the-connection-drops', 'reading goes on from there');
   await page.keyboard.press('Control+k');
   await box.fill('zebra crossing');
   assert.equal((await status.textContent()).trim(), 'Nothing found in the guides.');
@@ -101,7 +104,7 @@ test('search works by keyboard and goes to the right heading', async () => {
 test('plans stay out of search until they are asked for', async () => {
   const { page, close } = await visit('/');
   await page.locator('.search-open').click();
-  await page.getByRole('searchbox').fill('durable outbox');
+  await page.getByRole('searchbox').fill('plugin quarantine');
   const results = page.locator('dialog li'), plans = page.locator('dialog li', { hasText: 'Maintain ·' });
   await page.waitForFunction(() => !document.querySelector('dialog [role=status]')!.textContent!.startsWith('Loading'));
   assert.equal(await plans.count(), 0);

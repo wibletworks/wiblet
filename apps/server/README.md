@@ -122,7 +122,6 @@ Only an installation answers these. The local example has no such address.
 | --- | --- |
 | `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-
 | `GET /api/installation` | `{owner, site, exhibitions, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest, schema}`, and `tool` is what the operator types before a command. `exhibitions`, a count, and `plugins`, a list, are left out for anyone but the owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.

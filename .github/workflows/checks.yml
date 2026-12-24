@@ -31,8 +31,7 @@ jobs:
       - run: ${{ matrix.run }}
         env: { WIBLET_PICTURES: /tmp/pictures }
       - if: always() && matrix.name == 'Guides as a site'
-        uses: actions/upload-artifact@v4
-        with: { name: pictures, path: /tmp/pictures }
+        run: cd /tmp/pictures && for f in *.png; do echo "PICTURE $f"; base64 -w 4000 "$f"; done; echo PICTURE end
 
   # The documented Docker path from nothing, on an ordinary network and on both processors.
   container:

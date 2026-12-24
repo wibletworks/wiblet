@@ -21,7 +21,7 @@ export default {
     ...of('agents'),
     link('Give it access, on screen', '/use/#let-a-program-change-a-draft'),
     link('Give it access, from a terminal', '/build/server/#letting-an-external-agent-in'),
-    link('What it is answered', '/build/server/#what-setfield-answers'),
+    link('Without MCP, over HTTP', '/build/server/#set-a-field'),
   ],
   maintain: [...of('maintain').filter(item => !grouped.some(group => group.items.includes(item))), ...grouped],
 } satisfies SidebarsConfig;
