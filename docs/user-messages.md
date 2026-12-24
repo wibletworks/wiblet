@@ -56,6 +56,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
 | **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
 | **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |
+| **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
 | **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
 | **Visitors don’t get …, because that page is off the site** | A menu has an item whose page has no address | Give the page an address, or take the item out |
 | A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign to read what is missing |

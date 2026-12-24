@@ -43,5 +43,7 @@ test('a menu says what is in it, what visitors have, and what goes nowhere', () 
   assert.deepEqual(list(), ['#to/menu_main Main menu Exhibitions, Visit, About Published 3 items']);
   assert.deepEqual(list({}, new Map([['menu_main', 'changed']])), ['#to/menu_main Main menu Exhibitions, Visit, About Changed 3 items']);
   const { about } = content.entries;
+  assert.deepEqual(rows(renderToStaticMarkup(<MenusScreen template={{ ...quarry, pages() { throw new Error('stopped'); } } as unknown as Template} collections={collections.map(c => c.part === 'menus' ? { ...c, menus: ['menu_foot'] } : c)} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content, failed: false }} address={id => `#to/${id}`} changes={new Map()} />)),
+    ['#to/menu_main Main menu Exhibitions, Visit, About Not on any page now 3 items'], 'a menu that the design had before, and its name also when the template stops');
   assert.deepEqual(list({ about: { ...about!, body: { ...about!.body, page_path: null } } }), ['#to/menu_main Main menu Exhibitions, Visit, About 1 item goes nowhere 3 items']);
 });

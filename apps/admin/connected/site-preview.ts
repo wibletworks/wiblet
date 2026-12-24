@@ -31,7 +31,7 @@ const recordOf = (all: Everything, path: string, except?: string) => path.split(
 const draw = (all: Everything, path: string, look: Look) => all.template.render({ path, records: all.records, purpose: 'preview', look, ...all.at(path) });
 
 /** What to call an entry: its name, or what kind of thing it is. */
-export const titleOf = (all: Everything, id: string): string => {
+export const titleOf = (all: Pick<Everything, 'entries' | 'collections'>, id: string): string => {
   const e = all.entries[id], c = all.collections.find(c => c.id === e?.collection);
   if (id === DETAILS || id === DESIGN) return c?.label ?? id;
   const name = c?.nameField ? e?.body[c.nameField] : undefined;
