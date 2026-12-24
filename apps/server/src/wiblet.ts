@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { compose, freePort, projectName, startDatabase } from './local.ts';
 import { preview } from './preview.ts';
@@ -47,6 +48,12 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const { state } = await ready();
     const code = await newClaimCode(state.database);
     console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`);
+  } },
+  import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
+    const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);
+    console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
+      : `${p.name} is imported: ${p.schema.fields.length} fields, ${p.targets.filter(t => t.kind !== 'asset').length} records to choose from and ${p.targets.filter(t => t.kind === 'asset').length} pictures.`
+        + `\nThe owner can create its first exhibition at http://127.0.0.1:${PORT}/workbench/. Fixtures aren’t imported.`);
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {

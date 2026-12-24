@@ -105,7 +105,12 @@ CREATE OR REPLACE FUNCTION installation.site()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT id FROM installation.sites;
 $fn$;
-REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site FROM PUBLIC;
+-- The site's own code. Asked for by its digest, so an open page never mixes two.
+CREATE OR REPLACE FUNCTION installation.template(sum text)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT template FROM installation.sites WHERE digest = sum;
+$fn$;
+REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.inventory, installation.site TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.inventory, installation.site, installation.template TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

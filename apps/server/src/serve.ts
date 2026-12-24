@@ -147,6 +147,15 @@ export async function serve(settings: ServerSettings) {
       if (!await agents.end(ending[1]!)) throw new Refused(403, 'denied');
       return reply({ status: 'ended' });
     }
+    const code = !settings.site && req.method === 'GET' && /^\/workbench\/site\/([0-9a-f]{64})\.js$/.exec(path);
+    if (code) {
+      // The operator imported it, so it is trusted like the Workbench it runs in.
+      const session = await identity.current(request(req).headers);
+      if (!session) throw new SignedOut();
+      const found = await sessionHost(pool, session).transact(value => value('SELECT installation.template($1)', [code[1]!]));
+      if (!found) throw new Refused(404, 'not-found');
+      return send(200, 'text/javascript; charset=utf-8', found);
+    }
     const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
