@@ -18,6 +18,8 @@ type Choice = { release: PastRelease; part: RestorePart; over: number };
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); };
 
+const UNMADE = 'The copy wasn’t made. You can try again.';
+
 /** What a destination has served, newest first, and a way back to any of it. Going back only makes a fixed copy. */
 export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recovery, newId }: ReleaseListProps) {
   const place = destination.label, key = destination.id;
@@ -32,8 +34,8 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   const [trouble, setTrouble] = useState('');
   const [lost, setLost] = useState<string | null>(null);
   const here = useRef(true), asked = useRef(0), shown = useRef(0), heading = useRef<HTMLHeadingElement>(null);
-  const chosen = useRef(choice);
-  chosen.current = choice;
+  const chosen = useRef(choice), open = useRef(lost);
+  chosen.current = choice; open.current = lost;
   const noteId = useId(), agreeId = useId();
 
   const read = useCallback(async () => {
@@ -46,7 +48,11 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     setList(next); setWaiting(copies ?? []);
     // The choice was about what is served now. If that moved on, it has to be looked at again.
     const was = chosen.current;
-    if (was && !(next?.some(r => r.current && r.generation === was.over) && next.some(r => JSON.stringify(r) === JSON.stringify(was.release)))) { setChoice(null); setAgreed(false); setTrouble(`${destination.label} has changed since you chose. Look again.`); }
+    if (was && !(next?.some(r => r.current && r.generation === was.over) && next.some(r => JSON.stringify(r) === JSON.stringify(was.release)))) {
+      setChoice(null); setAgreed(false);
+      // While a reply is missing there is only that question. If its answer has just come, that stays readable.
+      if (!open.current) setTrouble(said => `${said === UNMADE ? 'The copy wasn’t made, and ' : ''}${destination.label} has changed since you chose. Look again.`);
+    }
   }, [gateway, destination]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
@@ -56,7 +62,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     if (!here.current) return;
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble('The copy wasn’t made. You can try again.'); return void read(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(UNMADE); return void read(); }
     setLost(operationId);
   };
   useEffect(() => {
@@ -79,7 +85,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   });
 
   /** A lost reply is asked about over the list, so nothing may cover that. What was chosen and written is kept, and the window is back if no copy was made. */
-  const asking = !!choice && !lost;
+  const asking = !!choice && !lost && mayPrepare;
   // What opened the window can’t take the keyboard back while an answer is out.
   const had = useRef(false);
   useEffect(() => { if (had.current && !asking && document.activeElement === document.body) heading.current?.focus(); had.current = asking; }, [asking]);

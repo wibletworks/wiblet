@@ -16,9 +16,8 @@ const none: Step = async () => {}, tick: Step = async p => { for (const c of awa
 const jobs: [string, string, Step][] = [
   ['list', bench, none], ['editor', bench + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('h1').first().waitFor(); }], ['structure', bench + '#/structure', none], ['installation', bench + '#/installation', none], ['agents', bench + '#/agents', none], ['releases', bench + '#/releases', none], ['claim', bench + '?claim', none],
   ['field', site.url + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('[data-wb-part=opens]').first().click(); await p.waitForTimeout(400); }],
-  ['sheet', site.url + '#/exhibitions/tides', async p => { await p.getByRole('button', { name: 'Sheet', exact: true }).click(); }],
   ['review', site.url + '#/review/tides', tick],
-  ['copy', site.url + '#/review/tides', async p => { await p.locator('.wb-changes input[type=checkbox]').nth(1).check(); await p.getByRole('button', { name: /^Send/ }).click(); await p.waitForTimeout(1200); }],
+  ['copy', site.url + '#/review/tides', async p => { await p.getByRole('checkbox', { name: 'Everything in Tides', exact: true }).check(); await p.getByRole('button', { name: /^Send/ }).click(); await p.waitForTimeout(1200); }],
 ];
 const looks: [string, object][] = [['', { viewport: { width: 1440, height: 900 } }], ['-phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['-ink', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }]];
 await Promise.all(looks.map(async ([tail, options]) => { for (const [name, url, step] of jobs) {
