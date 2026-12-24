@@ -182,8 +182,9 @@ function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []; let size = 0;
-  // Read a little past the limit so the client hears the answer instead of a dropped connection.
-  for await (const chunk of req) { if ((size += chunk.length) <= LIMIT) chunks.push(chunk); else if (size > 20 * LIMIT) break; }
+  // Read to the end but keep nothing past the limit. Stopping early breaks the connection, and the client would
+  // take a final refusal for an unknown outcome. The request timeout bounds how long this can go on.
+  for await (const chunk of req) if ((size += chunk.length) <= LIMIT) chunks.push(chunk);
   if (size > LIMIT) throw new Refused(413, 'too-large');
   return Buffer.concat(chunks).toString('utf8');
 }

@@ -93,7 +93,7 @@ Draft and choice results are always `200`, including `denied`. See [what each me
 | `403` | Wrong host name or another site's page, except `denied` when creating | Nothing. This is not a person's request. |
 | `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
 
-An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed.
+An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
 
 ## How access is decided
 

@@ -124,8 +124,16 @@ test('an agent sets a field it was lent, as itself, and a lost reply can be repe
   assert.deepEqual((await set(token, { ...title('g', base + 3, 'x'), site: SITE })).json, { status: 'invalid' });
   assert.deepEqual((await set(token, 'not json')).json, { status: 'invalid' });
   assert.deepEqual((await set(token, title('h', base + 3, 'x'.repeat(200_001)))).json, { status: 'invalid' });
+  // However big it is, it gets that answer on a whole connection. A broken one is an unknown outcome, to be repeated forever.
+  const { port } = new URL(running.origin), errors: unknown[] = [];
+  const huge = await new Promise<string>(done => {
+    let got = '';
+    request({ host: '127.0.0.1', port, method: 'POST', path: SET, agent: false, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, res => { res.setEncoding('utf8').on('data', c => { got += c; }); })
+      .on('error', e => errors.push(e)).on('close', () => done(got)).end(JSON.stringify(title('i', base + 3, 'x'.repeat(12_000_000))));
+  });
+  assert.deepEqual([huge, errors], ['{"status":"invalid"}', []]);
   assert.equal(await head(), base + 3);
-  assert.deepEqual(await outcomes(id), [base + 1, base + 1, 'mismatch', 'stale', base + 3, 'link artist', 'denied', 'denied', 'invalid', 'invalid', 'invalid'].map(String));
+  assert.deepEqual(await outcomes(id), [base + 1, base + 1, 'mismatch', 'stale', base + 3, 'link artist', 'denied', 'denied', 'invalid', 'invalid', 'invalid', 'invalid'].map(String));
 });
 
 test('without exactly one good token there is one answer, whatever else is sent', async () => {
