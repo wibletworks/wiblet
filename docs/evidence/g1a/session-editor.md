@@ -8,7 +8,8 @@ About 45 minutes, with one person who looks after words or pictures for a living
 2. Create one exhibition called **Tidewater**. Choose the artist **Oona Blyth** and the cover **Stacked bowls**, and leave the rest empty.
 3. Run `docker compose exec wiblet wiblet add-colleague`. In another browser, sign in as Kit and open **Tidewater**. That one is yours.
 4. Leave Jo signed in, on **All exhibitions**, in a wide window. Have [the editing guide](../../../apps/admin/README.md#use-it) open in another tab for them.
-5. Ask if you may take notes, and record the screen if they agree. No real names in the notes, and keep recordings out of Git.
+5. Practise a change by Kit. Wiblet answers only on its own computer, so you share a keyboard, and take turns. In Jo’s browser, open the developer tools and set the network to **Offline**. Jo makes a change. You make yours in Kit’s browser and wait for **Saved to draft**. Click back into Jo’s page, then set the network back. Jo’s page then sends its change and finds yours.
+6. Ask if you may take notes, and record the screen if they agree. No real names in the notes, and keep recordings out of Git.
 
 ## Read this out
 
@@ -21,8 +22,8 @@ About 45 minutes, with one person who looks after words or pictures for a living
 | 3 | “Check how it will look on a phone.” | How they get there. Do they trust it? |
 | 4 | “On the cover, bring the bottom of the picture closer.” | Do they find **Framing here**? Any surprise |
 | 5 | “Is Tidewater still as it was?” It uses the same picture | Do they check, and where? Its picture must not have changed |
-| 6 | “Add a sentence to **Tidewater**’s description.” As soon as they start typing, add one of your own as Kit | Do they notice yours arrive? Do they think anything was lost? |
-| 7 | Say “stop a moment”. In their browser’s developer tools, set the network to **Offline**. “Change Tidewater’s cover to another picture.” Change it to a third one as Kit. Set the network back | Do they see that it wasn’t saved? At **Two values, choose one**, can they say whose is whose, and what happens to the other one? |
+| 6 | Set **Offline**. “Add a sentence at the end of **Tidewater**’s description.” Add one at the start as Kit. Set the network back | Do they see that theirs wasn’t saved yet? Do they notice yours arrive? Do they think anything was lost? |
+| 7 | Set **Offline**. “Change Tidewater’s cover to another picture.” Change it to a third one as Kit. Set the network back | At **Two values, choose one**, can they say whose is whose, and what happens to the other one? |
 | 8 | “You’re finished, and this is a shared computer.” | Do they sign out? |
 
 ## Ask at the end

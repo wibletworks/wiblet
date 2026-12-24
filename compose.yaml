@@ -68,8 +68,8 @@ services:
 
 networks:
   # None reaches the internet. The last two let this computer in. A container on any of them can reach programs on this
-  # computer that listen beyond 127.0.0.1, and Docker has no setting that closes that and keeps the way in. A preview runs a project's code, so it can't reach
-  # Wiblet's containers.
+  # computer that listen beyond 127.0.0.1, and Docker has no setting that closes that and keeps the way in. A preview
+  # runs a project's code, so it can't reach Wiblet's containers.
   inside: { internal: true }
   front: &front
     driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }

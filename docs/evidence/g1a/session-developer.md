@@ -15,8 +15,8 @@ On a computer with Docker, or with Node 24 and pnpm 12.30.1, get a fresh copy of
 | 1 | “Get the site on screen.” | Time to the first page. Every command that failed |
 | 2 | “Change the title of one exhibition, and one colour.” | Did they find the fixture and the component? Did the page follow? |
 | 3 | “Check it, then build it.” | Can they say what a fixture build is for, and that it can’t be published? |
-| 4 | Ask them to look away. Close the guide. In `template/site.ts`, change `./components/cover.ts` to `./components/covr.ts`, and save. “Something is broken. Find out what, and mend it.” | Where they look first. Time until they name the cause. Time until it’s mended. Did they restart anything? |
-| 5 | Look away again. In `template/components/cover.ts`, add `import React from 'react';` as the first line. “And now?” | Do they learn from the message that packages aren’t available? |
+| 4 | Ask them to look away. Close the guide. In `template/components/cover.ts`, change `./marks.ts` to `../marks.ts`, and save. The guide explains a different mistake, so this one is new to them. “Something is broken. Find out what, and mend it.” | Where they look first. Time until they name the cause. Time until it’s mended. Did they restart anything? |
+| 5 | Look away again. In `template/components/cover.ts`, add `import 'react';` as the first line. “And now?” | Do they learn from the message that packages aren’t available? |
 | 6 | “Would a visitor have seen either of those?” | Their exact words. The preview kept its last working page and said **Out of date** |
 
 ## Record this

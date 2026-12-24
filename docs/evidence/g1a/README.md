@@ -27,7 +27,7 @@ Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check t
 | Asked for | | Shown by |
 | --- | --- | --- |
 | A printed range keeps its Opens and Closes IDs when reordered | ✓ | Admin `mapping.check.ts`, by keyboard too. Nothing public carries the mapping |
-| Fall back to the field sheet | ✓ | `mapping.check.ts`: a page with nothing marked says **Use the fields instead**, and one that leaves out a field says so. `editor.check.ts` edits in the **Sheet** view |
+| Fall back to the field sheet | ✓ | `mapping.check.ts`: a page with nothing marked says **Use the fields instead**, and one that leaves out a field says so. Every field is there without the page |
 | A durable receipt across a retry and a later rollback | ✓ | Storage: `a receipt outlives putting the old value back`, with PostgreSQL restarted between. In G1A a rollback is an undo. Restoring a release is G1B |
 
 ## 1 · Creating and previewing
@@ -74,7 +74,7 @@ Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check t
 
 ## Results
 
-On `15efb31`, 24/12/2026, on Linux x86-64 with Node 24.24.0 and Chromium 158. Only guides have changed since.
+On `15efb31`, 24/12/2026, on Linux x86-64 with Node 24.24.0 and Chromium 158. The suites it didn’t touch ran two commits earlier. What changed since is one line of the Agents screen, one check and guides, and GitHub ran everything again.
 
 | Command | Passed |
 | --- | --- |
@@ -96,7 +96,7 @@ None was skipped. Three checks failed once each on the way:
 
 ## Needs people
 
-The steps of the three G1A scripts were tried by a program on a new Docker installation. That shows the steps work, not that anyone understands them.
+The steps of the three G1A scripts were tried by a program: the editor’s and the screen-reader user’s on a new Docker installation, and the developer’s with Node. That shows the steps work, not that anyone understands them.
 
 - [New editor](session-editor.md)
 - [New developer](session-developer.md)
