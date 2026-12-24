@@ -209,7 +209,7 @@ function Standing({ field, ...p }: FieldSheetProps & { field: Field }) {
         : <p>No page shows this field.</p>)}
       {different && state.phase !== 'read-only' && !state.conflicts[field.id] && (
         <div className="wb-actions">
-          {p.onReview && <button type="button" className="wb-button" data-main="" disabled={unsaved} onClick={() => p.onReview!(field.id)}>Review just this change</button>}
+          {p.onReview && <button type="button" className="wb-button" disabled={unsaved} onClick={() => p.onReview!(field.id)}>Review just this change</button>}
           {accessOf(state, field.id) === 'edit' && <button type="button" className="wb-plain" onClick={() => p.session.edit(field.id, first.body[field.id] ?? null)}>Put back what {first.destination.label} serves</button>}</div>
       )}
     </div>

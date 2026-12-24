@@ -196,10 +196,11 @@ test('one person alone, on a phone, corrects, approves and publishes when the si
   await go(jo, '#/exhibitions/banks');
   await jo.getByRole('button', { name: 'Show fields' }).click();
   await type(jo, 'Closes', '20 mar 2027');
-  await send(jo);
-  await button(jo, 'Approve this copy for Test site').click();
-  await button(jo, 'Publish to Test site').click();
+  await jo.getByRole('link', { name: 'Review and publish' }).click(); // Two presses from the draft to visitors having it.
+  await jo.getByText('1 change goes out.').waitFor(); await shot(jo, 'publish-phone-alone');
+  await button(jo, 'Publish 1 change to Test site').click();
   await headline(jo, 'Published and checked');
+  await jo.getByText(/approved this exact copy for Test site/).waitFor(); // Recorded, though nobody was asked twice.
   await shot(jo, 'publish-phone');
   assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'nothing runs off the side');
   assert.match((await visit('/exhibitions/banks')).text, /20 March/);
