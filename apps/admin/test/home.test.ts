@@ -6,11 +6,11 @@ import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const { collections, content } = exampleSite('quarry-steps'), place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may: ['prepare', 'approve', 'publish'] as ('prepare' | 'approve' | 'publish')[] };
-const copy = (candidateId: string, more: object = {}) => ({ candidateId, preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false, mayApprove: true, ...more });
+const copy = (candidateId: string, more: object = {}) => ({ candidateId, preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false, mayApprove: true, place, ...more });
 /** What waits, as words. `over` replaces what is in some entries. */
 const needs = (over: { [id: string]: object } = {}, more: object = {}) => {
   const entries = Object.fromEntries(Object.entries(content.entries).map(([id, e]) => [id, { ...e, body: { ...e.body, ...over[id] } }]));
-  return needsOf({ all: everything(quarry as unknown as Template, collections, { entries }), content: { entries }, collections, copies: [], place, owns: true, address: id => `#to/${id}`, ...more } as Parameters<typeof needsOf>[0]).map(n => [n.title, n.detail, n.href, n.tone].join(' | '));
+  return needsOf({ all: everything(quarry as unknown as Template, collections, { entries }), content: { entries }, collections, copies: [], several: false, owns: true, address: id => `#to/${id}`, ...more } as Parameters<typeof needsOf>[0]).map(n => [n.title, n.detail, n.href, n.tone].join(' | '));
 };
 
 test('what stops a site from going out, or isn’t whole, is named with the place to mend it', () => {
@@ -43,7 +43,11 @@ test('a copy waits only for someone who may do the next thing with it', () => {
   assert.deepEqual(of([copy('t-2')]), ['Copy t-2 waits for your approval | Kit Example made it, with 2 changes. | #/releases/t-2 | draft']);
   assert.deepEqual(of([copy('t-2', { approved: true, mayApprove: false, changes: 1 })]), ['Copy t-2 can be published | Kit Example made it, with 1 change. | #/releases/t-2 | draft']);
   assert.deepEqual(of([copy('t-2', { mayApprove: false })]), [], 'the server says that it waits for someone else');
-  assert.deepEqual(of([copy('t-3', { approved: true, mayApprove: false })], { place: { ...place, may: ['prepare'] } }), []); assert.deepEqual(of([copy('t-2')], { place: null }), []);
+  assert.deepEqual(of([copy('t-3', { approved: true, mayApprove: false, place: { ...place, may: ['prepare'] } })]), []);
+  // What someone may do is each place’s own.
+  const live = { ...place, id: 'production', label: 'Production' };
+  assert.deepEqual(of([copy('t-2'), copy('p-1', { place: live })], { several: true }), ['Copy t-2 waits for your approval | Kit Example made it for Test site, with 2 changes. | #/releases/t-2 | draft', 'Copy p-1 waits for your approval | Kit Example made it for Production, with 2 changes. | #/releases/p-1 | draft']);
+  assert.deepEqual(of([copy('t-3', { approved: true, mayApprove: false }), copy('p-1', { approved: true, mayApprove: false, place: { ...live, may: ['approve'] } })], { several: true }).length, 1);
 });
 
 test('someone who can’t change anything isn’t told to mend it, and a template that stops takes nothing else away', () => {
