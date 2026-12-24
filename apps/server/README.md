@@ -213,6 +213,37 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 `test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
 
+## The same edit, three ways
+
+`test/authority.test.ts` gives equal rights by each way in, tries the same edits, and requires the same outcome, the same stored draft and the entries an owner then reads. The three are a signed-in person’s save as the Workbench sends it, an agent’s token over HTTP, and the real [MCP program](src/mcp/README.md) with such a token. They use one real server and PostgreSQL. Each has its own exhibition, with **Title** and **Artist** and one of the two artists.
+
+| The edit | Outcome by all three |
+| --- | --- |
+| A title, or the artist they were given | `saved` |
+| Made on an old revision | `stale` |
+| An artist who wasn’t given, is on another site or doesn’t exist | One answer: `invalid`, with the same words |
+| A field that wasn’t given or doesn’t exist | One answer: `denied` |
+| After the grant for a field or an artist ran out | `denied`, and `invalid` for the artist |
+| An exhibition that wasn’t given, is only on another site or never existed | One answer: `denied` |
+| The same request again after its answer was lost, with someone else’s edit between | The first revision, and one edit |
+| An operation ID used again for something else | `mismatch` |
+| A value that can’t be stored | `invalid` |
+| After the person, or the agent’s sponsor, loses the field while connected | `denied`, a repeat of what was stored too. Given back, `saved` |
+
+They differ in these places, and the table in the test states each one:
+
+| When | A person | An agent over HTTP | MCP | Why |
+| --- | --- | --- | --- | --- |
+| The session, or the token’s time, has ended | `401` `signed-out` | `401` `invalid-proof` | `invalid-proof` | One is a cookie and the other a token. Nothing is stored |
+| It ends while a save waits | `401` `signed-out` | `denied` | `denied` | A person’s save holds the session first, so it is either under way, and signing out waits for it, or too late. An agent was already proven, and its delegation is checked again after the wait |
+| The request also names a site or a person | Ignored, and saved as that person | `invalid` | `invalid-arguments` | The Workbench’s request may grow. An agent’s has exactly five parts |
+| A value is an object | `invalid` | `invalid` | `invalid-arguments` | The adapter doesn’t send it |
+| The answer is lost | No answer | No answer | `unknown` | MCP has to say something |
+
+**The record differs too.** A save without a session has nobody to name, so it isn’t recorded, but one with an ended token is recorded against that agent. What the adapter refuses never reaches the server. An agent’s repeat is recorded as `repeated`, and a person’s isn’t.
+
+It covers one field at a time. Only an agent is limited to that: a person’s save can hold several, and is stored whole or refused whole.
+
 ## Libraries
 
 Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install script, which `--ignore-scripts` skips and it does not need. `pnpm audit --prod` reported nothing known.
