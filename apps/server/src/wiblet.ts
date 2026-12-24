@@ -1,11 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool } from './database.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
-import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './local.ts';
+import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
 import { serve } from './serve.ts';
@@ -13,11 +14,19 @@ import { serve } from './serve.ts';
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? 4320);
+const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321);
+/** In the container this is the volume with the private files. Its two ports are fixed, and published as the two above. */
+const CONTAINED = process.env.WIBLET_PRIVATE;
+const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
+const listening = (port: number, inside: number) => CONTAINED ? { port: inside, publicPort: port, listen: '0.0.0.0' } : { port };
 
-/** This checkout’s own, beside the example and never sharing its database. */
 async function here(): Promise<Here> {
-  // The browser check keeps its own copy beside this one.
+  if (CONTAINED) {
+    const state = readInstallation(CONTAINED);
+    if (!state) throw new Stop('This installation’s private files are missing. Run docker compose up -d, and read docker compose logs prepare if it stops.');
+    return { dir: CONTAINED, state, stopDatabase() {} };
+  }
+  // This checkout’s own, beside the example and never sharing its database. The browser check keeps another beside that.
   const dir = fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'setup-check' : 'installation'}/`, import.meta.url));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   type Local = Installation & { project: string };
@@ -38,8 +47,8 @@ async function ready(): Promise<Here> {
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { state, stopDatabase } = await ready();
-    const running = await serve({ port: PORT, secret: state.secret, database: state.database, tool: 'pnpm wiblet' });
-    console.log(`Wiblet: ${running.origin}/workbench/\nStop with Ctrl+C. Everything is kept.`);
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: state.database, tool: TOOL });
+    console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
       if (stopping) return; stopping = true;
@@ -63,11 +72,15 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     try { site = (await admin.query('SELECT id FROM installation.sites')).rows[0]?.id; } finally { await admin.end(); }
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
-    console.log(`Kit Example, an invented second person, can create exhibitions and edit ${n === 1 ? 'the one' : `all ${n}`} there ${n === 1 ? 'is' : 'are'} now.\nSign-in details: ${join(dir, COLLEAGUE)}`);
+    console.log(`Kit Example, an invented second person, can create exhibitions and edit ${n === 1 ? 'the one' : `all ${n}`} there ${n === 1 ? 'is' : 'are'} now.\n${CONTAINED ? `Sign-in details: docker compose exec wiblet cat ${join(dir, COLLEAGUE)}` : `Sign-in details: ${join(dir, COLLEAGUE)}`}`);
+  } },
+  prepare: { needs: [0, 0], how: 'prepare, which only docker compose up runs', async run() {
+    if (!CONTAINED || !process.env.WIBLET_DATABASE) throw new Stop('Only docker compose up runs this.');
+    console.log(prepare(CONTAINED, process.env.WIBLET_DATABASE));
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {
-    const shown = await preview(at!, { port: Number(process.env.PREVIEW_PORT ?? 4321), tell: said => { console.log(`\n${said}`); } });
+    const shown = await preview(at!, { ...listening(PREVIEW_PORT, 4321), tell: said => { console.log(`\n${said}`); } });
     console.log(`\nSave a file to see it. Stop with Ctrl+C.`);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
   } },

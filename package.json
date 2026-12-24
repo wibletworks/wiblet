@@ -13,6 +13,7 @@
     "local:make-owner": "node apps/server/src/local.ts make-owner",
     "test": "node --test internal/persistence/*.test.ts",
     "test:server": "node --test --test-concurrency=1 apps/server/test/*.test.ts apps/server/test/mcp/*.test.ts",
+    "test:container": "node --test apps/server/browser/container.rehearsal.ts",
     "test:journey": "node --test apps/server/browser/*.check.ts",
     "typecheck": "apps/server/node_modules/.bin/tsc -p apps/server"
   }
