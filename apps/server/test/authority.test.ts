@@ -176,6 +176,17 @@ const cases: Case[] = [
     stored: { all: [{ title: 'Once', summary: 'Private and later' }, 1] }, record: { person: ['saved 2'], http: ['saved 2', 'repeated 2'], mcp: ['saved 2', 'repeated 2'] } },
   { name: 'an operation ID used again for something else', does: async w => [await w.save('a', 1, 'title', 'First'), await w.save('a', 1, 'title', 'Second')],
     answers: { all: [saved(2), { status: 'mismatch' }] }, stored: { all: [{ title: 'First' }, 1] }, record: { all: ['saved 2', 'refused mismatch'] } },
+  // What Undo does: the old value again, as an edit of its own. The server stays up while PostgreSQL restarts.
+  { name: 'the same request again after its value was put back and PostgreSQL restarted', does: async w => {
+    const said = [await w.save('a', 1, 'title', 'Low water'), await w.save('undo', 2, 'title', 'Tides')];
+    // A pool of its own, because the others still hold connections that the restart ended.
+    const started = async () => { const fresh = adminPool(database); try { return (await fresh.query('SELECT pg_postmaster_start_time() AS at')).rows[0].at.getTime(); } finally { await fresh.end(); } };
+    const before = await started();
+    compose(state, 'stop', 'db'); startDatabase(state);
+    assert.notEqual(await started(), before);
+    return [...said, await w.save('a', 1, 'title', 'Low water')]; },
+    answers: { all: [saved(2), saved(3), saved(2)] }, stored: { all: [{}, 2] },
+    record: { person: ['saved 2', 'saved 3'], http: ['saved 2', 'saved 3', 'repeated 2'], mcp: ['saved 2', 'saved 3', 'repeated 2'] } },
   { name: 'values that can’t be stored', does: async w => [await w.save('a', 1, 'title', 'a\0b'), await w.save('b', 1, 'artist', 7), await w.save('c', 1, 'artist', { name: 'Sam Ray' })],
     answers: { person: Array(3).fill({ status: 'invalid' }), http: Array(3).fill({ status: 'invalid' }), mcp: [{ status: 'invalid' }, { status: 'invalid' }, { status: 'invalid-arguments' }] },
     stored: { all: none }, record: { person: Array(3).fill('refused invalid'), http: Array(3).fill('refused invalid'), mcp: Array(2).fill('refused invalid') } },
