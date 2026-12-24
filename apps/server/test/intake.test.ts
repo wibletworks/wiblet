@@ -151,8 +151,10 @@ test('a policy that can’t be written holds up no receipt, and a database that 
   await start(); await taken('dev', enquiry('syn-n0')); await idle('dev'); await stop();
   assert.equal((await send(desk.at.dev, enquiry('syn-n1'))).status, 201);
   const policy = join(at('dev'), 'policy.json'), aside = join(root, 'policy'); renameSync(policy, aside); mkdirSync(join(policy, 'x'), { recursive: true });
+  // A server that was killed above, perhaps just then, may have left one.
+  const halves = () => readdirSync(at('dev')).filter(f => f.endsWith('.new')), before = halves();
   await start(); await idle('dev'); await wait(500); await stop();
-  assert.deepEqual(readdirSync(at('dev')).filter(f => f.endsWith('.new')), [], 'and leaves no halves behind');
+  assert.deepEqual(halves(), before, 'and leaves no halves behind');
   rmSync(policy, { recursive: true }); renameSync(aside, policy);
 
   await start(); await taken('dev', enquiry('syn-n2', 'synthetic-default')); await idle('dev');

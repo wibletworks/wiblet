@@ -95,6 +95,8 @@ The cases A to F are the outage cases of a draft of [the Bridge guide](../../doc
 
 Also this program killed at each step between writing and answering, two of them on one folder with the same attempt at the same moment, the database stopped while submissions are confirmed, two servers that fetch at once, and a damaged receipt. By hand, a real disk of 48 KB filled up: eleven were confirmed, all eleven were there, and the rest were refused. A new one took 3.4 ms here, and 5.4 ms at the 95th of a hundred. Each one lists the folder, and nothing is ever removed from it, so that grows: with 60,000 receipts there it was about 190 ms.
 
+A Wiblet that is killed just as it renews the policy can leave a `policy.json.….new` beside it. Nothing reads that, and it can be deleted.
+
 **Not shown:** power loss, because killing a program doesn’t lose what the disk has yet to write. So nothing here proves that each flush is needed. Nor a Mac, a network drive, or a disk that lies about flushing.
 
 ## What it isn’t
