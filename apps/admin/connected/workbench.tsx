@@ -11,6 +11,8 @@ import { Door } from './door.tsx';
 import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
 import { PAGES, PagesScreen, SiteFields, useSite } from './pages.tsx';
+import { Home, HOME } from './home.tsx';
+import { forgetRecent, opened } from './home.ts';
 import { codeIn } from './people-access.ts';
 import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed } from './release-area.tsx';
@@ -125,7 +127,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
   // A link opened in a tab that is here already changes only what follows the #. What isn’t saved stays in the tab.
   useEffect(() => { const go = () => { if (ownership && codeIn(location.hash)) location.reload(); }; addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** The link is spent or not wanted, so its code goes from the address too. */
-  const gone = () => history.replaceState(null, '', LIST);
+  const gone = () => history.replaceState(null, '', HOME);
 
   switch (where.at) {
     case 'in': return <Fragment key={where.person.id}>{inside({ person: where.person, link: where.link, onSignOut: () => {
@@ -206,7 +208,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.template), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
+  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, changes }} place={place ?? (waited ? null : place)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** For whoever has a field that holds one. */
   const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
@@ -256,7 +258,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
-  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const wanted = unsaved && hash === shown?.id ? hash : !hash && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
   const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
@@ -269,6 +271,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     shut(); // Keeps unsent work in this tab and ignores late answers.
     const to = placeOf(id);
     if (to?.entry) {
+      opened(person.id, to.entry);
       const { entry, kind: { schema: { fields } } } = to, { gateway, recovery, choices } = link.open(entries === null ? null : entry, entry);
       open.current = { session: new DraftSession({ draftId: entry, gateway, recovery, merges: longTexts(fields) }), choices: new ChoiceLists({ fields: pointing(fields), gateway: choices }) };
     }
@@ -351,12 +354,11 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The places of the site’s own parts. */
   const parts = whole && content !== null ? siteItems(whole.collections, id => others[id] ?? [], siteAddress, route ? undefined : kind?.part ?? (screen?.href === PAGES ? 'pages' : screen?.href === MENU_LIST ? 'menus' : undefined)) : { content: [], site: [] };
   /** Where they were before the settings, for the way back. */
-  const from = useRef(LIST), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
-  useEffect(() => { if (known && !set && !toSettings) from.current = hash || LIST; }, [hash, known, set, toSettings]);
+  const from = useRef(''), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
+  useEffect(() => { if (known && !set && !toSettings) from.current = hash; }, [hash, known, set, toSettings]);
   const reviewing = route?.at === 'review';
-  const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current) : [
-    // Home goes first here, once there is a screen for it.
-    { items: prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish', count: changes?.size, current: reviewing }] : [] },
+  const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current || (screens.some(x => x.href === HOME) ? HOME : LIST)) : [
+    { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish' as const, count: changes?.size, current: reviewing }] : [])] },
     { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
     { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'history' as const, current: !!route && !reviewing }] : [])] },
   ];
@@ -365,7 +367,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ role: person.email }}
     account={<button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
-      shut(); onSignOut();
+      shut(); forgetRecent(person.id); onSignOut();
     }}>Sign out</button>}
     status={status} sections={sections} foot={foot}>
     {content}</Shell>;

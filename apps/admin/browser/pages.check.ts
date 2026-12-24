@@ -48,6 +48,30 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Pages has every page
   await close();
 });
 
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Home says what can go out, what needs someone and where they left off, and nothing moves when it is known`, async () => {
+  quarry.published.about!.page_title = 'About us'; quarry.content.entries.visit!.body.page_path = null; quarry.waiting = [{ candidateId: 'r-2', preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false }];
+  let tell = () => {}; quarry.held = { path: '/api/release/compare', until: new Promise<void>(ok => { tell = ok; }) };
+  const { page, go, row, close } = await open('', size), name = size === PHONE ? '-phone' : '', live = page.frameLocator('.wb-live iframe');
+  await page.getByRole('heading', { name: 'Home', level: 1 }).waitFor(); await page.getByText('Comparing the draft with Test site…').waitFor(); await live.getByRole('heading', { name: 'New work in an old quarry.' }).waitFor({ state: 'attached' });
+  assert.deepEqual(await rows(page, 'Needs you'), ['Copy r-2 waits for your approval | Kit Example made it, with 2 changes. | Waiting', 'Main menu | Visit goes nowhere. | Stops publishing']);
+  assert.deepEqual(await moved(page, async () => { quarry.held = null; tell(); await page.getByText('2 things aren’t on Test site yet').waitFor(); }), []);
+  await page.getByText('Visit, About the quarry.').waitFor(); assert.equal(await page.getByRole('list', { name: 'Where you left off' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Open the site' }).getAttribute('href'), 'http://127.0.0.1:4322');
+  await row('Main menu').click(); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor(); await go('#/home');
+  await page.getByRole('list', { name: 'Where you left off' }).waitFor(); assert.deepEqual(await rows(page, 'Where you left off'), ['Main menu | Menu | Published']);
+  await shot(page, `home${name}`);
+  await page.getByRole('link', { name: 'Review and publish' }).click(); await page.waitForFunction('location.hash === "#/changes"');
+  await close();
+});
+
+test('Home says so when everything is out, when nothing is, and when the site can’t be read', async () => {
+  const { page, close } = await open('#/home'); await page.getByText('Test site has everything.').waitFor(); await page.getByText('Nothing needs you now.').waitFor(); await shot(page, 'home-quiet'); await close();
+  quarry.says['POST /api/release/served-page'] = 404;
+  const none = await open('#/home'); await none.page.getByText('Nothing is at its front page yet.').waitFor(); await none.close();
+  quarry.says = { 'GET /api/site': 500 };
+  const lost = await open('#/home'); await lost.page.getByText('Can’t read the site.').waitFor(); quarry.says = {}; await lost.page.getByRole('button', { name: 'Try again' }).click(); await lost.page.getByText('Test site has everything.').waitFor(); await lost.close();
+});
+
 test('a site whose pages are all in its code shows them, and says who changes their words', async () => {
   const { page, row, close } = await open('#/pages', WIDE, gallery);
   await row('Visit').waitFor();
