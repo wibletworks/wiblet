@@ -231,7 +231,7 @@ test('someone who isn’t an owner sees only what they lent, and an ended sessio
 test('nothing on the screen or in its windows moves by itself', async () => {
   const { page, now, sure, form, token, ask, make, close } = await open();
   await now.getByText('Example agent').waitFor();
-  assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await now.getByText('What you see may be out of date.').waitFor(); }), []);
+  assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await page.getByText('Can’t read the list of agents. What you see may be out of date.').waitFor(); }), []);
   says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await ask(); await form.waitFor();
   assert.deepEqual(await moved(page, make), [], 'a form sent too soon');

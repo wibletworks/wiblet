@@ -78,7 +78,8 @@ export function Agents({ person, link, entries, schema, contained = false }: Age
   </div></div>
   <Notices done={how === 'ended' ? `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : ''} onClose={() => setSaid(null)}>
     {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still be able to save. End it again to be sure.</Notice>}
-    {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}</Notices>
+    {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
+    {seen && unread && <Notice actions={<button type="button" className="wb-button" onClick={() => void again()}>Try again</button>}>Can’t read the list of agents. What you see may be out of date.</Notice>}</Notices>
   {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {asking && !token && <LetIn {...{ access, link, entries, schema, titled }} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setToken(t); void again(); }} />}
@@ -94,7 +95,6 @@ function List({ seen, unread, ending, onEnd, read, describe }: { seen: { owner: 
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
       : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{about(a)}
         <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button></li>)}</ul> : <p>No agent has access now.</p>}
-    {seen && unread && <p role="alert">Can’t read the list of agents. What you see may be out of date. {again}</p>}
     {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{about(a)}</li>)}</ul></details>}
   </section>;
 }
