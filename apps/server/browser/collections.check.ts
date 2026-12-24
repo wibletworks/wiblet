@@ -167,6 +167,7 @@ test('a second person has the same collections, sees a rename and a new field wh
   assert.ok(line.y > sheet.y + sheet.height - 90 && line.y + line.height <= sheet.y + sheet.height, `at ${line.y}, in a sheet that ends at ${sheet.y + sheet.height}`);
   await press(owner, 'Close'); await owner.getByRole('status').filter({ hasText: 'Born in is now' }).waitFor({ state: 'detached' });
   await page.getByRole('textbox', { name: 'Born in', exact: true }).fill('Hull'); await saved(page);
+  for (const width of [390, 320]) { await owner.setViewportSize({ width, height: 900 }); assert.ok(await owner.getByRole('heading', { name: 'Collections and fields', level: 1 }).evaluate((h: any) => h.scrollWidth <= h.clientWidth), `the whole title at ${width}`); }
   await owner.setViewportSize({ width: 390, height: 900 }); await press(owner, 'Add a field to exhibitions');
   assert.ok(await owner.evaluate('[".wb-body", ".wb-dialog"].every(s => (l => l.scrollWidth <= l.clientWidth)(document.querySelector(s)))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
   assert.deepEqual(problems, []);

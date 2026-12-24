@@ -8,7 +8,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 
 - **A desk and one sheet.** The sidebar lies on the desk. All of the work is on one sheet beside it. Don’t put a box inside a box: use space, or a single line.
 - **The sidebar has places, never single entries,** each with an icon. It appears whole, once it is known what this person may use, and leaves out what they may not. A number beside a place has its room. The settings have a list of their own, with the way back first.
-- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right.
+- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right. If a long title would be cut there, put the end of the button’s words in `wb-wide`, which a phone leaves out, and give the button all of them as its `aria-label`.
 - **One filled button a screen**, `data-main`, last in that row. Others are outlined, `wb-button`, or quiet, `data-quiet`. A button names what it does: **Publish 3**, **Delete Visit**, never OK.
 - **Lists use the whole width.** Reading and settings use one column of up to 720px.
 - **The person’s work first.** What a screen is for comes before what it says about itself. Setup, history and technical detail come last, or behind **More**.
@@ -19,7 +19,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 
 | When | Do |
 | --- | --- |
-| Something may appear later | Keep its place from the start: the word of state, the sign beside a field, the end of a row |
+| Something may appear later | Keep its place from the start: the word of state, the sign beside a field, the end of a row, a button that only some people have |
 | There is more to say | Put it above the page, where it covers and pushes nothing: a tip, a menu, a `Notice` over the foot of the sheet, a `Dialog` |
 | A list is being read | Keep the title, the filters and the sidebar. Show `Waiting` rows as tall as the real ones, only in place of the list |
 | It is read again | Leave what is there until the new one has come |
@@ -69,7 +69,7 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 ## Fields
 
 - Beside a page, a field’s name is at its left and its value at its right, without an outline until it is hovered or in use. Long text goes under its name.
-- In settings, use a `Card` with one `SettingRow` a choice: its name, what it does, its control.
+- In settings, use a `Card` with one `SettingRow` a choice: its name, what it does, its control. A button there is as wide as its words, also on a phone.
 - Something about the whole form, such as no answer from the server, has a line kept for it above the button. That is `Said`.
 - On a phone, names go above their values, words in fields are 16px so that the phone doesn’t zoom, and what can be pressed is at least 44px high. A field’s sign is smaller, with room around it that counts as well.
 
