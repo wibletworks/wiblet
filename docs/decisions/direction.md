@@ -31,7 +31,7 @@ The owner approved one design direction for the whole admin and asked for the ex
 
 ## Bridge loss and operating contract · 25/12/2026
 
-The owner confirmed one decision. The rest of the Bridge’s operating contract stays a proposal until it has evidence. None of it is built, and no gate changes.
+The owner confirmed one decision. The rest of the Bridge’s operating contract stays a proposal until it has evidence. No implementation has been found, and no gate changes.
 
 **Decided.** The management server is an additional backup destination for the Bridge’s data, so losing the Bridge need not mean losing enquiries. It is not a live mirror and it does not replace an independent backup. A management server on the same host as the Bridge is not an independent copy, and the admin must say so.
 
@@ -43,8 +43,10 @@ The owner confirmed one decision. The rest of the Bridge’s operating contract 
 | Archiving the Bridge’s database continuously (WAL) or taking periodic copies | “When the Bridge is lost” in [31](../architecture/31-recovery.md) | Loss window, size and restore time, measured |
 | How long Bridge copies are kept, and how much the management server holds | [31](../architecture/31-recovery.md) | Defaults per data class, and the owner’s confirmation |
 | High availability for the Bridge | “Outages” in [07](../architecture/07-bridge.md) | Whether it is needed, and one writer per stage |
-| Where member records live when a runtime runs without management | “Website membership” in [07](../architecture/07-bridge.md) | Management as the only authority, or a replicated copy |
-| Stage secret references, pairing, key rotation and the scoped management API | “Operating contract” in [07](../architecture/07-bridge.md) | The whole mechanism |
+| Members: the Bridge or an approved independent account runtime as the sole live authority, with no second copy that can authorise, and sign-in while disconnected only under current independent authorisation, never a stale claim | “Website membership” in [07](../architecture/07-bridge.md) | Which runtime hosts members, and the disconnected policy |
+| Live operational records, such as orders and bookings, read and acted on through the scoped API while the runtime stays their authority, against pulling an inbox | “How management and the Bridge talk” in [07](../architecture/07-bridge.md) | Which record types are inbox and which are live |
+| Server-side secrets: provisioned automatically on publish after approval, out of band and never in the release, or pre-provisioned in the environment. A required secret that is missing blocks the switch. Rotation is independent of publishing | “Stage environment secrets” in [07](../architecture/07-bridge.md) | Which way, and pairing and the scoped API behind it |
+| Restore: fence the old writer before the new one opens, even if cut off, and reconcile provider evidence for every unconfirmed send | “When the Bridge is lost” in [31](../architecture/31-recovery.md) | The fencing mechanisms, tested |
 
 ## Review follow-up · proposed checks
 
