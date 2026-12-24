@@ -93,7 +93,7 @@ An exhibition is an entry of the collection that the site's project brought. [An
 - **An owner also gets** each collection's `revision`, `seenBy`, `keptBy` and `owner`, each field's `owner` and `shared`, and the fields the page design is `ready` for.
 - **A field can be here and not in one entry's draft.** The draft decides what they see there.
 
-`POST /api/schema` with `{operationId, change}` makes one change. [`change_structure`](../../internal/persistence/README.md#changing-the-structure) has the changes and the answers. Every answer is `200`, as for a save. After no answer or a `503`, repeat it exactly.
+`POST /api/schema` with `{operationId, change}` makes one change. [`change_structure`](../../internal/persistence/README.md#changing-the-structure) has the changes and the answers. Every answer is `200`, as for a save, also for something that is no change at all, or lists nested thousands deep. After no answer or a `503`, repeat it exactly.
 
 A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
 

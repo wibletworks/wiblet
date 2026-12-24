@@ -76,5 +76,6 @@ test('what can never be done gets a final answer, and nobody signed out gets any
   assert.deepEqual(await change(owner, '', ARTIST), { status: 'invalid' }); assert.deepEqual(await change(owner, 7, ARTIST), { status: 'invalid' });
   assert.deepEqual((await change(owner, 'odd', { ...ARTIST, label: '\u200b' })).issues, { label: 'Give this a name.' }, 'nobody could see that one');
   assert.deepEqual((await on.http('POST', '/api/schema', { cookie: owner, body: '{' })).json, { status: 'invalid' });
+  assert.deepEqual((await on.http('POST', '/api/schema', { cookie: owner, body: `{"operationId":"deep","change":{"make":${'['.repeat(5000)}${']'.repeat(5000)}}}` })).json, { status: 'invalid' });
   assert.deepEqual([(await post(owner, '/api/collections/sculptor/entries', { title: ' ', operationId: 'x' })).json, (await post(owner, '/api/collections/sculptor/entries', { title: 'x' })).json], [{ error: 'title' }, { error: 'operation' }]);
 });

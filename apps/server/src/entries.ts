@@ -75,5 +75,5 @@ export function entriesOf(host: Host, actor: string, site: string) {
 }
 class Denied extends Error {}
 /** NUL or half a surrogate pair, in any text or name inside it. */
-const hasUnstorable = (value: unknown): boolean => typeof value === 'string' ? /[\0\p{Surrogate}]/u.test(value)
-  : typeof value === 'object' && value !== null && Object.entries(value).some(([key, v]) => hasUnstorable(key) || hasUnstorable(v));
+const hasUnstorable = (value: unknown, depth = 0): boolean => typeof value === 'string' ? /[\0\p{Surrogate}]/u.test(value)
+  : typeof value === 'object' && value !== null && (depth === 10 || Object.entries(value).some(([key, v]) => hasUnstorable(key) || hasUnstorable(v, depth + 1))); // No change is that deep.
