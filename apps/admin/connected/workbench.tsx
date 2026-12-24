@@ -189,7 +189,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Undefined until it has been read once, null when the server can’t say which collections there are. */
   const [structure, setStructure] = useState<Structure | null | undefined>(undefined);
   const { kinds, main } = useMemo(() => {
-    const kinds = (structure?.collections ?? []).map(c => kindOf(c, project.schema)), own = project.schema;
+    const kinds = (structure?.collections ?? []).filter(c => !c.part).map(c => kindOf(c, project.schema)), own = project.schema;
     const main: Kind | null = kinds.find(k => k.id === null) ?? (own ? { id: null, label: own.label, plural: own.plural ?? `${own.label}s`, mayAdd: !structure, schema: own } : null);
     return { kinds: main ? [main, ...kinds.filter(k => k.id !== null)] : kinds, main };
   }, [structure, project]);
@@ -218,7 +218,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       const [now, list] = await Promise.all([link.structure(), link.entries()]);
       if (now) hasStructure.current = true;
       if (list) hasList.current = true; // Even a late one says what kind of server this is.
-      const more = Object.fromEntries(await Promise.all((now?.collections ?? []).filter(c => !c.main).map(async c => [c.id, await link.entries(c.id) ?? []] as const)));
+      const more = Object.fromEntries(await Promise.all((now?.collections ?? []).filter(c => !c.main && !c.part).map(async c => [c.id, await link.entries(c.id) ?? []] as const)));
       const late = turn !== asked.current;
       if (late && !list) return;
       if ((!list && hasList.current) || (!now && hasStructure.current)) return setUnread(true); // It had these, so this isn’t an older server. What was read stays.
