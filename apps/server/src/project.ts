@@ -88,7 +88,8 @@ export async function load(at: string): Promise<Project> {
   const own = (value: unknown, what: string): string | null => {
     if (typeof value !== 'string' || !value || isAbsolute(value)) { wrong(`${what} needs a file in this project.`, 'give its path from wiblet.json, such as "template/site.ts".', typeof value === 'string' ? value : undefined); return null; }
     const file = join(dir, value);
-    if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
+    if (isLink(file)) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
+    else if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
     else if (!inside(dir, file)) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
     else return value;
     return null;
@@ -177,6 +178,9 @@ const isCrop = (v: unknown) => v === undefined || (plain(v) && Object.keys(v).so
   && [[v.x, 0, 100], [v.y, 0, 100], [v.zoom, 100, 400]].every(([n, low, high]) => Number.isInteger(n) && (n as number) >= (low as number) && (n as number) <= (high as number)));
 
 const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
+const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
+
 /** The likeliest file someone meant, in the folder they named. */
 function near(dir: string, file: string): string {
   const folder = dirname(file);
@@ -199,6 +203,7 @@ const ownFiles = (dir: string, at: string): Plugin => ({
       const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
       if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
       const file = resolve(resolveDir, path), found = existsSync(file) && lstatSync(file).isFile();
+      if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
       if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
       if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
       return { path: file };

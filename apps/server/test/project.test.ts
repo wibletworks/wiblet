@@ -74,7 +74,9 @@ test('a project cannot reach outside its folder, by path or by link', async t =>
   change(at, 'template/site.ts', '../../secret.ts', './components/cover.ts');
   unlinkSync(join(at, 'template/components/cover.ts')); symlinkSync(outside, join(at, 'template/components/cover.ts'));
   const [linked] = await wrong(at);
-  assert.match(linked!.says, /There is no|outside this project/);
+  assert.deepEqual([linked!.says, linked!.fix], ['./components/cover.ts is a link.', 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.']);
+  symlinkSync(outside, join(at, 'pictures/linked.svg')); change(at, 'wiblet.json', '"pictures/kite-field.svg"', '"pictures/linked.svg"');
+  assert.match((await wrong(at))[0]!.says, /names pictures\/linked\.svg, which is a link/);
   const other = copy(t);
   change(other, 'wiblet.json', '"pictures/kite-field.svg"', '"../../../etc/hostname"');
   assert.match((await wrong(other))[0]!.says, /isn’t a file here|outside this project/);
