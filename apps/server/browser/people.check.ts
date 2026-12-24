@@ -9,6 +9,7 @@ import { addColleague } from '../src/colleague.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
+import { openPublishing } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 
 // Who has access, in Chromium, with the real server and a new database. The owner uses the keyboard where it matters, and the
@@ -119,5 +120,22 @@ test('changing a job, a new way in and taking access away work by keyboard, and 
 
   const small = await visit('#/people', 390); await enter(small, ada); await heading(small, 'People'); await row(small, 'Kit Example').getByText('Reviewer', { exact: false }).waitFor();
   await press(small, 'Change what Kit Example may do'); await fits(small, 'People'); await shot(small, 'people-phone');
+  await small.context().close();
+});
+
+test('Settings says where the site goes and who approves, and an owner can change that', async () => {
+  await nav(owner, 'Settings').click(); await heading(owner, 'Settings');
+  for (const words of ['This installation', 'Publishing', 'Who signed in and out']) await heading(owner, words, 2);
+  await owner.getByText('Nothing can be published yet.', { exact: false }).waitFor();
+  await openPublishing(state.database, { delivery: join(work, 'delivery'), builds: join(work, 'designs') }, 'http://127.0.0.1:9', 'solo', () => { throw new Error('nobody else takes part here'); });
+  await owner.evaluate("void dispatchEvent(new Event('focus'))");
+  const who = owner.getByRole('group', { name: 'Who may approve a change' }), alone = who.getByRole('radio', { name: /^The owner alone/ }), other = who.getByRole('radio', { name: /^Someone who didn’t work on the change/ });
+  await owner.getByText('Beside you, Kit Example may approve now.', { exact: false }).waitFor(); assert.equal(await alone.isChecked(), true);
+  await other.check(); await owner.getByText('Approvals that haven’t been published yet end', { exact: false }).waitFor(); await shot(owner, 'settings');
+  await press(owner, 'Cancel'); assert.deepEqual([await alone.isChecked(), await keyboard(owner)], [true, 'Save who approves']);
+  await other.check(); await press(owner, 'Save who approves'); await done(owner, 'Saved. From now on someone who didn’t work on a change approves it.');
+  const small = await visit('#/installation', 390); await enter(small, ada); await heading(small, 'Settings'); await small.getByRole('radio', { name: /^Someone who didn’t/ }).waitFor();
+  await fits(small, 'Settings'); await shot(small, 'settings-phone');
+  await nav(owner, 'People').click(); await owner.getByRole('listitem').filter({ hasText: 'Ada Example chose who approves changes: someone who didn’t work on the change' }).waitFor();
   assert.deepEqual(problems, []);
 });

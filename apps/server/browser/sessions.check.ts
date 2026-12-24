@@ -67,14 +67,14 @@ test('ending someone’s sessions closes the Workbench they have open, and the o
   const theirs = await enter(kit);
   await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
-  assert.equal(await theirs.getByRole('link', { name: 'This installation' }).count(), 0, 'only the owner has that screen');
+  assert.equal(await theirs.getByRole('link', { name: 'Settings', exact: true }).count(), 0, 'only the owner has that screen');
   assert.deepEqual(await endSessions(state.database, kit.email), { name: 'Kit Example', ended: 1 });
   await theirs.getByText('Your session has ended. Sign in again to carry on.').waitFor(); // It asks every few seconds.
   assert.doesNotMatch(await theirs.evaluate('document.documentElement.innerText + JSON.stringify({ ...sessionStorage, ...localStorage })'), /Salt paper/);
   await theirs.context().close();
 
-  await owner.getByRole('link', { name: 'This installation' }).click(); await owner.getByText('Kit Example had a session ended by the operator').waitFor();
-  assert.deepEqual(await told(owner), ['Kit Example had a session ended by the operator', 'Kit Example signed in', 'Ada Example signed in']);
+  await owner.getByRole('link', { name: 'Settings', exact: true }).click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
+  assert.deepEqual(await told(owner), ['Kit Example had a session ended for them', 'Kit Example signed in', 'Ada Example signed in']);
   await shot(owner, 'sign-ins');
 });
 
@@ -82,10 +82,10 @@ test('older ones come when asked for, and it fits a phone', async () => {
   const id = (await on.admin.query('SELECT id FROM identity."user" WHERE email = $1', [kit.email])).rows[0].id;
   await on.admin.query("INSERT INTO sign_ins (actor, what) SELECT $1, 'signed-out' FROM generate_series(1, 130)", [id]);
   const phone = await enter(ada, 390);
-  await phone.getByRole('button', { name: 'Menu' }).click(); await phone.getByRole('link', { name: 'This installation' }).click();
+  await phone.getByRole('button', { name: 'Menu' }).click(); await phone.getByRole('link', { name: 'Settings', exact: true }).click();
   const more = phone.getByRole('button', { name: 'Show older' }); await more.waitFor();
   assert.equal((await told(phone)).length, 100);
-  await more.click(); await phone.getByText('Kit Example had a session ended by the operator').waitFor();
+  await more.click(); await phone.getByText('Kit Example had a session ended for them').waitFor();
   const all = await told(phone); assert.equal(all.length, 134); assert.equal(await more.count(), 0);
   // Coming back to the window reads the newest and keeps the older ones that are there.
   await on.signIn(kit); await phone.evaluate("void dispatchEvent(new Event('focus'))");

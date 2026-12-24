@@ -11,7 +11,6 @@ import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { establish, newClaimCode, type Installation } from '../src/installation.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
-import { setPolicy } from '../src/releases/setup.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
 // Who has access to an installation's site, over HTTP on the real server and PostgreSQL. Everyone is invented.
@@ -167,7 +166,7 @@ test('publishing follows the jobs, and the command that turns it on ends nobodyâ
   const acts = async () => Object.fromEntries((await people()).people.map((p: any) => [p.name.split(' ')[0], p.acts]));
   await open('solo');
   assert.deepEqual(await acts(), { Ada: ['approve', 'prepare', 'publish'], Bo: ['approve', 'publish'], Kit: ['prepare'] });
-  await setPolicy(state.database, SITE, 'test', true);
+  await ask(owner, { do: 'approval', destination: 'test', version: (await get(owner, '/api/settings')).json.destinations[0].version, independent: true });
   const freeze = async (cookie: string, title: string) => { const { serving } = await release(cookie, 'compare', { recordId: first, destinationId: 'test' }), made = await release(cookie, 'freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: title, changes: [{ recordId: first, fieldId: 'title', value: title }] });
     assert.equal(made.status, 'frozen', JSON.stringify(made)); return (await release(owner, 'candidate', { candidateId: made.candidateId })).candidate; };
   const intent = (c: any) => ({ operationId: randomUUID(), candidateId: c.id, digest: c.digest, destinationId: 'test', expectedGeneration: c.base.generation, policyVersion: c.policyVersion });
@@ -185,6 +184,32 @@ test('publishing follows the jobs, and the command that turns it on ends nobodyâ
   assert.deepEqual(await acts(), { Ada: ['prepare'], Bo: ['approve', 'publish'], Kit: ['approve', 'prepare', 'publish'] });
   await open('solo');
   assert.deepEqual(await acts(), { Ada: ['approve', 'prepare', 'publish'], Bo: ['approve', 'publish'], Kit: ['prepare'] });
+});
+
+test('an owner says who approves, once somebody else may, and that ends approvals that wait', async () => {
+  const settings = async (cookie = owner) => (await get(cookie, '/api/settings')).json, now = async () => (await settings()).destinations[0];
+  const choose = async (independent: unknown, more: object = {}, cookie = owner) => ask(cookie, { do: 'approval', destination: 'test', version: (await now()).version, independent, ...more });
+  assert.deepEqual([(await get(undefined, '/api/settings')).status, await settings(theirs)], [401, { status: 'denied' }]);
+  assert.deepEqual({ ...(await settings()), destinations: [{ ...(await now()), version: 0 }] }, { status: 'ok', destinations: [{ id: 'test', label: 'Test site', url: 'http://127.0.0.1:9', version: 0, independent: false, others: ['Bo Example'] }] });
+  assert.deepEqual([await choose(true, {}, theirs), await choose(true, { version: 0 }), await choose(true, { destination: 'nowhere' }), await choose('yes'), await choose(true, { version: 'x' })], [{ status: 'denied' }, { status: 'stale' }, { status: 'stale' }, { status: 'invalid' }, { status: 'stale' }]);
+
+  await save(owner, first, { title: 'Paper and salt' });
+  const { serving } = await release(owner, 'compare', { recordId: first, destinationId: 'test' }), made = await release(owner, 'freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', changes: [{ recordId: first, fieldId: 'title', value: 'Paper and salt' }] });
+  const copy = async () => (await release(owner, 'candidate', { candidateId: made.candidateId })).candidate, approve = async (cookie: string) => { const c = await copy(); return (await release(cookie, 'approve', { operationId: randomUUID(), candidateId: c.id, digest: c.digest, destinationId: 'test', expectedGeneration: c.base.generation, policyVersion: c.policyVersion })).status; };
+  assert.equal(await approve(owner), 'applied', 'alone, the owner approves their own work');
+  const asked = { do: 'approval', destination: 'test', version: (await now()).version, independent: true };
+  assert.deepEqual([await ask(owner, asked, 'rules'), await ask(owner, asked, 'rules'), await ask(owner, { ...asked, independent: false }, 'rules')], [{ status: 'saved' }, { status: 'saved' }, { status: 'mismatch' }]);
+  assert.deepEqual([(await now()).independent, (await now()).version, (await copy()).approval], [true, asked.version + 1, null]);
+  assert.deepEqual([await approve(owner), await approve(came)], ['denied', 'applied']);
+  assert.deepEqual([(await events())[0].what, (await events())[0].independent], ['approval', true]);
+  // Nobody else left who may: back to the owner alone, and not away from it again.
+  await ask(owner, { do: 'change', person: boId, was: ['reviewer'], jobs: ['editor'] });
+  assert.deepEqual([(await now()).others, await choose(false)], [[], { status: 'saved' }]);
+  assert.match((await choose(true)).issues.independent, /Nobody else may approve yet/); assert.equal((await now()).independent, false);
+  await ask(owner, { do: 'change', person: boId, was: ['editor'], jobs: ['reviewer'] });
+  // After the command gave approving to Kit alone, choosing the owner gives it back to the owner.
+  await openPublishing(state.database, folders, 'http://127.0.0.1:9', 'team', async () => { const accounts = identityPool(state.database); try { return await addPerson(accounts, state.secret, kit); } finally { await accounts.end(); } });
+  assert.equal(await approve(owner), 'denied'); assert.deepEqual(await choose(false), { status: 'saved' }); assert.equal(await approve(owner), 'applied');
 });
 
 test('taking someoneâ€™s access away ends everything they have open, keeps what they wrote, and they can come back', async () => {

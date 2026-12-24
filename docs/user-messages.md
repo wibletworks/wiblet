@@ -160,6 +160,22 @@ Only owners of a site have this screen.
 | **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
 | **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
 
+## Settings
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Nothing can be published yet** | There is no place to publish to | Ask whoever runs the computer to run the command shown there |
+| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out under that rule | Under **People**, make someone a Reviewer or an Owner |
+| **Nobody but you may approve now** | The rule asks for someone else, and there is nobody left | The same, or choose **The owner alone** |
+| **Approvals that haven’t been published yet end** | Saving your choice does that | Approve those copies again afterwards |
+| **Saved. From now on …** | The new rule holds | Nothing |
+| **This changed meanwhile, so nothing was done** | Another owner changed the rule first | Look at it again, then repeat what you wanted |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
+| **You can’t see these settings now** | You don’t own this site now | Ask another owner |
+
 ## Your account
 
 | You see | What it means | What to do |

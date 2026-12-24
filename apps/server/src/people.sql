@@ -1,4 +1,5 @@
--- Who may use an installation's site: inviting people, changing what they may do and taking it away again. For the owners.
+-- Who may use an installation's site: inviting people, changing what they may do and taking it away again. Also who
+-- approves what they publish. For the owners.
 -- Run as the administrator after installation.sql, as one transaction. Safe to repeat. It creates what is absent, never
 -- alters a table and by itself gives and takes no right. What a job opens is in internal/persistence/members.sql.
 SELECT set_config('lock_timeout', '8s', true);
@@ -87,6 +88,12 @@ BEGIN
 END;
 $fn$;
 
+-- Who may approve at a destination beside this person, and can sign in to do it.
+CREATE OR REPLACE FUNCTION installation.others_who_approve(place text, dest text, them text)
+RETURNS TABLE (name text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT u.name FROM releases.grants g JOIN identity."user" u ON u.id = g.actor WHERE g.site = place AND g.destination = dest AND g.action = 'approve' AND g.actor <> them
+    AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()) AND EXISTS (SELECT FROM identity.account a WHERE a."userId" = u.id) ORDER BY lower(u.name);
+$fn$;
 -- One change, for an owner. See change_people, and call that.
 CREATE OR REPLACE FUNCTION installation.decide_people(place text, who text, attempt text, asked jsonb, proof text)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
@@ -100,6 +107,7 @@ DECLARE
   known record;
   made record;
   issues jsonb;
+  rules record;
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN RAISE EXCEPTION 'change_people requires READ COMMITTED'; END IF;
   PERFORM installation.people_turn();
@@ -113,6 +121,7 @@ BEGIN
     WHEN 'remove' THEN asked - '{do,person}'::text[] = '{}' AND asked ? 'person'
     WHEN 'link' THEN asked - '{do,person}'::text[] = '{}' AND asked ? 'person'
     WHEN 'take-back' THEN asked - '{do,invitation}'::text[] = '{}' AND asked ? 'invitation'
+    WHEN 'approval' THEN asked - '{do,destination,version,independent}'::text[] = '{}' AND asked ?& '{destination,version}' AND jsonb_typeof(asked -> 'independent') = 'boolean'
     ELSE false END) OR asked ? 'jobs' AND jsonb_typeof(asked -> 'jobs') <> 'array' OR act IN ('invite', 'link') AND coalesce(proof, '') !~ '^[0-9a-f]{64}$' THEN RETURN '{"status": "invalid"}'; END IF;
   SELECT e.request INTO prior FROM drafts.access_events e WHERE e.site = place AND e.actor = who AND e.operation = attempt;
   IF FOUND THEN
@@ -143,6 +152,21 @@ BEGIN
     UPDATE drafts.invitations v SET ended_at = clock_timestamp() WHERE v.site = place AND v.id = asked ->> 'invitation' AND v.ended_at IS NULL AND v.expires_at > clock_timestamp() RETURNING * INTO made;
     IF NOT FOUND THEN RETURN '{"status": "stale"}'; END IF;
     INSERT INTO drafts.access_events (site, actor, what, about, named, operation, request) VALUES (place, who, 'took-back', made.person, made.name, attempt, asked);
+    RETURN '{"status": "saved"}';
+  END IF;
+
+  IF act = 'approval' THEN
+    PERFORM 1 FROM releases.destinations d WHERE d.site = place AND d.id = asked ->> 'destination' FOR UPDATE; -- a switch under way ends first
+    SELECT p.version, p.independent INTO rules FROM releases.policies p WHERE p.site = place AND p.destination = asked ->> 'destination' ORDER BY p.version DESC LIMIT 1;
+    IF NOT FOUND OR asked -> 'version' <> to_jsonb(rules.version) THEN RETURN '{"status": "stale"}'; END IF;
+    -- Without anyone else, nothing the owner worked on could go out.
+    IF asked -> 'independent' = 'true' AND NOT EXISTS (SELECT FROM installation.others_who_approve(place, asked ->> 'destination', who)) THEN
+      RETURN '{"status": "invalid", "issues": {"independent": "Nobody else may approve yet. Under People, make someone a Reviewer or an Owner first."}}'; END IF;
+    IF asked -> 'independent' <> to_jsonb(rules.independent) THEN
+      INSERT INTO releases.policies (site, destination, version, independent) VALUES (place, asked ->> 'destination', rules.version + 1, (asked ->> 'independent')::boolean); -- which ends the approvals given under the old one
+    END IF;
+    IF asked -> 'independent' = 'false' THEN PERFORM releases.give_acts(place, o.actor, '{owner}') FROM drafts.site_owners o WHERE o.site = place; END IF;
+    INSERT INTO drafts.access_events (site, actor, what, operation, request) VALUES (place, who, 'approval', attempt, asked);
     RETURN '{"status": "saved"}';
   END IF;
 
@@ -184,6 +208,7 @@ $fn$;
 --   {do: 'remove', person}
 --   {do: 'link', person}, a new way in, with the SHA-256 of its code
 --   {do: 'take-back', invitation}
+--   {do: 'approval', destination, version, independent}, whether nobody approves what they worked on
 CREATE OR REPLACE FUNCTION installation.change_people(place text, who text, attempt text, asked jsonb, proof text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
@@ -257,13 +282,22 @@ $fn$;
 -- The newest 50, or the 50 before one.
 CREATE OR REPLACE FUNCTION installation.read_access_events(place text, who text, before bigint)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT json_build_object('more', count(*) > 50, 'events', coalesce(json_agg(json_strip_nulls(json_build_object('id', n.id, 'at', installation.told(n.at), 'what', n.what, 'jobs', n.jobs, 'was', n.was,
+  SELECT json_build_object('more', count(*) > 50, 'events', coalesce(json_agg(json_strip_nulls(json_build_object('id', n.id, 'at', installation.told(n.at), 'what', n.what, 'jobs', n.jobs, 'was', n.was, 'independent', n.request -> 'independent',
       'by', (SELECT u.name FROM identity."user" u WHERE u.id = n.actor), 'about', coalesce((SELECT u.name FROM identity."user" u WHERE u.id = n.about), n.named))) ORDER BY n.id DESC) FILTER (WHERE n.n <= 50), '[]'))
   FROM (SELECT e.*, row_number() OVER (ORDER BY e.id DESC) AS n FROM drafts.access_events e WHERE e.site = place AND (before IS NULL OR e.id < before) ORDER BY e.id DESC LIMIT 51) n
   HAVING EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
 $fn$;
 
+-- Where this site is published and who may approve there, for an owner. Null for anyone else.
+CREATE OR REPLACE FUNCTION installation.read_settings(place text, who text)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_build_object('destinations', (SELECT coalesce(json_agg(json_build_object('id', d.id, 'label', d.label, 'url', d.url, 'version', p.version, 'independent', p.independent,
+      'others', (SELECT coalesce(json_agg(x.name), '[]') FROM installation.others_who_approve(place, d.id, who) x)) ORDER BY d.id), '[]')
+    FROM releases.destinations d CROSS JOIN LATERAL (SELECT r.version, r.independent FROM releases.policies r WHERE r.site = d.site AND r.destination = d.id ORDER BY r.version DESC LIMIT 1) p WHERE d.site = place))
+  WHERE EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
+$fn$;
+
 REVOKE ALL ON FUNCTION installation.people_turn, installation.claimed_by, installation.has_access, installation.set_jobs, installation.decide_people, installation.change_people, installation.open_invitation,
-  installation.read_invitation, installation.finish_invitation, installation.read_people, installation.read_access_events FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION installation.change_people, installation.read_people, installation.read_access_events TO wiblet_drafts;
+  installation.read_invitation, installation.finish_invitation, installation.read_people, installation.read_access_events, installation.others_who_approve, installation.read_settings FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION installation.change_people, installation.read_people, installation.read_access_events, installation.read_settings TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.read_invitation, installation.finish_invitation TO wiblet_identity;

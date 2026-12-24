@@ -18,6 +18,8 @@ export function peopleOf(pool: Pool, session: Session, site: string) {
     /** What the owners did, newest first, or what came before one of them. */
     events: (before: string | null): Promise<object | null> => sessionHost(pool, session).transact(async value =>
       JSON.parse(await value("SELECT installation.read_access_events($1, $2, nullif($3, '')::bigint)", [site, actor, before ?? '']) ?? 'null')),
+    /** Where the site is published and who may approve there. Null for anyone but an owner. */
+    settings: (): Promise<object | null> => sessionHost(pool, session).transact(async value => JSON.parse(await value('SELECT installation.read_settings($1, $2)', [site, actor]) ?? 'null')),
     /** One change, once for each operation ID. Anything that isn’t one is refused there too, so that it is on record. */
     async change(sent: unknown): Promise<object> {
       const { operationId, change, ...more } = Object(sent) as { [name: string]: unknown };
@@ -33,7 +35,7 @@ export function peopleOf(pool: Pool, session: Session, site: string) {
     },
   };
 }
-const storable = (value: unknown): boolean => value === null || typeof value === 'boolean' || usable(value) !== null || Array.isArray(value) && value.length <= 10 && value.every(v => usable(v) !== null);
+const storable = (value: unknown): boolean => value === null || typeof value === 'boolean' || Number.isSafeInteger(value) || usable(value) !== null || Array.isArray(value) && value.length <= 10 && value.every(v => usable(v) !== null);
 
 /** What a link that works once is for, or null for one that doesn’t work. It asks nothing about who is asking, because having the link is the proof. */
 export async function readLink(accounts: Pool, given: unknown): Promise<object | null> {

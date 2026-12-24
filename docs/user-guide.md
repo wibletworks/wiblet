@@ -171,6 +171,23 @@ Each person has three buttons, which end with their name. You can’t change you
 
 **Got access outside this screen** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but what others add doesn’t reach them. Give them a job, and it does.
 
+## Settings
+
+For owners of a site.
+
+- **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
+- **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which.
+- **Who signed in and out** lists the newest first. Under it is the command that ends someone’s sessions.
+
+To change who may approve, choose one and then **Save who approves**:
+
+| Choice | Means |
+| --- | --- |
+| **The owner alone** | An owner may approve what they worked on too |
+| **Someone who didn’t work on the change** | Nobody approves their own work, owners included |
+
+What was approved and isn’t published yet needs approval again. What visitors see stays as it is. You can choose the second one only when somebody else may approve, so make someone a Reviewer or an Owner first.
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.

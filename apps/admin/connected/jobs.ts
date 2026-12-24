@@ -47,6 +47,7 @@ const DID: { [what: string]: (e: Happened) => string } = {
   changed: e => `${e.by} changed what ${e.about} may do${e.was?.length ? ` from ${named(e.was)}` : ''} to ${named(e.jobs ?? [])}`,
   removed: e => `${e.by} took away ${e.about}’s access`,
   'made-link': e => `${e.by} made a new sign-in link for ${e.about}`,
+  approval: e => `${e.by} chose who approves changes: ${e.independent ? 'someone who didn’t work on the change' : 'the owner alone'}`,
   'used-link': e => `${e.by} chose a new password with a link`,
 };
 /** One line of the record. */

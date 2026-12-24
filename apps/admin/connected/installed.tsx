@@ -48,14 +48,15 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
-  const screens: Screen[] = here.owner ? [{ label: 'This installation', href: HERE, render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
-    ...(project ? [{ label: 'Agents', href: '#/agents', render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> },
-      { label: 'People', href: '#/people', render: (_: Entry[], schema: RecordSchema) => <PeopleScreen link={link} several={schema.plural ?? `${schema.label}s`} /> }] : [])] : [];
+  const screens: Screen[] = here.owner ? [...(project ? [
+    { label: 'People', href: '#/people', render: (_: Entry[], schema: RecordSchema) => <PeopleScreen link={link} several={schema.plural ?? `${schema.label}s`} /> },
+    { label: 'Agents', href: '#/agents', render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> }] : []),
+    { label: 'Settings', href: HERE, render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> }] : [];
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
   const own = hash === ACCOUNT;
   return <Shell site={{ name: 'Wiblet', address: 'No site yet' }} person={{ name: person.name || person.email, role: person.name ? person.email : '', href: ACCOUNT, current: own }}
     account={<button type="button" className="wb-button" onClick={onSignOut}>Sign out</button>} status={<span role="status">No site yet</span>}
-    sections={screens.length ? [{ label: 'Owner', items: [{ label: 'This installation', href: HERE, current: !own }] }] : []}>
+    sections={screens.length ? [{ label: 'Owner', items: [{ label: 'Settings', href: HERE, current: !own }] }] : []}>
     {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <div className="wb-list"><h1>Nothing here yet</h1><p>The owner hasn’t imported a site.</p></div>}
   </Shell>;
 }

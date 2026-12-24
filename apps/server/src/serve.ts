@@ -115,14 +115,14 @@ export async function serve(settings: ServerSettings) {
         if (said === 'code' || said === 'password') throw new Refused(said === 'code' ? 403 : 422, said);
         return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
       }
-      case 'GET /api/people': case 'GET /api/people/events': case 'POST /api/people': {
+      case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
         const site = await siteNow();
         if (!site) throw new Refused(404, 'no-site');
         const people = peopleOf(pool, session, site);
         if (req.method === 'POST') { jsonOnly(req); return reply(await people.change(await sentOrNothing(req))); }
-        const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : await people.read();
+        const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
         return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
       }
       case 'GET /api/installation': {
