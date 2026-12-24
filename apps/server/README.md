@@ -216,7 +216,7 @@ Only an installation answers these. An owner uses them under [**People**](../../
 | `invite` | `name`, `email`, `jobs` | Makes a link that works once, for 7 days |
 | `take-back` | `invitation`, its ID | Ends an open one |
 | `change` | `person`, `jobs`, and `was`, the jobs the asker saw | Gives exactly what [those jobs open](../../internal/persistence/README.md#giving-people-a-job), and at each destination what they may do there |
-| `remove` | `person` | Ends all of it, with their sessions, their password, the agents they let in and the invitations they made |
+| `remove` | `person` | Ends all of it, with their sessions, their password, the agents they let in, the invitations they made and any that waits for their address |
 | `link` | `person` | Makes a new way in, for someone who lost their password. An earlier one stops |
 | `approval` | `destination`, `version`, the rules the asker saw, and `independent` | Says whether [nobody may approve what they worked on](../../internal/publishing/README.md#who-may-do-what). Approvals that wait end. `true` is `invalid` while nobody else may approve. `false` lets every owner approve and publish |
 
