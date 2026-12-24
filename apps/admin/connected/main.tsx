@@ -207,8 +207,9 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
 /** Shown while unsaved work holds a switch back. If saving finishes, the switch happens by itself. */
 function Leaving({ state, name, onStay, onLeave }: { state: SessionState; name: string; onStay(): void; onLeave(): void }) {
   const fields = state.unsaved.map(f => schema.fields.find(x => x.id === f)?.label ?? f).join(', ');
+  const unsure = state.unsaved.some(f => Object.hasOwn(state.unsure, f));
   const saving = ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
-  return <div className="wb-strip" role="alert"><p>{saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
+  return <div className="wb-strip" role="alert"><p>{saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {unsure ? 'may not be' : state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
     ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</p>
     <button type="button" className="wb-button" onClick={onStay}>Stay here</button>
     <button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></div>;

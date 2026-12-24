@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Body, Field, Json, PageLink, PreviewAdapter, RecordSchema, Served } from '../contracts.ts';
 import { choiceNote, namedBy, type ChoiceList, type ChoiceState } from '../choice-lists.ts';
 import { formatDate, isDate } from '../dates.ts';
-import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
+import { accessOf, unsureOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
 import { describeDraft } from '../status.ts';
 import { DateField } from './DateField.tsx';
@@ -93,13 +93,14 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const live = p.served?.[0];
   const who = state.changedBy[field.id]?.name;
   const changed = live && !same(state.body[field.id], live.body[field.id]);
-  const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? 'Not saved' : locked ? 'Locked' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
+  const unsure = unsureOf(state, field.id), newer = unsure === 'newer';
+  const mark = conflict ? 'Two values' : state.issues[field.id] ? 'Refused' : state.unsaved.includes(field.id) ? unsure && !newer ? 'Not confirmed' : 'Not saved' : locked ? 'Locked' : changed ? `Changed${who ? ` by ${who}` : ''}` : null;
   const note = state.issues[field.id] ?? draftWarning(field, state.body, p.schema);
   const set = (v: Json) => session.edit(field.id, v);
   const list = conflict ? undefined : p.lists[field.id];
   // A refusal already says it isn’t available.
   const about = list && !(state.issues[field.id] && list.phase === 'ready') && choiceNote(list, namedBy(field, value), locked);
-  const listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
+  const unsureId = useId(), listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);
   // A lock or a second value can land while someone is in the field, or go again. If that takes their control away, stay in this field.
   const root = useRef<HTMLElement>(null), inside = useRef(false);
@@ -118,8 +119,9 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       <p className="wb-note">You can’t see this field, or it has no value yet.</p>
     </section>);
   const mine = state.typed[field.id] ?? showValue(field, value);
+  const describedBy = [noteId, unsure && unsureId, about && listId].filter(Boolean).join(' ');
   const common = {
-    'data-focus': '', 'aria-labelledby': labelId, 'aria-describedby': about ? `${noteId} ${listId}` : noteId,
+    'data-focus': '', 'aria-labelledby': labelId, 'aria-describedby': describedBy,
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); p.onLeave(field.id); } },
   };
   return (
@@ -129,7 +131,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       {conflict
         ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} phase={p.lists[field.id]?.phase} kept={state.kept} onRead={() => p.onReadList(field.id)} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
         : field.type === 'date' ? (
-          <DateField key={discarded} label={field.label} labelId={labelId} describedBy={noteId} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
+          <DateField key={discarded} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
             readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
         ) : field.type === 'choice' ? (
           <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
@@ -143,9 +145,10 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         ) : (
           <input {...common} type="text" className={field.display === 'title' ? 'wb-title' : undefined} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
         )}
-      {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now, so your value isn’t saved: {mine}. The draft has {showValue(field, state.saved[field.id])}.</p>
+      {locked && state.unsaved.includes(field.id) && <div className="wb-kept"><p tabIndex={-1} data-lock="">You can’t change this now{unsure && !newer ? '. Yours may or may not be saved' : ', so your value isn’t saved'}: {mine}. {unsure ? 'The last value confirmed in the draft is' : 'The draft has'} {showValue(field, state.saved[field.id])}.</p>
         <button type="button" className="wb-plain" onClick={() => { session.discard(field.id); setDiscarded(n => n + 1); p.onReturn(field.id); }}>Discard my change</button></div>}
       <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
+      {unsure && <p className="wb-note" id={unsureId}>{newer ? 'The server hasn’t said whether your last save reached the draft. What is here now isn’t sent yet.' : 'The server hasn’t said whether this reached the draft.'}</p>}
       {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => void p.onReadList(field.id)}>Try again</button></>}</p>}
     </section>
   );
@@ -226,14 +229,17 @@ function Standing({ field, ...p }: FieldSheetProps & { field: Field }) {
   }, [p.preview, p.recordId, field.id, state.body]);
   const first = p.served?.[0];
   const unsaved = state.unsaved.includes(field.id);
+  // A save with no answer may be stored. Then neither value can be called the draft’s, only the last one confirmed.
+  const unsure = unsureOf(state, field.id), newer = unsure === 'newer';
   const different = first && !same(first.body[field.id], state.body[field.id]);
   return (
     <div className="wb-standing">
       <table>
         <caption className="wb-vh">Where {field.label} stands</caption>
         <tbody>
-          <tr><th scope="row"><Dot tone={unsaved ? 'stop' : 'draft'} />Draft</th><td>{showValue(field, state.saved[field.id])}</td><td>{unsaved ? 'stored value' : `saved, r${state.revision}`}</td></tr>
-          {!state.conflicts[field.id] && !same(state.saved[field.id], state.body[field.id]) && <tr><th scope="row"><Dot tone="stop" />On this screen</th><td>{showValue(field, state.body[field.id])}</td><td>{describeDraft(state).short.toLowerCase()}</td></tr>}
+          <tr><th scope="row"><Dot tone={unsaved ? 'stop' : 'draft'} />Draft</th><td>{showValue(field, state.saved[field.id])}</td><td>{unsaved ? `last confirmed, r${state.revision}` : `saved, r${state.revision}`}</td></tr>
+          {newer && <tr><th scope="row"><Dot tone="stop" />Last save</th><td>{showValue(field, state.unsure[field.id])}</td><td>may be in the draft</td></tr>}
+          {!state.conflicts[field.id] && (unsure || !same(state.saved[field.id], state.body[field.id])) && <tr><th scope="row"><Dot tone="stop" />On this screen</th><td>{(newer && state.typed[field.id]) || showValue(field, state.body[field.id])}</td><td>{newer ? 'not sent yet' : unsure ? 'may be in the draft' : describeDraft(state).short.toLowerCase()}</td></tr>}
           {p.served?.map(s => (
             <tr key={s.destination.id}><th scope="row"><Dot tone={s.check === 'matched' ? 'ok' : 'stop'} />{s.destination.label}</th><td>{showValue(field, s.body[field.id])}</td><td>served now, {s.releaseId}</td></tr>
           ))}
