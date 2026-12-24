@@ -108,7 +108,7 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 
 ### When an answer is lost
 
-Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching gets no answer either, never that nothing was done.
+Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching, or just as it lands, gets no answer either, never that nothing was done.
 
 | It says | Meaning |
 | --- | --- |

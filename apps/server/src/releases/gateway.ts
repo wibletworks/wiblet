@@ -42,11 +42,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return work(value);
   });
   /** A refusal undoes whatever was written on the way to it. */
-  const answered = <T>(work: Promise<T>) => work.catch(async (error: unknown) => {
+  const answered = <T>(work: Promise<T>, operationId?: string) => work.catch(async (error: unknown) => {
     if (error instanceof Stop) return error.answer;
     if (error instanceof Unfit) return changed(error.message).answer;
     // While the folder is in use, that can be this very request, sent before. So say nothing about it: the person’s screen asks later.
-    if (error instanceof NotSwitched && !await busy()) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
+    if (error instanceof NotSwitched && !await busy() && (await p.delivery.live().catch(() => null))?.operationId !== operationId) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
     throw error;
   });
   const json = async <T>(value: Value, statement: string, values: string[]) => { const said = await value(statement, values); return said === undefined ? undefined : JSON.parse(said) as T; };
@@ -404,7 +404,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       });
       await record(value, switched);
       return { status: 'applied' };
-    }));
+    }), i.operationId);
   }
 
   return {
