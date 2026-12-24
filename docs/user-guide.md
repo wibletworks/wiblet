@@ -32,7 +32,7 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
-You can type a title or another short text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Enter or Escape when you’ve finished. Both keep what you typed. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, or it is a date, a picture, the description or something you choose from a list, the click takes you to its field instead.
+You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, or it is a date, a picture or something you choose from a list, the click takes you to its field instead.
 
 - Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
@@ -54,7 +54,7 @@ This changes the picture in this exhibition only. Others that use the same pictu
 
 Other people’s changes appear on your screen within a few seconds of being saved.
 
-- In **Description** you can both write at once. If you see **Both edits were put together here.**, read the text through, because two edits can contradict each other. The browser’s undo is then off in that box, so correct it by hand.
+- In **Description** you can both write at once. If you see **Both edits were put together here.**, read the text through, because two edits can contradict each other. Undo is then off in that text, so correct it by hand.
 - If a field **has two values**, you both changed the same thing. The question lies over the foot of the screen, and you can go on working. The draft has theirs, and yours is kept until you decide. Choose **Use yours**, or **Keep theirs, already in the draft**. The one you don’t choose is gone, so copy it first if you may need it.
 
 ## If the connection drops
@@ -150,7 +150,7 @@ Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if
 
 ## Without a mouse
 
-Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a short text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
+Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
 
 ## If something looks wrong
 

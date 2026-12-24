@@ -3,10 +3,14 @@ export type ToFrame =
   | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** The fields each occurrence may lead to, by field ID, with their labels. */ names: { [occurrence: string]: { [fieldId: string]: string } };
       /** What each text that may be typed here was when this was drawn. */
       texts: { [fieldId: string]: string };
-      /** The same page with a stand-in word in every empty text, to see which areas print it alone. Null when none is empty. Never shown. */
-      trial: string | null }
+      /** Which of those may have several lines. */
+      long: string[];
+      /** The same page with stand-in words in every empty text and lines of them in every long one, to see how it prints those. Left out while the last one still holds. Never shown. */
+      trial?: string | null }
   /** What may be typed changed, and the page didn’t. */
   | { type: 'texts'; texts: { [fieldId: string]: string } }
+  /** Someone else’s words may be in what is being typed, so undo can’t take whole texts back any more. */
+  | { type: 'shared'; n: number }
   /** Someone else changed what is being typed. Only for a frame that still has `was`. */
   | { type: 'text'; n: number; was: string; text: string; from: number; to: number }
   /** Typing is over. With `drop`, what was typed since may not be stored, so the page shows the draft again. */
@@ -23,12 +27,16 @@ export type FromFrame = { session: string; generation: number } & (
   | { type: 'done'; n: number }
   /** It has heard which mode it is in. Nothing begins while browsing. */
   | { type: 'mode'; mode: 'edit' | 'browse' }
+  /** Undo was asked for and refused. */
+  | { type: 'undone'; n: number }
   | { type: 'navigate'; href: string }
   | { type: 'key'; key: 'Escape' | 'p' }
 );
 
 /** Stands in for an empty text while a page is tried. */
 export const STAND_IN = 'wiblet-stand-in';
+/** And for a long one: a line, another below it, and one after a blank line. */
+export const STAND_IN_LINES = `${STAND_IN} one\n${STAND_IN} two\n\n${STAND_IN} three`;
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
 
 /** Checks the shape only. The caller also checks the sending window, session and render generation. */
@@ -42,7 +50,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
     case 'select': return typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') ? m as FromFrame : null;
     case 'write': return count(m.n) && typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') && typeof m.drawn === 'string' && typeof m.text === 'string'
       && count(m.from) && count(m.to) && m.from <= m.to && m.to <= m.text.length && typeof m.composing === 'boolean' ? m as FromFrame : null;
-    case 'done': return count(m.n) ? m as FromFrame : null;
+    case 'done': case 'undone': return count(m.n) ? m as FromFrame : null;
     case 'mode': return m.mode === 'edit' || m.mode === 'browse' ? m as FromFrame : null;
     case 'navigate': return typeof m.href === 'string' ? m as FromFrame : null;
     case 'key': return m.key === 'Escape' || m.key === 'p' ? m as FromFrame : null;
@@ -51,17 +59,26 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
 }
 
 /** Runs inside the sandboxed frame, which has an opaque origin and no access to the admin. */
-function bridge(session: string, standIn: string) {
+function bridge(session: string, standIn: string, standInLines: string) {
   let generation = 0, mode = 'edit', page = '', names: Extract<ToFrame, { type: 'render' }>['names'] = {};
   // Content only ever comes over this channel. If the frame is taken elsewhere, the channel dies with this document.
   const { port1: port, port2: theirs } = new MessageChannel();
   let selection: { occurrences: string[]; part: string | null; label: string } = { occurrences: [], part: null, label: '' };
-  let texts: { [fieldId: string]: string } = {}, blank = new Set<string>();
+  let texts: { [fieldId: string]: string } = {}, long: string[] = [];
+  /** How an area prints a text: each paragraph in an element like `like`, which `sep` stands between, or all in one. `br`: a new line is a `<br>`. */
+  /** `tried` is the element that was tried, where it can tell something that an empty one can’t. */
+  interface Way { sep: string; like: HTMLElement | null; br: boolean; tried?: HTMLElement }
+  /** For the areas where that is known: every long text, and every short one that is empty. */
+  let ways = new Map<string, Way>();
+  const PLAIN: Way = { sep: '', like: null, br: false };
   type Drawing = Extract<ToFrame, { type: 'render' }>;
   /** The newest page we were sent, which may not be all on screen while someone types or holds a button down. */
   let latest: Drawing | null = null, pressed: EventTarget | null = null, due = false;
   /** The one text being typed. Its element stays put until that is over. */
-  let writing: { n: number; e: HTMLElement; occurrence: string; part: string | null; field: string; drawn: string; text: string; composing: boolean; ghost: string; before: Map<string, string | null> } | null = null;
+  let writing: { n: number; e: HTMLElement; occurrence: string; part: string | null; field: string; drawn: string; text: string; composing: boolean; ghost: string; before: Map<string, string | null>;
+    way: Way; /** Whether the page shows a line break. */ lines: boolean; /** Spaces and lines at its ends, which the page doesn’t show. */ head: string; tail: string; /** All of it, if that is only spaces or lines and nothing else has been typed yet. */ blank: string;
+    now: Moment; past: Moment[]; future: Moment[]; last: { kind: string; at: number }; shared: boolean; /** Keeps the height of an empty one. */ floor: string } | null = null;
+  interface Moment { text: string; from: number; to: number }
   let begins = 0;
   /** Where the keyboard should be once it is here. */
   let wanted: { at: number; go(): void } | null = null;
@@ -82,16 +99,76 @@ function bridge(session: string, standIn: string) {
     const its = parts.filter(p => p.dataset.wbPart === field);
     return its.length === 1 ? { e: its[0]!, part: field, field } : !its.length && fields.length === 1 ? { e: zone, part: null, field } : null;
   };
-  const words = (e: HTMLElement) => [...e.childNodes].every(n => n.nodeType === Node.TEXT_NODE);
   const key = (zone: HTMLElement, s: { part: string | null; field: string }) => `${zone.dataset.wbOccurrence} ${s.part ?? ''} ${s.field}`;
   const cut = (e: HTMLElement) => { const c = getComputedStyle(e); return (c.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) || ((c.overflowY !== 'visible' || (c.webkitLineClamp || 'none') !== 'none') && e.scrollHeight > e.clientHeight + 1); };
+  /** Whether a line break in this element can be seen without a `<br>`. */
+  const keeps = (e: HTMLElement) => /preserve|break-spaces|^pre/.test(getComputedStyle(e).getPropertyValue('white-space-collapse') || getComputedStyle(e).whiteSpace);
+  /** The same for an empty text, whose page may stand in for it with another element. So the one tried is put there for a moment, which nobody sees. */
+  const wouldKeep = (e: HTMLElement, way: Way) => {
+    if (!way.tried) return keeps(e);
+    const like = document.importNode(way.tried, true) as HTMLElement;
+    e.after(like);
+    try { return keeps(way.like ? like.firstElementChild as HTMLElement : like); } finally { like.remove(); }
+  };
+  const paragraphs = (e: HTMLElement, way: Way) => way.like && e.firstElementChild ? [...e.children] as HTMLElement[] : null;
+  /** What is typed, piece by piece and in order: words, and the places where a line or a paragraph begins. */
+  const pieces = (e: HTMLElement, way: Way) => {
+    const all: { node: Text | HTMLElement; text: string }[] = [];
+    const inside = (box: HTMLElement) => {
+      const start = all.length, walk = (n: Node) => { for (const c of n.childNodes) if (c instanceof Text) all.push({ node: c, text: way.br ? c.data.replace(/[\n\r]+/g, '') : c.data }); else if (c instanceof HTMLBRElement) all.push({ node: c, text: '\n' }); else walk(c); };
+      walk(box);
+      if (all.length > start && all.at(-1)!.node instanceof HTMLBRElement) all.pop(); // The last one only holds the line open.
+    };
+    const paras = paragraphs(e, way);
+    if (!paras) inside(e); else paras.forEach((p, i) => { if (i) all.push({ node: p, text: way.sep }); inside(p); });
+    return all;
+  };
+  const textOf = (e: HTMLElement, way: Way) => pieces(e, way).map(p => p.text).join('');
+  /** Without the spaces at the ends of lines, which come from how a template is written. */
+  const loose = (text: string) => text.split(/\r?\n/).map(l => l.trim()).join('\n').trim();
+  /** Prints a text into an element the way its template does. What is there already is used again. */
+  const print = (e: HTMLElement, way: Way, text: string) => {
+    const fill = (box: HTMLElement, t: string) => {
+      const nodes: Node[] = way.br ? t.split('\n').flatMap((l, i) => [...(i ? [document.createElement('br')] : []), ...(l ? [new Text(l)] : [])]) : t ? [new Text(t)] : [];
+      if (!t || t.endsWith('\n')) nodes.push(document.createElement('br'));
+      box.replaceChildren(...nodes);
+    };
+    if (!text) return e.replaceChildren(); // Its own words show in its place.
+    if (!way.like) return fill(e, text);
+    const old = paragraphs(e, way) ?? [], one = { ...way, like: null };
+    // Of three line breaks between two paragraphs, the first is a line at the end of the one before, where someone is typing it.
+    e.replaceChildren(...text.split(way.sep === '\n\n' ? /\n\n(?=(?:\n\n)*(?!\n))/ : way.sep).map((t, i) => {
+      const p = old[i] ?? document.importNode((i && way.tried?.lastElementChild) || way.like!, false) as HTMLElement; // A template may print the first one differently.
+      if (!p.firstChild || textOf(p, one) !== t || !tidy(p, one)) fill(p, t);
+      return p;
+    }));
+  };
+  /** Whether only what `print` would make is there. Browsers leave other things behind when lines are joined or removed. */
+  const tidy = (e: HTMLElement, way: Way): boolean => way.like && e.firstElementChild
+    ? [...e.childNodes].every(c => c instanceof HTMLElement && c.localName === way.like!.localName && tidy(c, { ...way, like: null }))
+    : [...e.childNodes].every((c, i, all) => (c instanceof Text && !(way.br && /[\n\r]/.test(c.data)) && !(way.like && c.data)) || (c instanceof HTMLBRElement && (way.br || i === all.length - 1)));
+  /** How a page prints a long text, from the lines tried in it. Null when they don’t come out again. */
+  const wayOf = (e: HTMLElement, text: string): Way | null => {
+    const kids = [...e.children] as HTMLElement[], boxed = kids.length > 0 && kids.every(k => ['p', 'div'].includes(k.localName) && k.localName === kids[0]!.localName);
+    const br = !!e.querySelector('br'), tries: Way[] = boxed ? [{ sep: '\n\n', like: kids[0]!, br }, { sep: '\n', like: kids[0]!, br }] : kids.every(k => k.localName === 'br') ? [{ ...PLAIN, br }] : [];
+    const way = tries.find(w => loose(textOf(e, w)) === text && (!w.like || [...e.childNodes].every(c => c instanceof HTMLElement || !c.textContent!.trim()) && kids.every(k => [...k.children].every(x => x.localName === 'br'))));
+    return way ? { ...way, tried: e } : null;
+  };
   /** Where a click in this area would start typing. Only where the page prints exactly what is stored, all of it. */
   const typable = (zone: HTMLElement, part: string | null) => {
     const s = spot(zone, part);
-    if (!s || !Object.hasOwn(texts, s.field) || !words(s.e) || !(s.e instanceof HTMLElement) || s.e.closest('button,summary,label,select,option,textarea')) return null;
-    const text = texts[s.field]!;
-    if (text ? s.e.textContent!.trim() !== text.trim() || /[\n\r\t\f]/.test(text) : !blank.has(key(zone, s))) return null;
-    return cut(s.e) || (s.e.parentElement && cut(s.e.parentElement)) ? null : { ...s, zone };
+    if (!s || !Object.hasOwn(texts, s.field) || !(s.e instanceof HTMLElement) || s.e.closest('button,summary,label,select,option,textarea')) return null;
+    const text = texts[s.field]!, many = long.includes(s.field), way = many || !text.trim() ? ways.get(key(zone, s)) : PLAIN;
+    if (!way) return null;
+    const lines = many && (way.br || way.sep === '\n' || (text.trim() ? keeps(paragraphs(s.e, way)?.[0] ?? s.e) : wouldKeep(s.e, way)));
+    if (text.trim()) {
+      const paras = paragraphs(s.e, way);
+      if (way.like && (!paras || paras.some(p => p.localName !== way.like!.localName || [...p.children].some(x => x.localName !== 'br'))) || !way.like && [...s.e.children].some(x => !way.br || x.localName !== 'br')) return null;
+      if (loose(textOf(s.e, way)) !== loose(text)) return null;
+      // A line break that the page runs together can’t be seen there, so it can’t be changed there.
+      if (!lines && (way.sep ? text.trim().split(way.sep) : [text.trim()]).some(t => /[\n\r\t\f]/.test(t))) return null;
+    }
+    return cut(s.e) || (s.e.parentElement && cut(s.e.parentElement)) ? null : { ...s, zone, way, lines };
   };
   const at = (target: EventTarget | null) => {
     const el = target instanceof Element ? target : null, zone = el?.closest<HTMLElement>('[data-wb-occurrence]'), part = el?.closest<HTMLElement>('[data-wb-part]');
@@ -140,26 +217,100 @@ function bridge(session: string, standIn: string) {
   const OURS = ['contenteditable', 'role', 'aria-label', 'aria-multiline', 'aria-description', 'tabindex', 'spellcheck', 'style', 'data-wb-ghost'];
   const dress = (w: NonNullable<typeof writing>) => {
     const { e, before } = w, label = names[w.occurrence]?.[w.field] ?? '';
-    const add = { contenteditable: 'plaintext-only', role: 'textbox', 'aria-label': label, 'aria-multiline': 'false', 'aria-description': 'Saved as you type. Press Enter or Escape when you’ve finished.', tabindex: '0', spellcheck: 'true', 'data-wb-ghost': w.ghost || label,
+    const add = { contenteditable: 'plaintext-only', role: 'textbox', 'aria-label': label, 'aria-multiline': String(long.includes(w.field)), 'aria-description': `Saved as you type. Press ${long.includes(w.field) ? '' : 'Enter or '}Escape when you’ve finished.`, tabindex: '0', spellcheck: 'true', 'data-wb-ghost': w.ghost || label,
       // Without this, a space at the end of a line would be typed as another character.
-      style: `${before.get('style') ?? ''};white-space-collapse:preserve` };
+      style: `${before.get('style') ?? ''};white-space-collapse:preserve${w.floor}` };
     for (const [name, value] of Object.entries(add)) if (e.getAttribute(name) !== value) e.setAttribute(name, value);
   };
-  const read = (e: HTMLElement) => e.textContent!.replace(/\s*[\n\r\t\f]\s*/g, ' ');
-  /** Where the caret or selection is in what is being typed. */
-  const caret = (e: HTMLElement): [number, number] | null => {
-    const s = getSelection();
-    if (!s?.rangeCount || !e.contains(s.anchorNode) || !e.contains(s.focusNode)) return null;
-    const { startContainer, startOffset, endContainer, endOffset } = s.getRangeAt(0), upTo = (n: Node, o: number) => { const r = document.createRange(); r.selectNodeContents(e); r.setEnd(n, o); return Math.min(read(e).length, r.toString().length); };
-    return [upTo(startContainer, startOffset), upTo(endContainer, endOffset)];
+  /** What is typed now, whole. */
+  const read = (w: NonNullable<typeof writing>) => {
+    const text = textOf(w.e, w.way);
+    if (text) w.blank = '';
+    return text ? w.head + (long.includes(w.field) ? text : text.replace(/\s*[\n\r\t\f]\s*/g, ' ')) + w.tail : w.blank;
   };
-  const put = (e: HTMLElement, from: number, to: number) => { const t = e.firstChild; if (t) getSelection()!.setBaseAndExtent(t, from, t, to); else getSelection()!.collapse(e, 0); };
+  /** Where the caret or selection is in what is being typed. */
+  const caret = (w: NonNullable<typeof writing>): [number, number] | null => {
+    const s = getSelection(), { e, way } = w;
+    if (!s?.rangeCount || !e.contains(s.anchorNode) || !e.contains(s.focusNode)) return null;
+    const range = s.getRangeAt(0), all = pieces(e, way), length = read(w).length;
+    const upTo = (node: Node, offset: number) => {
+      const place = document.createRange(); place.setStart(node, offset);
+      let n = w.head.length;
+      for (const p of all) {
+        if (p.node === node && p.node instanceof Text) return Math.min(length, n + offset);
+        if (p.node.contains(node) && !(p.node instanceof HTMLBRElement)) { n += p.text.length; continue; } // In the paragraph that begins here.
+        if (place.comparePoint(p.node.parentNode!, [...p.node.parentNode!.childNodes].indexOf(p.node)) >= 0) break;
+        n += p.text.length;
+      }
+      return Math.min(length, n);
+    };
+    return [upTo(range.startContainer, range.startOffset), upTo(range.endContainer, range.endOffset)];
+  };
+  const put = (w: NonNullable<typeof writing>, from: number, to: number) => {
+    const all = pieces(w.e, w.way), place = (o: number): [Node, number] => {
+      let n = w.head.length;
+      if (all.length && o <= n && !(all[0]!.node instanceof Text)) return [paragraphs(w.e, w.way)?.[0] ?? w.e, 0]; // It begins with an empty line.
+      for (const { node, text } of all) {
+        if (node instanceof Text && o <= n + text.length) return [node, Math.max(0, o - n)];
+        n += text.length;
+        if (node instanceof Text || o > n) continue;
+        const next = node instanceof HTMLBRElement ? node.nextSibling : node.firstChild;
+        return next instanceof Text ? [next, 0] : node instanceof HTMLBRElement ? [node.parentNode!, [...node.parentNode!.childNodes].indexOf(node) + 1] : [node, 0];
+      }
+      const last = all.at(-1)?.node;
+      return last instanceof Text ? [last, last.data.length] : [w.e, 0];
+    };
+    getSelection()!.setBaseAndExtent(...place(from), ...place(to));
+  };
+  /** Puts a whole text in, with the caret where it belongs. */
+  const set = (w: NonNullable<typeof writing>, m: Moment) => {
+    const keep = m.text.startsWith(w.head) && m.text.endsWith(w.tail) && m.text.length >= w.head.length + w.tail.length;
+    if (!keep) w.head = w.tail = '';
+    w.blank = '';
+    print(w.e, w.way, m.text.slice(w.head.length, m.text.length - w.tail.length));
+    if (document.activeElement === w.e) put(w, m.from, m.to);
+  };
+  /** Notes what was there before a change, so that it can be undone. What is typed in one go is undone in one go. */
+  const change = (kind: string) => {
+    const w = writing!, at = performance.now(), was = w.now;
+    if (w.composing) return tell();
+    const text = read(w), [from, to] = caret(w) ?? [text.length, text.length];
+    if (text !== was.text && !w.shared) {
+      if (kind !== w.last.kind || !['type', 'erase'].includes(kind) || at - w.last.at > 1500 || was.from !== was.to) w.past.push(was);
+      w.future = []; w.last = { kind, at };
+    }
+    w.now = { text, from, to };
+    tell();
+  };
+  /** Types something over what is selected. For what a browser would do in ways of its own: new lines and pasted words. */
+  const insert = (words: string, kind: string) => {
+    const w = writing!, text = read(w), [from, to] = caret(w) ?? [text.length, text.length];
+    w.now = { text, from, to };
+    set(w, { text: text.slice(0, from) + words + text.slice(to), from: from + words.length, to: from + words.length });
+    change(kind);
+    const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
+    if (r?.height && (r.bottom > innerHeight || r.top < 0)) scrollBy(0, r.top < 0 ? r.top - 8 : r.bottom - innerHeight + 8);
+  };
+  const turn = (back: boolean) => {
+    const w = writing!;
+    if (w.shared) return send({ type: 'undone', n: w.n });
+    const [from, to] = back ? [w.past, w.future] : [w.future, w.past], m = from.pop();
+    if (!m) return;
+    to.push(w.now); w.now = m; w.last = { kind: '', at: 0 }; set(w, m); tell();
+  };
+  /** Enter. A paragraph where the page has those, and a line where it doesn’t, or with Shift. Nothing where neither would show. */
+  const line = (shift: boolean) => {
+    const w = writing!;
+    if (!long.includes(w.field)) return finish(true);
+    const words = w.way.sep && !shift ? w.way.sep : w.lines ? '\n' : '';
+    if (words) insert(words, 'line');
+  };
   let said = '';
   const tell = () => {
     const w = writing;
     if (!w) return;
-    w.text = read(w.e);
-    const [from, to] = caret(w.e) ?? [w.text.length, w.text.length];
+    w.text = read(w);
+    const [from, to] = caret(w) ?? [w.text.length, w.text.length];
     const m = { type: 'write', n: w.n, occurrence: w.occurrence, part: w.part, drawn: w.drawn, text: w.text, from, to, composing: w.composing }, now = JSON.stringify(m);
     if (now === said) return;
     said = now; send(m);
@@ -167,20 +318,26 @@ function bridge(session: string, standIn: string) {
 
   const begin = (s: NonNullable<ReturnType<typeof typable>>, point: { x: number; y: number } | null) => {
     const { e } = s, text = texts[s.field]!, before = new Map(OURS.map(n => [n, n === 'aria-description' ? null : e.getAttribute(n)]));
-    const w = { n: ++begins, e, occurrence: s.zone.dataset.wbOccurrence!, part: s.part, field: s.field, drawn: text, text, composing: false, ghost: text ? '' : e.textContent!, before };
-    if (e.textContent !== text) { if (text) e.textContent = text; else e.replaceChildren(); }
+    const inner = text.trim(), shown = textOf(e, s.way), kept = getSelection()?.rangeCount && e.contains(getSelection()!.anchorNode) && !getSelection()!.isCollapsed;
+    const w = { n: ++begins, e, occurrence: s.zone.dataset.wbOccurrence!, part: s.part, field: s.field, drawn: text, text, composing: false, ghost: inner ? '' : e.textContent!.trim(), before,
+      way: s.way, lines: s.lines, head: inner ? text.slice(0, text.indexOf(inner)) : '', tail: inner ? text.slice(text.indexOf(inner) + inner.length) : '', blank: inner ? '' : text,
+      now: { text, from: 0, to: 0 }, past: [], future: [], last: { kind: '', at: 0 }, shared: false, floor: '' };
+    const asItIs = !!inner && shown === inner && tidy(e, s.way);
+    if (!inner) w.floor = `;min-height:${e.offsetHeight}px`;
+    if (!asItIs) print(e, s.way, inner);
     dress(w);
     // Not every element or browser can do this. Then it is a choice like any other.
     if (!e.isContentEditable) { undress(w); return false; }
     writing = w;
-    const kept = caret(e), selected = kept && kept[0] !== kept[1]; // Words dragged over before typing began.
+    const selected = kept && asItIs && caret(w); // Words dragged over before typing began.
     e.focus({ preventScroll: true });
-    if (selected) put(e, ...kept);
+    if (selected && selected[0] !== selected[1]) put(w, ...selected);
     else {
       const p = point && (document.caretPositionFromPoint?.(point.x, point.y) ?? null), r = point && !p ? document.caretRangeFromPoint?.(point.x, point.y) : null;
       const node = p?.offsetNode ?? r?.startContainer, offset = p?.offset ?? r?.startOffset ?? 0;
-      if (node && e.contains(node)) getSelection()!.collapse(node, offset); else put(e, text.length, text.length);
+      if (node && e.contains(node)) getSelection()!.collapse(node, offset); else put(w, w.head.length + inner.length, w.head.length + inner.length);
     }
+    const [from, to] = caret(w) ?? [0, 0]; w.now = { text, from, to };
     e.removeAttribute('data-wb-type');
     tell();
     return true;
@@ -252,10 +409,10 @@ function bridge(session: string, standIn: string) {
     if (m.type === 'render') {
       if (m.page !== page) { finish(false); pressed = null; }
       latest = m; generation = m.generation; names = m.names; texts = m.texts;
-      if (m.trial === null) blank.clear();
-      else blank = new Set(areas(listed(m.trial)).flatMap(a => [null, ...own(a).map(p => p.dataset.wbPart!)].flatMap(part => {
-        const s = spot(a, part);
-        return s && words(s.e) && s.e.textContent!.trim() === standIn ? [key(a, s)] : [];
+      long = m.long;
+      if (m.trial !== undefined) ways = new Map(!m.trial ? [] : areas(listed(m.trial)).flatMap(a => [null, ...own(a).map(p => p.dataset.wbPart!)].flatMap((part): [string, Way][] => {
+        const s = spot(a, part), way = s && (long.includes(s.field) ? wayOf(s.e, standInLines) : !s.e.childElementCount && s.e.textContent!.trim() === standIn ? PLAIN : null);
+        return s && way ? [[key(a, s), way]] : [];
       })));
       redraw();
       send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
@@ -264,10 +421,11 @@ function bridge(session: string, standIn: string) {
       const w = writing;
       // Typing ended meanwhile, and the page may not have this in it yet.
       if (!w && latest && Object.values(latest.texts).includes(m.text)) return redraw();
-      if (!w || w.n !== m.n || w.composing || read(w.e) !== m.was) return; // Something was typed meanwhile. The admin hears of it and asks again.
-      if (m.text) w.e.textContent = m.text; else w.e.replaceChildren();
-      if (document.activeElement === w.e) put(w.e, m.from, m.to);
+      if (!w || w.n !== m.n || w.composing || read(w) !== m.was) return; // Something was typed meanwhile. The admin hears of it and asks again.
+      set(w, m); w.now = { text: m.text, from: m.from, to: m.to }; w.past = []; w.future = [];
       tell();
+    } else if (m.type === 'shared') {
+      if (writing?.n === m.n) { writing.shared = true; writing.past = []; writing.future = []; }
     } else if (m.type === 'stop') { if (writing?.n === m.n) finish(false, m.drop); }
     else if (m.type === 'mode') { mode = m.mode; if (mode !== 'edit') finish(false); paint(); send({ type: 'mode', mode }); }
     else if (m.type === 'select') {
@@ -303,20 +461,32 @@ function bridge(session: string, standIn: string) {
   const up = () => { setTimeout(() => { pressed = null; if (due) redraw(); }); };
   addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up);
 
-  addEventListener('input', e => { if (!inside(e)) return; if (!writing!.e.textContent) writing!.e.replaceChildren(); tell(); }, true);
+  addEventListener('input', e => {
+    if (!inside(e)) return;
+    const w = writing!, kind = (e as InputEvent).inputType;
+    if (!w.composing && (!tidy(w.e, w.way) || !textOf(w.e, w.way))) { const text = read(w), [from, to] = caret(w) ?? [text.length, text.length]; set(w, { text, from, to }); }
+    change(kind === 'insertText' ? 'type' : kind.startsWith('delete') ? 'erase' : kind);
+  }, true);
   addEventListener('compositionstart', e => { if (inside(e)) { writing!.composing = true; tell(); } }, true);
-  addEventListener('compositionend', e => { if (inside(e)) { writing!.composing = false; tell(); } }, true);
-  document.addEventListener('selectionchange', () => { if (writing && document.activeElement === writing.e) tell(); });
+  addEventListener('compositionend', e => { if (inside(e)) { writing!.composing = false; change('compose'); } }, true);
+  document.addEventListener('selectionchange', () => {
+    const w = writing, at = w && document.activeElement === w.e ? caret(w) : null;
+    if (!w || !at || w.composing || read(w) !== w.now.text) return;
+    if (at[0] !== w.now.from || at[1] !== w.now.to) { w.now = { ...w.now, from: at[0], to: at[1] }; w.last = { kind: '', at: 0 }; }
+    tell();
+  });
   addEventListener('beforeinput', e => {
     if (!inside(e)) return;
-    if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') { e.preventDefault(); finish(true); } // A phone’s keyboard may send no key.
+    if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') { e.preventDefault(); line(false); } // A phone’s keyboard may send no key.
+    else if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); turn(e.inputType === 'historyUndo'); }
     else if (e.inputType === 'insertFromDrop') e.preventDefault();
   }, true);
   addEventListener('paste', e => {
     if (!inside(e)) return;
     e.preventDefault();
-    const text = (e.clipboardData?.getData('text/plain') ?? '').replace(/\s*[\n\r\t\f]+\s*/g, ' ');
-    if (text) document.execCommand('insertText', false, text); // So that the browser can undo it.
+    const w = writing!, all = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n'), flat = (t: string) => t.replace(/\s*[\n\t\f]+\s*/g, ' ');
+    const text = !long.includes(w.field) ? flat(all) : w.lines ? all : w.way.sep ? all.split(/\n{2,}/).map(flat).join(w.way.sep) : flat(all);
+    if (text) insert(text, 'paste');
   }, true);
   for (const type of ['dragstart', 'dragover', 'drop'] as const) addEventListener(type, e => { if (inside(e) || type !== 'dragstart') e.preventDefault(); }, true);
   // Another window or the admin taking the keyboard isn’t the end. The admin says so when it is.
@@ -325,7 +495,10 @@ function bridge(session: string, standIn: string) {
   addEventListener('keydown', e => {
     if (inside(e)) {
       if (e.isComposing || writing!.composing || e.keyCode === 229) return; // The key that ends a composed character isn’t for us either.
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) finish(true); } else if (e.key === 'Tab') finish(true); // The browser then moves on from this area.
+      if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat || long.includes(writing!.field)) line(e.shiftKey); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(true); }
+      else if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) { e.preventDefault(); turn(e.key.toLowerCase() === 'z' && !e.shiftKey); }
+      else if (e.key === 'Tab') finish(true); // The browser then moves on from this area.
       return;
     }
     const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]');
@@ -355,5 +528,5 @@ export function frameDocument(session: string): string {
   if (!/^[\w-]+$/.test(session)) throw new TypeError('Unexpected session format');
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'nonce-${session}'; form-action 'none'; base-uri 'none'`;
   return `<!doctype html><html lang="en" data-wb-mode="edit"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`
-    + `<style>${marks}</style></head><body><script nonce="${session}">var __name=f=>f;(${bridge.toString()})(${JSON.stringify(session)},${JSON.stringify(STAND_IN)})</script></body></html>`;
+    + `<style>${marks}</style></head><body><script nonce="${session}">var __name=f=>f;(${bridge.toString()})(${JSON.stringify(session)},${JSON.stringify(STAND_IN)},${JSON.stringify(STAND_IN_LINES)})</script></body></html>`;
 }
