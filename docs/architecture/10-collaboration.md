@@ -75,6 +75,8 @@ Local keystrokes appear immediately. Only durable accepted edits reach peers. Af
 
 Show presence in text, not colour alone. Batch polite announcements about remote edits in the active field. Never steal the caret or focus. Announce conflicts and lost access immediately. Recheck notification recipients when sending and opening; use opaque references. Clear stale presence on restart or disconnect.
 
+**G1 text, 24/12/2026.** The G1 description is plain text, stored whole. The admin session merges two people’s edits to it from the last text it knows was stored, and sends the result as a new revision-checked operation. Both edits stay if they touch different words. Additions at one place stay in one order, the stored one first. The same words changed differently ask. A save with no answer is settled first, or is never merged. **Trade-off:** no new storage, protocol, grant or dependency, but others see an edit after it is saved and they next read, not as it is typed. This isn’t rich text and doesn’t decide it: Yjs remains the candidate, with the checks for merged undo below. See [the admin guide](../../apps/admin/README.md#two-people-in-one-text).
+
 ## Acceptance checks
 
 | When | Exercise | Required outcome |

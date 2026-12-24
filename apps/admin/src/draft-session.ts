@@ -1,5 +1,6 @@
 import type { Body, Draft, DraftGateway, Json, RecoveryStore, SaveRequest } from './contracts.ts';
 import { same } from './json.ts';
+import { mergeText } from './text-merge.ts';
 
 export type Phase =
   | 'loading' | 'unavailable' | 'missing' | 'denied' | 'read-only'
@@ -15,6 +16,15 @@ export type Phase =
   | 'held';
 
 export interface Conflict { mine: Json | undefined; theirs: Json | undefined; by?: string }
+
+/** Someone else’s words came into a text on this screen. */
+export interface Arrival {
+  /** How many times. */
+  count: number;
+  /** The latest was put together with an edit made here that hadn’t been saved. */
+  merged: boolean;
+  by?: string;
+}
 
 export interface SessionState {
   phase: Phase;
@@ -36,6 +46,8 @@ export interface SessionState {
   conflicts: { [fieldId: string]: Conflict };
   issues: { [fieldId: string]: string };
   changedBy: NonNullable<Draft['changedBy']>;
+  /** Fields in `merges` that may hold someone else’s words among the person’s own. It lasts as long as the session. */
+  arrivals: { [fieldId: string]: Arrival };
   /** False when unsent work exists and this device could not keep a copy. */
   kept: boolean;
   /** Unsent work from an earlier visit was found but couldn’t be read. */
@@ -48,6 +60,8 @@ export interface SessionOptions {
   draftId: string;
   gateway: DraftGateway;
   recovery?: RecoveryStore;
+  /** Fields of plain text, where two people’s edits are put together if they can be. Every other field asks. */
+  merges?: string[];
   newId?: () => string;
   /** Runs `run` after `ms`; returns a cancel function. */
   schedule?: (run: () => void, ms: number) => () => void;
@@ -69,7 +83,7 @@ const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); 
 
 /** The last draft the server acknowledged, as far as this person may see it. */
 interface Base { revision: number; body: Body; readOnly: string[] | null }
-interface Kept { base: Base; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed']; /** The server refused this. Only the person may send it again. */ held?: boolean }
+interface Kept { base: Base; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed']; /** Values a save may have stored, once it won’t be repeated. */ unsure?: Body; /** The server refused this. Only the person may send it again. */ held?: boolean }
 
 /** Owns one draft’s unsent work. At most one save is outstanding, and its outcome is settled before the next. */
 export class DraftSession {
@@ -103,12 +117,15 @@ export class DraftSession {
   #conflicts: SessionState['conflicts'] = {};
   #issues: SessionState['issues'] = {};
   #changedBy: SessionState['changedBy'] = {};
+  #arrivals: SessionState['arrivals'] = {};
+  /** A text in which a character is still being composed. */
+  #composing: string | null = null;
   #cancel: (() => void) | null = null;
   #state: SessionState;
 
   constructor(options: SessionOptions) {
     this.draftId = options.draftId;
-    this.#o = { newId: () => crypto.randomUUID(), schedule: timer, ...options };
+    this.#o = { newId: () => crypto.randomUUID(), schedule: timer, merges: [], ...options };
     this.#state = this.#snapshot();
   }
 
@@ -131,8 +148,8 @@ export class DraftSession {
     // Access was checked above; only now may kept work reach the screen.
     const kept = this.#load();
     if (!kept) { this.#adopt(draft); return this.#emit(); }
-    this.#base = { ...kept.base, readOnly: kept.base.readOnly ?? null }; this.#local = kept.local; this.#conflicts = kept.conflicts; this.#typed = kept.typed; this.#held = !!kept.held;
-    if (kept.inflight && !Object.keys(kept.inflight.body).every(f => Object.hasOwn(draft.body, f))) this.#held = true; // It names a hidden field, so the server would refuse even a repeat. What the draft holds now shows whether it arrived.
+    this.#base = { ...kept.base, readOnly: kept.base.readOnly ?? null }; this.#local = kept.local; this.#conflicts = kept.conflicts; this.#typed = kept.typed; this.#held = !!kept.held; this.#unsure = kept.unsure ?? {};
+    if (kept.inflight && !Object.keys(kept.inflight.body).every(f => Object.hasOwn(draft.body, f))) { this.#held = true; this.#unsure = this.#sent(kept.inflight); } // It names a hidden field, so the server would refuse even a repeat. What the draft holds now shows whether it arrived.
     else if (kept.inflight) {
       this.#inflight = kept.inflight; this.#unsure = this.#sent(); this.#allow(draft);
       await this.#send();
@@ -157,6 +174,13 @@ export class DraftSession {
     const { [fieldId]: _, ...rest } = this.#typed;
     this.#typed = text === null ? rest : { ...rest, [fieldId]: text };
     this.#persist(); this.#emit();
+  }
+
+  /** Nothing may change a text while a character is being composed in it, or the keyboard would lose its place. Null when that is over. */
+  compose(fieldId: string | null): void {
+    const over = this.#composing !== null && fieldId === null;
+    this.#composing = fieldId;
+    if (over) void this.refresh();
   }
 
   resolve(fieldId: string, keep: 'mine' | 'theirs'): void {
@@ -214,14 +238,21 @@ export class DraftSession {
     if (this.#inflight) {
       if (Object.keys(this.#inflight.body).every(f => Object.hasOwn(draft.body, f))) return false;
       // It names a field now hidden, so a repeat would be refused. A later read shows whether it arrived.
-      this.#held = true; this.#refusals++; this.#done();
+      this.#held = true; this.#refusals++; this.#unsure = { ...this.#unsure, ...this.#sent() }; this.#done();
     }
+    if (this.#waits(draft)) return false;
     // Access moves without the revision, so only an identical answer is nothing new.
     const { revision, body, readOnly } = this.#base;
     // Nor while a save with no answer is in question: then the same draft again is the answer.
     if (!Object.keys(this.#unsure).length && draft.revision === revision && same(draft.body, body) && same(order(listed(draft)), order(readOnly)) && same(draft.changedBy ?? {}, this.#changedBy)) return false;
     this.#rebase(draft);
     return true;
+  }
+
+  /** Someone else’s words wait for a character being composed, but never hold back a field that is now hidden. */
+  #waits({ body }: Draft): boolean {
+    const f = this.#composing, now = this.#base.body;
+    return f !== null && Object.hasOwn(body, f) && !same(body[f], now[f]) && Object.keys(now).every(k => Object.hasOwn(body, k));
   }
 
   /** Stops timers. Unsent work stays in the recovery store. */
@@ -292,8 +323,9 @@ export class DraftSession {
       else if (!this.#halt) this.#base = { ...this.#base, readOnly: null }; // What we knew was wrong, and nothing has replaced it.
       this.#later();
     } else if (result) {
-      this.#unsure = {};
-      // Stale or mismatched: nothing was written. Find out what is there, and whether we may still look.
+      // Stale: nothing was written. Mismatched: something was, under this ID, and it may be this.
+      this.#unsure = result.status === 'mismatch' ? this.#sent() : {};
+      // Find out what is there, and whether we may still look.
       const draft = await this.#read();
       if (this.#closed || draft === null) return;
       if (this.#inflight !== op) { // Another read ended this save. This one can still hide a field.
@@ -301,7 +333,8 @@ export class DraftSession {
         return;
       }
       if (draft === 'unknown') return this.#again();
-      this.#done(); this.#rebase(draft);
+      this.#done();
+      if (!this.#waits(draft)) this.#rebase(draft);
       this.#later(this.#attempts ? backoff(this.#attempts) : 0);
       this.#attempts++;
     } else { this.#unsure = this.#sent(); return this.#again(); }
@@ -309,7 +342,7 @@ export class DraftSession {
   }
 
   /** What the outstanding save would change. */
-  #sent(): Body { const { body } = this.#inflight ?? { body: {} as Body }; return Object.fromEntries(Object.entries(body).filter(([f, v]) => !same(v, this.#base.body[f]))); }
+  #sent(op = this.#inflight): Body { const body = op?.body ?? {}; return Object.fromEntries(Object.entries(body).filter(([f, v]) => !same(v, this.#base.body[f]))); }
 
   #done(): void { this.#inflight = null; this.#sending = false; }
 
@@ -358,25 +391,32 @@ export class DraftSession {
     if (locked.some(f => this.#may(f))) this.#held = true;
   }
 
-  /** Three-way, field by field. A field no longer in the draft is out of sight, so nothing of it stays, not even an edit. Only one side changed: take it. Both did, differently: ask. */
+  /**
+   * Three-way, field by field. A field no longer in the draft is out of sight, so nothing of it stays, not even an edit. Only one side changed: take it.
+   * Both did, differently: put a text together, and otherwise ask. The text is sent as a new operation on this revision.
+   */
   #rebase(draft: Draft): void {
     this.#allow(draft);
-    const before = this.#base.body, mine = this.#local, theirs = draft.body;
+    const before = this.#base.body, mine = this.#local, theirs = draft.body, unsure = this.#unsure;
     let local: Body = theirs;
     const conflicts: SessionState['conflicts'] = {};
     for (const f of new Set([...Object.keys(before), ...Object.keys(mine), ...Object.keys(this.#typed), ...Object.keys(theirs)])) {
       if (!Object.hasOwn(theirs, f)) {
         const { [f]: typed, ...rest } = this.#typed;
         if ((typed !== undefined || !same(mine[f], before[f])) && !this.#withdrawn.includes(f)) this.#withdrawn = [...this.#withdrawn, f];
-        this.#typed = rest; delete this.#issues[f];
+        this.#typed = rest; delete this.#issues[f]; delete this.#arrivals[f];
         this.#purge = true;
         continue;
       }
-      if (same(mine[f], before[f]) || same(mine[f], theirs[f])) continue;
+      if (same(mine[f], theirs[f])) continue;
+      const by = draft.changedBy?.[f]?.name, open = this.#conflicts[f];
+      if (same(mine[f], before[f])) { this.#arrive(f, false, by); continue; }
       local = put(local, f, mine[f]);
-      const open = this.#conflicts[f];
       if (same(theirs[f], before[f])) { if (open) conflicts[f] = open; continue; }
-      const by = draft.changedBy?.[f]?.name;
+      // `before` is the text both began from only if no choice is open, and no save may have stored some of mine already. Otherwise my own words could come back twice, or theirs be dropped.
+      const both = !this.#o.merges.includes(f) || !this.#may(f) || open || Object.hasOwn(unsure, f) ? null : merged(before[f], mine[f], theirs[f]);
+      this.#arrive(f, both !== null && !same(both, theirs[f]), by);
+      if (both !== null) { local = put(local, f, both); continue; }
       conflicts[f] = { mine: mine[f], theirs: theirs[f], ...(by ? { by } : {}) };
     }
     this.#conflicts = conflicts;
@@ -385,11 +425,15 @@ export class DraftSession {
     if (!this.#sendable().length) this.#refused = false;
   }
 
+  #arrive(f: string, merged: boolean, by: string | undefined): void {
+    if (this.#o.merges.includes(f) && Object.hasOwn(this.#base.body, f)) this.#arrivals = { ...this.#arrivals, [f]: { count: (this.#arrivals[f]?.count ?? 0) + 1, merged, ...(by ? { by } : {}) } };
+  }
+
   #wipe(halt: 'denied'): void {
     this.#halt = halt;
     this.#cancel?.(); this.#cancel = null;
     this.#base = { revision: 0, body: {}, readOnly: null }; this.#local = {}; this.#unsure = {}; this.#held = false; this.#withdrawn = []; this.#purge = false;
-    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {};
+    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {}; this.#arrivals = {};
     this.#done(); this.#uncleared = !this.#erase(); this.#emit();
   }
 
@@ -403,7 +447,7 @@ export class DraftSession {
     try {
       if (!this.#inflight && !this.#dirty().length && !Object.keys(this.#typed).length) this.#o.recovery.clear(this.draftId);
       else {
-        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed, ...(this.#held ? { held: true } : {}) };
+        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed, ...(!this.#inflight && Object.keys(this.#unsure).length ? { unsure: this.#unsure } : {}), ...(this.#held ? { held: true } : {}) };
         this.#o.recovery.store(this.draftId, JSON.stringify(kept));
       }
       this.#kept = true;
@@ -422,7 +466,7 @@ export class DraftSession {
       const k = JSON.parse(text) as Kept;
       const plain = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
       const op = k.inflight;
-      if (Number.isInteger(k.base?.revision) && plain(k.base.body) && (k.base.readOnly == null || Array.isArray(k.base.readOnly)) && plain(k.local) && plain(k.conflicts) && Object.values(k.conflicts).every(plain)
+      if (Number.isInteger(k.base?.revision) && plain(k.base.body) && (k.base.readOnly == null || Array.isArray(k.base.readOnly)) && plain(k.local) && plain(k.conflicts) && (k.unsure === undefined || plain(k.unsure)) && Object.values(k.conflicts).every(plain)
         && plain(k.typed) && Object.values(k.typed).every(t => typeof t === 'string')
         && (op === null || (op.draftId === this.draftId && !!op.operationId && Number.isInteger(op.baseRevision) && plain(op.body)))) return k;
     } catch { /* Unreadable: fall through and say so. */ }
@@ -438,7 +482,7 @@ export class DraftSession {
         : mine.some(f => !this.#conflicts[f]) ? (this.#held ? 'held' : 'waiting') : mine.length ? 'conflict' : unsaved.length ? 'held' : 'saved');
     return {
       phase, body: this.#local, saved: this.#base.body, unsure: this.#unsure, revision: this.#base.revision, readOnly: this.#base.readOnly, withdrawn: this.#withdrawn, unsaved, typed: this.#typed,
-      conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy,
+      conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy, arrivals: this.#arrivals,
       kept: this.#kept || !unsaved.length, lostCopy: this.#lostCopy, uncleared: this.#uncleared,
     };
   }
@@ -448,6 +492,12 @@ export class DraftSession {
 function put(body: Body, fieldId: string, value: Json | undefined): Body {
   const { [fieldId]: _, ...rest } = body;
   return value === undefined ? rest : { ...rest, [fieldId]: value };
+}
+
+/** Null when it isn’t text, or can’t be put together. An empty text and no text are the same start. */
+function merged(...all: [base: Json | undefined, mine: Json | undefined, theirs: Json | undefined]): string | null {
+  const [base, mine, theirs] = all.map(v => v === null ? '' : v);
+  return typeof base === 'string' && typeof mine === 'string' && typeof theirs === 'string' ? mergeText(base, mine, theirs) : null;
 }
 
 /** Null when the server didn’t say, which must never read as “everything may be changed”. */
