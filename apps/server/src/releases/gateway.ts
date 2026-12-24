@@ -92,22 +92,22 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     const id = kind === 'asset' ? (v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null) : v;
     return typeof id === 'string' && id ? id : null;
   };
-  const mayUse = async (value: Value, kind: string, id: string) => await value('SELECT hold_link($1, $2, $3, $4)', [site, kind, id, actor]) === 't';
+  const mayUse = async (value: Value, kind: string, id: string, person = actor) => await value('SELECT hold_link($1, $2, $3, $4)', [site, kind, id, person]) === 't';
   /** Asks the one field policy, once per draft. */
-  const fieldsFor = (value: Value, act: 'read' | 'save') => {
+  const fieldsFor = (value: Value, act: 'read' | 'save', person = actor) => {
     const known = new Map<string, Promise<Set<string>>>();
     return (recordId: string) => {
-      if (!known.has(recordId)) known.set(recordId, json<string[]>(value, 'SELECT to_json(granted_fields($1, $2, $3, $4))', [site, recordId, actor, act]).then(f => new Set(f)));
+      if (!known.has(recordId)) known.set(recordId, json<string[]>(value, 'SELECT to_json(granted_fields($1, $2, $3, $4))', [site, recordId, person, act]).then(f => new Set(f)));
       return known.get(recordId)!;
     };
   };
   /** Every value in the copy, on both sides, or nothing. A reviewer never approves something with a part left out. */
-  async function sees(value: Value, included: Part[]): Promise<boolean> {
-    const fields = fieldsFor(value, 'read'), kinds = await linkKinds(value);
+  async function sees(value: Value, included: Part[], person = actor): Promise<boolean> {
+    const fields = fieldsFor(value, 'read', person), kinds = await linkKinds(value);
     for (const i of included) {
       if (!(await fields(i.recordId)).has(i.fieldId)) return false;
       const kind = kinds[i.fieldId];
-      if (kind) for (const v of [i.before, i.after]) { const id = linked(kind, v); if (id && !await mayUse(value, kind, id)) return false; }
+      if (kind) for (const v of [i.before, i.after]) { const id = linked(kind, v); if (id && !await mayUse(value, kind, id, person)) return false; }
     }
     return true;
   }
@@ -123,18 +123,19 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
 
   const readDrafts = async (value: Value) => await json<Drafts>(value, `SELECT coalesce(json_object_agg(m.name, json_build_object('revision', d.revision, 'body', d.body)), '{}')
     FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read' AND name ~ '^[A-Za-z0-9_-]{1,100}$') m, load_draft($1, m.name, $2) d`, [site, actor]) ?? {};
-  const authors = async (value: Value, recordId: string, fieldId: string, live: Json) => await json<Author[]>(value, `SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
-    'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, $2, $3, $4::jsonb) a`, [site, recordId, fieldId, JSON.stringify(live)]) ?? [];
+  /** Up to the revision that was read, because a later save may have landed since. */
+  const authors = async (value: Value, recordId: string, fieldId: string, live: Json, upTo: number) => await json<Author[]>(value, `SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
+    'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, $2, $3, $4::jsonb, $5::bigint) a`, [site, recordId, fieldId, JSON.stringify(live), String(upTo)]) ?? [];
   const nameOf = (a: Author | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
   const titleOf = (id: string, ...bodies: (Body | undefined)[]) => bodies.map(b => b?.[p.schema.titleField]).find((t): t is string => typeof t === 'string' && t !== '') ?? id;
 
   async function differences(value: Value, content: Content, drafts: Drafts): Promise<(Difference & { authors: Author[] })[]> {
     const found: (Difference & { authors: Author[] })[] = [];
-    for (const [recordId, { body }] of Object.entries(drafts)) for (const f of p.schema.fields) {
+    for (const [recordId, { body, revision }] of Object.entries(drafts)) for (const f of p.schema.fields) {
       if (!Object.hasOwn(body, f.id)) continue; // Withheld. It leaves no trace here either.
       const live = content.records[recordId]?.[f.id] ?? null, draft = body[f.id]!;
       if (same(live, draft) || (live === null && draft === '')) continue;
-      const by = await authors(value, recordId, f.id, live), last = nameOf(by[0]);
+      const by = await authors(value, recordId, f.id, live, revision), last = nameOf(by[0]);
       // The newest release that changed this field, and how far the draft had got by then.
       const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', a.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
         WHERE a.site = $1 AND a.destination = $2 AND c.fixed -> 'included' @> jsonb_build_array(jsonb_build_object('recordId', $3::text, 'fieldId', $4::text)) ORDER BY a.generation DESC LIMIT 1`, [site, at, recordId, f.id]);
@@ -268,7 +269,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).map(f => [f, null]));
         records[c.recordId]![c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: titleOf(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
-        if (theirs) for (const a of difference?.authors ?? []) contributors.push(a.actor, ...(a.sponsor ? [a.sponsor] : []));
+        // Also when the draft has moved on since: the value may still be theirs, and nobody can tell.
+        for (const a of difference?.authors ?? []) contributors.push(a.actor, ...(a.sponsor ? [a.sponsor] : []));
       }
       wrong.push(...gaps(built, records, [...new Set(included.map(i => i.recordId))], drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
@@ -279,6 +281,12 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   }
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
     .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) }));
+
+  /** Everyone who had a part in any copy that put a value in one of these fields, up to and including that release. */
+  const wrote = async (value: Value, releaseId: string, included: Part[]) => await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate, unnest(c.contributors) who
+    WHERE a.site = $1 AND a.destination = $2 AND a.generation <= (SELECT generation FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3)
+      AND EXISTS (SELECT FROM jsonb_array_elements(c.fixed -> 'included') i JOIN jsonb_array_elements($4::jsonb) w ON w ->> 0 = i ->> 'recordId' AND w ->> 1 = i ->> 'fieldId')`,
+    [site, at, releaseId, JSON.stringify(included.map(i => [i.recordId, i.fieldId]))]) ?? [];
 
   /** An earlier release, or only its page design, as a new copy on top of what is live. No draft is read into it or changed. */
   async function restore(r: RestoreRequest): Promise<FreezeResult> {
@@ -302,7 +310,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       if (!await sees(value, included)) throw denied();
       const drafts = await readDrafts(value);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor], note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
+      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
     }));
   }
 
@@ -316,7 +324,9 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       FROM releases.approvals WHERE candidate = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
     if (!last || last.digest !== c.digest) return { given: null };
     if (last.policy !== (await policy(value)).version) return { given: null, ended: 'The review rules changed after this was approved.' };
-    if (await mayApprove(value, c, last.actor) !== true) return { given: null, ended: 'The person who approved this may no longer approve it.' };
+    // A right given back doesn’t bring back what ended with it.
+    const over = await value('SELECT EXISTS (SELECT FROM releases.ended WHERE site = $1 AND destination = $2 AND actor = $3 AND at > (SELECT at FROM releases.approvals WHERE id = $4::bigint))', [site, at, last.actor, last.id]) === 't';
+    if (over || await mayApprove(value, c, last.actor) !== true || !await sees(value, c.fixed.included, last.actor)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
     return { given: last };
   }
   async function activated(value: Value, c: Row): Promise<Shown | null> {
@@ -371,7 +381,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const switched = await p.delivery.activate(bundle, { expected: c.baseGeneration, bundle: c.bundle, operationId: i.operationId, actor, by: who.name, at: new Date().toISOString(),
         approved: { candidateId: c.id, digest: c.digest, approval: given.id, policy: i.policyVersion } }, async () => {
         // Only a rename comes after this. It also proves that this transaction, and with it our turn, is still ours.
-        if (!await may(value, 'publish') || !(await approval(value, c)).given) throw denied();
+        if (!await may(value, 'publish') || !await sees(value, c.fixed.included) || !(await approval(value, c)).given) throw denied();
       });
       await record(value, switched);
       return { status: 'applied' };

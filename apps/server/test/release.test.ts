@@ -118,6 +118,19 @@ test('nobody approves work they had a part in unless the site’s rules say an o
   assert.deepEqual(await w.as('jo').approve(w.intent(now)), { status: 'applied' });
   assert.deepEqual(await w.as('jo').activate(w.intent(now)), { status: 'applied' });
   await w.policy(true);
+
+  // Ana's words are hers although she typed on before the copy was made, and when an earlier release brings them back.
+  await w.edit('ana', 'banks', { summary: 'Clay, willow and rain.' });
+  await w.edit('ana', 'banks', { summary: 'Clay, willow and rain. And' });
+  const typed = await w.frozen([w.change('banks', 'summary', 'Clay, willow and rain.')]);
+  assert.equal(typed.included[0]!.differsFromDraft, true);
+  assert.deepEqual(await w.as('ana').approve(w.intent(typed)), { status: 'denied' });
+  await w.publish(typed);
+  const old = (await w.as('jo').releases('test'))!.find(r => !r.current && r.note === '' && r.generation === typed.base.generation)!;
+  const back = await w.as('jo').restore({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), releaseId: old.releaseId, part: 'all', removes: [], note: '' }) as { candidateId: string };
+  assert.equal((await w.copy(back.candidateId)).included[0]!.after, 'Clay and willow.');
+  assert.deepEqual(await w.as('ana').approve(w.intent(await w.copy(back.candidateId, 'ana'))), { status: 'denied' });
+  await w.edit('jo', 'banks', { summary: 'Clay, willow and rain.' });
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 });
 
@@ -134,6 +147,33 @@ test('an approval covers one copy, one base and one set of rules, and ends with 
   assert.match((await w.copy(c.id)).approvalEnded!, /may no longer/);
   refused(await w.as('kit').activate(w.intent(c)), /needs approval first/);
   await w.allow('kit', ['approve']);
+  refused(await w.as('kit').activate(w.intent(c)), /needs approval first/); // Given back, the right doesn't bring the approval with it.
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+  await w.allow('kit', ['approve']); // Giving what someone has already changes nothing.
+  assert.ok((await w.copy(c.id)).approval);
+  await w.admin.query("UPDATE releases.grants SET expires_at = now() - interval '1 second' WHERE actor = 'kit' AND action = 'approve'");
+  assert.match((await w.copy(c.id)).approvalEnded!, /may no longer/);
+  await w.allow('kit', ['approve']);
+  assert.match((await w.copy(c.id)).approvalEnded!, /may no longer/, 'nor when it had run out');
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+
+  // An approver who can no longer see the value, and a publisher who loses the right or the sight of it at the last moment.
+  const hide = (who: string) => w.admin.query("DELETE FROM draft_grants WHERE actor = $1 AND name = 'banks' AND field = 'title'", [who]), show = (who: string) => w.admin.query("INSERT INTO draft_grants (site, name, actor, action, field) VALUES ($1, 'banks', $2, 'read', 'title')", [SITE, who]);
+  await show('sam'); await hide('kit');
+  refused(await w.as('sam').activate(w.intent(c)), /needs approval first/);
+  await show('kit');
+  const last = (then: () => Promise<unknown>) => w.as('sam', w.stopping(async s => { if (s === 'recorded') await then(); })).activate(w.intent(c)), live = await w.generation();
+  assert.deepEqual(await last(() => hide('sam')), { status: 'denied' });
+  await show('sam');
+  // Taking a row away would wait for this switch. Running out doesn't.
+  await w.admin.query("UPDATE releases.grants SET expires_at = clock_timestamp() + interval '700 ms' WHERE actor = 'sam' AND action = 'publish'");
+  assert.deepEqual(await last(() => new Promise(r => setTimeout(r, 800))), { status: 'denied' });
+  await w.allow('sam', ['publish']);
+  await w.admin.query("UPDATE releases.grants SET expires_at = clock_timestamp() + interval '700 ms' WHERE actor = 'kit' AND action = 'approve'");
+  assert.deepEqual(await last(() => new Promise(r => setTimeout(r, 800))), { status: 'denied' });
+  await w.allow('kit', ['approve']);
+  assert.equal(await w.generation(), live);
+  await w.as('kit').approve(w.intent(c));
   // Something else goes out first, so this one is out of date even though it is approved.
   await w.publish(other);
   refused(await w.as('kit').activate(w.intent(c)), /has moved on/);
@@ -179,7 +219,7 @@ test('an agent counts with the person behind it, and can’t take part in publis
 });
 
 test('the record of releases can’t be rewritten by the server’s login or by accident', async () => {
-  for (const table of ['policies', 'files', 'contents', 'bundles', 'candidates', 'approvals', 'operations', 'attempts', 'activations']) await assert.rejects(w.admin.query(`DELETE FROM releases.${table}`), /cannot change/, table);
+  for (const table of ['policies', 'ended', 'files', 'contents', 'bundles', 'candidates', 'approvals', 'operations', 'attempts', 'activations']) await assert.rejects(w.admin.query(`DELETE FROM releases.${table}`), /cannot change/, table);
   const { rows } = await w.admin.query("SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type NOT IN ('SELECT', 'INSERT')");
   assert.deepEqual(rows, []);
   const writes = (await w.admin.query("SELECT table_name FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type = 'INSERT'")).rows.map(r => r.table_name);
