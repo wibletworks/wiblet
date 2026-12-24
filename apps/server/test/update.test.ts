@@ -371,6 +371,43 @@ test('a right that ends while an update waits ends for what is new too', async (
   assert.ok(rows.length && !rows.some(r => r.actor === cy));
 });
 
+test('everyone with a job gets a new field and picture, and nothing reaches someone whose access was taken away', async () => {
+  const accounts = identityPool(state.database); let di: string, eli: string;
+  try { di = await addPerson(accounts, state.secret, { name: 'Di Example', email: 'di@example.test', password: 'synthetic password 5' }); eli = await addPerson(accounts, state.secret, { name: 'Eli Example', email: 'eli@example.test', password: 'synthetic password 6' }); } finally { await accounts.end(); }
+  const { rows: [{ boss }] } = await on.admin.query('SELECT owner AS boss FROM installation.installation');
+  const give = (who: string, ...jobs: string[]) => on.admin.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who, jobs, boss]);
+  await give(di, 'editor'); await give(eli, 'reviewer');
+  /** What someone has beside what their job opens, and what they lack of it. The new field and the new ones of every kind included. */
+  const differs = async (who: string) => (await on.admin.query(`WITH due AS (SELECT name, action, field FROM drafts.due($1, drafts.jobs_of($1, $2))), has AS (SELECT name, action, field FROM drafts.draft_grants WHERE site = $1 AND actor = $2 AND expires_at IS NULL)
+    (TABLE due EXCEPT TABLE has) UNION ALL (TABLE has EXCEPT TABLE due)
+    UNION ALL SELECT t.kind, 'use', t.id FROM drafts.link_targets t WHERE t.site = $1 AND NOT EXISTS (SELECT FROM drafts.link_grants g WHERE g.site = $1 AND g.kind = t.kind AND g.id = t.id AND g.actor = $2 AND g.expires_at IS NULL)`, [SITE, who])).rows;
+  assert.deepEqual([await differs(di), await differs(eli)], [[], []]);
+  const floor = (id: string, picture: string) => version({ manifest: m => { m.schema.fields.push({ id, label: id, type: 'text' }); m.pictures.push({ id: picture, label: picture, file: 'pictures/cut-stone.svg' }); }, fixtures: f => each(f, body => { body[id] = 'x'; }) });
+  const said = await bring(floor('floor', 'lamp'));
+  assert.match(said, /New picture: lamp\. Whoever could use every one there was can use it\./);
+  assert.deepEqual([await differs(di), await differs(eli), await differs(boss)], [[], [], []]);
+  assert.deepEqual((await on.admin.query("SELECT g.actor, array_agg(DISTINCT g.action ORDER BY g.action) AS may FROM drafts.draft_grants g WHERE g.field = 'floor' AND g.actor = ANY ($1) GROUP BY 1", [[di, eli]])).rows.map(r => [r.actor === di, r.may]).sort(), [[false, ['read']], [true, ['read', 'save']]]);
+  assert.ok((await on.admin.query('SELECT drafts.read_schema($1, $2)::text AS seen', [SITE, eli])).rows[0].seen.includes('"floor"'));
+  const later = await make(owner, 'exhibition', 'Made after both');
+  assert.deepEqual([await differs(di), await differs(eli), (await read(owner, later)).body.floor], [[], [], null]);
+
+  await give(di);
+  const lamp = await bring(floor('stair', 'rope'));
+  assert.match(lamp, /Gone from the form: floor\./); assert.match(lamp, /Not in the project any more, and kept here because drafts and releases may use (?:it|them): [^\n]*lamp/);
+  assert.equal((await on.admin.query('SELECT (SELECT count(*) FROM drafts.draft_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.link_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.draft_creators WHERE actor = $1) AS n', [di])).rows[0].n, '0');
+  assert.deepEqual(await differs(eli), []);
+  // An owner’s access is being changed while an update starts. Neither ends the other.
+  const next = version({ template: t => t.replace('mind the last one', 'mind the next one') }), { mark } = shown(await update(next)), changing = await on.admin.connect();
+  try {
+    await changing.query('BEGIN'); await changing.query('SELECT pg_advisory_xact_lock(drafts.structure_turn($1))', [SITE]);
+    const done = update(next, mark);
+    assert.equal(await Promise.race([done, new Promise(ok => setTimeout(ok, 700, 'waits'))]), 'waits');
+    await changing.query("SELECT drafts.give_jobs($1, $2, '{owner}', $3)", [SITE, eli, boss]); await changing.query('SELECT FROM drafts.site_owners FOR UPDATE'); await changing.query('COMMIT');
+    assert.equal((await done).status, 'done');
+  } finally { await changing.query('ROLLBACK').catch(() => {}); changing.release(); }
+  await give(eli);
+});
+
 test('what people wrote can’t steer the operator’s terminal', async () => {
   await save(owner, slow, { title: `\u0007 $& \u009b2J\u202e${'long '.repeat(40)}` });
   const { text } = shown(await update(version({ template: t => t.replace('mind the last one', 'mind the first one').replace('No description yet', 'No words yet').replace('class="words"', 'class="words more"') })));

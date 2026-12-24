@@ -252,8 +252,9 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       if (builds) await templateDesign(p.id, p.schema, p.code, builds);
       await client.query("BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '5s'");
       await client.query('SELECT FROM installation.installation FOR UPDATE'); // Another update waits here, then finds this one.
-      await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]); // Before the turn, as a change to the structure does.
       await client.query('SELECT pg_advisory_xact_lock(structure_turn($1))', [p.id]);
+      // After the turn, as giving someone a job does. A change to the structure holds its owner’s row before it, but only to share, as this does.
+      await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]);
       await client.query('SELECT hold_entries($1, $2)', [p.id, now.collection]);
       // Every save waits now, for as short a time as this takes. Drawing pages would take longer, so the rest is compared.
       const held = (await read(client))!;
@@ -284,15 +285,16 @@ function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
 }
 
 /** Puts pictures and list entries beside the content. Take the site’s turn first, so that none comes in between. */
-export async function addTargets(client: PoolClient, site: string, added: Project['targets'], first: boolean): Promise<void> {
+export async function addTargets(client: PoolClient, site: string, added: Project['targets']): Promise<void> {
   if (!added.length) return;
   // A right that ends just now ends first, or waits for this and then ends here too. So what counts is read after these.
   await client.query('SELECT FROM link_grants WHERE site = $1 ORDER BY kind, id, actor FOR SHARE', [site]);
-  if (first) await client.query('SELECT FROM releases.grants WHERE site = $1 ORDER BY destination, actor, action FOR SHARE', [site]);
-  // Owners, and whoever could use every picture and list entry there was, until the first of those rights ends. If there
-  // were none, whoever may make an entry, and whoever has to see one before it goes out.
+  await client.query(`SELECT FROM releases.grants WHERE site = $1 AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1) ORDER BY destination, actor, action FOR SHARE`, [site]);
+  // Owners, everyone with a job here, and whoever could use every picture and list entry there was, until the first of those
+  // rights ends. If there were none, whoever may make an entry, and whoever has to see one before it goes out.
   const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
       SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
+      UNION ALL SELECT actor, NULL, 0 FROM team($1)
       UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
       UNION ALL SELECT actor, expires_at, 1 FROM (SELECT site, actor, expires_at FROM draft_creators UNION ALL SELECT site, actor, expires_at FROM releases.grants WHERE action IN ('approve', 'publish')) c
         WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
@@ -303,7 +305,7 @@ export async function addTargets(client: PoolClient, site: string, added: Projec
   }
 }
 async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
-  await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), !now.targets.length);
+  await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)));
   await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]);
 }
 

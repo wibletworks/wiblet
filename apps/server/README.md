@@ -398,7 +398,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **An ID keeps its meaning through every version,** also one that was only in `"ready"`. `planUpdate` compares with every version in `installation.site_versions`, because a release made with any of them can come back.
 - **What people wrote is printed without control characters,** and long titles are cut. It goes to the operator’s terminal.
 - **`installation.site_versions`** keeps every version that was here, and `GET /workbench/site/<digest>.js` answers for each. A page that is still open then never gets half of one and half of another. A trigger writes it, and refuses another site’s ID in `installation.sites`.
-- **A new picture or list entry** goes to the owners, and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one. If there were none, it goes to whoever can make entries, approve or publish.
+- **A new picture or list entry** goes to the owners, to everyone with [a job](../../internal/persistence/README.md#giving-people-a-job), and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one. If there were none, it goes to whoever can make entries, approve or publish.
 - **`installedPublishing`** asks for the digest with each request about publishing, and builds the design again when it is another. The Workbench asks every four seconds.
 - **Not kept:** a picture’s old label or file can’t be replaced under the same ID, and nothing here removes one.
 

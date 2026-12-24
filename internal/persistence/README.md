@@ -124,7 +124,7 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
 - **A refusal is on record** in `refused_saves`, without what was asked.
 
-**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts).
+**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts). Once an owner has given someone [a job](#giving-people-a-job), the team gets every new entry as well.
 
 **End someone's access with `end_access`, not a `DELETE`,** as soon as a site has an owner who can add fields:
 
@@ -138,6 +138,28 @@ COMMIT;
 ```
 
 It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row after it in the same transaction. The other way round can deadlock with a change to the structure, and apart from each other they leave a gap.
+
+### Giving people a job
+
+[`members.sql`](members.sql) keeps who an owner gave access to a site, as one or two jobs, and gives exactly what follows. It runs after `draft.sql` and before `structure.sql`.
+
+| Job | In every entry, now and later, whoever makes it |
+| --- | --- |
+| `editor` | Reads every shared field and saves it, and creates. In a collection that only owners add to, reads |
+| `reviewer` | Reads every shared field |
+| `owner` | Reads and saves everything, and owns the site. It covers the other two |
+
+A field with `shared = false` and a collection with `seen_by` `owners` are in nobody else's job. `due` has this rule, once.
+
+- **`give_jobs(site, person, jobs, boss)`** sets them, and works out every grant again: field grants, the right to create, and the right to use each imported picture and record. An empty list ends their access, with `end_access`, and ends the agents they let in, with `boss` on record. What they wrote keeps their name.
+- **`members` has a row for each person given a job here.** The row stays without jobs when access ends. An owner has none in it, because `site_owners` says who owns the site, and nothing else does.
+- **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
+- **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
+- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as a new picture. Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
+- **It decides nothing about who may ask.** No login but the administrator's can call it.
+- **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
+
+`apps/server/test/members.test.ts` checks these, with entries, pictures and saves made at the same moment.
 
 **Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
 
@@ -162,6 +184,7 @@ The second value says what each choice and picture field links to, as in `{"cove
 | Gives an ID another type or target, names entries by another field, or uses an ID that an owner’s field has | It stops with an error and changes nothing. The command finds these first and says why |
 
 - **What an owner added stays,** after the project’s own fields, in the order it had.
+- **Someone with [a job](#giving-people-a-job) gets a new field and a new picture as their job says,** because `open_field` goes by who has the entry’s name and the job gave them that. Whoever lost their access has no name left, so nothing reaches them.
 - **No new field gets the ID of one that any version was `ready` for,** because a release made with that version can come back.
 - **`read_schema` leaves a retired field out,** and a collection of which someone could only read such fields.
 - **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.
@@ -172,7 +195,7 @@ The second value says what each choice and picture field links to, as in `{"cove
 
 ### Entries that came from a file
 
-`brought_entries` says which entries [came from a file](../../docs/import.md) and what they were called there. One `source` makes one entry on a site, for good, so the same file again makes nothing twice. `sum` is of what the file said then. The table says nothing about access, and the server’s own login can’t read it. Rows are only added.
+`brought_entries` says which entries [came from a file](../../docs/import.md) and what they were called there. One `source` makes one entry on a site, for good, so the same file again makes nothing twice. `sum` is of what the file said then. The table says nothing about access, and the server’s own login can’t read it. An entry from a file is made by `create_entry`, so [everyone with a job](#giving-people-a-job) has it. Rows are only added.
 
 ## Who may read and save
 
@@ -314,7 +337,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
-Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+Not built: custom roles, a job for only some collections or for a limited time, explicit restrictions, and a way for someone other than an owner to lend access. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
 ## Storage contract
 

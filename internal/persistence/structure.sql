@@ -1,5 +1,5 @@
--- A site's structure: its collections, their fields and who may change them. Run after draft.sql and, in the local
--- server, activity.sql, as one transaction. Safe to repeat. Drafts are in the schema 'drafts'.
+-- A site's structure: its collections, their fields and who may change them. Run after draft.sql, members.sql
+-- and, in the local server, activity.sql, as one transaction. Safe to repeat. Drafts are in the schema 'drafts'.
 SELECT set_config('lock_timeout', '8s', true);
 SELECT pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
 
@@ -146,7 +146,8 @@ $fn$;
 
 -- Makes an entry and gives its name, or null if this person may not. An entry of the project's collection goes to who
 -- made it, as create_own_draft says. One of an owner's collections goes to the people that collection's two choices
--- name, as things stand now. After that it has grants of its own like any draft.
+-- name, as things stand now. Either goes to everyone an owner gave a job here as well, as members.sql says. After that it has
+-- grants of its own like any draft.
 CREATE OR REPLACE FUNCTION drafts.create_entry(place text, who text, what text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
@@ -154,7 +155,11 @@ DECLARE
   label text := gen_random_uuid();
 BEGIN
   SELECT c.* INTO about FROM drafts.collections c WHERE c.site = place AND c.id = what;
-  IF about.owner = 'project' OR what IS NULL THEN RETURN drafts.create_own_draft(place, who); END IF;
+  IF about.owner = 'project' OR what IS NULL THEN
+    label := drafts.create_own_draft(place, who);
+    PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;
+    RETURN label;
+  END IF;
   PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place));
   IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
   INSERT INTO drafts.draft_fields (draft, fields)
@@ -169,6 +174,7 @@ BEGIN
     ) p JOIN drafts.collection_fields f ON f.site = place AND f.collection = what AND (p.owns OR f.shared)
     WHERE (p.ends IS NULL OR p.ends > clock_timestamp()) AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = p.actor)
     GROUP BY p.actor, p.action, f.id;
+  PERFORM drafts.share_entry(place, label);
   RETURN label;
 END;
 $fn$;
@@ -361,18 +367,20 @@ END;
 $fn$;
 
 -- The collections and fields someone has a use for: everything for an owner, and otherwise what they can read in an
--- entry now or would get in one they make. Nothing marks what was left out. `mark` changes when the answer does. Only an
+-- entry now or would get in one that is made. Nothing marks what was left out. `mark` changes when the answer does. Only an
 -- owner gets revision numbers, because a number that jumps tells of a hidden field.
 CREATE OR REPLACE FUNCTION drafts.read_schema(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   WITH me AS (SELECT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) AS owns,
-      EXISTS (SELECT FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())) AS creates
+      EXISTS (SELECT FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())) AS creates,
+      EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = who AND cardinality(m.jobs) > 0) AS works
   ), kinds AS (
     SELECT c.*, n.revision, n.definition, CASE WHEN c.owner = 'project' THEN me.creates ELSE me.owns OR me.creates AND c.kept_by = 'creators' END AS adds
     FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place
   ), fields AS (
     SELECT f.* FROM me, drafts.collection_fields f JOIN kinds k ON k.id = f.collection WHERE f.site = place
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(k.definition -> 'retired') r WHERE r ->> 'id' = f.id) AND (me.owns
+      OR me.works AND f.shared AND k.seen_by IS DISTINCT FROM 'owners' -- also before there is an entry
       OR k.adds AND f.shared AND k.owner = 'site'
       OR k.adds AND k.owner = 'project' AND f.id IN (SELECT unnest(c.granted) FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who)
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
