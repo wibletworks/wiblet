@@ -130,6 +130,10 @@ A server that dies after the switch leaves the database behind the folder. The n
 - **If pages served now would go,** `removes` must name exactly those paths. The visitor then gets **Page not found**. There are no redirects yet.
 - **A draft value from the withdrawn release** now counts as older than what is served. Sending it again needs `replaces`.
 
+### Over HTTP
+
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. **The local server doesn’t route these yet.**
+
 ### Set it up and test it
 
 `setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
