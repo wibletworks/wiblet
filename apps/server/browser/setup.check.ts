@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,8 @@ async function start() {
   server = spawn('node', [tool, 'start'], { cwd: root, env });
   await new Promise<void>((ok, no) => {
     server!.once('close', code => no(new Error(`the server ended with ${code}: ${printed.join('')}`)));
-    for (const from of [server!.stdout!, server!.stderr!]) from.on('data', d => { printed.push(String(d)); if (printed.join('').includes(url)) ok(); });
+    let now = ''; // From this process only, so an earlier address never counts as this start.
+    for (const from of [server!.stdout!, server!.stderr!]) from.on('data', d => { printed.push(String(d)); now += d; if (now.includes(url)) ok(); });
   });
 }
 async function stop() { if (server?.exitCode === null) { const gone = once(server, 'close'); server.kill('SIGINT'); await gone; } }
@@ -75,5 +76,73 @@ test('an empty installation is claimed with a code from this computer, and is st
   await other.context().close();
   await assert.rejects(wiblet('claim'), /has an owner already/);
   assert.ok(!printed.join('').includes(code) && !printed.join('').includes(ada.password));
+  assert.deepEqual(problems, []);
+});
+
+test('a broken import changes nothing, and a sound one brings the site to the open page', async () => {
+  await page.getByText('pnpm wiblet import projects/gallery', { exact: true }).waitFor();
+  const broken = join(dir, 'broken');
+  cpSync(join(root, 'projects/gallery'), broken, { recursive: true });
+  const file = join(broken, 'template/site.ts');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('./components/cover.ts', './components/covr.ts'));
+  await assert.rejects(wiblet('import', broken), /site\.ts:1:23: There is no \.\/components\/covr\.ts beside template\/site\.ts/);
+  await page.reload();
+  await page.getByRole('heading', { name: 'This installation', level: 1 }).waitFor();
+  assert.deepEqual((await inventory()).slice(0, 2), ['Site', 'None yet']);
+
+  assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures/);
+  // Without a reload.
+  await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
+  await page.getByText('There are no exhibitions yet.').waitFor();
+  await page.getByRole('link', { name: 'This installation' }).click();
+  await page.locator('.wb-inventory').getByText('Ninefold Yard').waitFor();
+  assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
+  await shot(page, 'setup-imported');
+});
+
+test('the owner makes the first exhibition and sees it in the imported template, on a phone too', async () => {
+  await page.getByRole('link', { name: 'All exhibitions' }).click();
+  await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await page.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
+  const frame = page.frameLocator('iframe'), box = (name: string) => page.getByRole('textbox', { name, exact: true });
+  // What is still missing is said in the site's own words.
+  await frame.getByText('No description yet').waitFor(); await frame.getByText('No cover yet').waitFor();
+  assert.equal(await box('Room').count(), 1, 'a field only this site has');
+  await page.getByRole('combobox', { name: 'Artist' }).selectOption({ label: 'Oona Blyth' });
+  await box('Opens').fill('14 aug 2027'); await page.keyboard.press('Enter');
+  await box('Closes').fill('3 oct 2027'); await page.keyboard.press('Enter');
+  await box('Room').fill('Rope room');
+  await page.locator('[data-field=cover] select').selectOption('stacked-bowls');
+  await page.locator('[data-field=cover]').getByLabel('Description for people who can’t see it').fill('Four bowls in a stack.');
+  await box('Description').fill('Bowls, and what they carried.');
+  await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
+  const reads = async (f: any) => { for (const words of ['Salt paper', 'Oona Blyth', '14 August 2027', '3 October 2027', 'Rope room', 'Bowls, and what they carried.']) await f.getByText(words, { exact: true }).first().waitFor();
+    const image = f.getByRole('img', { name: 'Four bowls in a stack.' }); await image.waitFor(); assert.ok(await image.evaluate((i: any) => i.complete && i.naturalWidth > 0)); };
+  await reads(frame);
+  assert.equal(await frame.getByText(/Alder Street|Alex Lee/).count(), 0, 'nothing of the local example');
+  // The page leads back to the site's own field.
+  await frame.getByText('Rope room', { exact: true }).click();
+  assert.equal(await box('Room').evaluate((e: any) => e === e.ownerDocument.activeElement), true);
+  await shot(page, 'setup-edited');
+
+  const phone = await visit(390, 844);
+  await type(phone, 'Email', ada.email); await type(phone, 'Password', ada.password);
+  await phone.getByRole('button', { name: 'Sign in' }).click();
+  await phone.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
+  const small = phone.frameLocator('iframe');
+  await reads(small);
+  const width = await small.locator('html').evaluate((e: any) => [e.scrollWidth, e.clientWidth]);
+  assert.ok(width[1] <= 390 && width[0] <= width[1], `the page fits, ${width}`);
+  await shot(phone, 'setup-phone');
+  await phone.context().close();
+  assert.deepEqual(problems, []);
+});
+
+test('it is all there after a restart', async () => {
+  await stop(); await start();
+  await page.reload();
+  await page.frameLocator('iframe').getByText('Bowls, and what they carried.').waitFor();
+  assert.match(await wiblet('import', 'projects/gallery'), /is here already/);
   assert.deepEqual(problems, []);
 });
