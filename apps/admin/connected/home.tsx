@@ -3,9 +3,9 @@ import { Card, Empty, Notice, Notices, PageHead, PreviewFrame, Row, Rows, Status
 import type { Person } from './connection.ts';
 import { needsOf, recentOf } from './home.ts';
 import { standing, whole, type Site } from './pages.tsx';
-import type { Changes } from './release-area.tsx';
+import type { Answered, Changes } from './release-area.tsx';
 import type { Place, Releases } from './release-connection.ts';
-import { titleOf } from './site-preview.ts';
+import { listed, titleOf } from './site-preview.ts';
 
 export const HOME = '#/home';
 /** So many of what waits is listed. The rest is where it always is. */
@@ -13,61 +13,74 @@ const FEW = 8, nothing = () => {};
 const ICONS: { [part: string]: IconName } = { pages: 'page', menus: 'menu', details: 'details', design: 'design' };
 
 export interface HomeProps extends Site {
-  person: Person; releases: Releases; /** Undefined until that is known. */ place: Place | null | undefined;
-  /** What visitors don’t have. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined;
+  person: Person; releases: Releases; owns: boolean;
+  /** Undefined until that is known. `late` once that has taken too long. */ place: Place | null | undefined; late: boolean;
+  /** What visitors don’t have. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; compared: Answered | undefined;
 }
 /** Where someone begins: what can go out beside what visitors see, then what needs them, then what they had open last. */
 export function Home(p: HomeProps) {
-  const { collections, state: { content, failed }, address, place, releases, changes, person } = p, all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]);
-  const copies = useCopies(releases, place), recent = useMemo(() => recentOf(person.id), [person.id]);
+  const { collections, state: { content, failed }, address, place, releases, changes, compared, person, owns, late } = p, all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]);
+  const copies = useCopies(releases, place), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false);
+  const off = useMemo(() => new Set(all ? listed(all).off.map(r => r.entry) : []), [all]);
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   if (!content) return <><PageHead title="Home" /><div className="wb-body wb-home">{failed ? <div role="alert"><Empty title="Can’t read the site." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the site…" rows={4} />}</div></>;
-  const named = { entries: content.entries, collections }, kind = (id: string) => collections.find(c => c.id === content.entries[id]?.collection)?.label;
-  const needs = copies === undefined ? undefined : needsOf({ all: all ?? null, content, collections, copies: copies ?? [], place: place ?? null, me: person.name, address });
-  const last = recent.filter(id => content.entries[id]);
+  const named = { entries: content.entries, collections }, kindOf = (id: string) => collections.find(c => c.id === content.entries[id]?.collection);
+  const needs = needsOf({ all: all ?? null, content, collections, copies: copies || [], place: place ?? null, owns, address }), last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
+  /** Never say that nothing is there before that is known. */
+  const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies === null || place === undefined && late ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
+  /** As their own lists have it: a page can be off the site, and an artist is somewhere only where an exhibition names them. */
+  const state = (id: string) => { const kind = kindOf(id); return kind?.part === 'pages' && off.has(id) ? <Status tone="none">Off the site</Status> : kind?.main || kind?.part ? standing(changes, id) : changes?.has(id) && <Status tone="draft">Changed</Status>; };
   return <><PageHead title="Home" />
     <div className="wb-body wb-home">
-      {place && <Out {...{ place, releases, changes }} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}
+      {place !== null && <Out {...{ place, late, releases, changes, compared }} edits={owns || collections.some(c => c.mayAdd)} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}
       {/* Both lists come together, so that the second never moves. */}
-      {needs === undefined ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
-        <Rows label="Needs you" count={needs.length || undefined}>{needs.length ? needs.slice(0, FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />) : <Row title="Nothing needs you now." />}</Rows>
-        {needs.length > FEW && <p className="wb-after">{needs.length - FEW === 1 ? '1 more is' : `${needs.length - FEW} more are`} marked in the lists on the left.</p>}
-        {last.length > 0 && <Rows label="Where you left off">{last.map(id => <Row key={id} title={titleOf(named, id)} detail={kind(id)} icon={ICONS[collections.find(c => c.id === content.entries[id]!.collection)?.part ?? ''] ?? 'entries'} href={address(id)} status={<span className="wb-slot">{standing(changes, id)}</span>} />)}</Rows>}</>}
+      {copies === undefined && !late ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
+        <Rows label="Needs you" count={needs.length || undefined}>{needs.slice(0, every ? undefined : FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />)}
+          {unknown ? <Row title="Can’t tell all that needs you now." detail={unknown} /> : !needs.length && <Row title="Nothing needs you now." />}</Rows>
+        {rest > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => setEvery(true)}>Show {rest} more</button></p>}
+        {last.length > 0 && <Rows label="Where you left off">{last.map(id => <Row key={id} title={titleOf(named, id)} detail={kindOf(id)?.label} icon={ICONS[kindOf(id)?.part ?? ''] ?? 'entries'} href={address(id)} status={<span className="wb-slot">{state(id)}</span>} />)}</Rows>}</>}
     </div>
     <Notices>{failed && <Notice actions={again}>Can’t read the site. What you see may be out of date.</Notice>}</Notices></>;
 }
 
-/** Copies that wait for someone. Undefined until the first answer, and null when there was none. */
+/** Copies that wait for someone. Undefined until the first answer, and null while there was none. */
 function useCopies(releases: Releases, place: Place | null | undefined): WaitingCopy[] | null | undefined {
   const [copies, setCopies] = useState<WaitingCopy[] | null | undefined>(undefined), id = place?.id;
   useEffect(() => {
     if (place === undefined) return;
     if (!id) return setCopies([]);
-    let turn = 0;
-    const look = () => { if (document.visibilityState !== 'visible') return; const mine = ++turn; releases.waiting(id).then(c => { if (mine === turn) setCopies(c); }, () => { if (mine === turn) setCopies(was => was ?? null); }); };
-    look();
-    const every = setInterval(look, 30_000);
-    addEventListener('focus', look);
-    return () => { turn = Infinity; clearInterval(every); removeEventListener('focus', look); };
+    // The server says null to someone who has no part in it, so nothing waits for them.
+    return often(async () => { const said = await releases.waiting(id).then(c => c ?? [], () => undefined); return () => setCopies(was => said ?? was ?? null); });
   }, [releases, id, place === undefined]);
   return copies;
 }
+/** Asks now, every 30 seconds and on coming back to the window. Only the newest answer counts. */
+function often(ask: () => Promise<() => void>): () => void {
+  let turn = 0;
+  const look = async () => { if (document.visibilityState !== 'visible') return; const mine = ++turn, use = await ask(); if (mine === turn) use(); };
+  void look();
+  const every = setInterval(look, 30_000);
+  addEventListener('focus', look);
+  return () => { turn = Infinity; clearInterval(every); removeEventListener('focus', look); };
+}
 
-/** What can go out, beside the front page as visitors have it. */
-function Out({ place, releases, changes, name }: { place: Place; releases: Releases; changes: Changes | undefined; name(id: string): string | undefined }) {
-  const prepares = place.may.includes('prepare'), ids = [...changes?.keys() ?? []], names = ids.flatMap(id => name(id) ?? []), few = names.slice(0, 3), more = ids.length - few.length;
-  /** The front page visitors have. Undefined until it is read, and null when there is none. It is read again once something has gone out. */
-  const [page, setPage] = useState<string | null | undefined>(undefined), sent = changes?.size;
-  useEffect(() => { let here = true; releases.servedPage('/', place.id).then(html => { if (here) setPage(html); }, () => { if (here) setPage(was => was ?? null); }); return () => { here = false; }; }, [releases, place.id, sent]);
-  const adapter = useMemo((): PreviewAdapter => ({ pages: () => [], showing: async () => [], render: async () => ({ html: page!, occurrences: [] }) }), [page]);
-  const source = useMemo<PreviewSource>(() => ({ kind: 'served', destinationId: place.id }), [place.id]);
-  return <div className="wb-out"><Card title={prepares ? 'Ready to publish' : place.label}>
-    <div className="wb-ready">{!prepares ? <><p>Someone else publishes to {place.label}. What you save waits in the draft until they do.</p></>
-      : changes === undefined ? <p role="status">Comparing the draft with {place.label}…</p>
-        : ids.length ? <><p><b>{ids.length === 1 ? '1 thing isn’t' : `${ids.length} things aren’t`} on {place.label} yet, or {ids.length === 1 ? 'has' : 'have'} changed since.</b></p><p>{few.join(', ')}{more > 0 && `${few.length ? ' and ' : ''}${more} more`}.</p></>
-          : <p><b>{place.label} has everything.</b> What you change next shows here.</p>}
-      {prepares && <a className="wb-button" data-main={ids.length ? '' : undefined} href="#/changes" style={ids.length ? undefined : { visibility: 'hidden' }}>{place.alone ? 'Review and publish' : 'Review changes'}</a>}</div></Card>
-    <figure><figcaption><span>What visitors see on {place.label}</span><a href={place.url} target="_blank" rel="noreferrer">Open the site</a></figcaption>
-      {/* Only to look at, so the keyboard and a click go past it. */}
-      <div className="wb-live" inert>{page ? <PreviewFrame adapter={adapter} recordId="" path="/" source={source} mode="browse" fit="desktop" title={`The front page on ${place.label}`} pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={nothing} onBrowse={nothing} /> : page === null && <p>Nothing is at its front page yet.</p>}</div></figure></div>;
+/** What can go out, beside the front page as visitors have it. It keeps its room while nothing is known yet. */
+function Out({ place, late, releases, changes, compared, edits, name }: { place: Place | undefined; late: boolean; releases: Releases; changes: Changes | undefined; compared: Answered | undefined; edits: boolean; name(id: string): string | undefined }) {
+  const id = place?.id, where = place?.label ?? '', prepares = !!place?.may.includes('prepare'), ids = [...changes?.keys() ?? []], names = ids.flatMap(id => name(id) ?? []), few = names.slice(0, 3), more = ids.length - few.length;
+  /** The front page visitors have. Undefined until it is read, null when there is none, and false while it can’t be read. It is read again once something has gone out. */
+  const [page, setPage] = useState<string | null | false | undefined>(undefined), sent = changes?.size;
+  useEffect(() => id === undefined ? undefined : often(async () => { const said = await releases.servedPage('/', id).catch(() => undefined); return () => setPage(was => said !== undefined ? said : was || false); }), [releases, id, sent]);
+  const adapter = useMemo((): PreviewAdapter => ({ pages: () => [], showing: async () => [], render: async () => ({ html: page || '', occurrences: [] }) }), [page]);
+  const source = useMemo<PreviewSource>(() => ({ kind: 'served', destinationId: id ?? '' }), [id]), goes = ids.length > 0 || !!compared?.design;
+  return <div className="wb-out"><Card title={!place || prepares ? 'Ready to publish' : where}>
+    <div className="wb-ready">{!place ? <p role="status">{late ? 'The server didn’t say what is published. Publishing may not be running.' : 'Reading what is published…'}</p>
+      : !prepares ? <p>{place.may.length ? 'Others make the copies that go out. One that needs you is in the list below.' : `Someone else publishes to ${where}.${edits ? ' What you save waits in the draft until they do.' : ''}`}</p>
+        : changes === undefined ? <p role="status">{compared?.lost ? `Can’t compare the draft with ${where} now. This tries again by itself.` : `Comparing the draft with ${where}…`}</p>
+          : ids.length ? <><p><b>{ids.length === 1 ? '1 thing isn’t' : `${ids.length} things aren’t`} on {where} yet, or {ids.length === 1 ? 'has' : 'have'} changed since.</b></p><p className="wb-few">{few.join(', ')}{more > 0 && `${few.length ? ' and ' : ''}${more} more`}.</p></>
+            : compared?.design ? <p><b>The site’s code has a newer page design.</b> {where} has everything else.</p>
+              : <p><b>{where} has everything.</b> What you change next shows here.</p>}
+      {(!place || prepares) && <a className="wb-button" data-main={goes ? '' : undefined} href="#/changes" style={goes ? undefined : { visibility: 'hidden' }}>{place?.alone ? 'Review and publish' : 'Review changes'}</a>}</div></Card>
+    <figure><figcaption><span>What visitors see{place && ` on ${where}`}</span>{place && <a href={place.url} target="_blank" rel="noreferrer">Open the site</a>}</figcaption>
+      <div className="wb-live">{page ? <div inert>{/* Only to look at, so the keyboard and a click go past it. */}<PreviewFrame adapter={adapter} recordId="" path="/" source={source} mode="browse" fit="desktop" title={`The front page on ${where}`} pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={nothing} onBrowse={nothing} /></div>
+        : page === null ? <p>Nothing is at its front page yet.</p> : page === false && <p>Can’t show the front page now.</p>}</div></figure></div>;
 }
