@@ -73,6 +73,10 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 What was changed in one visit to a field is undone together, back to before the visit, so a title saved in stages doesn’t go back half a word. Call `leave(field)` when the keyboard leaves it. Nothing is offered while the field is unsaved, half typed, waiting for an answer or a choice, or can’t be changed. It is dropped for good if the field is locked or hidden, and when the session closes: it isn’t kept on the device. An undo isn’t offered to be undone. `test/draft-undo.test.ts` holds this.
 
+### An edit on a value that has just been replaced
+
+`clash(field, value)` is for a host whose edits take a moment to reach the session, as from the page itself. If someone else’s value arrived in that moment, the edit was made on one nobody has any more. `edit` would put it over theirs. `clash` keeps both and asks, as when a save finds the same. If the two are equal, it is an ordinary edit. It takes the place of any edit of the person’s own that isn’t sent yet.
+
 ### Following access
 
 `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
