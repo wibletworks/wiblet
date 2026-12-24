@@ -224,7 +224,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
 5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
 6. On a phone, a new exhibition’s **Review changes** opens with the keyboard at its start. A field taken away while the review is open leaves the screen within seconds. Kit can’t prepare a copy, even at the right address.
-7. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+7. With the rules for one person, Jo publishes a correction with two presses on a 390 pixel screen. The approval is recorded all the same.
 
 It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
 

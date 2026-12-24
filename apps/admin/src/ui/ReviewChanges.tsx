@@ -21,7 +21,8 @@ export interface ReviewChangesProps {
   /** Changes whenever the draft is saved, so the comparison is read again. */
   draftRevision: number;
   back: { label: string; href: string };
-  onFrozen(candidateId: string): void;
+  /** `publish` is true when they pressed Publish here and may do every part of it alone. It is never true for a copy found again later. */
+  onFrozen(candidateId: string, publish: boolean): void;
   /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
   recovery?: RecoveryStore;
   /** Where the ticks and the note wait while the person is on another screen. Keep it in memory, and end it with their session: it holds values from the draft. */
@@ -136,7 +137,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (comparison && picks) p.memory.store({ ...chosen(comparison, picks, outs.current), note, design });
     else if (shut) p.memory.store({ picks: {}, outs: [], note, design: null });
   }, [comparison, picks, note, design, shut]);
-  const frozen = (candidateId: string) => { sent.current = true; p.memory?.store(null); p.onFrozen(candidateId); };
+  const frozen = (candidateId: string, publish: boolean) => { sent.current = true; p.memory?.store(null); p.onFrozen(candidateId, publish); };
   const compareAgain = () => { pressed.current = true; setTrying(n => n + 1); void compare(); };
   const refused = stale?.why === 'no-access' && 'You can’t compare with this destination.';
   const why = trying ? [refused, 'Comparing again…', trying > 1 && `Asked ${trying} times.`].filter(Boolean).join(' ') : stale && [
@@ -162,12 +163,13 @@ export function ReviewChanges(p: ReviewChangesProps) {
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; },
   };
 
-  const settle = async (operationId: string) => {
+  /** `publish` only straight after the press it belongs to. Whoever asks later sees the copy first. */
+  const settle = async (operationId: string, publish = false) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
-    if (r?.status === 'applied') { forget(); return frozen(r.candidateId); }
+    if (r?.status === 'applied') { forget(); return frozen(r.candidateId, publish); }
     if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return void compare(); }
     setLost(operationId);
   };
@@ -182,7 +184,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
   // Shown wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
-  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
+  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.{comparison?.alone && ' Nothing has been published.'}</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
   if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>{busy && !lost && <p className="wb-alert" role="status">A copy was being made when access ended. It may still be made. We’re waiting for the answer.</p>}{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
 
   const place = comparison.destination.label, schema = withNames(withFields(p.schema, comparison.fields), comparison.names);
@@ -202,7 +204,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   };
   const set = (key: string, pick: Pick | null) => { setTrouble(null); outs.current = [...outs.current.filter(k => k !== key), ...(pick ? [] : [key])]; setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
-  const freeze = async () => {
+  const freeze = async (publish: boolean) => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note, ...(redesign ? { design: design! } : {}) };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
@@ -210,9 +212,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const r = await gateway.freeze(request).catch(() => null);
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId);
+    if (!r) return settle(request.operationId, publish);
     forget();
-    if (r.status === 'frozen') return frozen(r.candidateId);
+    if (r.status === 'frozen') return frozen(r.candidateId, publish);
     if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
     else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
     void compare(); // Either way what is shown may be old, or no longer theirs to see.
@@ -220,6 +222,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
   for (const x of problems) if (x.key) asking.current.add(comparison.differences.find(d => keyOf(d) === x.key)!.recordId);
   const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks);
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
+  /** This person may take it all the way. The server decides again at each step. */
+  const alone = comparison.alone === true, count = changesOf(changes.length + Number(redesign));
+  const notes = <><label htmlFor={noteId}>{alone ? 'Note for the history (optional)' : 'Note for the reviewer (optional)'}</label>
+    <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} /></>;
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
   return (
@@ -250,17 +256,17 @@ export function ReviewChanges(p: ReviewChangesProps) {
             <div><label htmlFor={designId}>Use the new page design</label><p id={`${designId}-help`} className="wb-small">The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.{p.initialDesign && p.initialDesign !== comparison.design.next ? ' It has changed again since the copy you started from.' : ''}</p></div></li></ul></section>}
         </div>
         <aside className="wb-rail" aria-label="This release">
-          <section data-sending="" tabIndex={-1} aria-label="Send for approval">
-            <label htmlFor={noteId}>Note for the reviewer (optional)</label>
-            <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />
-            <div role="status">{shared.length > 0 && <p className="wb-alert">This includes work by {few(allPartners(shared))}: {few(shared.map(nameOf))}. Send it only if they’ve finished.</p>}</div>
+          <section data-sending="" tabIndex={-1} aria-label={alone ? 'Publish' : 'Send for approval'}>
+            {alone ? <details open={!!earlier?.note}><summary>Add a note</summary>{notes}</details> : notes}
+            <div role="status">{shared.length > 0 && <p className="wb-alert">This includes work by {few(allPartners(shared))}: {few(shared.map(nameOf))}. {alone ? 'Publish' : 'Send'} it only if they’ve finished.</p>}</div>
             {names.map(n => <button key={keyOf(n)} type="button" className="wb-button wb-block" data-to="sending" disabled={busy || !!lost} onClick={() => set(keyOf(n), { value: n.draft })}>Include {entryName(n)} too</button>)}
             {stale && <div className="wb-alert" role="alert"><p>{why} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></div>}
             {trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}
             {lost ? question
-              : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
-                {busy ? 'Making a fixed copy…' : `Send ${changesOf(changes.length + Number(redesign))} for approval`}</button>}
-            <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
+              : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(alone); }}>
+                {busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval`}</button>}
+            <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? (alone ? `This makes a fixed copy built on ${comparison.serving.releaseId}, records your approval of it, and publishes exactly that copy.` : `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`)}</p>
+            {alone && !lost && <button type="button" className="wb-plain" data-to="sending" aria-disabled={cannotSend} onClick={() => { if (!cannotSend) void freeze(false); }}>Look at the copy before publishing</button>}
             {/* Last, so that Send doesn’t move when this comes and goes. The out-of-date alert above still moves it, but holds it off too. */}
             <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
             {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}

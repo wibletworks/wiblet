@@ -16,9 +16,10 @@ export function usePlace(releases: Releases): Place | null | undefined {
   const [place, setPlace] = useState<Place | null | undefined>(undefined);
   useEffect(() => {
     let here = true, known = false, wait = 1000, timer: ReturnType<typeof setTimeout>;
-    const ask = () => releases.places().then(p => { known ||= !!p[0]; if (here) setPlace(was => p[0] ?? was ?? null); }, () => { if (here) timer = setTimeout(ask, wait = Math.min(wait * 2, 15_000)); });
-    // Publishing is set up in a terminal, so ask again on coming back from one, until there is a place.
-    const back = () => { if (!known) { clearTimeout(timer); void ask(); } };
+    const ask = () => releases.places().then(p => { known ||= !!p[0]; if (here) setPlace(was => JSON.stringify(p[0]) === JSON.stringify(was) ? was : p[0] ?? null); },
+      () => { if (here && !known) timer = setTimeout(ask, wait = Math.min(wait * 2, 15_000)); });
+    // Publishing is set up in a terminal, and who may do what changes with who is here. So ask again on coming back.
+    const back = () => { clearTimeout(timer); void ask(); };
     void ask(); addEventListener('focus', back);
     return () => { here = false; clearTimeout(timer); removeEventListener('focus', back); };
   }, [releases]);
@@ -99,21 +100,24 @@ export const justThis = (line: Line, recordId: string, fieldId: string) => memor
 
 /** What an outdated copy hands to the next comparison. */
 type Again = { current: { changes: Change[]; design: string | undefined } | null };
+type Straight = { current: string | null };
 const go = (hash: string) => { location.hash = hash; };
 const addressOf = (address: ReleaseAreaProps['address'], recordId: string) => address?.(recordId) ?? `#/exhibitions/${recordId}`;
 const toCopy = (id: string) => go(`#/releases/${id}`);
 
 export function ReleaseArea(p: ReleaseAreaProps) {
   const again: Again = useRef(null);
+  /** The copy someone asked to have published when it was made. It is acted on once, by the screen that opens straight after. */
+  const straight: Straight = useRef(null);
   switch (p.route.at) {
     case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>Review changes</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
-      : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
-    case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} candidateId={p.route.candidateId} />;
+      : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} straight={straight} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
+    case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} straight={straight} candidateId={p.route.candidateId} />;
     case 'history': return p.frame(<ReleaseList destination={p.place} gateway={p.releases} mayPrepare={p.place.may.includes('prepare')} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{p.place.label}</b></span>);
   }
 }
 
-function Reviewing({ again, recordId, fieldId, releases, line, place, schema, address, open, frame }: ReleaseAreaProps & { again: Again; recordId: string; fieldId: string | undefined }) {
+function Reviewing({ again, straight, recordId, fieldId, releases, line, place, schema, address, open, frame }: ReleaseAreaProps & { again: Again; straight: Straight; recordId: string; fieldId: string | undefined }) {
   const session = useMemo(() => new DraftSession({ draftId: recordId, ...open(recordId), merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), [recordId]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   const served = useServed(releases, recordId, true);
@@ -131,14 +135,16 @@ function Reviewing({ again, recordId, fieldId, releases, line, place, schema, ad
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
     : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
-      back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={toCopy} />, <DraftLine state={state} served={served} />);
+      back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <DraftLine state={state} served={served} />);
 }
 
-function Releasing({ again, candidateId, releases, line, place, schema, own, address, frame }: ReleaseAreaProps & { again: Again; candidateId: string }) {
+function Releasing({ again, straight, candidateId, releases, line, place, schema, own, address, frame }: ReleaseAreaProps & { again: Again; straight: Straight; candidateId: string }) {
   const session = useMemo(() => new ReleaseSession({ candidateId, gateway: releases, recovery: line.keep('copy') }), [candidateId, releases, line]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   useEffect(() => {
-    void session.open();
+    const publish = straight.current === candidateId;
+    straight.current = null;
+    void session.open().then(() => { if (publish) return session.publishNow(); });
     const look = () => { if (document.visibilityState === 'visible') void session.look(); };
     const every = setInterval(look, 4000);
     addEventListener('focus', look);

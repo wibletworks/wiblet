@@ -56,6 +56,17 @@ Other people’s changes appear on your screen within a few seconds of being sav
 
 **No answer from the server** means your last change may not be saved. Keep the tab open and carry on: your work is kept in it, and Wiblet tries again by itself. After a long break that can take a minute. Wait for **Saved to draft** before you close the tab or sign out.
 
+## Publish by yourself
+
+On a site where one person may do every part, and that is you, the button at the top of an exhibition says **Review and publish**. Wait for **Saved to draft** first.
+
+1. Choose **Review and publish**. What you changed yourself is ticked already. Each row says what goes out and what stays behind.
+2. Choose **Publish 1 change to Test site**. The number is how many are ticked. Wait for **Published and checked**.
+
+This makes a fixed copy, records that you approved it, and publishes exactly that copy. Stay on the screen until it says so. If anything has changed meanwhile, it stops and tells you where it got to. To see whole pages before they go out, choose **Look at the copy before publishing** instead, and then [approve and publish it](#approve-and-publish).
+
+If it says **This includes work by** someone, ask if they’ve finished. [Send a change for approval](#send-a-change-for-approval) has more about choosing what goes.
+
 ## Send a change for approval
 
 You need the right to prepare a release. Wait for **Saved to draft** first.
