@@ -212,6 +212,17 @@ A text can be typed where the page prints it. [The design](../../docs/architectu
 
 **Not shown:** Safari, Firefox, a real phone’s keyboard, a screen reader. It needs `contenteditable="plaintext-only"`, which Firefox has had since version 136, March 2025. Where an element can’t be made editable, the click opens the field at the side.
 
+## A field above the page
+
+A date, a choice or a picture isn’t printed as it is stored, so nobody can type on it. When someone chooses one on the page, `RecordEditor` draws its field a second time, in [`Above`](src/ui/Above.tsx) beside that part of the page. For one end of a date range it draws both.
+
+- **It is the same field.** `FieldSheet` with `just` draws those few with the same session, signs and menus. A half-typed date is in the session, so it goes along both ways, and what was said about pictures chosen before is kept once for both. The field at the side follows, but `elsewhere` keeps it from being read out twice.
+- **Where it lies** comes from the frame, as a `box` with the choice and in `place` when that part moves. It is a claim like any other from there: `readFrameMessage` takes only four sensible numbers, and `Above` uses them for nothing but its own place, inside the window. It goes under that part, or over it, or to its right or left, wherever it covers none of it, and stays on that side while it can.
+- **It ends** with Escape, which gives the keyboard back to that part of the page, or with a press or the keyboard going anywhere else. That press does what it was for. If the page, the version or the width changes instead, the keyboard goes to the same field at the side, or to the page while the fields are hidden. Another window coming to the front doesn’t end it.
+- **Not everywhere.** On a phone the field comes up from the bottom, as before. On a page that a site serves, the click goes to the field at the side, because that is the draft.
+
+`browser/above.check.ts` does this in Chromium at 1440 and 390 pixels against the local example.
+
 ## Edit an exhibition: the local example
 
 ```sh

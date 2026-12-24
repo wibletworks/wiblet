@@ -126,7 +126,8 @@ test('the owner makes the first exhibition and sees it in the imported template,
   await reads(frame);
   assert.equal(await frame.getByText(/Alder Street|Alex Lee/).count(), 0, 'nothing of the local example');
   // The page leads back to the site's own field, and a text it prints as it is can be typed in right there.
-  await frame.getByText('3 October 2027', { exact: true }).click(); await page.locator('[data-field=closes] :focus').waitFor(); // The page's message to the Workbench takes a moment.
+  await frame.getByText('3 October 2027', { exact: true }).click(); await page.locator('.wb-above [data-field=closes] :focus').waitFor(); // The page's message to the Workbench takes a moment.
+  await page.keyboard.press('Escape'); await page.locator('.wb-above').waitFor({ state: 'detached' }); // The dates' fields lie over the room.
   await frame.getByText('Rope room', { exact: true }).click(); await frame.locator('.room[contenteditable]').waitFor();
   await page.keyboard.press('End'); await page.keyboard.type(' too'); await page.waitForFunction(() => (globalThis as any).document.querySelector('[data-field=room][data-current] input')?.value === 'Rope room too');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');

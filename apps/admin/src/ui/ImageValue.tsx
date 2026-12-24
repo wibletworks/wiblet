@@ -5,15 +5,17 @@ import { cropOf, type Crop } from '../values.ts';
 // Zoom comes first: a picture of the frame’s own shape can’t move until it is larger than the frame.
 const PARTS = [['zoom', 'Zoom', 100, 400], ['x', 'Horizontal', 0, 100], ['y', 'Vertical', 0, 100]] as const;
 
+/** The descriptions and framing of pictures chosen before, by picture. */
+export type LeftPictures = { [asset: string]: { alt?: string | undefined; crop?: Json | undefined } };
+
 /** One use of a picture: which one, its description here and how it is framed here. The picture itself is shared. */
-export function ImageValue({ field, value, missing, locked, common, alt, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; /** The ID of a sign that is about the description, not about which picture. */ alt?: string | undefined; common: { onKeyDown?: React.KeyboardEventHandler }; set(v: Json): void }) {
+export function ImageValue({ field, value, missing, locked, common, alt, left, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; /** The ID of a sign that is about the description, not about which picture. */ alt?: string | undefined; common: { onKeyDown?: React.KeyboardEventHandler }; /** One for every place where this field is drawn. */ left: LeftPictures; set(v: Json): void }) {
   const v = (value ?? {}) as { asset?: string; alt?: string; crop?: Json };
   const id = useId();
   // A description belongs to one image, or to the first one chosen if it was typed before. So does framing. Arrowing through the list must not carry them over, or lose them.
-  const left = useRef<{ [asset: string]: { alt?: string | undefined; crop?: Json | undefined } }>({});
   const replace = (asset: string) => {
-    if (v.asset) left.current[v.asset] = { alt: v.alt, crop: v.crop };
-    const { alt: _, crop: __, ...rest } = v, { alt = v.asset ? undefined : v.alt, crop } = left.current[asset] ?? {};
+    if (v.asset) left[v.asset] = { alt: v.alt, crop: v.crop };
+    const { alt: _, crop: __, ...rest } = v, { alt = v.asset ? undefined : v.alt, crop } = left[asset] ?? {};
     set({ ...rest, asset, ...(alt === undefined ? {} : { alt }), ...(crop === undefined ? {} : { crop }) });
   };
   const chosen = field.options.find(o => o.value === v.asset);
