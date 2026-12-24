@@ -14,7 +14,7 @@ The first time needs a network, for about 280 MB of packages. After that nothing
 
 - **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. It shows the best 30 and says how many there are. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. In Maintain Wiblet it is ticked already. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
-- **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for the Workbench, and 4321 and 4322 for its previews and test sites.
+- **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for an installation’s Workbench, 4310 for the local example’s, and 4321 and 4322 for its previews and test sites.
 - **Only build it,** into `tools/docs-site/dist/`: add `--build-only`. **Without opening a browser:** add `--no-open`.
 
 | It says | Do this |

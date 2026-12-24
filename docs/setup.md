@@ -2,7 +2,7 @@
 
 **A private prototype for [G1A](roadmap.md), for one computer and invented content.** It publishes only to a test site on the same computer. It has no hosting, HTTPS, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
 
-An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database.
+An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database, and have addresses of their own.
 
 ## Start it with Docker
 

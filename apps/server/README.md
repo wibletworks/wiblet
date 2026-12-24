@@ -9,10 +9,10 @@ You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image nam
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm local:fixture   # once: an invented person and one empty exhibition
-pnpm local           # then open http://127.0.0.1:4320/workbench/
+pnpm local           # then open http://127.0.0.1:4310/workbench/
 ```
 
-The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
+The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. It has a port of its own, so it can run beside [an installation](../../docs/setup.md), which has 4320. Until 24 December 2026 both had 4320. On a Mac with OrbStack, a container started second said it was healthy while the browser still reached the example. Set `PORT` to use another port.
 
 `pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. In a collection that the owner made, Kit gets what its two choices give someone who isn’t an owner. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
 

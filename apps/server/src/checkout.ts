@@ -6,6 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSettings } from './database.ts';
 
+/**
+ * Where each Workbench is unless `PORT` says otherwise. They can run side by side, so no two may share one: Docker on a Mac
+ * can say that it published a port another program already has. An installation is in compose.yaml too.
+ */
+export const PORTS = { installation: 4320, example: 4310 };
+
 export interface State { project: string; secret: string; database: DatabaseSettings }
 
 const secret = () => randomBytes(24).toString('base64url');

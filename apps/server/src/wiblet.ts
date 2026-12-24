@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
+import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool, forServing, identityPool } from './database.ts';
 import { addPerson } from './identity.ts';
@@ -18,7 +18,7 @@ import { serveSite } from '../../site/src/serve.ts';
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
+const PORT = Number(process.env.PORT ?? PORTS.installation), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
 /** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
 const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
