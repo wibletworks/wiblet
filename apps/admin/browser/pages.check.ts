@@ -39,6 +39,11 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Pages has every page
   assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | Published | Front page', 'About the quarry | /about | Published | Words', 'Visit | /visit | Published | Visit']);
   assert.equal((await rows(page, 'Exhibitions')).length, 3);
   await shot(page, `pages${name}`);
+  if (size === PHONE) { // The narrowest screen, which is also 200% zoom on a small window.
+    await page.setViewportSize({ width: 320, height: 640 });
+    assert.equal(await row('Exhibitions').locator('b').evaluate((e: Element) => e.getClientRects().length === 1 && e.getBoundingClientRect().height < 30), true, 'a short name stays in one piece');
+    await page.setViewportSize(size);
+  }
   await row('Slow granite').click(); await page.getByRole('heading', { name: 'Slow granite', level: 1 }).waitFor();
   await close();
 });
