@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import { DraftSession, RecordEditor, type Body, type Json, type PreviewAdapter, type RecordSchema, type RenderedPage } from '../src/index.ts';
@@ -7,8 +8,8 @@ import { MemoryDrafts } from '../example/memory-drafts.ts';
 const schema: RecordSchema = { label: 'Show', titleField: 'title', fields: [
   { id: 'title', label: 'Title', type: 'text', display: 'title' }, { id: 'line', label: 'Line under the title', type: 'text' }, { id: 'opens', label: 'Opens', type: 'date' }, { id: 'summary', label: 'Description', type: 'long-text' }] };
 const asked = new URLSearchParams(location.search), way = asked.get('way') ?? 'plain', lines = asked.get('text') ?? 'kept';
-const drafts = new MemoryDrafts({ tides: { title: 'Tides', line: '', opens: '2027-02-05', summary: (asked.get('summary') ?? 'Pencil on card. Forty sheets.').replaceAll('|', '\n') } });
-const session = new DraftSession({ draftId: 'tides', gateway: drafts.as('Jo'), merges: ['summary'] });
+const drafts = new MemoryDrafts({ tides: { title: 'Tides', line: '', opens: '2027-02-05', summary: (asked.get('summary') ?? 'Pencil on card. Forty sheets.').replaceAll('|', '\n') }, banks: { title: 'Tides', line: '', opens: '2027-03-05', summary: 'Chalk.' } });
+const session = new DraftSession({ draftId: 'tides', gateway: drafts.as('Jo'), merges: ['summary'] }), other = new DraftSession({ draftId: 'banks', gateway: drafts.as('Jo'), merges: ['summary'] });
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /** How the title is printed. Only `plain`, `part`, `linked`, `inline` and `shouted` print it as it is. */
@@ -67,6 +68,12 @@ Object.assign(window, {
     await session.refresh();
   },
 });
-void session.open();
-createRoot(document.getElementById('root')!).render(<div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh' }}>
-  <RecordEditor recordId="tides" schema={schema} session={session} preview={preview} served={served} listing={{ label: 'Shows', href: '#' }} /></main></div>);
+void session.open(); void other.open();
+/** Without a `key`, which every screen gives it, so that this shows the editor’s own care. */
+function Harness() {
+  const [record, setRecord] = useState('tides');
+  Object.assign(window, { go: setRecord });
+  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh' }}>
+    <RecordEditor recordId={record} schema={schema} session={record === 'tides' ? session : other} preview={preview} served={served} listing={{ label: 'Shows', href: '#' }} /></main></div>;
+}
+createRoot(document.getElementById('root')!).render(<Harness />);

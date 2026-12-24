@@ -148,7 +148,13 @@ export function PreviewFrame(p: PreviewFrameProps) {
   useEffect(() => { if (p.mode === 'edit') edits.current = true; if (ready) send({ type: 'mode', mode: p.mode }); }, [ready, send, p.mode]);
   // Who may change what can move while the page stays the same, and someone else’s words can arrive in what is being typed.
   const may = JSON.stringify(texts());
-  useEffect(() => { if (ready) send({ type: 'texts', texts: JSON.parse(may) as Texts }); writing.current?.look(); }, [ready, send, may]);
+  useEffect(() => {
+    if (ready && shown.current.key === `${p.recordId} ${p.path} ${wanted}`) send({ type: 'texts', texts: JSON.parse(may) as Texts }); // Another page brings its own.
+    writing.current?.look();
+  }, [ready, send, may, p.recordId, p.path, wanted]);
+  // What was typed for one entry must never reach another.
+  const draft = p.draft?.session;
+  useEffect(() => () => { pages.current.clear(); writing.current?.stop(); }, [p.recordId, draft]);
 
   // Someone else’s words in what is being typed. The field at the side has its sign once they are done, and may be out of sight.
   const arrival = typing && p.draft ? p.draft.session.get().arrivals[typing.fieldId] : undefined;

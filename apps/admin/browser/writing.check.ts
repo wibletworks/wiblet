@@ -318,6 +318,16 @@ test('words typed just before leaving are kept, however late the admin hears of 
   }
 });
 
+test('nothing typed for one entry reaches another, and a served page isn’t typed on while the draft is on its way', async () => {
+  const one = await open(); await one.page.evaluate(() => { (window as any).late = []; });
+  await one.title.click(); await one.typed.waitFor(); await one.page.keyboard.press('End'); await one.page.keyboard.type(' out');
+  await one.page.evaluate(() => (window as any).go('banks')); await settle(one.page); await one.page.evaluate(() => (window as any).release()); await settle(one.page);
+  assert.equal(await one.page.evaluate(() => (window as any).drafts.current('banks').body.title), 'Tides'); assert.equal(await one.typed.count(), 0); await one.close();
+  const two = await open(); await two.kit('title', 'Served tides'); await menu(two.page, 'Show what Test site serves'); await settle(two.page);
+  await two.slow(900); await menu(two.page, 'Show the draft'); await two.title.click(); await two.page.waitForTimeout(200); assert.equal(await two.typed.count(), 0);
+  await settle(two.page); await settle(two.page); await two.title.click(); await two.typed.waitFor(); await two.close();
+});
+
 test('a message can’t type into another field, an older page, an ended text, or from another window', async () => {
   const { page, title, inner, stored, until, messages, heard, close } = await open();
   await messages(); await title.click(); await page.keyboard.press('End'); await page.keyboard.type('!'); await until('Tides!');
