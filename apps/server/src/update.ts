@@ -178,7 +178,7 @@ function installed(now: Now, given: Project): Project {
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
   const site = installed(now, p), real = Object.fromEntries(now.entries.map(e => [e.id, e.body])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
-  const problems = now.entries.length || p.schema.parts ? check(site).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
+  const problems = now.entries.length || p.schema.parts ? check(site, true).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
   if (problems.length) return { problems, lines: [] };
   const look: Look = (field, value) => { const kind = site.links.find(l => l.field === field)?.kind, t = site.targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
   const drawn = (template: Project['template'], parts: SiteParts | null | undefined, records: Project['fixtures'], kept: Project['kept']) => { const whole = wholeOf(template, parts, records, kept); return new Map(whole.pages.map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html])); };

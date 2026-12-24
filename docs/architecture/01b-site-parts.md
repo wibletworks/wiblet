@@ -75,7 +75,7 @@ Four new types of field, each with one rule in the database like the others:
 | `site.details`, `site.design` | Their fields by ID |
 | `page` | The page kept at this path, if one is |
 
-**Wiblet lists the kept pages itself,** from their addresses. `pages()` gives only the others, such as each exhibition’s own. Two pages with one address stop a copy, and the screen names both.
+**Wiblet lists the kept pages itself,** from their addresses. `pages()` gives only the others, such as each exhibition’s own. Two pages with one address stop a copy, and the screen names both. An update tries the new version with what people keep here, so there an address in `start` counts as a page even after someone moved it.
 
 **A missing key still means that this person may not see it.** Null and empty still mean empty.
 

@@ -147,7 +147,7 @@ Run the last line to do exactly that. If the project or what it would do has cha
 - **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
 - **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it. It takes its label from there. Take it out of both to have it leave the form.
 - **What an owner made in the admin stays:** their collections, fields, names and everything in them.
-- **Pages, menus, site details and design settings belong to the site once they are there.** What `"start"` says is brought in only for what is new. A page you add goes in without its address if someone’s page has it. You can’t take away a template that a page uses, an option that is chosen, or all of the pages at once.
+- **Pages, menus, site details and design settings belong to the site once they are there.** What `"start"` says is brought in only for what is new. A page you add goes in without its address if someone’s page has it. Your template can go on linking to an address that is in `"start"`, also after someone moved that page. You can’t take away a template that a page uses, an option that is chosen, or all of the pages at once.
 - **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
 - **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
 - **If anything goes wrong, the site goes on with the version it had.** It is done whole or not at all, also when the command or the computer stops half-way. Run it again.
@@ -162,6 +162,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | `… was a date, and would become one line of text` | A field can’t change into another kind, because what is in it would mean something else. Give the new field an ID of its own. The old one is kept as above |
 | `An earlier version’s pages were ready for … as …` | A release made with those pages could never come back if that ID meant something else now. Give the field another ID |
 | `The template … is gone, and … use it` | Pages would have no design. Keep it, or have someone give those pages another template first |
+| **With what is on this site:** `Two pages have the address …` | People gave a page the address of another. It is nothing in your files. Have someone move one of the two under **Pages** |
 | `… is …, and this version has no such option` | Keep the option, or have someone choose another first |
 | `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Structure** |
 | `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |

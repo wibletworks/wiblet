@@ -411,6 +411,16 @@ test('everyone with a job gets a new field and picture, pictures people added ar
   await give(eli);
 });
 
+test('a page that people moved stops no update, and two that share an address are both named', async () => {
+  // The template links to / from the head of every page.
+  const next = version({ template: t => t.replace('No description yet', 'No words so far') });
+  await save(owner, 'home', { page_path: '/welcome' });
+  try { assert.match(shown(await update(next)).text, /\/welcome/); } finally { await save(owner, 'home', { page_path: '/' }); }
+  await save(owner, 'about', { page_path: `/exhibitions/${slow}` });
+  try { await assert.rejects(update(next), (e: Error) => /Two pages have the address \/exhibitions\/<[^>]+>: About the quarry and Its own page\. Give one of them another\./.test(e.message) && /To fix it: have someone move one of them, under Pages\. It is nothing in the project’s code\./.test(e.message)); }
+  finally { await save(owner, 'about', { page_path: '/about' }); }
+});
+
 test('what people wrote can’t steer the operator’s terminal', async () => {
   await save(owner, slow, { title: `\u0007 $& \u009b2J\u202e${'long '.repeat(40)}` });
   const { text } = shown(await update(version({ template: t => t.replace('mind the last one', 'mind the first one').replace('No description yet', 'No words yet').replace('class="words"', 'class="words more"') })));
