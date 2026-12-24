@@ -19,7 +19,7 @@ const TOOL = {
     type: 'object', additionalProperties: false, required: ['draftId', 'operationId', 'baseRevision', 'field', 'value'],
     properties: {
       draftId: { type: 'string', description: 'The draft to change.' },
-      operationId: { type: 'string', description: 'Your own ID for this one change.' },
+      operationId: { type: 'string', description: 'Your own ID for this one change, in letters, digits, dots, colons, dashes or underscores. It stays on record, so never put the value or other words in it.' },
       baseRevision: { type: 'integer', minimum: 0, description: 'The draft revision this change was decided on. Never guess a newer one.' },
       field: { type: 'string', description: 'The ID of the field.' },
       value: { type: ['string', 'number', 'boolean', 'null'], description: 'The whole new value.' },
