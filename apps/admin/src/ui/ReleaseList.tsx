@@ -117,13 +117,13 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
       <div><h2 className="wb-heading" tabIndex={-1} ref={heading}>{now ? `${place} serves ${now.releaseId}` : 'Releases'}</h2></div>
       <p>What visitors get now, what is waiting to go out, and what they had before.</p>
       {!!list && <Card title="Waiting to go out">{!waiting.length && <SettingRow title="No copy is waiting." />}{waiting.map(c => <SettingRow key={c.candidateId} title={`Copy ${c.candidateId}`} detail={<>{c.preparedBy} made it, {when(c.preparedAt)}. {c.changes === 0 ? 'It changes no fields' : c.changes === 1 ? '1 change' : `${c.changes} changes`}.{c.note && ` “${c.note}”`}</>}>
-        <span className="wb-acts" style={{ gap: 12, paddingInlineEnd: 0 }}><Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status><a className="wb-button" href={`#/releases/${c.candidateId}`} aria-label={`Open copy ${c.candidateId}`}>Open</a></span></SettingRow>)}</Card>}
+        <span className="wb-acts"><Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status><a className="wb-button" href={`#/releases/${c.candidateId}`} aria-label={`Open copy ${c.candidateId}`}>Open</a></span></SettingRow>)}</Card>}
       {list === undefined ? !unread && <Waiting label="Reading the releases…" /> : list === null ? <p>You can’t see the releases of {place}.</p>
         : !list.length ? <Empty title={`Nothing has been published to ${place} yet`}>Each release is listed here once it is out, so that you can go back to it.</Empty>
           : <Card title="Earlier releases" detail="Bringing one back makes a fixed copy, which needs approval like any other. No draft changes, and nothing is published yet.">{list.map(r => {
             const choose = (part: RestorePart) => pick({ release: r, part, over: now!.generation });
             return <SettingRow key={r.generation} title={r.releaseId} detail={<>{r.by} published it, {when(r.at)}.{r.otherDesign ? ' It has another page design.' : ''}{r.note && ` “${r.note}”`}</>}>
-              {r.current ? <Status tone="ok">Served now</Status> : mayPrepare && now && <span className="wb-acts" style={{ paddingInlineEnd: 0 }}>{r.otherDesign && <More label={r.releaseId} items={[{ label: `Use only the page design of ${r.releaseId}`, disabled: busy || !!lost, onSelect: () => choose('design') }]} />}
+              {r.current ? <Status tone="ok">Served now</Status> : mayPrepare && now && <span className="wb-acts">{r.otherDesign && <More label={r.releaseId} items={[{ label: `Use only the page design of ${r.releaseId}`, disabled: busy || !!lost, onSelect: () => choose('design') }]} />}
                 {button('Bring back', () => choose('all'), { 'aria-label': `Bring back ${r.releaseId}`, disabled: busy || !!lost })}</span>}</SettingRow>; })}</Card>}
     </div></div>
     {asking && now && <Dialog title={choice.part === 'all' ? `Bring back ${choice.release.releaseId}` : `Use the page design of ${choice.release.releaseId}`} busy={busy} onClose={() => pick(null)}

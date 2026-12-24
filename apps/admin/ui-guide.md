@@ -98,7 +98,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 
 ## Colours, words and sizes
 
-All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), once for Day and once for Ink, which follows the computer’s setting. Use their names and add none elsewhere.
+All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), once for Day and once for Ink, which follows the computer’s setting. Use their names and add none elsewhere. Write styles there too, not on an element. Only a size that has to be worked out, such as `room` gives, goes on the element.
 
 | Names | For |
 | --- | --- |

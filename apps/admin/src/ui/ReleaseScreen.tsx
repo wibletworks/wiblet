@@ -60,7 +60,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const lookAgain = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
   const done = (yes: boolean, tone: 'ok' | 'busy' | 'stop' = 'ok') => <Status tone={yes ? tone : 'none'}>{yes ? 'Done' : 'Not yet'}</Status>;
   /** As much room for a button as for a word, or a phone would put one of them on a line of its own and the steps under it would move. A wide one reaches into the gap beside it. */
-  const end = (what: React.ReactNode) => <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: 72, minHeight: 'var(--tall)', whiteSpace: 'nowrap' }}>{what}</span>;
+  const end = (what: React.ReactNode) => <span className="wb-step">{what}</span>;
   /** Room for what a step says next is kept, so that a step that is done moves nothing under it. */
   const two = (words: React.ReactNode, lines = room(1, 2)) => <span style={{ display: 'block', minHeight: lines }}>{words}</span>;
   /** Its reply was lost, so nobody can say yet that it happened or that it didn’t. */
@@ -85,7 +85,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
         </Card>
         {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
         <Card title="What goes out" detail={what(c) || undefined}>
-          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened" style={{ paddingInlineStart: 16 }}><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
+          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
             was: f ? showValue(f, i.before) : 'Something else', now: <><strong>{f ? showValue(f, i.after) : 'Rewritten'}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
           {redesigned(c) && <SettingRow title="Page design" detail="New. It can change every page." />}
           {!c.included.length && !redesigned(c) && <SettingRow title="No field changes" />}
