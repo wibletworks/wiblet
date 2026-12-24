@@ -67,6 +67,7 @@ function List({ seen, unread, access, read, describe }: { seen: { owner: boolean
     const how = await access.end(agent.id);
     await read();
     setEnding(''); setSaid({ agent, how });
+    if (how === 'denied') going.current = '';
   };
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   // Its button takes the keyboard with it when it goes, which is with whichever look at the list first lacks it.
