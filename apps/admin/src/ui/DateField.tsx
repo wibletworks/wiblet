@@ -16,6 +16,8 @@ export interface DateFieldProps {
   onCommit(iso: string): void;
   /** Unfinished text from before, restored when the control is built again. */
   typed?: string | undefined;
+  /** Someone is typing it in another box, so this one shows what they type. */
+  follows?: boolean;
   /** Text in the box that isn’t the stored value, or null when there is none. */
   onHold(text: string | null): void;
   onLeave?(): void;
@@ -23,9 +25,12 @@ export interface DateFieldProps {
   onWrong?: ((why: string | null) => void) | undefined;
 }
 
-export function DateField({ label, labelId, value, other, order = 'dmy', disabled, readOnly, describedBy, typed, onCommit, onHold, onLeave, onWrong }: DateFieldProps) {
+export function DateField({ label, labelId, value, other, order = 'dmy', disabled, readOnly, describedBy, typed, follows = false, onCommit, onHold, onLeave, onWrong }: DateFieldProps) {
   const [text, setText] = useState<string | null>(typed ?? null);
   const [calendar, setCalendar] = useState(false);
+  const followed = useRef(follows);
+  // Once more when that is over, for what became of it.
+  useLayoutEffect(() => { if (follows || followed.current) setText(typed ?? null); followed.current = follows; }, [follows, typed]);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const hintId = useId();

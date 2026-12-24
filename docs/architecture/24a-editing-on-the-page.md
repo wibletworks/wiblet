@@ -83,11 +83,11 @@ Typing changes the field, so it changes everywhere the field is printed. The lab
 
 A date is stored as a day and printed as words, so there is nothing to type into. A click opens a panel beside it, above the page, so nothing moves:
 
-- **A date:** its box and calendar. A range from two fields shows both, starting at the end you clicked.
+- **A date:** its box, and its calendar from there. A range from two fields shows both, starting at the end you clicked.
 - **A choice or linked entry:** the same list as at the side.
 - **A picture:** which one, its description, and the framing sliders, with the page behind it following.
 
-They are the side field’s own controls, so they check, save and warn in the same way. Escape or a click outside closes the panel, and the keyboard goes back to the area. On a phone the fields already come up from below for just that area, which does the same job with more room. That stays.
+They are the side field’s own controls, so they check, save and warn in the same way. While they are in use there, the ones at the side follow and aren’t read out as well. Escape closes the panel and gives the keyboard back to the area. A click anywhere else closes it and does what it was for. A date half typed stays, to be put right at the side. On a phone the fields already come up from below for just that area, which does the same job with more room. That stays.
 
 ## Phone, keyboard and screen reader
 
@@ -103,6 +103,7 @@ The page is drawn from a template, so it isn’t trusted. [The preview’s limit
 - **The frame says what someone typed. It never says that it may be stored.** The text goes to the draft session, which checks the right to change that field, and the server checks again.
 - **A start** is accepted from the right window and session, in an area on the admin’s own list for the page it was typed on, for a text field that this person can change. That page shows the draft, and the frame hasn’t yet said that it drew a newer one.
 - **What follows** must name that same start and area. Anything about another area, or a start that has ended, is ignored. The admin, not the message, knows which field it is.
+- **Where an area is,** the frame also says, so that a panel can lie beside it. That is only used to place the panel, and never outside the window.
 - **It is text.** The frame reads characters, not markup, and the admin never puts them into HTML. The template escapes them, as it does for the side field.
 - **Visitors get none of this.** The script exists only in the preview.
 
@@ -126,7 +127,7 @@ Formatting, links inside text, moving or adding parts, dropping a picture on the
 | --- | --- |
 | 1. Titles and short text | Built, 25/12/2026. [How it works](../../apps/admin/README.md#typing-on-the-page) |
 | 2. Long text | Built, 25/12/2026. [How it works](../../apps/admin/README.md#typing-on-the-page) |
-| 3. Dates, choices, linked entries and pictures | Being built. A click opens its field at the side |
+| 3. Dates, choices, linked entries and pictures | Built, 25/12/2026. [How it works](../../apps/admin/README.md#a-field-above-the-page) |
 
 **Shown when,** for each slice, in a real browser at 1440 and 390 pixels: the page doesn’t move when typing starts, saves or ends; the page, the side field and the stored draft hold the same words; the caret stays put through redraws and a colleague’s change; a message for another field, an ended edit or an older page writes nothing; and a template that changes the words still opens the side field.
 

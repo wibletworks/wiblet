@@ -16,12 +16,15 @@ export type ToFrame =
   /** Typing is over. With `drop`, what was typed since may not be stored, so the page shows the draft again. */
   | { type: 'stop'; n: number; drop: boolean }
   | { type: 'mode'; mode: 'edit' | 'browse' }
-  | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean };
+  | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean; /** Something lies beside what was chosen here, so say where that is whenever it moves. */ follow: boolean };
+/** Where something is in the frame’s own window: left, top, width and height. */
+export type Box = [number, number, number, number];
 export type FromFrame = { session: string; generation: number } & (
   | { type: 'ready' }
   /** The listed occurrences this page really marks, which are the only ones that can be chosen. */
   | { type: 'drawn'; occurrences: string[] }
-  | { type: 'select'; occurrence: string; part: string | null }
+  | { type: 'select'; occurrence: string; part: string | null; box: Box }
+  | { type: 'place'; box: Box }
   /** What is being typed in one area, in full, each time it or the caret changes. `n` counts how often typing began. `drawn` is what was there then. */
   | { type: 'write'; n: number; occurrence: string; part: string | null; drawn: string; text: string; from: number; to: number; composing: boolean }
   | { type: 'done'; n: number }
@@ -37,6 +40,7 @@ export type FromFrame = { session: string; generation: number } & (
 export const STAND_IN = 'wiblet-stand-in';
 /** And for a long one: a line, another below it, and one after a blank line. */
 export const STAND_IN_LINES = `${STAND_IN} one\n${STAND_IN} two\n\n${STAND_IN} three`;
+const isBox = (v: unknown): v is Box => Array.isArray(v) && v.length === 4 && v.every(n => Number.isFinite(n) && Math.abs(n) < 1e6) && v[2] >= 0 && v[3] >= 0;
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
 
 /** Checks the shape only. The caller also checks the sending window, session and render generation. */
@@ -47,7 +51,8 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
   switch (m.type) {
     case 'ready': return m as FromFrame;
     case 'drawn': return Array.isArray(m.occurrences) && m.occurrences.every(o => typeof o === 'string') ? m as FromFrame : null;
-    case 'select': return typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') ? m as FromFrame : null;
+    case 'select': return typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') && isBox(m.box) ? m as FromFrame : null;
+    case 'place': return isBox(m.box) ? m as FromFrame : null;
     case 'write': return count(m.n) && typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') && typeof m.drawn === 'string' && typeof m.text === 'string'
       && count(m.from) && count(m.to) && m.from <= m.to && m.to <= m.text.length && typeof m.composing === 'boolean' ? m as FromFrame : null;
     case 'done': case 'undone': return count(m.n) ? m as FromFrame : null;
@@ -63,7 +68,9 @@ function bridge(session: string, standIn: string, standInLines: string) {
   let generation = 0, mode = 'edit', page = '', names: Extract<ToFrame, { type: 'render' }>['names'] = {};
   // Content only ever comes over this channel. If the frame is taken elsewhere, the channel dies with this document.
   const { port1: port, port2: theirs } = new MessageChannel();
-  let selection: { occurrences: string[]; part: string | null; label: string } = { occurrences: [], part: null, label: '' };
+  let selection: { occurrences: string[]; part: string | null; label: string; follow: boolean } = { occurrences: [], part: null, label: '', follow: false };
+  /** What was chosen here last, and where the admin knows it to be. */
+  let picked: { occurrence: string; part: string | null } | null = null, placed = '';
   let texts: { [fieldId: string]: string } = {}, long: string[] = [];
   /** How an area prints a text: each paragraph in an element like `like`, which `sep` stands between, or all in one. `br`: a new line is a `<br>`. */
   /** `tried` is the element that was tried, where it can tell something that an empty one can’t. */
@@ -179,11 +186,20 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (mode === 'edit') { e.tabIndex = stop; e.setAttribute('aria-description', `Press Enter to edit ${label}`); }
     else { e.removeAttribute('tabindex'); e.removeAttribute('aria-description'); }
   };
+  const box = () => {
+    const zone = picked && all().find(e => e.dataset.wbOccurrence === picked!.occurrence), r = (zone && (own(zone).find(p => p.dataset.wbPart === picked!.part) ?? zone))?.getBoundingClientRect();
+    return r ? [r.x, r.y, r.width, r.height] : null;
+  };
+  const placing = () => {
+    const at = selection.follow ? box() : null, now = JSON.stringify(at);
+    if (at && now !== placed) { placed = now; send({ type: 'place', box: at }); }
+  };
   const chosen = () => all().filter(e => selection.occurrences.includes(e.dataset.wbOccurrence!));
   /** The chosen area that the label belongs to. */
   const front = () => chosen().find(e => writing && e.contains(writing.e)) ?? chosen()[0];
   function paint() {
     document.documentElement.dataset.wbMode = mode;
+    placing();
     for (const e of all()) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
       const parts = ends(e), here = (part: string | null) => { const s = mode === 'edit' ? typable(e, part) : null; s?.e.setAttribute('data-wb-type', ''); return s ? ' here' : ''; };
@@ -408,6 +424,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     const m = e.data as ToFrame;
     if (m.type === 'render') {
       if (m.page !== page) { finish(false); pressed = null; }
+      placed = ''; // What was said of the last drawing may not have been heard.
       latest = m; generation = m.generation; names = m.names; texts = m.texts;
       long = m.long;
       if (m.trial !== undefined) ways = new Map(!m.trial ? [] : areas(listed(m.trial)).flatMap(a => [null, ...own(a).map(p => p.dataset.wbPart!)].flatMap((part): [string, Way][] => {
@@ -443,7 +460,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     const chose = at(target);
     if (!chose) return false;
     const s = typable(chose.zone, chose.part);
-    if (!s || !begin(s, point)) send({ type: 'select', occurrence: chose.zone.dataset.wbOccurrence, part: chose.part });
+    if (!s || !begin(s, point)) { picked = { occurrence: chose.zone.dataset.wbOccurrence!, part: chose.part }; const at = box()!; placed = JSON.stringify(at); send({ type: 'select', ...picked, box: at }); }
     return true;
   };
   const inside = (e: Event) => !!writing && e.target instanceof Node && writing.e.contains(e.target);
@@ -512,7 +529,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (r && (r.top < 0 || r.bottom > innerHeight)) first!.scrollIntoView({ block: writing ? 'nearest' : 'center' });
     paint();
   });
-  addEventListener('load', paint, true);
+  addEventListener('load', paint, true); addEventListener('scroll', placing, true);
   parent.postMessage({ session, generation, type: 'ready' }, '*', [theirs]);
 }
 

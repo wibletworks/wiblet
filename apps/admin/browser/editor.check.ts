@@ -12,7 +12,7 @@ test('correct a date from the page with the keyboard only', async () => {
   await dates.focus(); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
   await page.keyboard.type('12 feb');
-  await page.getByText('Fri 12 Feb 2027. Enter to use it.').waitFor();
+  await page.getByRole('dialog', { name: 'Opens, Closes' }).getByText('Fri 12 Feb 2027. Enter to use it.').waitFor();
   await state(page, 'Not saved');
   await page.keyboard.press('Enter');
   await frame.getByText('12 February').waitFor();
@@ -442,8 +442,7 @@ for (const width of [390, 320]) {
 
 test('a narrow desktop window keeps the chosen part beside its fields and keeps work', async () => {
   const { page, frame, close } = await open({ width: 1024, height: 768 });
-  await frame.locator('[data-wb-part=opens]').click();
-  await opens(page).waitFor();
+  await page.getByRole('button', { name: 'Show fields' }).click(); await opens(page).click();
   await page.waitForFunction(() => document.querySelector('.wb-page')!.getBoundingClientRect().width < 400);
   await page.waitForTimeout(100);
   const [area, sheet] = await Promise.all([frame.locator('[data-wb-occurrence^="dates:"]').boundingBox(), page.locator('.wb-fields').boundingBox()]);

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Occurrence, PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import type { DraftSession } from '../draft-session.ts';
 import { PageWriting, longOf, textsOf, type Texts } from '../page-writing.ts';
-import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type ToFrame } from '../preview-bridge.ts';
+import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type Box, type ToFrame } from '../preview-bridge.ts';
+import { Above } from './Above.tsx';
 
 
 export type Fit = 'fill' | 'desktop' | 'desktop-actual' | 'phone';
@@ -23,6 +24,8 @@ export interface PreviewFrameProps {
   reveal: number;
   focus: number;
   onPoint(p: Pointing): void;
+  /** Lies above the page, beside what was chosen on it last. `onAway` when the person goes to anything else. */
+  above?: { label: string; children: React.ReactNode; onAway(): void; onEscape(): void } | undefined;
   /** Whose words may be typed on the page. Leave out where nothing can be. */
   draft?: { session: DraftSession; schema: RecordSchema } | undefined;
   /** Someone has begun typing on the page. Unlike `onPoint`, the keyboard stays there. */
@@ -55,6 +58,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const [marked, setMarked] = useState<{ key: string; ids: string[] } | null>(null);
   const [drawn, setDrawn] = useState<{ generation: number; key: string } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [box, setBox] = useState<Box | null>(null);
   const [room, setRoom] = useState({ w: 0, h: 0 });
   const latest = useRef(p); latest.current = p;
   const port = useRef<MessagePort | null>(null);
@@ -111,7 +115,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (m.generation !== shown.current.generation) return;
       if (m.type === 'drawn') return setMarked({ key: shown.current.key, ids: m.occurrences });
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
+      if (m.type === 'place') return setBox(m.box);
       const o = shown.current.occurrences.find(x => x.id === m.occurrence);
+      if (o) setBox(m.box);
       if (o) latest.current.onPoint({ fieldIds: o.fieldIds, part: m.part && o.fieldIds.includes(m.part) ? m.part : null });
     };
     addEventListener('message', hear);
@@ -169,6 +175,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const done = useRef({ reveal: 0, focus: p.focus }); // A new frame never takes the keyboard by itself.
   const { pointing } = p;
   const label = typing ? p.nameFields([typing.fieldId]) + (typing.others ? `, also on ${typing.others === 1 ? '1 other page' : `${typing.others} other pages`}` : '') : p.label;
+  const follow = !!p.above;
   const matching = useCallback(() => {
     if (!pointing) return [];
     const { occurrences } = shown.current;
@@ -179,12 +186,12 @@ export function PreviewFrame(p: PreviewFrameProps) {
     if (!drawn) return;
     const occurrences = matching();
     send({
-      type: 'select', occurrences: occurrences.map(o => o.id), part: pointing?.part ?? null, label,
-      reveal: done.current.reveal !== p.reveal, focus: done.current.focus !== p.focus,
+      type: 'select', occurrences: occurrences.map(o => o.id), part: pointing?.part ?? null, label: follow ? '' : label, // What lies beside it has the name.
+      reveal: done.current.reveal !== p.reveal, focus: done.current.focus !== p.focus, follow,
     });
     if (done.current.focus !== p.focus) frame.current?.focus();
     done.current = { reveal: p.reveal, focus: p.focus };
-  }, [drawn, matching, send, label, p.reveal, p.focus, pointing]);
+  }, [drawn, matching, send, label, p.reveal, p.focus, pointing, follow]);
 
   const width = WIDTH[p.fit] || room.w;
   const scale = p.fit === 'desktop' || p.fit === 'phone' ? Math.min(1, room.w / width || 1) : 1;
@@ -199,6 +206,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
       <div role="status">{typing && news && <p className="wb-float">{news}</p>}</div>
+      {p.above && box && <Above {...p.above} frame={frame} box={box} scale={scale} />}
       {nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
       {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
       {told && !nothing && pointing && !matching().some(o => told.includes(o.id)) && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}

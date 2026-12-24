@@ -32,7 +32,9 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
-You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, or it is a date, a picture or something you choose from a list, the click takes you to its field instead.
+You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, the click takes you to its field instead.
+
+Click a date, a picture or something you choose from a list, and its field comes up beside it. Change it there. Press Escape or click anywhere else when you’ve finished. On a phone it comes up from the bottom of the screen.
 
 - Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.

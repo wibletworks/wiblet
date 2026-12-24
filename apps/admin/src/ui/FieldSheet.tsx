@@ -7,7 +7,7 @@ import type { FieldNotes } from '../field-note.ts';
 import { same } from '../json.ts';
 import { showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
-import { ImageValue } from './ImageValue.tsx';
+import { ImageValue, type LeftPictures } from './ImageValue.tsx';
 import { LongText } from './LongText.tsx';
 import { Caution, More, type MoreItem } from './parts.tsx';
 
@@ -27,9 +27,15 @@ export interface FieldSheetProps {
   current: string | null;
   /** When set, only these fields are visible. The others stay mounted so half-typed text survives. */
   only: string[] | null;
+  /** Draws nothing but these: for a few fields above the page, as well as all of them here. */
+  just?: string[];
+  /** These are in use somewhere else now. They follow it, and only that one is read out. */
+  elsewhere?: string[] | null;
   path: string;
   /** Goes up when unsent work in a field was dropped, so that half-typed text in its control goes too. */
   dropped: { [fieldId: string]: number };
+  /** What was said about pictures chosen before in each field, so that it comes back with them. Filled in here. */
+  leftPictures: { [fieldId: string]: LeftPictures };
   onCurrent(fieldId: string): void;
   /** The field that has the keyboard, or null once it has gone elsewhere. */
   onInside(fieldId: string | null): void;
@@ -48,7 +54,7 @@ export interface FieldSheetProps {
 
 export function FieldSheet(p: FieldSheetProps) {
   const shown = p.schema.fields.filter(f => !p.only || p.only.includes(f.id));
-  return <div className="wb-sheet">{p.schema.fields.map(f => <Cell key={f.id} {...p} field={f} hidden={!shown.includes(f)} />)}</div>;
+  return <div className="wb-sheet">{p.schema.fields.filter(f => !p.just || p.just.includes(f.id)).map(f => <Cell key={f.id} {...p} field={f} hidden={!shown.includes(f)} />)}</div>;
 }
 
 function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden: boolean }) {
@@ -58,6 +64,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const access = accessOf(state, field.id);
   const locked = access === 'read', list = p.lists[field.id], note = p.notes[field.id];
   const set = (v: Json) => session.edit(field.id, v);
+  const away = !!p.elsewhere?.includes(field.id);
   const missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [over, setOver] = useState(false);
   // A lock can land while someone is in the field, or go again. If that takes their control away, stay in this field.
@@ -87,19 +94,19 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); p.onLeave(field.id); } },
   };
   return (
-    <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} data-current={p.current === field.id ? '' : undefined} data-locked={locked ? '' : undefined}
+    <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} data-current={p.current === field.id ? '' : undefined} data-locked={locked ? '' : undefined} aria-hidden={away || undefined}
       aria-labelledby={labelId} {...watch}>
       <header {...(locked ? { tabIndex: -1, 'data-lock': '', 'aria-describedby': noteId } : {})}><span id={labelId}>{field.label}</span>{sign}</header>
       {field.type === 'date' ? (
-        <DateField key={p.dropped[field.id] ?? 0} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
-          readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => p.onWrong(field.id, why)} />
+        <DateField key={p.dropped[field.id] ?? 0} follows={away} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
+          readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'choice' ? (
         <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
           {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? missing : 'Choose'}</option>}
           {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       ) : field.type === 'image' ? (
-        <ImageValue field={field} value={value} missing={missing} locked={locked} common={common} alt={note?.alt && noteId} set={set} />
+        <ImageValue left={p.leftPictures[field.id] ??= {}} field={field} value={value} missing={missing} locked={locked} common={common} alt={note?.alt && noteId} set={set} />
       ) : field.type === 'long-text' ? (
         <LongText fieldId={field.id} value={value} locked={locked} session={session} arrival={state.arrivals[field.id]} onRefuse={() => p.onRefuse(field.id)} common={common} />
       ) : (
