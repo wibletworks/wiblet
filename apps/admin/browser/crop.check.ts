@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { example, open, shot, stored, visit, unfold } from './open.ts';
+import { choose, example, justThis, open, shot, sign, state, stored, visit, unfold } from './open.ts';
 
 /** Framing one use of a picture, by keyboard only. The picture, its description and its other uses stay as they were. */
 const phone = { width: 390, height: 844 };
@@ -64,7 +64,7 @@ test('the frame on the list card and the page keeps its shape at both widths', a
     await page.getByLabel('Page to show').selectOption(path);
     if (path === '/exhibitions') await frame.getByRole('heading', { name: 'Banks' }).waitFor();
     for (const [fit, width] of [['desktop', 1280], ['phone', 390]] as const) {
-      await page.getByLabel('Page size').selectOption(fit); await page.waitForTimeout(200);
+      await page.getByRole('group', { name: 'Page size' }).getByRole('button', { name: fit === 'desktop' ? 'Desktop' : 'Phone' }).click(); await page.waitForTimeout(200);
       assert.equal(await frame.locator('html').evaluate((h: Element) => h.ownerDocument.defaultView!.innerWidth), width);
       const d = await drawn(frame.locator('.frame img')); assert.ok(Math.abs(d.w * 5 / 4 - d.h) <= 1, JSON.stringify(d));
       assert.equal(await frame.locator('html').evaluate((h: Element) => h.scrollWidth > h.clientWidth), false, 'nothing spills out');
@@ -103,7 +103,7 @@ test('framing someone may read but not change is shown and can’t be moved', as
   await tabTo(slider('Zoom')); await press('End'); await settles({ x: 50, y: 50, zoom: 400 });
   await example('example/limits', { actor: 'Jo', locked: ['cover'] });
   try {
-    await page.reload(); await page.locator('[data-field=cover] .wb-mark', { hasText: 'Locked' }).waitFor();
+    await page.reload(); await sign(page, 'cover', /^Locked\./);
     for (const n of ['Zoom', 'Horizontal', 'Vertical']) assert.equal(await slider(n).isDisabled(), true, n);
     assert.deepEqual([await slider('Zoom').inputValue(), await reset.count()], ['400', 0]);
     assert.deepEqual((await cover()).crop, { x: 50, y: 50, zoom: 400 });
@@ -123,7 +123,7 @@ test('two values that differ only in framing are told apart, and settled by keyb
   assert.ok(tree.includes(`${words} 50% across and 50% down at 400% zoom Use yours`), tree);
   assert.ok(tree.includes(`${words} 10% across and 20% down at 150% zoom Keep Kit’s`), tree);
   assert.doesNotMatch(tree, /Nothing here tells/); await shot(page, 'crop-conflict');
-  await press('Tab'); await press('Enter'); await both.waitFor({ state: 'detached' });
+  await choose(page, 'Cover image'); await press('Tab'); await press('Enter'); await both.waitFor({ state: 'detached' });
   await settles({ x: 50, y: 50, zoom: 400 }); assert.deepEqual(await cover(), { asset, alt, crop: { x: 50, y: 50, zoom: 400 } });
   await close();
 });
@@ -135,10 +135,10 @@ test('a visitor gets the framing the preview showed once it is released, and not
   await page.getByRole('link', { name: 'Exhibitions' }).first().click(); await page.getByRole('link', { name: /^Banks/ }).click();
   await frame.locator('img[alt="Two dark lines above a green bank."]').waitFor();
   await tabTo(slider('Zoom')); await press('End'); await tabTo(slider('Vertical')); await press('Home');
-  await page.locator('.wb-status').getByText('Saved to draft').first().waitFor();
+  await state(page, 'Saved');
   const style = 'object-position:50% 0%;transform:scale(4);transform-origin:50% 0%';
   assert.ok(!(await visit('/exhibitions/banks')).includes('class="frame"'), 'a draft is not a release');
-  await button('Review just this change').press('Enter'); await unfold(page);
+  await justThis(page, 'Cover image'); await unfold(page);
   await page.getByText(/framed 50% across and 0% down at 400% zoom/).first().waitFor();
   await button('Send 1 change for approval').press('Enter'); await status('Waiting for approval');
   await example('example/actor', { name: 'Kit' }); await page.reload();

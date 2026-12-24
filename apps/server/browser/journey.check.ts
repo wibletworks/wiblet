@@ -12,6 +12,7 @@ import { adminPool, identityPool } from '../src/database.ts';
 import { SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { asks, choose, noteEvery, offers, saved, says, sign, tips } from './editor.ts';
 
 // No doubles: the documented commands, the real server, Better Auth, PostgreSQL and the Workbench.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -80,7 +81,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   };
   const stored = (p: any, id: string) => p.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => ({ status: r.status, draft: (await r.json() as any).draft })), id);
   const page = await visit(1440, 900);
-  const preview = page.frameLocator('iframe'), status = page.locator('.wb-status'), about = page.getByRole('textbox', { name: 'Description', exact: true });
+  const preview = page.frameLocator('iframe'), about = page.getByRole('textbox', { name: 'Description', exact: true });
   const cover = page.locator('[data-field=cover]'), artist = page.locator('[data-field=artist]'), alt = cover.getByLabel('Description for people who can’t see it');
   const date = (name: string) => page.getByRole('textbox', { name, exact: true });
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
@@ -141,7 +142,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   // The server and PostgreSQL both stop with a change on screen. It can’t be saved, so a switch is held until the person chooses.
   await stop();
   await about.fill('Changed during the outage.');
-  await status.getByText('No answer from the server').first().waitFor();
+  await says(page, 'No answer from the server');
   // It was sent and nobody answered, so it may be stored. Saying it isn’t would be a guess.
   const held = page.getByRole('alert').getByText(`Description in ${low.title} may not be saved.`);
   await nav(high.title).click(); await held.waitFor();
@@ -152,14 +153,14 @@ test('create two exhibitions, edit both through an outage, start again and find 
   assert.equal(await about.inputValue(), 'Changed during the outage.');
   await nav(high.title).click(); await held.waitFor();
   await page.getByRole('button', { name: 'Leave anyway' }).click();
-  await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  await says(page, 'Can’t open the draft');
 
   assert.equal(await start(new URL(url).port), url);
   // Nothing is pressed: the draft, both lists and the page come back by themselves.
   await opened(high.title); await shows(preview, high, 'Clay from three rivers.');
-  for (const [cell, names] of [[cover, ['river-banks.svg', 'tide-lines-red.svg', 'tide-lines.svg']], [artist, ['Alex Lee', 'Sam Ray']]] as const) {
+  for (const [cell, label, names] of [[cover, 'Cover image', ['river-banks.svg', 'tide-lines-red.svg', 'tide-lines.svg']], [artist, 'Artist', ['Alex Lee', 'Sam Ray']]] as const) {
     assert.deepEqual((await cell.locator('option').allTextContents()).sort(), [...names], 'the whole list is back');
-    assert.equal(await cell.getByRole('button', { name: 'Try again' }).count(), 0);
+    assert.equal(await cell.getByText(/didn’t answer|Can’t (read|show)/).count(), 0); assert.equal(await offers(page, label, 'Read the list again'), false);
   }
   assert.equal(await about.inputValue(), 'Clay from three rivers.', 'the kept change does not follow into the other exhibition');
   assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
@@ -168,14 +169,14 @@ test('create two exhibitions, edit both through an outage, start again and find 
   let after = before;
   for (const until = Date.now() + 10_000; after.draft.revision === before.draft.revision && Date.now() < until; await delay(200)) after = await stored(page, low.id);
   assert.deepEqual(after.draft, { ...before.draft, revision: before.draft.revision + 1, body: { ...before.draft.body, summary: 'Changed during the outage.' } }, 'saved once, and nothing else changed');
-  await status.getByText('Saved to draft').first().waitFor();
+  await saved(page);
   await page.reload(); await opened(low.title);
   await shows(preview, low, 'Changed during the outage.');
 
   // An outage with an exhibition open. Coming back to the window asks for both lists, which fail, and then return unasked.
   await stop();
   await page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
-  for (const cell of [cover, artist]) await cell.getByText('This list may be out of date.').waitFor();
+  for (const field of ['cover', 'artist']) await sign(page, field, 'This list may be out of date.');
   await shot(page, 'connected-lists-out');
   assert.equal(await start(new URL(url).port), url);
   for (const cell of [cover, artist]) await cell.getByText('This list may be out of date.').waitFor({ state: 'detached' });
@@ -187,7 +188,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const taken = async (asset: string) => (await asOwner('DELETE FROM link_grants WHERE site = $1 AND id = $2', [SITE, asset])).rowCount;
   assert.equal(await taken('tide-lines-red'), 1);
   await cover.locator('select').selectOption('tide-lines-red');
-  await cover.getByText('This isn’t available to you. Choose another.').waitFor();
+  await sign(page, 'cover', 'Not saved. This isn’t available to you. Choose another.');
   const answered = page.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith(`${low.id}/draft`));
   await about.fill('Typed beside a refused cover.'); // Sent with the refused cover, so it is refused too.
   assert.deepEqual(await (await answered).json(), { status: 'invalid', issues: { cover: 'This isn’t available to you. Choose another.' } });
@@ -205,7 +206,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   // Access to the cover in use ends. It goes from the answer and the screen, and other words still save.
   assert.equal(await taken('tide-lines'), 1);
   await cover.getByText('Not available to you').waitFor(); await preview.locator('img').waitFor({ state: 'detached' });
-  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage })), /tide-lines|dark lines above a blue sea/);
+  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await tips(page) + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage })), /tide-lines|dark lines above a blue sea/);
   await about.fill('Saved without seeing the cover.');
   assert.ok(!('cover' in (await settled(low.id, 'Saved without seeing the cover.')).draft.body));
   await shot(page, 'connected-withheld');
@@ -217,7 +218,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   // The right to see one date ends. The date leaves the answer and the screen, the other end and other words still save, and nothing is lost.
   assert.equal((await asOwner("DELETE FROM draft_grants WHERE site = $1 AND name = $2 AND field = 'closes'", [SITE, low.id])).rowCount, 2);
   await preview.locator('.when').getByText('Not shown to you').waitFor(); await date('Closes').waitFor({ state: 'detached' });
-  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
+  assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await tips(page) + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
     + (await page.locator('input').evaluateAll((all: any[]) => all.map(i => i.value))).join(), /2027-04-11|11 apr/i);
   await date('Opens').fill('14 feb 2027'); await page.keyboard.press('Enter');
   await about.fill('Saved without seeing when it closes.');
@@ -245,7 +246,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   // An exhibition this person may not open looks exactly like one that was never there.
   const refused = async (id: string) => {
     await page.evaluate((id: string) => { (globalThis as any).location.hash = `#/exhibitions/${id}`; }, id);
-    await page.locator('.wb-strip').getByText('No access').waitFor();
+    await says(page, 'No access');
     const seen: string = await page.locator('body').innerText();
     assert.ok(!seen.includes(id));
     await nav('All exhibitions').click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
@@ -296,9 +297,9 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   const page = await visit(jo, 1440, 900), other = await visit(kit, 1024, 768);
   page.on('dialog', (d: any) => d.accept().catch(() => {}));
 
-  const status = page.locator('.wb-status'), strip = page.locator('.wb-strip[role=alert]'), preview = page.frameLocator('iframe');
+  const notice = asks(page), preview = page.frameLocator('iframe');
   const cell = page.locator('[data-field=artist]'), artist = page.getByRole('combobox', { name: 'Artist' }), both = page.getByRole('group', { name: 'Two values for Artist' });
-  const about = page.getByRole('textbox', { name: 'Description', exact: true }), saved = () => status.getByText('Saved to draft').first().waitFor();
+  const about = page.getByRole('textbox', { name: 'Description', exact: true });
   /** Everything on screen or offered to a screen reader, here and in the page it previews. Not the markup. */
   const shown = async () => await page.locator('body').ariaSnapshot() + await page.locator('body').innerText() + await preview.locator('body').innerText();
   const markup = async () => await page.evaluate(() => (globalThis as any).document.body.innerHTML) + await preview.locator('body').innerHTML();
@@ -312,7 +313,7 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(page.url()).hash.split('/').at(-1)!;
-  await about.fill('Before.'); await saved();
+  await about.fill('Before.'); await saved(page);
   await asOwner("INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest('{title,artist,summary}'::text[]) field", [SITE, id, kitId]);
   /** Coming back to the window is what asks for a list again when it was read without trouble. */
   const comeBack = () => page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
@@ -330,34 +331,34 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
     for (let i = 0; sent.length === out; i++) { assert.ok(i < 100, 'nothing was sent'); await delay(50); }
     await kitChooses(theirs); held = null; release();
   };
-  /** The page is loaded again while the lists can’t be read, so nothing can name either. */
-  const unname = async () => { blind = true; await page.reload(); await both.getByText(/^Can’t show either of these now\./).waitFor(); none(await shown() + await markup(), alex, sam); };
+  /** Nothing can name either while the lists can’t be read. The field is still there, with the ID Jo chose: it is Jo’s own unsaved work. Nothing of Kit’s is. */
+  const nameless = async (mine: typeof alex, theirs: typeof alex) => {
+    await both.getByText(/Can’t show either of these now\./).waitFor();
+    const all = await markup(); none(await shown(), mine, theirs); none(all, theirs); assert.ok(!all.includes(mine.name));
+  };
 
   // 1. Jo’s own choice is withdrawn before Jo settles the conflict with it.
-  await race('a', alex.id, sam.id); await both.waitFor(); await unname();
+  await race('a', alex.id, sam.id); await both.waitFor(); blind = true; await page.reload(); await nameless(alex, sam);
   await withdraw(alex.id); let mark = performance.now(); sent.length = 0;
   const base = await stored(); assert.deepEqual([base.actor, base.body.artist], [kitId, sam.id]);
-  await tabTo('A choice we can’t show Use yours');
-  await page.evaluate(() => { // Every status there is from now on, however briefly.
-    const { document, MutationObserver } = globalThis as any, words: string[] = (globalThis as any).statuses = [];
-    new MutationObserver(() => { words.push(document.querySelector('.wb-status')?.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  });
+  await choose(page, 'Artist'); await tabTo('A choice we can’t show Use yours');
+  await page.evaluate(() => { const w = globalThis as any; w.statuses = []; w.noteStatus = (text: string) => { w.statuses.push(text); }; }); await page.evaluate(noteEvery); // From now on.
   await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
-  await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await cell.getByText('This isn’t available to you. Choose another.').first().waitFor();
+  await notice.getByText(/Not saved\. The server refused this value/).waitFor(); await sign(page, 'artist', 'Not saved. This isn’t available to you. Choose another.');
   assert.ok(heard.some(h => h.asked > mark && h.text === '{"status":"invalid","issues":{"artist":"This isn’t available to you. Choose another."}}'), 'the real server refused it');
   assert.deepEqual([sent, await stored()], [[alex.id], base], 'nothing was stored');
   blind = false; await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
   assert.ok(!(await shown() + await markup()).includes(alex.name)); await shot(page, 'connected-artist-refused');
   // Jo’s browser still knows the ID Jo chose: it is Jo’s unsaved work. The server never repeats it, and it is not shown.
   const words: string[] = await page.evaluate(() => (globalThis as any).statuses);
-  assert.match(words.join(' | '), /Not saved/); assert.doesNotMatch(words.join(' | '), /Saved to draft/, 'a refused choice is never called saved');
+  assert.match(words.join(' | '), /Not saved.*The server refused this value/); assert.doesNotMatch(words.join(' | '), /Saved/, 'a refused choice is never called saved');
   assert.ok((await kept()).includes(alex.id)); assert.ok((await markup()).includes(alex.id)); assert.ok(!(await shown()).includes(alex.id)); none(since(mark), alex);
   // Opened again, it is still unsaved work, still refused and still nameless.
-  await page.reload(); await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
+  await page.reload(); await notice.getByText(/Not saved\. The server refused this value/).waitFor(); await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
   none(since(mark), alex); assert.ok(!(await shown() + await markup()).includes(alex.name)); assert.deepEqual(await stored(), base);
   // Given back, the same choice goes through.
   await local('add-choices'); await comeBack(); await artist.locator('option', { hasText: alex.name }).waitFor({ state: 'attached' });
-  await strip.getByRole('button', { name: 'Try again' }).click(); await saved(); await strip.waitFor({ state: 'detached' });
+  await notice.getByRole('button', { name: 'Try again' }).click(); await saved(page); await notice.waitFor({ state: 'detached' });
   await preview.getByText(alex.name, { exact: true }).first().waitFor();
   const back = await stored(); assert.deepEqual([back.actor, back.body.artist, back.body.summary], [joId, alex.id, 'Before.']);
 
@@ -372,18 +373,18 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   await lend(joId, mia.id);
   await comeBack(); await artist.locator('option', { hasText: mia.name }).waitFor({ state: 'attached' });
   await race('M', mia.id, sam.id); await both.waitFor(); blind = true; await page.reload();
-  await strip.getByText(/Two values, choose one/).waitFor(); if (await show.isVisible()) await show.click();
-  await both.getByText(/^Can’t show either of these now\./).waitFor(); none(await shown() + await markup(), mia, sam);
+  await notice.getByText('Artist has two values.').waitFor(); if (await show.isVisible()) await show.click();
+  await nameless(mia, sam);
   const during = await stored(); sent.length = 0;
   await withdraw(mia.id, sam.id); mark = performance.now(); blind = false;
-  await cell.getByText('Not available to you').waitFor(); await both.waitFor({ state: 'detached' }); await page.locator('.wb-strip').getByText('You can no longer see Artist.').waitFor();
+  await cell.getByText('Not available to you').waitFor(); await both.waitFor({ state: 'detached' }); await notice.getByText('You can no longer see Artist.').waitFor();
   none(await shown() + await markup() + await kept(), mia, sam); await shot(page, 'connected-artists-withdrawn');
   const reads = () => heard.filter(h => h.asked > mark && h.path.endsWith(`/${id}/draft`)).length;
   for (const until = Date.now() + 15_000; reads() < 3; await delay(200)) assert.ok(Date.now() < until, 'the page kept asking');
   none(since(mark), mia, sam);
   assert.deepEqual([sent, await stored()], [[], during], 'nothing was sent, and Kit’s stays in the draft');
   // Other words still save, around a value Jo can’t see.
-  await about.fill('Written beside a hidden artist.'); await saved();
+  await about.fill('Written beside a hidden artist.'); await saved(page);
   let last = await stored();
   for (const until = Date.now() + 10_000; last.body.summary !== 'Written beside a hidden artist.' && Date.now() < until; await delay(200)) last = await stored();
   assert.deepEqual([last.actor, last.body], [joId, { ...during.body, summary: 'Written beside a hidden artist.' }]);
@@ -429,10 +430,7 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage();
     const sent: { at: number; request: any; answer?: { at: number; said: any } }[] = [], statuses: { at: number; text: string }[] = [];
     await context.exposeBinding('noteStatus', (_: unknown, text: string) => { statuses.push({ at: performance.now(), text }); });
-    await context.addInitScript(() => { // Every status there is, however briefly.
-      const w = globalThis as any; if (w.top !== w) return; let last = '';
-      new w.MutationObserver(() => { const text = w.document.querySelector('.wb-status')?.textContent ?? ''; if (text !== last) { last = text; if (text) w.noteStatus(text); } }).observe(w.document, { subtree: true, childList: true, characterData: true });
-    });
+    await context.addInitScript(noteEvery);
     const saving = new Map<unknown, (typeof sent)[number]>();
     page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/draft')) { const s = { at: performance.now(), request: JSON.parse(q.postData()) }; sent.push(s); saving.set(q, s); } });
     page.on('response', (r: any) => { const s = saving.get(r.request()), at = performance.now(); if (s) void r.json().then((said: any) => { s.answer = { at, said }; }, () => {}); });
@@ -440,12 +438,12 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     await page.goto(url); await signIn(page, who); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
     const list = page.locator('[data-field=cover] select');
     return {
-      page, sent, statuses, list, both: page.getByRole('group', { name: 'Two values for Cover image' }), says: (text: string) => page.locator('.wb-status').getByText(text).first().waitFor(),
+      page, sent, statuses, list, both: page.getByRole('group', { name: 'Two values for Cover image' }), says: (text: string) => says(page, text),
       /** By keyboard, as someone searches a list. Gives the moment it was chosen. */
       async choose(cover: { id: string; name: string }) { await list.locator('option', { hasText: cover.name }).waitFor({ state: 'attached' }); await list.focus(); const at = performance.now(); await page.keyboard.type(cover.name); assert.equal(await list.inputValue(), cover.id); return at; },
       async shows(cover: { id: string }) {
         for (const until = Date.now() + 20_000; ; await delay(100)) { if (await list.count() && await list.inputValue() === cover.id) break; assert.ok(Date.now() < until, `${cover.id} never came`); }
-        await page.locator('.wb-status').getByText('Saved to draft').first().waitFor(); await page.frameLocator('iframe').locator('img').first().waitFor();
+        await saved(page); await page.frameLocator('iframe').locator('img').first().waitFor();
         return page.frameLocator('iframe').locator('img').first().getAttribute('src');
       },
     };
@@ -500,14 +498,15 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     assert.ok(tries.length > 1, 'it was sent again'); for (const s of tries) assert.deepEqual(s.request, tries[0]!.request, 'the same operation, base and body');
     assert.equal(answered, tries.at(-1), 'and not after an answer'); assert.equal(answered.answer!.said.status, answer);
     const words = who.statuses.filter(s => s.at > since && s.at < answered.answer!.at).map(s => s.text);
-    assert.ok(words.length); assert.doesNotMatch(words.join(' | '), /Saved to draft/, 'nothing said saved before the answer');
-    if (answer === 'saved') await until('it says so after', () => who.statuses.some(s => s.at > answered.answer!.at && /Saved to draft/.test(s.text)));
+    assert.ok(words.length); assert.doesNotMatch(words.join(' | '), /Saved/, 'nothing said saved before the answer');
+    if (answer === 'saved') await until('it says so after', () => who.statuses.some(s => s.at > answered.answer!.at && /Saved/.test(s.text)));
     return { operation: tries[0]!.request.operationId as string, cover: tries[0]!.request.body.cover, said: answered.answer!.said, words: words.join(' | ') };
   };
   /** What each person sees is what is stored. */
   const pictures = Object.fromEntries((await asOwner("SELECT id, src FROM link_targets WHERE site = $1 AND kind = 'asset'", [SITE])).rows.map(r => [r.id, r.src]));
   const agree = async (cover: { id: string }) => { assert.deepEqual([await a.shows(cover), await b.shows(cover)], [pictures[cover.id], pictures[cover.id]], 'both pages draw that picture'); assert.equal((await edits()).at(-1)!.cover.asset, cover.id); };
-  const settle = async (tabs: number) => { assert.equal(await a.both.evaluate((e: any) => e === e.ownerDocument.activeElement || e.contains(e.ownerDocument.activeElement)), true, 'the keyboard is on the two values'); for (let i = 0; i < tabs; i++) await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.both.waitFor({ state: 'detached' }); };
+  /** By keyboard, from the field’s menu to the two values and along them. */
+  const settle = async (tabs: number) => { await choose(a.page, 'Cover image'); for (let i = 0; i < tabs; i++) await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.both.waitFor({ state: 'detached' }); };
 
   // 1. Both choose at once. Kit’s is stored first. Jo is shown both, and nothing replaces Kit’s until Jo says so.
   let had = await edits(), at = 0;
@@ -516,11 +515,12 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     at = await a.choose(red); await until('both waiting', async () => (await saves(waiting)).length === 2);
     await release();
   });
-  await a.both.waitFor(); await a.says('Two values, choose one'); await b.says('Saved to draft');
+  await a.both.waitFor(); await a.says('Cover image has two values.'); await saved(b.page);
+  assert.deepEqual(await a.list.evaluate((e: any) => [e === e.ownerDocument.activeElement, e.value]), [true, red.id], 'the question takes neither the keyboard nor Jo’s choice from the field');
   let now = await edits();
   assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, river.id]]);
   const told = await a.both.ariaSnapshot(); assert.match(told, /river-banks\.svg/); assert.match(told, /tide-lines-red\.svg/);
-  assert.doesNotMatch(a.statuses.filter(s => s.at > at).map(s => s.text).join(' | '), /Saved to draft/); await shot(a.page, 'connected-covers-conflict');
+  assert.doesNotMatch(a.statuses.filter(s => s.at > at).map(s => s.text).join(' | '), /Saved/); await shot(a.page, 'connected-covers-conflict');
   await settle(1); await agree(red);
   now = await edits(); assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, river.id], [joId, red.id]]);
   const [first, second, ...more] = a.sent.filter(s => s.at > at);
@@ -530,7 +530,7 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
   // 2. Cut off before the commit, with the page left open. Nothing was stored, and the same request stores it once.
   had = now; at = await dieBeforeCommit(() => a.choose(lines));
   await a.says('No answer from the server'); assert.deepEqual(await edits(), had, 'nothing was stored');
-  assert.match(await a.page.locator('.wb-strip[role=alert]').innerText(), /may or may not have arrived.*kept in this tab/s); assert.equal(await a.list.inputValue(), lines.id);
+  assert.match(await asks(a.page).innerText(), /may or may not have arrived.*kept in this tab/s); assert.equal(await a.list.inputValue(), lines.id);
   await shot(a.page, 'connected-cover-unanswered');
   await again(); let one = await oneRequest(a, at, 'saved'); await agree(lines);
   now = await edits(); assert.deepEqual(now, [...had, { actor: joId, operation: one.operation, cover: one.cover, revision: one.said.revision }]); assert.match(one.words, /No answer/);
@@ -545,10 +545,10 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
   // 4. Cut off before the commit, and Jo leaves the page, in the same tab. Kit chooses before Jo opens it again: Jo’s wasn’t stored and isn’t lost, and Kit’s isn’t replaced.
   at = await dieBeforeCommit(() => a.choose(red)); await a.says('No answer from the server'); await a.page.goto('about:blank');
   assert.deepEqual(await edits(), now); await again(); await b.shows(river); await b.choose(lines); await b.shows(lines);
-  await a.page.goto(address); await a.both.waitFor(); await a.says('Two values, choose one');
+  await a.page.goto(address); await a.both.waitFor(); await a.says('Cover image has two values.');
   one = await oneRequest(a, at, 'stale'); had = now; now = await edits();
   assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, lines.id]]);
-  assert.match(await a.both.ariaSnapshot(), /tide-lines-red\.svg/, 'Jo’s own choice came back'); await a.both.focus(); /* Nobody was in the field: the page was just opened. */ await settle(2); await agree(lines);
+  assert.match(await a.both.ariaSnapshot(), /tide-lines-red\.svg/, 'Jo’s own choice came back'); await settle(2); await agree(lines);
   await delay(1500); // Well past the half second a change waits before it is sent.
   assert.equal(a.sent.filter(s => s.at > at).filter((s, _, all) => s.request.operationId !== all[0]!.request.operationId || s.answer).length, 1, 'keeping Kit’s sends nothing'); assert.deepEqual(await edits(), now);
 
@@ -592,7 +592,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
       await r.then((response: any) => route.fulfill({ response }), () => route.abort()).catch(() => {}); // The page has gone, or stopped waiting.
     });
     await page.goto(url);
-    return { page, calls, artist: page.getByRole('combobox', { name: 'Artist' }), about: page.getByRole('textbox', { name: 'Description', exact: true }), strip: page.locator('.wb-strip[role=alert]'), status: page.locator('.wb-status') };
+    return { page, calls, artist: page.getByRole('combobox', { name: 'Artist' }), about: page.getByRole('textbox', { name: 'Description', exact: true }), notice: asks(page) };
   };
   type Tab = Awaited<ReturnType<typeof open>>;
   /** Which of these words the tab still holds, and where: every frame’s markup, what its controls hold, and all its storage. */
@@ -610,7 +610,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
   await first.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(first.page.url()).hash.split('/').at(-1)!;
   const edits = async () => (await asOwner('SELECT e.actor, e.operation, e.body FROM edits e JOIN site_drafts d ON d.draft = e.draft WHERE d.site = $1 AND d.name = $2 ORDER BY e.revision', [SITE, id])).rows;
-  const holdsStored = async (tab: Tab) => { await tab.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor(); await tab.status.getByText('Saved to draft').first().waitFor(); assert.deepEqual([await tab.artist.inputValue(), await tab.about.inputValue()], [sam.id, 'Before.']); };
+  const holdsStored = async (tab: Tab) => { await tab.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor(); await saved(tab.page); assert.deepEqual([await tab.artist.inputValue(), await tab.about.inputValue()], [sam.id, 'Before.']); };
   await first.artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' }); await first.artist.selectOption(sam.id); await first.about.fill('Before.');
   for (const until = Date.now() + 10_000; ; await delay(100)) { const { body } = (await edits()).at(-1); if (body.artist === sam.id && body.summary === 'Before.') break; assert.ok(Date.now() < until, 'never stored'); }
   await holdsStored(first); const stored = await edits();
@@ -621,9 +621,9 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     await tab.artist.locator('option', { hasText: alex.name }).waitFor({ state: 'attached' });
     assert.equal((await asOwner("DELETE FROM link_grants WHERE site = $1 AND kind = 'artist' AND id = $2 AND actor = $3", [SITE, alex.id, joId])).rowCount, 1);
     const since = performance.now();
-    await tab.artist.selectOption(alex.id); await tab.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+    await tab.artist.selectOption(alex.id); await tab.notice.getByText(/Not saved\. The server refused this value/).waitFor();
     const again = tab.page.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith(`${id}/draft`)); await tab.about.fill(typed);
-    assert.equal((await (await again).json()).status, 'invalid'); await tab.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+    assert.equal((await (await again).json()).status, 'invalid'); await tab.notice.getByText(/Not saved\. The server refused this value/).waitFor();
     await tab.page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); }); await tab.artist.locator('option', { hasText: alex.name }).waitFor({ state: 'detached' });
     // The ID and the words are Jo’s own unsaved work, so they are here. The name has gone.
     assert.deepEqual(await holds(tab, secrets), [`${alex.id} in the markup`, `${alex.id} in storage`, `${typed} in the markup`, `${typed} in storage`]);
@@ -640,7 +640,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
   const faulty = await open(true); await faulty.page.goto(`${url}#/exhibitions/${id}`); await enter(faulty.page, jo); await holdsStored(faulty);
   await refuse(faulty); await signOut(faulty);
   assert.deepEqual(await holds(faulty, secrets), [`${alex.id} in storage`, `${typed} in storage`], 'what was kept is found');
-  await enter(faulty.page, jo); await faulty.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+  await enter(faulty.page, jo); await faulty.notice.getByText(/Not saved\. The server refused this value/).waitFor();
   assert.deepEqual(await holds(faulty, secrets), [`${alex.id} in the markup`, `${alex.id} in storage`, `${typed} in the markup`, `${typed} in storage`], 'and so is its return to the screen');
   await faulty.page.context().close(); assert.deepEqual(await edits(), stored);
 
@@ -655,13 +655,13 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
   assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => { await r.text(); return r.status; }), id), 401); await shot(first.page, 'connected-signed-out');
 
   // Someone else signs in, in the same tab, at the same address. They have no access to this exhibition.
-  await enter(first.page, stranger); await first.strip.getByText('No access').waitFor(); await delay(1500); // Longer than a kept change would wait before it is sent.
+  await enter(first.page, stranger); await says(first.page, 'No access'); await delay(1500); // Longer than a kept change would wait before it is sent.
   assert.deepEqual([await holds(first, all), await told(first, left, all)], [[], []], 'nothing of Jo’s reaches the next person');
   await first.page.getByRole('button', { name: 'Sign out' }).click(); await first.page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
 
   // Jo signs in again. The refused work is gone, the draft is as it was stored, and the server says nothing of Alex.
   await enter(first.page, jo); await holdsStored(first); await delay(1500);
-  assert.deepEqual([await holds(first, secrets), await told(first, since, secrets), await first.strip.count()], [[], [], 0]);
+  assert.deepEqual([await holds(first, secrets), await told(first, since, secrets), await first.notice.count()], [[], [], 0]);
   assert.deepEqual([first.calls.filter(c => c.save && c.at > left).length, await edits()], [0, stored], 'nothing was sent after signing out');
   // Alex given back is a name in the list again, not Jo’s old choice.
   await local('add-choices'); await first.page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });

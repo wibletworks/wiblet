@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { example, open, says, shot, stored } from './open.ts';
+import { example, more, open, says, shot, sign, state, stored } from './open.ts';
+import { moved } from './still.ts';
 
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
 const focused = (page: any) => page.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field') ?? document.activeElement?.tagName);
@@ -12,14 +13,17 @@ test('correct a date from the page with the keyboard only', async () => {
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
   await page.keyboard.type('12 feb');
   await page.getByText('Fri 12 Feb 2027. Enter to use it.').waitFor();
-  await says(page, 'Not saved yet');
+  await state(page, 'Not saved');
   await page.keyboard.press('Enter');
   await frame.getByText('12 February').waitFor();
-  await says(page, /Saved to draft, r3/);
+  await state(page, 'Saved');
   await shot(page, 'page');
-  const row = (name: string) => page.locator('.wb-standing tr').filter({ has: page.getByRole('rowheader', { name }) }).innerText();
-  assert.match(await row('Draft'), /Fri 12 Feb 2027/);
-  assert.match(await row('Test site'), /Fri 5 Feb 2027/);
+  // Its menu says where it stands, by keyboard too: it is the next stop after the field and its calendar.
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+  await page.getByRole('group', { name: 'Opens', exact: true }).getByText('Test site has Fri 5 Feb 2027. Last changed by Jo. Undo puts back Fri 5 Feb 2027.', { exact: false }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Undo my change');
+  await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'More for Opens');
+  await opens(page).focus();
   await page.keyboard.press('Escape');
   await frame.locator('[data-wb-occurrence^="dates:"] [data-wb-part=opens]:focus').waitFor();
   assert.equal((await stored()).at(-1)!.body.opens, '2027-02-12');
@@ -43,7 +47,7 @@ test('clicking either end of a range opens that field, whichever order the page 
 
 test('selecting a page area works with the fields hidden', async () => {
   const { page, frame, close } = await open();
-  await page.getByRole('button', { name: /Hide fields/ }).click();
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Hide fields' }).click();
   assert.equal(await opens(page).isVisible(), false);
   await frame.locator('[data-wb-part=opens]').click();
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
@@ -55,7 +59,7 @@ test('P toggles the fields but never while typing', async () => {
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.click(); await page.keyboard.press('End'); await page.keyboard.type('p');
   assert.equal(await title.inputValue(), 'Tidesp');
-  await page.getByRole('button', { name: /Hide fields/ }).focus();
+  await page.getByRole('button', { name: 'More for this exhibition' }).focus();
   await page.keyboard.press('p');
   await title.waitFor({ state: 'hidden' });
   await page.keyboard.press('p');
@@ -84,13 +88,13 @@ test('a date that makes no sense is not saved and says so', async () => {
   const { page, close } = await open();
   await opens(page).fill('31 feb'); await page.keyboard.press('Tab');
   await page.getByRole('alert').getByText(/There is no 31 February/).waitFor();
-  await says(page, 'Not saved yet');
+  await state(page, 'Not saved');
   assert.equal((await stored()).length, 2);
-  await page.getByRole('button', { name: 'Sheet' }).click();
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Put the fields first' }).click();
   assert.equal(await opens(page).inputValue(), '31 feb');
   await opens(page).focus(); await page.keyboard.press('Escape');
   assert.equal(await opens(page).inputValue(), 'Fri 5 Feb 2027');
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   await close();
 });
 
@@ -98,9 +102,10 @@ test('typing during a slow save is kept', async () => {
   const { page, close } = await open();
   await example('example/latency', { ms: 700 });
   const title = page.getByRole('textbox', { name: 'Title' });
-  await title.fill('Tides one'); await says(page, 'Saving to draft');
+  await title.fill('Tides one'); await page.waitForTimeout(650); // It is on its way, and has no answer yet.
+  await state(page, 'Saving');
   await title.fill('Tides one and two');
-  await says(page, /Saved to draft, r4/);
+  await state(page, 'Saved');
   assert.equal(await title.inputValue(), 'Tides one and two');
   assert.deepEqual((await stored()).slice(2).map(e => e.body.title), ['Tides one', 'Tides one and two']);
   await close();
@@ -111,7 +116,7 @@ test('a lost reply is settled without applying the edit twice', async () => {
   await example('example/fault', { fault: 'lose-reply' });
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
   await says(page, 'No answer from the server');
-  await says(page, /Saved to draft, r3/);
+  await state(page, 'Saved');
   assert.equal((await stored()).length, 3);
   await close();
 });
@@ -129,7 +134,7 @@ test('disconnected work survives a reload and is sent once', async () => {
   await page.getByRole('button', { name: 'Try again' }).click(); // Still nothing there. It then asks again by itself.
   await says(page, 'Can’t open the draft');
   await example('example/offline', { on: false });
-  await says(page, /Saved to draft, r3/);
+  await state(page, 'Saved');
   assert.equal(await opens(page).inputValue(), 'Fri 12 Feb 2027');
   assert.equal((await stored()).length, 3);
   await close();
@@ -142,11 +147,11 @@ test('two values for one date stop for a choice', async () => {
   await page.keyboard.press('Enter');
   const choice = page.getByRole('group', { name: 'Two values for Opens' });
   await choice.waitFor();
-  await says(page, 'Two values, choose one');
+  await says(page, 'Opens has two values.');
   await shot(page, 'two-values');
   assert.equal((await stored()).at(-1)!.body.opens, '2027-02-19');
   await choice.getByRole('button', { name: /Use yours/ }).focus(); await page.keyboard.press('Enter');
-  await says(page, /Saved to draft, r4/);
+  await state(page, 'Saved');
   assert.equal((await stored()).at(-1)!.body.opens, '2027-02-12');
   assert.equal(await focused(page), 'opens', 'focus stays with the field');
   await close();
@@ -159,9 +164,9 @@ test('text being typed when a conflict appears is still there after choosing', a
   await opens(page).fill('13 f');
   await page.getByRole('button', { name: /Use yours/ }).click();
   assert.equal(await opens(page).inputValue(), '13 f');
-  await says(page, 'Not saved yet');
+  await state(page, 'Not saved');
   await page.keyboard.press('Escape');
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   await close();
 });
 
@@ -172,7 +177,7 @@ test('half-typed text survives leaving by a link and coming back', async () => {
   await page.getByRole('link', { name: /Tides/ }).click();
   await opens(page).waitFor();
   assert.equal(await opens(page).inputValue(), '31 feb');
-  await says(page, 'Not saved yet');
+  await state(page, 'Not saved');
   await close();
 });
 
@@ -263,8 +268,7 @@ test('a perfect copy of the preview’s message is refused from any other window
   const real = (await page.evaluate(() => (window as any).heard)).find((m: any) => m.type === 'select');
   assert.equal(real.session, /nonce="([\w-]+)"/.exec(await page.locator('iframe').getAttribute('srcdoc'))![1]);
   const title = page.getByRole('textbox', { name: 'Title' });
-  const fields = page.getByRole('button', { name: /Hide fields|Show fields/ });
-  const before = await fields.innerText();
+  const fields = page.locator('.wb-fields');
   const key = { session: real.session, generation: real.generation, type: 'key', key: 'p' };
 
   await title.focus();
@@ -280,13 +284,13 @@ test('a perfect copy of the preview’s message is refused from any other window
   await page.waitForFunction((n: number) => (window as any).heard.length >= n, start + 4);
   await page.waitForTimeout(100);
   assert.equal(await focused(page), 'title', 'neither copy chose a field');
-  assert.equal(await fields.innerText(), before, 'neither copy pressed P');
+  assert.equal(await fields.isVisible(), true, 'neither copy pressed P');
 
   // The same two messages from the preview itself work, so it was the window that was refused.
   await inner.evaluate((m: object) => parent.postMessage(m, '*'), real);
   await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
   await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
-  await page.waitForFunction((was: string) => ![...document.querySelectorAll('button')].some(b => b.innerText === was), before);
+  await fields.waitFor({ state: 'hidden' });
   // The right window, with one thing wrong at a time.
   await inner.evaluate((m: object) => parent.postMessage(m, '*'), key);
   await title.focus();
@@ -305,7 +309,7 @@ test('no kind of link can take the preview frame somewhere else', async () => {
   const asked: string[] = [];
   await page.route('**/elsewhere*', (r: any) => { asked.push(r.request().url()); return r.fulfill({ contentType: 'text/html', body: 'gone' }); });
   await page.getByRole('button', { name: 'Browse' }).click();
-  await page.getByLabel('Page size').selectOption('fill');
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Fill the space' }).click();
   const inner = page.frames().find((f: any) => f !== page.mainFrame());
   // The site’s own HTML could contain any of these.
   await inner.evaluate(([href, src]: string[]) => {
@@ -362,19 +366,31 @@ test('the served version is shown as served, not as the draft', async () => {
   const { page, frame, close } = await open();
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
   await frame.getByText('12 February').waitFor();
-  await page.getByLabel('Version to show').selectOption('test');
+  const said = page.locator('.wb-tools .wb-state'); assert.equal(await said.innerText(), 'Draft');
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Show what Test site serves' }).click();
   await frame.getByText('5 February').waitFor();
-  await page.getByText('What Test site serves now, t-1').waitFor();
+  assert.equal(await said.innerText(), 'Test site, t-1');
   assert.match(await frame.locator('.text').innerText(), /one for each day/);
   await close();
 });
 
-test('opening one field’s detail never moves the button being pressed', async () => {
-  const { page, close } = await open();
-  await page.getByRole('textbox', { name: 'Title' }).click();
-  await page.locator('.wb-standing').waitFor();
-  await page.getByRole('button', { name: 'Choose Closes from a calendar' }).click();
-  await page.getByRole('dialog', { name: /Closes/ }).waitFor();
+test('nothing moves while someone goes from field to field, types, saves, loses the server or is asked to choose', async () => {
+  const { page, close } = await open(), title = page.getByRole('textbox', { name: 'Title', exact: true });
+  // The word of state stands right after the title, so it goes along while the title itself is typed. Nothing else may.
+  const still = async (what: string, act: () => Promise<unknown>) => assert.deepEqual((await moved(page, act)).filter(m => !m.startsWith('span.wb-state')), [], what);
+  await still('going into a field', () => title.click());
+  await still('typing and saving', async () => { await page.keyboard.press('End'); await page.keyboard.type(' again', { delay: 30 }); await state(page, 'Saved'); });
+  await still('its menu', async () => { await more(page, 'Title'); await page.keyboard.press('Escape'); });
+  await still('another field, by the button in it', async () => { await page.getByRole('button', { name: 'Choose Closes from a calendar' }).click(); await page.getByRole('dialog', { name: /Closes/ }).waitFor(); await page.keyboard.press('Escape'); });
+  await still('a date that makes no sense', async () => { await opens(page).fill('31 feb'); await page.keyboard.press('Tab'); await sign(page, 'opens', /There is no 31 February/); });
+  await opens(page).focus(); await page.keyboard.press('Escape');
+  await still('no answer from the server', async () => { await example('example/offline', { on: true }); await title.fill('Tides offline'); await says(page, 'No answer from the server'); });
+  await still('its answer', async () => { await example('example/offline', { on: false }); await page.getByRole('button', { name: 'Try now' }).click(); await state(page, 'Saved'); });
+  await still('two values', async () => {
+    await example('example/latency', { ms: 500 }); await title.fill('Mine'); await page.waitForTimeout(600); await example('example/latency', { ms: 0 });
+    await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'title', value: 'Hers' }); await page.getByRole('group', { name: 'Two values for Title' }).waitFor();
+  });
+  await still('choosing one', async () => { await page.getByRole('button', { name: /Use yours/ }).click(); await state(page, 'Saved'); });
   await close();
 });
 
@@ -394,7 +410,7 @@ test('a short, zoomed window can still reach and correct the date', async () => 
   const { page, frame, close } = await open({ width: 720, height: 450 }, { deviceScaleFactor: 2 });
   await frame.locator('[data-wb-occurrence^="dates:"]').focus(); await page.keyboard.press('Enter');
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
-  await says(page, /Saved to draft, r3/);
+  await state(page, 'Saved');
   await shot(page, 'zoomed');
   assert.ok(await page.evaluate(() => { const d = document.documentElement; return d.scrollWidth <= innerWidth && d.scrollHeight <= innerHeight; }), 'the window itself never scrolls');
   await close();
@@ -409,7 +425,7 @@ for (const width of [390, 320]) {
     assert.equal(await page.getByRole('textbox', { name: 'Title' }).isVisible(), false);
     await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
     await frame.getByText('12 February').waitFor();
-    await says(page, /Saved to draft/);
+    await state(page, 'Saved');
     assert.ok(await opens(page).evaluate((e: HTMLInputElement) => e.scrollWidth <= e.clientWidth), 'the whole date is readable');
     const [area, sheet, wide] = await Promise.all([
       frame.locator('[data-wb-occurrence^="dates:"]').boundingBox(), page.locator('.wb-fields').boundingBox(), page.evaluate(() => document.documentElement.scrollWidth)]);
@@ -441,7 +457,7 @@ test('a narrow desktop window keeps the chosen part beside its fields and keeps 
 
 test('dark appearance and the sheet view', async () => {
   const { page, close } = await open(undefined, { colorScheme: 'dark' });
-  await page.getByRole('button', { name: 'Sheet' }).click();
+  await (await more(page, 'this exhibition')).getByRole('button', { name: 'Put the fields first' }).click();
   await opens(page).click();
   await shot(page, 'sheet-dark');
   assert.equal(await page.locator('.wb-app').evaluate((e: Element) => getComputedStyle(e).backgroundColor), 'rgb(12, 12, 13)');
@@ -462,10 +478,9 @@ test('narrower access shows at once: one field locks, another goes, and null is 
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'artist', value: null });
   await look(page);
   await cell(page, 'artist').locator('select option:checked').getByText('Choose').waitFor({ state: 'attached' });
-  const version = await page.getByText(/^Draft r\d+$/).innerText();
   await limit(page, { locked: ['opens'], hidden: ['summary'] });
   await cell(page, 'summary').getByText('Not available to you').waitFor();
-  assert.ok((await page.getByText(/^Draft r\d+\. Leaves out Description/).innerText()).startsWith(version), 'the revision has not moved');
+  await page.locator('.wb-tools .wb-tip').getByText('Leaves out Description, which you can’t see').waitFor({ state: 'attached' });
   assert.doesNotMatch(await everything(page, frame), /Forty drawings|still being decided/);
   assert.equal(await cell(page, 'summary').locator('textarea').count(), 0, 'not an empty box');
   await frame.getByText('Not shown to you').waitFor();
@@ -475,13 +490,14 @@ test('narrower access shows at once: one field locks, another goes, and null is 
   assert.equal(await opens(page).inputValue(), 'Fri 5 Feb 2027');
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.equal(await page.getByRole('button', { name: /^Put back/ }).count(), 0);
-  await cell(page, 'opens').getByText('Locked').waitFor();
+  await sign(page, 'opens', 'Locked. You can read this but not change it.');
   await frame.getByText('Not shown to you').click();
-  await page.locator('.wb-standing').waitFor({ state: 'detached' }); // Nor where it stands. The click arrives as a message from the frame.
+  await cell(page, 'summary').locator(':focus').waitFor(); // The click arrives as a message from the frame.
+  assert.equal(await page.getByRole('button', { name: 'More for Description' }).count(), 0, 'nor where it stands');
   // Null can be given a value, and the hidden field isn’t named when it goes.
   const sent = saves(page);
   await cell(page, 'artist').locator('select').selectOption('sam-ray');
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   assert.equal(sent.length, 1);
   assert.equal('summary' in sent[0].body, false);
   assert.match((await stored()).at(-1)!.body.summary, /still being decided/, 'and it is untouched');
@@ -503,7 +519,7 @@ test('unsent text in a field that is hidden goes too, and the person is told', a
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Not available to you', 'the keyboard isn’t dropped');
   await button(page, 'OK').click();
   assert.equal(await page.getByText(/was removed/).count(), 0);
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   await close();
 });
 
@@ -512,14 +528,14 @@ test('unsent work in a field that locks stays to copy, and goes only when the pe
   const sent = saves(page);
   await opens(page).fill('12 f');
   await limit(page, { locked: ['opens'] });
-  await cell(page, 'opens').getByText(/You can’t change this now/).waitFor();
+  await page.getByRole('group', { name: 'Your change to Opens' }).getByText(/You can’t change this now/).waitFor();
   assert.equal(await opens(page).inputValue(), '12 f');
   await opens(page).press('Escape'); await opens(page).focus(); await opens(page).blur();
   assert.equal(await opens(page).inputValue(), '12 f');
   await button(page, 'Discard my change').click();
   assert.equal(await opens(page).inputValue(), 'Fri 5 Feb 2027');
   assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'opens');
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
 
   await limit(page, {});
   await page.waitForFunction(() => !document.querySelector('[data-field=opens] input')!.hasAttribute('readonly'));
@@ -527,13 +543,13 @@ test('unsent work in a field that locks stays to copy, and goes only when the pe
   await example('example/limits', { actor: 'Jo', locked: ['opens'] });
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
   await says(page, 'Not all saved');
-  await cell(page, 'opens').getByText(/The draft has Fri 5 Feb 2027/).waitFor();
+  await page.getByRole('group', { name: 'Your change to Opens' }).getByText(/The draft has Fri 5 Feb 2027/).waitFor();
   await limit(page, {});
   await button(page, 'Save again').waitFor();
   await page.waitForTimeout(700);
   assert.equal(sent.length, 1, 'being allowed again sends nothing');
   await button(page, 'Save again').click();
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   assert.equal(sent.length, 2);
   assert.notEqual(sent[1].operationId, sent[0].operationId);
   assert.equal((await stored()).at(-1)!.body.opens, '2027-02-12');
@@ -574,7 +590,7 @@ test('when the server doesn’t say what may be changed, nothing can be', async 
   assert.equal(await opens(page).getAttribute('readonly'), '');
   await page.unroute('**/api/draft/read');
   await button(page, 'Check again').click();
-  await says(page, /Saved to draft/);
+  await state(page, 'Saved');
   assert.equal(await opens(page).getAttribute('readonly'), null);
   await close();
 });
@@ -607,15 +623,17 @@ test('a replaced image never keeps the last image’s description, and going bac
   const cell = page.locator('[data-field=cover]'), pick = cell.locator('select'), alt = cell.getByLabel('Description for people who can’t see it');
   const first = await pick.inputValue(), words = await alt.inputValue();
   assert.ok(words);
-  await pick.selectOption('river-banks');
+  await pick.focus(); await pick.selectOption('river-banks');
   assert.equal(await alt.inputValue(), '');
-  await cell.getByText('Describe this image for people who can’t see it.').waitFor();
+  assert.equal(await cell.locator('.wb-tip').count(), 0, 'not while they are still in it');
+  await page.getByRole('textbox', { name: 'Title', exact: true }).focus(); await sign(page, 'cover', /^Describe this image for people who can’t see it\./);
+  await page.getByRole('button', { name: '1 to fix' }).click(); assert.equal(await alt.evaluate((e: Element) => e === document.activeElement), true, 'the count leads to what is missing');
   await alt.fill('A green bank.'); await frame.locator('img[alt="A green bank."]').waitFor();
   await pick.selectOption(first);
   assert.equal(await alt.inputValue(), words);
   await pick.selectOption('river-banks');
   assert.equal(await alt.inputValue(), 'A green bank.');
-  await says(page, /Saved to draft/); await page.waitForTimeout(800); await says(page, /Saved to draft/);
+  await state(page, 'Saved'); await page.waitForTimeout(800); await state(page, 'Saved');
   assert.deepEqual((await stored()).at(-1)!.body.cover, { asset: 'river-banks', alt: 'A green bank.' });
   await close();
 });

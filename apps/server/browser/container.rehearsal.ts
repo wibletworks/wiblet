@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../src/checkout.ts';
+import { saved } from './editor.ts';
 
 /**
  * The container path in docs/setup.md, from nothing, with images built beforehand and no pull allowed. It uses two
@@ -193,7 +194,7 @@ test('a newer version of the project keeps what is there, and an open page takes
   await page.goto(`${main.url}#/exhibitions`);
   await page.getByRole('main').getByRole('link', { name: /Salt paper/ }).click();
   await page.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
-  await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
+  await page.waitForTimeout(700); await saved(page);
   const before = await visit('/visit');
   await main.inside('sh', '-c', `cp -r projects/gallery /tmp/next; sed -i 's/"label": "Room"/"label": "Space"/' /tmp/next/wiblet.json; sed -i 's/one kettle/two kettles/' /tmp/next/template/site.ts`);
   assert.match((await main.wiblet('import', '/tmp/next')).text, /run wiblet update \/tmp\/next/);

@@ -8,7 +8,7 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 
 ## Saved isn’t published
 
-1. **Saved to draft**, at the bottom of the screen, means your change is kept. Only people who may open the exhibition can see it.
+1. **Saved**, beside the exhibition’s title, means your change is kept in the draft. Only people who may open the exhibition can see it.
 2. **Approved, not published** means someone has agreed that one fixed copy may go out. Visitors still see the old page.
 3. **Published and checked** means visitors have it.
 
@@ -24,20 +24,23 @@ You need the right to create one. Only you can open what you create: there is no
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
 5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
 6. Write in **Description**.
-7. Wait for **Saved to draft**. There is no save button.
+7. Wait for **Saved** beside the title. There is no save button.
+
+A small sign beside a field means that something needs a look. Point at it, tap it or go to it with Tab to read what. The number at the top, such as **1 to fix**, takes you to the first.
 
 ## Change something
 
 Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
-- To take back a change, go to the field and choose **Undo my change**. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
-- For more room, **Hide fields** leaves only the page. **Sheet** puts the fields first, and **Page** brings the page back.
+- Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
+- To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
+- For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
 
 ## See it on a phone
 
-In the row above the page, change **Desktop, fit** to **Phone**. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
+In the row above the page, change **Desktop** to **Phone**, the two small screens at the right. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
 
 ## Frame the cover
 
@@ -50,15 +53,15 @@ This changes the picture in this exhibition only. Others that use the same pictu
 Other people’s changes appear on your screen within a few seconds of being saved.
 
 - In **Description** you can both write at once. If you see **Both edits were put together here.**, read the text through, because two edits can contradict each other. The browser’s undo is then off in that box, so correct it by hand.
-- **Two values, choose one** means you both changed the same thing. The draft has theirs, and yours is kept until you decide. Choose **Use yours**, or **Keep theirs, already in the draft**. The one you don’t choose is gone, so copy it first if you may need it.
+- If a field **has two values**, you both changed the same thing. The question lies over the foot of the screen, and you can go on working. The draft has theirs, and yours is kept until you decide. Choose **Use yours**, or **Keep theirs, already in the draft**. The one you don’t choose is gone, so copy it first if you may need it.
 
 ## If the connection drops
 
-**No answer from the server** means your last change may not be saved. Keep the tab open and carry on: your work is kept in it, and Wiblet tries again by itself. After a long break that can take a minute. Wait for **Saved to draft** before you close the tab or sign out.
+**No answer from the server** means your last change may not be saved. Keep the tab open and carry on: your work is kept in it, and Wiblet tries again by itself. After a long break that can take a minute. Wait for **Saved** before you close the tab or sign out.
 
 ## Publish by yourself
 
-On a site where one person may do every part, and that is you, the button at the top of an exhibition says **Review and publish**. Wait for **Saved to draft** first.
+On a site where one person may do every part, and that is you, the button at the top of an exhibition says **Review and publish**. Wait for **Saved** first.
 
 1. Choose **Review and publish**. What you changed yourself is ticked already. Each row says what goes out and what stays behind.
 2. Choose **Publish 1 change to Test site**. The number is how many are ticked. Wait for **Published and checked**.
@@ -69,9 +72,9 @@ If it says **This includes work by** someone, ask if they’ve finished. [Send a
 
 ## Send a change for approval
 
-You need the right to prepare a release. Wait for **Saved to draft** first.
+You need the right to prepare a release. Wait for **Saved** first.
 
-1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
+1. In the three dots of the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
 2. Each exhibition has one row, which says how many of its changes go out and which stay behind. What you changed yourself in this exhibition is ticked already, and what a colleague worked on isn’t. Tick the row to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
 3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. Everything under **Staying in the draft** stays behind.
 4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
@@ -145,14 +148,13 @@ Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if
 
 ## Without a mouse
 
-Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. **P** hides or shows the fields, except while you type.
+Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
 
 ## If something looks wrong
 
 | You see | Do this |
 | --- | --- |
-| **Not saved yet** that doesn’t go away | Finish or correct the date you were typing |
-| **Not saved** | Read the reason beside the field. Change it, or choose **Save again** if it is offered |
+| **Not saved** that doesn’t go away | Finish or correct the date you were typing, or read the sign beside the field. Choose **Save again** if it is offered |
 | **Locked** or **Not available to you** | You may not change or see that field. Ask whoever runs the site |
 | **… may or may not have been created**, or **Don’t know if it was published** | The answer was lost. Before you reload, choose **Try again** or **Find out**. Neither does it twice |
 | **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check again**. Publishing again won’t help |

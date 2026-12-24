@@ -81,7 +81,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `PageHead` | The row across the top: `crumb`, `title`, `state`, `actions` |
 | `Status` | A word with its dot |
 | `Caution` | The sign beside a field’s name, and its words. Always draw it, with nothing in it while all is well, so that it keeps its place. Name the field in `about`. Give it an `id`, and add that to the control’s `aria-describedby`: that is how the words are read out with it, and how it gets its outline. Put it beside the `<label>`, not inside |
-| `Notices`, `Notice` | What someone must decide or know before going on, over the foot of the sheet. `choice` holds two values of which one stays. `done` on `Notices` says that something worked, such as a new name. It stays until they close it or something newer is said. What scrolls under it keeps room at its foot, so that whatever has the keyboard comes clear of it |
+| `Notices`, `Notice` | What someone must decide or know before going on, over the foot of the sheet. `choice` holds two values of which one stays. What is said about it later goes in `news`, which is read out by itself. `done` on `Notices` says that something worked, such as a new name. It stays until they close it or something newer is said. What scrolls under it keeps room at its foot, so that whatever has the keyboard comes clear of it |
 | `Said` | What a whole form has to say, in a line kept for it above its button |
 | `Waiting` | A list that is being read |
 | `Words` | The words on a button that change while it works |

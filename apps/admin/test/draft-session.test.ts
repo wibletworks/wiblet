@@ -243,6 +243,16 @@ for (const when of ['before it is sent', 'while it is out'] as const) test(`a co
   await jo.tick(); assert.equal(calls.length, when === 'while it is out' ? 2 : 1, 'and nothing more is sent');
 });
 
+test('what someone writes after an undo that asked is theirs', async () => {
+  const db = drafts(), jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));
+  jo.session.edit('opens', '2027-02-12'); await jo.tick(); jo.session.leave('opens');
+  await ana.session.refresh(); ana.session.edit('opens', '2027-02-19'); await ana.tick(); await jo.session.refresh();
+  jo.session.undo('opens'); assert.equal(jo.session.get().conflicts.opens?.undo, true);
+  jo.session.edit('opens', '2027-02-26'); assert.deepEqual(jo.session.get().conflicts.opens, { mine: '2027-02-26', theirs: '2027-02-19', by: 'ana' });
+  jo.session.resolve('opens', 'mine'); await jo.tick();
+  assert.equal(db.current('tides').body.opens, '2027-02-26');
+});
+
 test('a conflict that moves again shows the newest value', async () => {
   const db = drafts();
   const jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));

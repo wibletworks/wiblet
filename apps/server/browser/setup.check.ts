@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readInstallation } from '../src/installation.ts';
 import { compose, freePort } from '../src/local.ts';
+import { saved } from './editor.ts';
 
 // No doubles: the documented commands on a new, empty database, the real server and the Workbench in Chromium.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -119,7 +120,7 @@ test('the owner makes the first exhibition and sees it in the imported template,
   await page.locator('[data-field=cover] select').selectOption('stacked-bowls');
   await page.locator('[data-field=cover]').getByLabel('Description for people who can’t see it').fill('Four bowls in a stack.');
   await box('Description').fill('Bowls, and what they carried.');
-  await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
+  await saved(page);
   const reads = async (f: any) => { for (const words of ['Salt paper', 'Oona Blyth', '14 August 2027', '3 October 2027', 'Rope room', 'Bowls, and what they carried.']) await f.getByText(words, { exact: true }).first().waitFor();
     const image = f.getByRole('img', { name: 'Four bowls in a stack.' }); await image.waitFor(); assert.ok(await image.evaluate((i: any) => i.complete && i.naturalWidth > 0)); };
   await reads(frame);

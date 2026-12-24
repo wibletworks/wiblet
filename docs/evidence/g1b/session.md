@@ -24,7 +24,7 @@ pnpm local         # in another terminal
 
 | | Say | Write down |
 | --- | --- | --- |
-| 1 | “Tides opens on the wrong date. It should be 12 February 2027. Change it.” | Time to **Saved to draft**. Ask: “What do visitors see now?” |
+| 1 | “Tides opens on the wrong date. It should be 12 February 2027. Change it.” | Time to **Saved**. Ask: “What do visitors see now?” |
 | 2 | “Someone else is still working on Tides. Get only the date to Kit for approval.” | Did anything else get ticked? Ask: “What will change, and what won’t?” |
 | 3 | “Now be Kit, in the other window. Decide if it’s right, and put it on the public site.” | Did they find the copy without help? Did they compare before approving? Time from opening the copy to **Published and checked** |
 | 4 | “Is it public? How do you know?” | Where they look first |

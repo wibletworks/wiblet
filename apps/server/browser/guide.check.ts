@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, freePort, localState } from '../src/local.ts';
+import { more, says, sign, state, saved as stored } from './editor.ts';
 
 // Follows docs/user-guide.md, in nearly the order it is written, on the real server, PostgreSQL, Workbench and test site.
 // Every word the guide prints in bold must have been on a screen on the way, so a renamed button fails here until the guide says it too.
@@ -27,6 +28,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',
   'Not available to you': 'apps/server/browser/journey.check.ts',
   'Save again': 'apps/admin/browser/editor.check.ts',
+  'Choose between the two values': 'apps/server/browser/editor.ts',
   '… may or may not have been created': 'apps/admin/browser/connected.check.ts',
   'Try again': 'apps/server/browser/journey.check.ts',
   'Don’t know if it was published': 'apps/server/browser/publish.check.ts',
@@ -38,8 +40,8 @@ const ELSEWHERE: { [words: string]: string } = {
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
 };
-/** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
-const PARTS = ['Saved to draft', 'This includes work by', 'Both edits were put together here.', 'Start again'];
+/** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
+const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];
 
 const run = async (file: string, ...args: string[]) => { await promisify(execFile)('node', [join(root, file), ...args], { cwd: root, env }); };
 async function program(ready: RegExp, ...args: string[]): Promise<ChildProcess> {
@@ -93,10 +95,13 @@ const button = (page: any, name: string | RegExp) => page.getByRole('button', { 
 const box = (page: any, name: string) => page.getByRole('textbox', { name, exact: true });
 const headline = (page: any, name: string) => page.getByRole('heading', { level: 2, name, exact: true }).waitFor();
 const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
-const status = (page: any, text: string | RegExp) => page.locator('.wb-status').getByText(text).first().waitFor();
+/** Opens a menu, notes what is in it and chooses one. */
+const choose = async (page: any, menu: string, item: string) => { const open = await more(page, menu); await look(page); await open.getByRole('button', { name: item, exact: true }).click(); };
+/** Points at the sign beside a field, so that its words are on the screen. */
+const point = async (page: any, field: string, text: string | RegExp) => { await sign(page, field, text); const cell = page.locator(`[data-field=${field}]`); await cell.locator('.wb-sign').hover(); await cell.locator('.wb-tip').waitFor(); await look(page); };
 const opened = (page: any, title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
-/** Types a value and waits until it is stored. The line says “Not saved yet” at once, so an older “Saved” can’t count. */
-const saved = async (page: any, change: () => Promise<unknown>) => { await change(); await status(page, /Not saved yet|Saving to draft|Saved to draft/); await page.waitForTimeout(700); await status(page, /Saved to draft/); };
+/** Types a value and waits until it is stored. The word is “Saving” at once, so an older “Saved” can’t count. */
+const saved = async (page: any, change: () => Promise<unknown>) => { await change(); await state(page, /^(Saving|Saved|Not saved)$/); await page.waitForTimeout(700); await stored(page); };
 const visitors = async () => (await fetch(`http://127.0.0.1:${SITE_PORT}/exhibitions/tides`)).text();
 
 test('someone who follows the guide adds, edits, frames, shares, sends, approves, publishes and goes back', { timeout: 200_000 }, async () => {
@@ -117,22 +122,23 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   // Change something
   await page.getByText('14 August', { exact: true }).first().click(); await jo.locator('[data-field=opens] :focus').waitFor();
   await saved(jo, async () => { await box(jo, 'Opens').fill('15 aug 2027'); await jo.keyboard.press('Enter'); });
-  await look(jo); await button(jo, 'Undo my change').click(); await page.getByText('14 August', { exact: true }).first().waitFor(); await status(jo, /Saved to draft/);
-  await box(jo, 'Opens').fill('14 au'); await status(jo, 'Not saved yet'); await look(jo); await jo.keyboard.press('Escape');
-  await button(jo, /^Hide fields/).click(); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await look(jo); await button(jo, /^Show fields/).click();
-  await button(jo, 'Sheet').click(); await box(jo, 'Opens').waitFor(); await button(jo, 'Page').click();
+  await look(jo); await choose(jo, 'Opens', 'Undo my change'); await page.getByText('14 August', { exact: true }).first().waitFor(); await stored(jo);
+  await box(jo, 'Opens').fill('14 au'); await state(jo, 'Not saved'); await look(jo); await jo.keyboard.press('Escape');
+  await choose(jo, 'this exhibition', 'Hide fields'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await choose(jo, 'this exhibition', 'Show fields'); await box(jo, 'Opens').waitFor();
+  const fieldsFirst = async () => { const [field, shown] = await Promise.all([box(jo, 'Opens'), jo.locator('iframe')].map(at => at.boundingBox())); return field.x < shown.x; };
+  await choose(jo, 'this exhibition', 'Put the fields first'); assert.equal(await fieldsFirst(), true); await choose(jo, 'this exhibition', 'Put the page first'); assert.equal(await fieldsFirst(), false);
   await button(jo, 'Browse').click(); await button(jo, 'Edit').click();
   await jo.context().setOffline(true);
-  await box(jo, 'Description').fill('Prints made with sea water and light.'); await status(jo, 'No answer from the server'); await look(jo);
+  await box(jo, 'Description').fill('Prints made with sea water and light.'); await says(jo, 'No answer from the server'); await look(jo);
   await nav(jo, 'Banks').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
   await jo.context().setOffline(false); // If the connection drops: nothing is pressed, and it saves by itself.
-  await jo.locator('.wb-status').getByText(/Saved to draft/).waitFor({ timeout: 65_000 });
+  await stored(jo, { timeout: 65_000 });
   await page.getByText('Prints made with sea water and light.', { exact: true }).waitFor();
 
   // See it on a phone
-  const size = jo.getByRole('combobox', { name: 'Page size' });
-  assert.equal(await size.evaluate((e: any) => e.selectedOptions[0].text), 'Desktop, fit'); await size.selectOption({ label: 'Phone' });
-  assert.ok(await page.locator('html').evaluate((e: any) => e.clientWidth) <= 430, 'as narrow as a phone'); await size.selectOption({ label: 'Desktop, fit' });
+  const size = (name: string) => jo.getByRole('group', { name: 'Page size' }).getByRole('button', { name, exact: true }), wide = () => page.locator('html').evaluate((e: any) => e.clientWidth);
+  assert.equal(await size('Desktop').getAttribute('aria-pressed'), 'true'); assert.ok(await wide() > 430); await size('Phone').click(); await jo.waitForTimeout(200); // The frame hears of its new size a moment later.
+  assert.ok(await wide() <= 430, 'as narrow as a phone'); await size('Desktop').click();
 
   // Frame the cover
   await page.getByRole('img', { name: 'Two dark lines above a blue sea.' }).click(); await jo.getByRole('heading', { name: 'Framing here' }).waitFor();
@@ -162,7 +168,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   const ticks = (name: string) => jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name, exact: true }); // Other exhibitions are listed too.
   const before = await visitors(); assert.match(before, /5 February/);
   await saved(jo, async () => { await box(jo, 'Opens').fill('12 feb 2027'); await jo.keyboard.press('Enter'); });
-  await look(jo); await button(jo, 'Review just this change').click(); await headline(jo, 'Choose what goes in'); await look(jo); await unfold();
+  await look(jo); await choose(jo, 'Opens', 'Review just this change'); await headline(jo, 'Choose what goes in'); await look(jo); await unfold();
   assert.equal(await ticks('Opens').isChecked(), true); assert.equal(await ticks('Description').isChecked(), false);
   await look(jo); await button(jo, 'Send a different date, and keep the draft’s').click(); await button(jo, 'Use the draft’s date').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was wrong.');
@@ -175,7 +181,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
 
   // Approve and publish
   const kit = await person(colleagueLogin(dir));
-  await nav(kit, 'Tides').click(); await opened(kit, 'Tides'); await kit.locator('[data-field=opens]').getByText('Locked').waitFor(); await look(kit);
+  await nav(kit, 'Tides').click(); await opened(kit, 'Tides'); await point(kit, 'opens', /^Locked\./);
   await nav(kit, 'Releases of Test site').click(); await kit.getByRole('heading', { name: 'Waiting to go out' }).waitFor(); await shot(kit, 'guide-waiting');
   await kit.getByRole('listitem').filter({ hasText: 'The date was wrong.' }).getByRole('link').click(); await headline(kit, 'Waiting for approval');
   await button(kit, 'Phone size').click(); await button(kit, 't-1').click(); await kit.frameLocator('iframe').getByText('5 February').first().waitFor();
@@ -196,12 +202,12 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await run('apps/server/src/local.ts', 'add-colleague');
   await nav(jo, 'Banks').click(); await opened(jo, 'Banks'); await nav(kit, 'Banks').click(); await opened(kit, 'Banks');
   const words = await box(jo, 'Description').inputValue(); assert.ok(words);
-  await jo.context().setOffline(true); await box(jo, 'Description').fill(`${words} Free entry.`); await status(jo, 'No answer from the server');
+  await jo.context().setOffline(true); await box(jo, 'Description').fill(`${words} Free entry.`); await says(jo, 'No answer from the server');
   await saved(kit, () => box(kit, 'Description').fill(`New. ${words}`));
-  await jo.context().setOffline(false); await jo.getByText(/Both edits were put together here\./).waitFor({ timeout: 65_000 }); await look(jo);
+  await jo.context().setOffline(false); await jo.locator('[data-field=summary]').getByRole('status').getByText(/Both edits were put together here\./).waitFor({ timeout: 65_000 }); await point(jo, 'summary', /Both edits were put together here\./);
   assert.equal(await box(jo, 'Description').inputValue(), `New. ${words} Free entry.`);
-  await jo.locator('.wb-status').getByText(/Saved to draft/).waitFor({ timeout: 65_000 });
-  await jo.context().setOffline(true); await box(jo, 'Title').fill('Banks and beds'); await status(jo, 'No answer from the server');
+  await stored(jo, { timeout: 65_000 });
+  await jo.context().setOffline(true); await box(jo, 'Title').fill('Banks and beds'); await says(jo, 'No answer from the server');
   await saved(kit, () => box(kit, 'Title').fill('Two banks'));
   await jo.context().setOffline(false); await jo.getByRole('group', { name: 'Two values for Title' }).waitFor({ timeout: 65_000 }); await shot(jo, 'guide-two-values');
   await button(jo, /Use yours/).click(); await box(jo, 'Title').waitFor(); await kit.locator('.wb-bar h1').getByText('Banks and beds').waitFor();
@@ -224,7 +230,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
   // Finish. Something half typed isn’t saved, so it asks.
-  await nav(jo, 'Banks and beds').click(); await opened(jo, 'Banks and beds'); await box(jo, 'Opens').fill('14 au'); await status(jo, 'Not saved yet');
+  await nav(jo, 'Banks and beds').click(); await opened(jo, 'Banks and beds'); await box(jo, 'Opens').fill('14 au'); await state(jo, 'Not saved');
   await button(jo, 'Sign out').click(); await jo.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
   assert.match(asked.at(-1)!, /aren’t saved yet\. Sign out and lose them/);
   assert.deepEqual(problems, []);

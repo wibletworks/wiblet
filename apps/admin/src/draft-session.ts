@@ -186,7 +186,8 @@ export class DraftSession {
     delete this.#issues[fieldId];
     this.#refused = false;
     const conflict = this.#conflicts[fieldId];
-    if (conflict) this.#conflicts[fieldId] = { ...conflict, mine: value };
+    // New words are the person’s own, also where an undo had asked.
+    if (conflict) { const { undo: _, ...open } = conflict; this.#conflicts[fieldId] = { ...open, mine: value }; }
     this.#later(); this.#persist(); this.#emit();
   }
 
