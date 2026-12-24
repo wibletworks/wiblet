@@ -1,0 +1,5 @@
+{
+  "name": "@wiblet-internal/site",
+  "private": true,
+  "type": "module"
+}
