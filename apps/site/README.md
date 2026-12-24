@@ -37,4 +37,6 @@ The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-ma
 | **Nothing has been published here yet** (`503`) | There is no release in that folder. Check that both programs use the same one |
 | **This page can’t be shown just now** (`500`) | The folder can’t be read or a file is damaged. The terminal names it |
 
+`showPages` holds what any program here does with a request: one address, only reading, no older page after an error. `serveSite` adds what one stage answers.
+
 One test follows every import from `serve.ts` and fails if it reaches a package, a database or the rest of Wiblet. Keep it that way. This is not production hosting: there is no HTTPS, caching, compression or load test.
