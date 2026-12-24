@@ -36,6 +36,7 @@ const differs = async (): Promise<Comparison> => ({ ...await compare(), differen
 const linked = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], records: { tides: served.tides!, 'e-1': { 'full-name': null } }, names: { maker: { 'e-1': 'Iris Calloway' } },
   fields: [{ id: 'maker', label: 'Made by', type: 'choice', options: [] }, { id: 'full-name', label: 'Full name', type: 'text' }],
   differences: [{ recordId: 'e-1', recordTitle: 'Iris Calloway', kind: 'Maker', fieldId: 'full-name', live: null, draft: 'Iris Calloway' }, { recordId: 'tides', recordTitle: 'Tides', fieldId: 'maker', live: null, draft: 'e-1' }] });
+const renamed = async (): Promise<Comparison> => { const c = await linked(); return { ...c, differences: [{ ...c.differences[0]!, live: 'Iris Calloway', draft: 'Iris Galloway' }] }; };
 
 function Harness() {
   const [revision, setRevision] = useState(1);
@@ -44,6 +45,7 @@ function Harness() {
     ? <ReleaseScreen session={copy} schema={schema} preview={{ pages: () => [], render: async () => ({ html: '', occurrences: [] }), showing: async () => [] }} back={{ label: 'Back', href: '#' }}
       {...(location.search === '?copy' ? { onRebuild: (changes: Change[], design: string | undefined) => { world.again = { changes, design }; } } : {})} />
     : location.search === '?linked' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: linked }} initial={[{ recordId: 'tides', fieldId: 'maker' }]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
+    : location.search === '?renamed' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: renamed }} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?again' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: differs }} initial={[{ recordId: 'tides', fieldId: 'opens' }]} initialDesign="d2" unsettled={{ tides: { closes: 'unsaved' } }} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?review'
     ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={gateway} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />

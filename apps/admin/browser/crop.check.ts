@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { example, open, shot, stored, visit } from './open.ts';
+import { example, open, shot, stored, visit, unfold } from './open.ts';
 
 /** Framing one use of a picture, by keyboard only. The picture, its description and its other uses stay as they were. */
 const phone = { width: 390, height: 844 };
@@ -138,7 +138,7 @@ test('a visitor gets the framing the preview showed once it is released, and not
   await page.locator('.wb-status').getByText('Saved to draft').first().waitFor();
   const style = 'object-position:50% 0%;transform:scale(4);transform-origin:50% 0%';
   assert.ok(!(await visit('/exhibitions/banks')).includes('class="frame"'), 'a draft is not a release');
-  await button('Review just this change').press('Enter');
+  await button('Review just this change').press('Enter'); await unfold(page);
   await page.getByText(/framed 50% across and 0% down at 400% zoom/).first().waitFor();
   await button('Send 1 change for approval').press('Enter'); await status('Waiting for approval');
   await example('example/actor', { name: 'Kit' }); await page.reload();
