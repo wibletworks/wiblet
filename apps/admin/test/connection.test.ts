@@ -234,7 +234,7 @@ test('each entry has its own address, draft name and kept work', async () => {
   two.recovery.clear('e-2');
   assert.equal(one.recovery.load('e-1'), 'one', 'clearing one entry leaves the other');
   assert.equal(two.recovery.load('e-2'), null);
-  assert.equal(whole.hasKept(), true);
+  assert.deepEqual([whole.hasKept(), whole.keptIn()], [true, ['e-1']]);
   assert.equal(whole.leave(), 'cleared');
   assert.equal(kept.length, 0);
   assert.equal(whole.hasKept(), false);

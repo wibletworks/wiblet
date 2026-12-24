@@ -52,6 +52,7 @@ function App() {
   const known = Object.hasOwn(servedRecords, id);
   if (screen === 'exhibitions' && known) return <Editing key={id} id={id} />;
   if (screen === 'review' && known) return <Reviewing key={id + field} id={id} field={field} />;
+  if (screen === 'changes') return <Everything />;
   if (screen === 'releases' && id) return <Releasing key={id} id={id} />;
   return <Frame current="exhibitions" status={<span>Synthetic example. Choose an exhibition.</span>}>
     <div className="wb-list"><h1>Exhibitions</h1><ul>{Object.entries(servedRecords).map(([k, r]) => <li key={k}><a href={`#/exhibitions/${k}`}>{String(r.title)}<span>/exhibitions/{k}</span></a></li>)}</ul></div>
@@ -63,8 +64,14 @@ function Frame({ current, status, children }: { current: string; status: React.R
   useEffect(() => { post<typeof me>('/api/me', {}).then(setMe, () => {}); }, []);
   return <Shell site={{ name: 'Alder Street Rooms', address: 'Synthetic local site' }} person={me} status={status} sections={[
     { label: 'Content', items: [{ label: 'Exhibitions', href: '#/exhibitions', count: Object.keys(servedRecords).length, current: current === 'exhibitions' }] },
-    { label: 'Publishing', items: [{ label: 'Review changes', href: '#/review/tides', current: current === 'review' }] },
+    { label: 'Publishing', items: [{ label: 'Changes', href: '#/changes', current: current === 'changes' }, { label: 'Review changes', href: '#/review/tides', current: current === 'review' }] },
   ]}>{children}</Shell>;
+}
+
+function Everything() {
+  const [memory] = useState(() => ({ load: () => reviews.get('') ?? null, store: (c: Chosen | null) => { if (c) reviews.set('', c); else reviews.delete(''); } }));
+  return <Frame current="changes" status={<span>Changes in every exhibition</span>}><ReviewChanges recordId={null} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} memory={memory} unsettled={{}}
+    draftRevision={0} onFrozen={(c, publish) => { straight = publish ? c : null; location.hash = `#/releases/${c}`; }} /></Frame>;
 }
 
 function useDraft(id: string) {

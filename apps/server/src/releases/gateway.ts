@@ -499,7 +499,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     approve: (i: Intent) => act('approve', i),
     activate: (i: Intent) => act('publish', i),
 
-    async compare({ destinationId }: { recordId: string; destinationId: string }): Promise<Comparison | null> {
+    async compare({ destinationId }: { recordId?: string; destinationId: string }): Promise<Comparison | null> {
       if (destinationId !== at) return null;
       return run(async (value, s) => {
         if (!await involved(value)) return null;

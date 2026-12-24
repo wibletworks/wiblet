@@ -89,6 +89,16 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await jo.locator('.wb-status').getByText('Test site serves t-1').waitFor();
   await type(jo, 'Opens', '12 feb 2027');
   await shot(jo, 'publish-editor');
+  // All of Jo's changes, without having come from one of them.
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Changes', exact: true }).click(); await jo.getByRole('heading', { name: 'Changes', level: 1 }).waitFor(); await unfold(jo);
+  assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), true);
+  // A correction that can't be saved. The draft still has the older date, so that one mustn't go out for them.
+  await go(jo, '#/exhibitions/tides'); await jo.route('**/draft', (r: any) => r.request().method() === 'POST' ? r.abort() : r.continue());
+  await jo.getByRole('textbox', { name: 'Opens', exact: true }).fill('13 feb 2027'); await jo.keyboard.press('Enter');
+  await go(jo, '#/changes'); await button(jo, 'Leave anyway').click(); await jo.getByText('You have work that isn’t saved to the draft yet in Tides.').waitFor(); await unfold(jo);
+  assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), false);
+  await jo.unroute('**/draft'); await jo.locator('.wb-release').getByRole('link', { name: 'Tides', exact: true }).click(); await jo.getByRole('textbox', { name: 'Opens', exact: true }).waitFor();
+  await type(jo, 'Opens', '12 feb 2027'); await jo.getByRole('textbox', { name: 'Opens', exact: true }).focus();
   await button(jo, 'Review just this change').click();
   assert.match(await jo.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image[\s\S]*Description/);
   await shot(jo, 'publish-review');

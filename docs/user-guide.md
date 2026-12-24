@@ -83,6 +83,8 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - To send another date than the draft’s, open **Show changes**, tick the date and choose **Send a different date, and keep the draft’s**.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
+To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
+
 ## Approve and publish
 
 You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.

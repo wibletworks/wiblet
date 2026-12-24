@@ -188,6 +188,8 @@ export interface Connection {
   keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */
   hasKept(): boolean;
+  /** Which entries those are. */
+  keptIn(): string[];
   /** Stop everything, ignore answers still on their way and clear kept work. */
   leave(): Cleared;
 }
@@ -232,6 +234,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   return {
     leave,
     hasKept: () => { try { return keptUnder(storage, mine).length > 0; } catch { return false; } },
+    keptIn: () => { try { return [...new Set(keptUnder(storage, mine).map(k => k.slice(mine.length).split(':')[0]!))]; } catch { return []; } },
     async installation() {
       const said = await answered('/api/installation');
       await stillUs();

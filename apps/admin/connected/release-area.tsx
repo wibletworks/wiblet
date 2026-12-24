@@ -3,8 +3,9 @@ import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, Re
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Addresses in this area. Null for one that belongs to the rest of the Workbench. */
-export type ReleaseRoute = { at: 'review'; recordId: string; fieldId: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history' };
+export type ReleaseRoute = { at: 'review'; /** Null for all of someone’s changes. */ recordId: string | null; fieldId: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history' };
 export function releaseRoute(hash: string): ReleaseRoute | null {
+  if (hash === '#/changes') return { at: 'review', recordId: null, fieldId: undefined };
   const review = /^#\/review\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/.exec(hash);
   if (review) return { at: 'review', recordId: review[1]!, fieldId: review[2] };
   const copy = /^#\/releases\/([\w-]{1,100})$/.exec(hash);
@@ -47,7 +48,7 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
 }
 
 /** Counts up when the comparison on screen is no longer what the server would answer, also when only what this person may see has changed. */
-function useWatch(releases: Releases, recordId: string, destinationId: string): { gateway: Releases; changed: number } {
+function useWatch(releases: Releases, recordId: string | null, destinationId: string): { gateway: Releases; changed: number } {
   const [changed, setChanged] = useState(0);
   const last = useRef<string | null>(null);
   const gateway = useMemo<Releases>(() => ({ ...releases, async compare(asked) { const said = await releases.compare(asked); last.current = JSON.stringify(said); return said; } }), [releases]);
@@ -56,7 +57,7 @@ function useWatch(releases: Releases, recordId: string, destinationId: string): 
     const look = async () => {
       const was = last.current;
       if (was === null || document.visibilityState !== 'visible') return;
-      const said = await releases.compare({ recordId, destinationId }).then(JSON.stringify, () => was); // No answer isn’t news.
+      const said = await releases.compare({ ...(recordId === null ? {} : { recordId }), destinationId }).then(JSON.stringify, () => was); // No answer isn’t news.
       if (here && last.current === was && said !== was) { last.current = said; setChanged(n => n + 1); }
     };
     const every = setInterval(look, 4000);
@@ -83,6 +84,8 @@ export interface ReleaseAreaProps {
   own(recordId: string): PageLink;
   /** Where one entry is edited. Left out, that is an exhibition’s address. An entry of another collection has its own. */
   address?(recordId: string): string;
+  /** What the lists call an entry. */
+  title?(recordId: string): string | undefined;
   open(recordId: string): { gateway: DraftGateway; recovery: RecoveryStore };
   /** Where the status line goes. */
   frame(content: React.ReactNode, status: React.ReactNode): React.ReactNode;
@@ -90,8 +93,8 @@ export interface ReleaseAreaProps {
 
 /** What someone chose on each review and hasn’t sent. It ends with their connection, and is never written anywhere. */
 const reviews = new WeakMap<Line, Map<string, Chosen>>();
-function memoryOf(line: Line, recordId: string, fieldId: string | undefined) {
-  const all = reviews.get(line) ?? new Map<string, Chosen>(), key = `${recordId}/${fieldId ?? ''}`;
+function memoryOf(line: Line, recordId: string | null, fieldId: string | undefined) {
+  const all = reviews.get(line) ?? new Map<string, Chosen>(), key = `${recordId ?? ''}/${fieldId ?? ''}`;
   reviews.set(line, all);
   return { load: () => all.get(key) ?? null, store: (c: Chosen | null) => { if (c) all.set(key, c); else all.delete(key); } };
 }
@@ -110,11 +113,19 @@ export function ReleaseArea(p: ReleaseAreaProps) {
   /** The copy someone asked to have published when it was made. It is acted on once, by the screen that opens straight after. */
   const straight: Straight = useRef(null);
   switch (p.route.at) {
-    case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>Review changes</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
-      : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} straight={straight} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
+    case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>{p.route.recordId === null ? 'Changes' : 'Review changes'}</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
+      : p.route.recordId === null ? <Everything {...p} straight={straight} /> : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} straight={straight} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
     case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} straight={straight} candidateId={p.route.candidateId} />;
     case 'history': return p.frame(<ReleaseList destination={p.place} gateway={p.releases} mayPrepare={p.place.may.includes('prepare')} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{p.place.label}</b></span>);
   }
+}
+
+/** All of someone’s changes, wherever they are. No draft is open here, so an entry with unsent work in this tab is left to its own screen. */
+function Everything({ straight, releases, line, place, schema, address, title, frame }: ReleaseAreaProps & { straight: Straight }) {
+  const recovery = useMemo(() => line.keep('review'), [line]), memory = useMemo(() => memoryOf(line, null, undefined), [line]);
+  const { gateway, changed } = useWatch(releases, null, place.id), [kept] = useState(() => line.keptIn().map(id => { const name = title?.(id); return name === undefined ? { recordId: id, name: 'something you can’t open now' } : { recordId: id, name, href: addressOf(address, id) }; }));
+  return frame(<ReviewChanges recordId={null} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} unsettled={{}} kept={kept} draftRevision={changed}
+    onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <span>Changes for <b>{place.label}</b></span>);
 }
 
 function Reviewing({ again, straight, recordId, fieldId, releases, line, place, schema, address, open, frame }: ReleaseAreaProps & { again: Again; straight: Straight; recordId: string; fieldId: string | undefined }) {
