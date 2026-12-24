@@ -1,6 +1,6 @@
 # 07 · Bridge and automatic placement
 
-G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) · [Plugin contracts](02-plugins.md)
+G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) · [Plugin contracts](02-plugins.md) · [Security](23-security.md) · [Recovery](31-recovery.md)
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
@@ -59,6 +59,92 @@ Accept against the pinned form revision and current policy. Apply [disconnected 
 The private admin can pull pending records over an outbound authenticated connection, deduplicate by receipt ID, commit locally and then acknowledge. Retry lost acknowledgements. Downstream email and analytics have independent delivery records and permissions. The Bridge needs bounded retention, encryption, queue health and explicit backpressure before accepting more data. A site rollback never rewinds the receipt store.
 
 **Claude review:** adopted output checks for unbound forms and explicit native response handling. Default response states belong to the integration, not the page author.
+
+## Operating contract
+
+**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. No part of the Bridge is built.
+
+### Who runs what
+
+| Part | Owns | Never holds |
+|---|---|---|
+| Custom site: the owner’s templates, components and form markup | Page source, design, and the form bindings it declares (form ID, fields, revision) | Secrets, host names, provider choices or a Bridge address |
+| Management: admin, API, MCP, worker and PostgreSQL | Content, approval, release records, stage bindings, grants, secret references, the policy the Bridge obeys, and receipts once pulled and acknowledged | A place in the visitor’s read path. A public page never waits on it |
+| Optional runtime: the Bridge | Public intake for named forms, receipts and outbox in its own durable store, a signed copy of current policy, and its own keys | A management credential, the release store, any right to edit content or publish |
+| Optional runtime: an account runtime, where website members are on | Member sessions and short-lived claims | A management session, or another plugin’s records |
+
+A static-only site needs the first two, and visitors do not need management running. The single-server profile runs all of them together and shares one failure domain.
+
+### Release placement
+
+A release carries the built pages and a *binding descriptor* for each form: form ID, pinned revision, field contract and the route or absolute HTTPS action. It carries no secret and no pairing key. The *stage binding* says which Bridge, route and origins serve a stage. It lives in management beside the release pointer and is versioned separately.
+
+Before switching, check in this order: the Bridge is paired for this stage, it holds the pinned form revision and decoder, and its policy is valid. If any check fails, keep the current release live. A binding change that alters an emitted action is a new candidate and is approved like any other. Page source stays the same.
+
+### Stage environment secrets
+
+- **Proposed: names, not values.** A stage declares secret *references*, such as `bridge.pairing` or `email.transactional`, and the capability that uses each. Release output, page source, exports and clones carry the reference names only.
+- **Values are entered or generated on the host that uses them.** The admin, API, MCP, logs and exports never show them again. An owner can replace a value, not read it. Backup of key material follows [recovery](31-recovery.md).
+- **Approval is separate from publishing.** Adding a reference, pointing one at a new destination or widening which capability may use it is a stage-binding change. It needs a human with the service-binding right, bound to that stage and reference. A publishing grant does not include it ([change control](14-services.md#change-control)). Test cannot name a Production reference. Promotion never copies a value or a pairing.
+- **A missing or invalid reference fails closed for that capability only.** The admin says which one. Unrelated features keep working.
+
+### Provisioning and rotation
+
+Proposed. Neither is part of publishing.
+
+1. **Pair.** An operator starts the Bridge on its host with no pairing. It makes its own keys locally and shows a single-use pairing code once. An owner with fresh verification enters the code under Hosting. Management records the pairing ID, stage, public key, epoch and scopes. A synthetic non-delivering receipt proves the route. A second installation cannot claim an existing pairing.
+2. **Rotate.** Rotation is its own operation with its own authority and audit entry. It never creates a release or changes a page. Issue the new credential, prove the Bridge accepts it with a synthetic call, then revoke the old one after a short overlap, or at once if compromise is suspected. If the proof fails, the old credential stays valid until it expires and the admin says **Rotation incomplete**. One stage’s rotation does not touch another’s.
+3. **Mark the recovery kit stale.** Rotating a backup or data key, or changing a backup destination, makes the [recovery kit](31-recovery.md#independent-review-amendments) stale until a clean-environment test passes, as [23](23-security.md#review-clarifications--23122026) requires.
+4. **Revoke.** Emergency revocation stops intake for that stage. It never falls back to another credential or stage.
+
+### Who owns durable data
+
+Decided: PostgreSQL is the only primary database ([direction](../decisions/direction.md#consolidated-decisions--23122026)). Everything else in this table is proposed.
+
+| Data | Authority | Copy or cache | If it is lost |
+|---|---|---|---|
+| Content, releases, grants, audit, settings, secret references | Management PostgreSQL | None | Restore from [backup](31-recovery.md) |
+| Receipts and outbox, before acknowledgement | The Bridge’s own store, proposed as a separate PostgreSQL database on separate storage. The engine is not decided | None | Lost unless a [protected-intake policy or backup](31-recovery.md) holds them |
+| Receipts, after acknowledgement | Management PostgreSQL | The Bridge keeps a copy for bounded retention. It is evidence, not authority | Pull again by receipt ID |
+| Policy and revocation | Management | The Bridge holds a signed copy with an expiry. Stale means expired, and it is never renewed locally | Fetch or push again. Intake rules in [23](23-security.md) apply meanwhile |
+| Member claims | The membership record | Short-lived signed claims in the runtime | Sign in again. Protected features lapse on expiry |
+| Rendered pages, search indexes, HTTP and CDN caches | Rebuildable from a release | Cache only | Rebuild. Private output never enters a shared cache |
+
+A cache may speed a read or shorten a lifetime. It never grants authority, confirms a receipt or hides a loss. No mandatory Redis ([22](22-installation.md)).
+
+### How management and the Bridge talk
+
+- **Earlier proposal: pull and acknowledge.** Management dials out, authenticated, and pulls pending records. It deduplicates by receipt ID, commits locally, then acknowledges. A lost acknowledgement means a harmless second delivery. Downstream effects are keyed by receipt and effect, so a repeat creates no second send.
+- **New proposal: a scoped management API on the Bridge.** Management also runs the Bridge through a small, separate set of operations, each a scope that can be granted alone and expires: `receipts.read`, `receipts.ack`, `forms.bind`, `policy.publish`, `keys.rotate`, `health.read` and `backup.read`. It is not a general proxy, and no scope reads or writes content. The Bridge holds no credential that reads or writes content in management. Whether policy is pushed by management or fetched by the Bridge is open.
+- **Idempotency.** The Bridge stores the receipt and its outbox record in one transaction before it confirms. A repeat with the same site, stage, form and attempt key and the same payload returns the original receipt. The same key with another payload is a conflict.
+
+### Website membership
+
+Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members are separate from management accounts, and an unreachable membership check leaves public content working and private features unavailable. The rest is proposed.
+
+A sign-in proves who someone is, not what they may do now. Decide each protected request from the current membership or entitlement record, not from a login cookie, a claim past its expiry or an earlier page. Claims given to a runtime are signed, short-lived and bound to the site and stage. Revocation, suspension or expiry wins at the next check or when the claim expires, whichever is first. Once a claim expires and authority cannot be reached, the feature is unavailable. “Was a member yesterday” is not a fallback.
+
+**Open: the runtime member store.** (a) Authority stays in management and the runtime holds only expiring claims. It is simple, and protected features lapse during an outage. (b) The runtime holds a replicated copy with its own authority. Features survive an outage, but there are two authorities, revocation lags and a restore can bring back a revoked member. Use (a) until evidence says otherwise. Neither is decided.
+
+### What is built and checked
+
+“Checked” means a check passed on one Linux computer with synthetic data. Neither slice of G1 is accepted, and a passing check is not acceptance.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| PostgreSQL holds drafts, grants and edit receipts | Built, checked | [Storage contract](../../internal/persistence/README.md#storage-contract) |
+| An edit receipt gives the same answer on retry, after PostgreSQL restarts and after a later undo. This is not a visitor form receipt | Built, checked | [G1A evidence](../evidence/g1a/README.md#dates-and-the-field-sheet), last row |
+| A published page loads with management and PostgreSQL stopped | Built, checked | [G1B evidence](../evidence/g1b/README.md#item-5--without-the-workbench-and-back-again) |
+| Secrets are made on the computer at first start, and an agent’s token is stored only as a hash | Built | [Setup](../setup.md#what-is-kept-and-who-can-read-it) and the [server guide](../../apps/server/README.md#issue-list-and-end) |
+| A missing or mismatched volume stops the start and nothing is replaced | Built, checked | [Setup](../setup.md#if-a-volume-is-missing) and its [Docker check](../setup.md#what-was-tried-and-what-wasnt) |
+| Backup and restore | Not built | [Setup](../setup.md#if-a-volume-is-missing): “There is no backup command yet” |
+| The Bridge, form intake, outbox, pull and acknowledge, pairing, scoped management API, policy expiry, key rotation, stage secret references, a member store and high availability | Not built, nothing checked | The command below |
+
+Reproduce the last row from the repository root. It prints nothing and exits 1 while no such code exists. A match means someone has started the work: read it, then move that row.
+
+```sh
+git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
+```
 
 ## Scope and proof
 
