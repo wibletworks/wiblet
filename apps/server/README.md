@@ -370,7 +370,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | Library | Licence | Why, and how to replace it |
 | --- | --- | --- |
 | `better-auth` 1.7.31 | MIT | Password hashing, sessions and rate limits. Only `src/identity.ts` knows it. A replacement provides `Identity`, and the database function `identity.hold_session(session, actor)`. Telemetry is off and no outside provider is configured. |
-| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. |
+| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. Its connections ask PostgreSQL not to compile queries (`jit=off`): it took half a second to compile one that then ran for a millisecond. |
 | `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and a site project’s template. |
 | `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
 
