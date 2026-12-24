@@ -7,7 +7,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 ## A screen
 
 - **A desk and one sheet.** The sidebar lies on the desk. All of the work is on one sheet beside it. Don’t put a box inside a box: use space, or a single line.
-- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right.
+- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right.
 - **One filled button a screen**, `data-main`, last in that row. Others are outlined, `wb-button`, or quiet, `data-quiet`. A button names what it does: **Publish 3**, **Delete Visit**, never OK.
 - **Lists use the whole width.** Reading and settings use one column of up to 720px.
 - **The person’s work first.** What a screen is for comes before what it says about itself. Setup, history and technical detail come last, or behind **More**.
@@ -98,7 +98,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 
 ## Colours, words and sizes
 
-All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), once for Day and once for Ink, which follows the computer’s setting. Use their names and add none elsewhere.
+All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), once for Day and once for Ink, which follows the computer’s setting. Use their names and add none elsewhere. Write styles there too, not on an element. Only a size that has to be worked out, such as `room` gives, goes on the element.
 
 | Names | For |
 | --- | --- |
@@ -115,7 +115,7 @@ All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), onc
 
 ## Check a screen
 
-`pnpm --filter @wiblet-internal/admin test` works out the contrast of the colours that words, fields and focus use, on what they lie on, in both looks. It refuses a colour anywhere else, and anything fetched from outside: [`test/looks.test.ts`](test/looks.test.ts).
+`pnpm --filter @wiblet-internal/admin test` works out the contrast of the colours that words, fields and focus use, on what they lie on, in both looks. It refuses a colour anywhere else, anything fetched from outside, and a rule for a class that nothing has any more: [`test/looks.test.ts`](test/looks.test.ts).
 
 For each new screen, [in a browser](README.md#check-it-in-a-browser):
 

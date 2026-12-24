@@ -115,6 +115,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | --- | --- |
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
+| **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
 ## Structure

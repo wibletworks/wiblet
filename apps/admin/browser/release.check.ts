@@ -130,6 +130,20 @@ test('a page that didn’t change is named, and checking again is the only offer
   await close();
 });
 
+for (const width of [390, 320]) test(`at ${width}px, a result that takes more words pushes no step down`, async () => {
+  const { page, close } = await open({ width, height: 844 });
+  await page.evaluate(() => { location.hash = '#/review/tides'; });
+  await page.getByRole('checkbox', { name: 'Everything in Tides', exact: true }).waitFor(); await unfold(page); await page.getByRole('checkbox', { name: 'Description', exact: true }).check();
+  await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval'); await be(page, 'Kit'); await status(page, 'Waiting for approval');
+  await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
+  const top = async () => (await page.getByRole('heading', { name: 'How far it is' }).boundingBox()).y, before = await top();
+  await example('example/stuck', { path: '/exhibitions/tides' });
+  await button(page, 'Publish to Test site').click(); await status(page, 'Published, but a page doesn’t match');
+  await shot(page, `long-result-${width}`);
+  assert.equal(await top(), before);
+  await close();
+});
+
 test('a copy that changes no page offers no check that can’t achieve anything', async () => {
   const { page, close } = await open();
   await toCopy(page);

@@ -60,7 +60,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const lookAgain = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
   const done = (yes: boolean, tone: 'ok' | 'busy' | 'stop' = 'ok') => <Status tone={yes ? tone : 'none'}>{yes ? 'Done' : 'Not yet'}</Status>;
   /** As much room for a button as for a word, or a phone would put one of them on a line of its own and the steps under it would move. A wide one reaches into the gap beside it. */
-  const end = (what: React.ReactNode) => <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: 72, minHeight: 'var(--tall)', whiteSpace: 'nowrap' }}>{what}</span>;
+  const end = (what: React.ReactNode) => <span className="wb-step">{what}</span>;
   /** Room for what a step says next is kept, so that a step that is done moves nothing under it. */
   const two = (words: React.ReactNode, lines = room(1, 2)) => <span style={{ display: 'block', minHeight: lines }}>{words}</span>;
   /** Its reply was lost, so nobody can say yet that it happened or that it didn’t. */
@@ -69,7 +69,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   return <>
     <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}>Open<span className="wb-wide">{place}</span></a>} />
     <div className="wb-body"><div className="wb-column">
-      <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 360) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 3))}</p></div>
+      <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 500) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 4))}</p></div>
       <Said>{state.refusal}</Said>
       {c && <>
         {/* Each step has its button in its own row. In one place, a second press meant for the first would publish. */}
@@ -85,7 +85,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
         </Card>
         {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
         <Card title="What goes out" detail={what(c) || undefined}>
-          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened" style={{ paddingInlineStart: 16 }}><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
+          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
             was: f ? showValue(f, i.before) : 'Something else', now: <><strong>{f ? showValue(f, i.after) : 'Rewritten'}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
           {redesigned(c) && <SettingRow title="Page design" detail="New. It can change every page." />}
           {!c.included.length && !redesigned(c) && <SettingRow title="No field changes" />}
