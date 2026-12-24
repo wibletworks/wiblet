@@ -278,6 +278,18 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change in a line that stays in sight at the top, below **Menu** where the screen has one. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
 - **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
 - **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks: the database decides. After no clear answer it offers the same request again, with the same operation ID.
+
+### People
+
+An installation’s owners have it at `#/people`. [`connected/people.tsx`](connected/people.tsx) only asks: [the server](../server/README.md#who-has-access) decides, and its answers are read in [`connected/people-access.ts`](connected/people-access.ts).
+
+- **What a job permits is in words in [`connected/jobs.ts`](connected/jobs.ts),** shown under the ticks before anything is sent. The rule itself is `due` in the database. If one changes, change the other.
+- **A link is only on the screen that made it.** Its code goes in the address after `#/join/`, which a browser keeps to itself, and from there only into the body of a request. [`connected/join.tsx`](connected/join.tsx) is what it opens, before anyone signs in, also in a browser where someone is. Once it is used, or not wanted, the code goes from the address too.
+- **After no clear answer** the same request can be sent again with the same operation ID. If that made a link, it can’t be shown again, and the screen says so.
+- **The keyboard** goes to what opens, back to the button after **Cancel**, and to the heading of the list when a button has gone with its row.
+- **The list is read** on opening, on returning to the window, every ten seconds and after each change. Someone who has gone from it is announced.
+
+`test/people.test.ts` holds the words and what counts as an answer. `apps/server/browser/people.check.ts` walks through it in Chromium.
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.

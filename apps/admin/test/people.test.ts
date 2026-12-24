@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { asTheyAre, named, permits, sameJobs, settled, told } from '../connected/jobs.ts';
+import { codeIn, linkTo, peopleAccess, readLink, useCode, type Happened, type PeopleChange } from '../connected/people-access.ts';
+
+// What the People screen says and how it reads the server. A stand-in for the transport only: apps/server/test/people.test.ts has the real answers.
+const answers = (value: unknown) => peopleAccess({ request: async () => { if (value instanceof Error) throw value; return value; } });
+const web = (status: number, value?: unknown) => (async () => value === undefined ? new Response('no', { status }) : Response.json(value, { status })) as unknown as typeof fetch;
+const lost = (async () => { throw new Error('lost'); }) as unknown as typeof fetch;
+const bo = { id: 'u-bo', name: 'Bo', email: 'bo@example.test', you: false, first: false, jobs: ['editor'], agents: 0, acts: [], lastSignIn: '2026-12-24T10:00:00Z' };
+
+test('jobs add up, and Owner covers the others', () => {
+  assert.deepEqual([settled(['owner', 'editor']), settled(['reviewer', 'editor']), settled([])], [['owner'], ['editor', 'reviewer'], []]);
+  assert.ok(sameJobs(['reviewer', 'editor'], ['editor', 'reviewer']) && sameJobs(['owner', 'editor'], ['owner']) && !sameJobs(['editor'], ['reviewer']));
+  assert.deepEqual([named(['reviewer', 'editor']), named(['owner'])], ['Editor and Reviewer', 'Owner']);
+});
+
+test('what a job permits is said in full, with what it doesn’t', () => {
+  const say = (...jobs: Parameters<typeof permits>[0]) => { const { can, cannot } = permits(jobs, 'Exhibitions'); return { can: can.join(' '), cannot: cannot.join(' ') }; };
+  const editor = say('editor'), reviewer = say('reviewer'), both = say('editor', 'reviewer'), owner = say('owner', 'editor');
+  assert.match(editor.can, /Open and change all exhibitions .*later\. Add exhibitions.*Send changes for approval\.$/); assert.match(editor.cannot, /^Approve or publish\./);
+  assert.match(reviewer.can, /^Open and read all exhibitions .* Approve changes and publish them\.$/); assert.match(reviewer.cannot, /^Change or add anything\./);
+  assert.ok(/Send/.test(both.can) && /Approve/.test(both.can) && !/Approve|Change or add/.test(both.cannot));
+  for (const { cannot } of [editor, reviewer, both]) assert.match(cannot, /kept to the owners\. Use Structure, Agents, People or Settings\./);
+  assert.match(owner.can, /kept to the owners.*People and Settings/); assert.match(owner.cannot, /their own access/);
+  assert.deepEqual(permits([], 'Exhibitions'), { can: [], cannot: [] });
+});
+
+test('someone from before is described by what they have', () => {
+  assert.match(asTheyAre({ has: { create: true, read: 3, save: 2 }, acts: [] }, 'Exhibitions'), /^Got access outside this screen\. Can add exhibitions, change 2 of the entries there are now and read 1 more\. Choose/);
+  assert.match(asTheyAre({ has: { create: false, read: 4, save: 0 }, acts: ['approve', 'publish'] }, 'Exhibitions'), /Can read 4 of the entries there are now and approve and publish\./);
+  assert.match(asTheyAre({ acts: [] }, 'Exhibitions'), /Can open nothing now\./);
+});
+
+test('the record names who, what and about whom', () => {
+  const line = (e: Partial<Happened>) => told({ id: 1, at: bo.lastSignIn, by: 'Ada', about: 'Bo', what: 'changed', ...e });
+  assert.equal(line({ was: ['editor'], jobs: ['owner'] }), 'Ada changed what Bo may do from Editor to Owner');
+  assert.equal(line({ was: [], jobs: ['editor'] }), 'Ada changed what Bo may do to Editor');
+  assert.deepEqual([line({ what: 'removed' }), line({ what: 'joined', by: 'Bo', jobs: ['reviewer'] }), line({ what: 'took-back', by: undefined as unknown as string })], ['Ada took away Bo’s access', 'Bo joined as Reviewer', 'Someone no longer here took back a link for Bo']);
+  assert.match(line({ what: 'something new' as Happened['what'] }), /doesn’t know/);
+});
+
+test('a list is taken whole or not at all', async () => {
+  assert.deepEqual(await answers({ status: 'ok', people: [bo], invitations: [] }).read(), { people: [bo], invitations: [] });
+  assert.equal(await answers({ status: 'denied' }).read(), null);
+  for (const odd of [null, {}, { status: 'ok', people: [{ ...bo, jobs: ['admin'] }], invitations: [] }, { status: 'ok', people: [{ ...bo, jobs: [] }], invitations: [] }, { status: 'ok', people: [bo] }, new Error('503')]) await assert.rejects(answers(odd).read(), JSON.stringify(odd));
+  assert.deepEqual(await answers({ status: 'ok', more: true, events: [{ id: 1, at: bo.lastSignIn, what: 'joined' }] }).events(), { more: true, events: [{ id: 1, at: bo.lastSignIn, what: 'joined' }] });
+  await assert.rejects(answers({ status: 'ok', more: true, events: [{ id: 'x' }] }).events());
+});
+
+test('a change sends its operation ID, and anything unclear may have been done', async () => {
+  const sent: unknown[] = [], change: PeopleChange = { do: 'remove', person: 'u-bo' };
+  await peopleAccess({ request: async (...asked) => { sent.push(asked); return { status: 'saved' }; } }).change('op-1', change);
+  assert.deepEqual(sent, [['/api/people', { operationId: 'op-1', change }]]);
+  const link = { code: 'x'.repeat(43), endsAt: bo.lastSignIn };
+  for (const said of [{ status: 'saved' }, { status: 'saved', link }, { status: 'stale' }, { status: 'repeated' }, { status: 'denied', why: 'self' }, { status: 'denied' }, { status: 'invalid', issues: { email: 'No.' } }]) assert.deepEqual(await answers(said).change('a', change), said);
+  for (const odd of [new Error('lost'), null, {}, { status: 'fine' }]) assert.deepEqual(await answers(odd).change('a', change), { status: 'unknown' });
+});
+
+test('a link’s code stays behind the #, and only a clear answer counts', async () => {
+  const code = 'a1_-'.repeat(11).slice(0, 43), link = linkTo('http://127.0.0.1:4320', code);
+  assert.equal(link, `http://127.0.0.1:4320/workbench/#/join/${code}`);
+  assert.deepEqual([codeIn(new URL(link).hash), codeIn('#/exhibitions'), codeIn('#/join/short'), codeIn(`#/join/${code}/x`)], [code, undefined, undefined, undefined]);
+  const shown = { kind: 'invitation', name: 'Bo', email: 'bo@example.test', jobs: ['editor'], by: 'Ada', site: 'Ninefold Yard', endsAt: bo.lastSignIn };
+  assert.deepEqual([await readLink(code, web(200, shown)), await readLink(code, web(403, { error: 'code' }))], [shown, null]);
+  for (const odd of [web(503), web(200, { kind: 'invitation' }), lost]) await assert.rejects(readLink(code, odd));
+  assert.deepEqual([await useCode(code, 'p', web(201, { status: 'joined' })), await useCode(code, 'p', web(403, { error: 'code' })), await useCode(code, 'p', web(422, { error: 'password' }))], ['joined', 'code', 'password']);
+  for (const odd of [web(503, { error: 'unavailable' }), web(200, {}), lost, web(500)]) assert.equal(await useCode(code, 'p', odd), 'unknown');
+});

@@ -38,6 +38,9 @@ const ELSEWHERE: { [words: string]: string } = {
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'Where the page shows it': 'apps/server/browser/collections.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
+  // An installation has People, and the local copy this walks through doesn’t.
+  ...Object.fromEntries(['People', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Make the invitation link', 'Copy link', 'Open invitations', 'Save', 'What was changed here', 'Got access outside this screen']
+    .map(words => [words, 'apps/server/browser/people.check.ts'])),
 };
 /** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
 const PARTS = ['Saved to draft', 'This includes work by', 'Both edits were put together here.', 'Start again'];

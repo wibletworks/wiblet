@@ -5,6 +5,8 @@ import './connected.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
+import { Join } from './join.tsx';
+import { codeIn } from './people-access.ts';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
@@ -63,6 +65,7 @@ type Where =
   | { at: 'checking' | 'unreachable' | 'leaving' }
   | { at: 'out' | 'stuck'; note: string }
   | { at: 'unclaimed'; command: string; installation: string | undefined }
+  | { at: 'joining'; code: string; here: Person | null }
   | { at: 'in'; person: Person; link: Connection };
 
 const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t saved were removed from this browser.'
@@ -84,7 +87,8 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
   const check = async () => {
     setWhere({ at: 'checking' });
     try {
-      const person = await whoIsHere();
+      const person = await whoIsHere(), code = ownership && codeIn(location.hash);
+      if (code) return setWhere({ at: 'joining', code, here: person });
       if (person) return enter(person);
       const note = lost(forget(sessionStorage)).trim(), owned = await ownership?.();
       know(owned);
@@ -96,6 +100,10 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
     setWhere(await signOut() ? { at: 'out', note } : { at: 'stuck', note });
   };
   useEffect(() => { void check(); }, []);
+  // A link opened in a tab that is here already changes only what follows the #. What isn’t saved stays in the tab.
+  useEffect(() => { const go = () => { if (ownership && codeIn(location.hash)) location.reload(); }; addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
+  /** The link is spent or not wanted, so its code goes from the address too. */
+  const gone = () => history.replaceState(null, '', LIST);
 
   switch (where.at) {
     case 'in': return <Fragment key={where.person.id}>{inside({ person: where.person, link: where.link, onSignOut: () => {
@@ -103,6 +111,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
       void leave(left === 'failed' ? lost(left).trim() : '');
     } })}</Fragment>;
     case 'unclaimed': return <Claim command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
+    case 'joining': return <Join code={where.code} here={where.here} onIn={person => { gone(); enter(person); }} onLeave={note => { gone(); if (where.here && !note) enter(where.here); else setWhere({ at: 'out', note }); }} />;
     case 'out': return <SignIn note={where.note} what={what} onIn={enter} />;
     case 'stuck': return <Door title="You may still be signed in"><p role="alert">The server didn’t confirm that you signed out. The draft is gone from this screen, but someone using this browser could open it again. {where.note}</p>
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void leave(where.note)}>Try signing out again</button></Door>;

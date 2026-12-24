@@ -1,0 +1,11 @@
+/* Only what the classes these screens share with Structure and Agents don’t have. */
+.wb-people :is(h2,h3):focus{outline:0}.wb-people .wb-create{max-width:560px}.wb-people h3{font-weight:700}
+.wb-choices{display:flex;flex-wrap:wrap;gap:8px}.wb-people li>.wb-choices{gap:8px}.wb-people .wb-button{white-space:normal;padding-block:4px!important}
+.wb-people li>.wb-create{flex-basis:100%;margin-top:6px}.wb-people :is(.wb-permits,.wb-create[role=group]) ul{margin:0 0 8px;padding-left:20px;border:0;list-style:disc}
+.wb-people :is(.wb-permits,.wb-create[role=group]) li{display:list-item;padding:2px 0;border:0}.wb-people .wb-permits{padding:10px 14px;border-left:3px solid var(--rule);background:var(--wash)}
+.wb-people fieldset{margin:0;padding:6px 14px;border:1px solid var(--rule);border-radius:4px;min-width:0}.wb-people legend{padding:0 4px;color:var(--ink-2)}
+.wb-people .wb-create .wb-tick{display:flex;align-items:flex-start;gap:10px;padding:7px 0}.wb-people .wb-create .wb-tick input{width:18px;height:18px;margin:1px 0 0;flex:none}.wb-people .wb-tick strong{font-weight:700;color:var(--ink)}
+.wb-people .wb-problem{padding:9px 12px;border-left:3px solid var(--stop);background:var(--wash)}.wb-people .wb-problem:empty{display:none}
+.wb-people .wb-token>*+*{margin-top:12px}.wb-people .wb-token h2{margin-top:0}
+.wb-person a{color:inherit}
+@media (max-width:700px){.wb-people .wb-create .wb-tick input{width:24px;height:24px}.wb-people .wb-button{min-height:44px}.wb-people .wb-token .wb-copy{flex-direction:column}.wb-people .wb-token .wb-copy input{flex:none;height:44px;font-size:16px}}

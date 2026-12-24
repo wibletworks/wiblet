@@ -166,7 +166,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 
 ## Try it with two people
 
-`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation: to let in someone of your own, use [**People**](user-guide.md#people) in the browser.
 
 1. Create at least one exhibition, then run the command.
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
