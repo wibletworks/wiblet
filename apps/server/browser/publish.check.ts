@@ -8,9 +8,8 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { colleagueLogin, compose, fixtureLogin, localState } from '../src/local.ts';
 import { adminPool } from '../src/database.ts';
-import { reviewerLogin } from '../src/releases/local.ts';
 
 // No doubles: the documented commands, the real server, PostgreSQL, the Workbench, and the test site as a program of its own.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -97,7 +96,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   assert.equal(await button(jo, /^Approve/).count(), 0);
 
   // Kit has their own sign-in and browser. The page they compare is the stored one.
-  const kit = await person(reviewerLogin(dir));
+  const kit = await person(colleagueLogin(dir));
   await kit.getByRole('link', { name: 'Releases of Test site' }).click();
   await shot(kit, 'publish-waiting');
   await kit.getByRole('link', { name: 'Copy c-2' }).click(); // Nobody has to pass the address on.
@@ -155,7 +154,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
 
 test('the screens follow what someone may see and do, and keep the keyboard', { timeout: 90_000 }, async () => {
   const at = (page: any) => page.evaluate('document.activeElement.id || document.activeElement.tagName'), admin = adminPool((await localState(dir)).database);
-  const jo = await person(fixtureLogin(dir), { width: 390, height: 844 }), kit = await person(reviewerLogin(dir));
+  const jo = await person(fixtureLogin(dir), { width: 390, height: 844 }), kit = await person(colleagueLogin(dir));
   try {
     // A new exhibition has nothing served yet, so this link is the only way to its review.
     await jo.getByLabel('Title').fill('Low water'); await button(jo, 'Create exhibition').click();

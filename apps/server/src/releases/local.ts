@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { schema, served, unfinished } from '../../../admin/example/fixture.ts';
@@ -10,7 +10,7 @@ import { writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { adminPool, draftsHost, draftsPool, identityPool, setUp, type DatabaseSettings } from '../database.ts';
 import { SITE } from '../fixture.ts';
 import { addPerson } from '../identity.ts';
-import { fixtureLogin, localCopy, localState, startDatabase } from '../checkout.ts';
+import { COLLEAGUE, colleagueLogin, fixtureLogin, localCopy, localState, startDatabase } from '../checkout.ts';
 import { buildDesign } from './design.ts';
 import { releases, type Publishing } from './gateway.ts';
 import { addDestination, allowReleasing, setPolicy, setUpPublishing } from './setup.ts';
@@ -31,19 +31,13 @@ export async function localPublishing(dir: string, database: DatabaseSettings): 
   return { destination: DESTINATION, delivery: writeDelivery(deliveryIn(dir)), builds, schema, design: await buildDesign(fileURLToPath(new URL('./gallery.ts', import.meta.url)), builds) };
 }
 
-/** Kit reviews and publishes when the site’s rules ask for someone else. Invented on this computer, for this account only, and never printed. */
-export function reviewerLogin(dir: string): { email: string; password: string } {
-  const file = join(dir, 'reviewer-login.json');
-  if (!existsSync(file)) writeFileSync(file, `${JSON.stringify({ email: 'kit@example.test', password: randomBytes(24).toString('base64url') }, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-  return JSON.parse(readFileSync(file, 'utf8'));
-}
-
 async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: 'solo' | 'team', sitePort: number): Promise<{ jo: string; kit: string; ana: string }> {
   const accounts = identityPool(s), admin = adminPool(s);
   try {
     const jo = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [fixtureLogin(dir).email])).rows[0]?.id as string | undefined;
     if (!jo) throw new Error('Run the fixture command first.');
-    const kit = await addPerson(accounts, secret, { name: 'Kit Example', ...reviewerLogin(dir) });
+    // The same Kit as `local:add-colleague` adds. Reviews and publishes when the site’s rules ask for someone else.
+    const kit = await addPerson(accounts, secret, { name: 'Kit Example', ...colleagueLogin(dir) });
     // Works on the drafts too, in the example. Nobody signs in as Ana, so the password is kept nowhere.
     const known = (await admin.query(`SELECT id FROM identity."user" WHERE email = 'ana@example.test'`)).rows[0]?.id as string | undefined;
     const ana = known ?? await addPerson(accounts, secret, { name: 'Ana Example', email: 'ana@example.test', password: randomBytes(24).toString('base64url') });
@@ -104,7 +98,7 @@ async function main() {
   await setUpPublishing(state.database);
   const people = await prepare(state.database, state.secret, dir, mode, Number(process.env.SITE_PORT ?? 4321));
   if (extra) await example(state.database, dir, mode, people);
-  console.log(mode === 'solo' ? 'Jo can now prepare, approve and publish to the test site.' : `Jo prepares, and Kit approves and publishes. Kit’s sign-in details: ${join(dir, 'reviewer-login.json')}`);
+  console.log(mode === 'solo' ? 'Jo can now prepare, approve and publish to the test site.' : `Jo prepares, and Kit approves and publishes. Kit’s sign-in details: ${join(dir, COLLEAGUE)}`);
 }
 
 if (import.meta.main) main().catch(error => {

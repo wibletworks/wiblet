@@ -150,7 +150,7 @@ pnpm local                           # in another terminal
 | Argument | Sets up |
 | --- | --- |
 | `solo` (the default) | Jo prepares, approves and publishes alone, as owner of the site |
-| `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/reviewer-login.json` |
+| `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/colleague-login.json` |
 | `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves a cover and a description in the draft that Ana, a third invented person, hasn’t finished |
 
 If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
