@@ -293,6 +293,8 @@ export interface PastRelease {
   note: string;
   /** What visitors get now. */
   current: boolean;
+  /** What reading its pages back found, the last time that was done. Left out by a server that doesn’t say. */
+  check?: Activation['check']['state'];
   /** Its page design isn’t the one served now. */
   otherDesign: boolean;
   /** Pages served now that bringing all of it back would take away. */

@@ -33,9 +33,9 @@ test('three stages serve three builds at once, each under its own names and from
   }
   // Rights, history and what is waiting are asked for one stage at a time.
   const kit = w.as('kit');
-  assert.deepEqual((await kit.destinations()).map(d => [d.id, d.label, d.may]), ORDER.map(id => [id, STAGES[id].label, ['approve', 'publish']]));
+  assert.deepEqual((await kit.destinations()).map(d => [d.id, d.label, d.may, d.private]), ORDER.map(id => [id, STAGES[id].label, ['approve', 'publish'], id !== 'production']), 'and which are only for those who take part');
   assert.deepEqual((await kit.served('tides')).map(s => [s.destination.id, s.releaseId, s.body.opens, s.check]), ORDER.map(id => [id, `${STAGES[id].letter}-1`, days[id], 'matched']));
-  for (const id of ORDER) assert.deepEqual((await kit.releases(id))!.map(r => r.releaseId), [`${STAGES[id].letter}-1`]);
+  for (const id of ORDER) assert.deepEqual((await kit.releases(id))!.map(r => [r.releaseId, r.check]), [[`${STAGES[id].letter}-1`, 'matched']]);
   assert.equal(await kit.releases('elsewhere'), null);
   assert.equal(await kit.servedPage('/exhibitions/tides', 'elsewhere'), null);
   assert.match((await kit.servedPage('/exhibitions/tides', 'production'))!, />12 February/);
