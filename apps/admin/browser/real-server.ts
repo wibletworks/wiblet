@@ -57,7 +57,7 @@ const begin = async (page: any, title: string) => {
 };
 const field = (page: any, name: string) => page.getByRole('textbox', { name, exact: true });
 /** Settled, with nothing newer waiting. The line says “Saved” for a moment before an edit is noticed. */
-const saved = async (page: any) => { await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).waitFor(); };
+const saved = async (page: any) => { await page.waitForTimeout(700); await page.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor(); };
 const shot = (page: any, name: string) => process.env.WIBLET_SHOTS && page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) });
 
 test('sign in, save, restart everything, and reopen the same draft and page', async () => {
@@ -81,7 +81,7 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
   // The server and its database go away with an edit on screen. It is kept, not called saved, and settles afterwards.
   await stop();
   await field(page, 'Description').fill(later);
-  await page.locator('.wb-status').getByText(/No answer from the server/).waitFor();
+  await page.locator('.wb-notice').getByText(/No answer from the server/).waitFor();
   await start();
   await page.getByRole('button', { name: 'Try now' }).click().catch(() => {}); // It may have asked again by itself.
   await saved(page);
@@ -111,6 +111,8 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
   await page.getByRole('button', { name: 'New exhibition' }).or(field(page, 'Title')).first().waitFor();
   const lists = await page.evaluate(() => Promise.all(['cover', 'artist'].map(f => fetch(`/api/exhibitions/tides/choices/${f}`).then(async r => r.ok ? (await r.json()).choices : null))));
   const [covers, artists] = lists;
+  // The list has names. Each picture comes by itself.
+  for (const c of covers ?? []) c.src ??= (await page.evaluate((id: string) => fetch(`/api/pictures/${id}`).then(r => r.json()), c.value)).src;
   if (!covers && !artists) { await context.close(); return t.skip('This server has no lists'); }
   assert.ok(covers?.length > 1 && artists?.length > 1, 'this person needs the example’s covers and artists');
   const stamp = new Date().toISOString(), cover = page.locator('[data-field=cover]'), artist = page.getByRole('combobox', { name: 'Artist', exact: true });

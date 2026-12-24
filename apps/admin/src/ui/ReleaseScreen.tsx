@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { PageLink, PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
+import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import type { Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeCheck, describeRelease, entryName, valueName } from '../release-status.ts';
+import { describeCheck, describeRelease, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
-import { Icon } from './icons.tsx';
-import { Both, Notice, Notices, PageHead, Status, Words } from './parts.tsx';
+import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, room } from './parts.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
 export interface ReleaseScreenProps {
@@ -15,7 +14,6 @@ export interface ReleaseScreenProps {
   schema: RecordSchema;
   preview: PreviewAdapter;
   back: { label: string; href: string };
-  /** Take the same changes to a new comparison with what is served now. Nothing carries over but the values. */
   /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
   onRebuild?: (changes: Change[], design: string | undefined) => void;
 }
@@ -41,83 +39,74 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
     if (was.current && !doing && (document.activeElement === document.body || (document.activeElement as HTMLButtonElement | null)?.disabled)) headline.current?.focus();
     was.current = doing;
   }, [doing]);
-  // The button in the top row goes when the copy opens. If it still had the keyboard, hand that to the result.
+  // Look again goes when the copy opens. If it still had the keyboard, hand that to the result.
   const look = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!look.current || look.current.isConnected) return;
     look.current = null;
     if (document.activeElement === document.body) headline.current?.focus();
   });
-  /** What the server refused stays until it is closed or something else is tried. */
-  const [closed, setClosed] = useState(false);
-  useEffect(() => setClosed(false), [state.refusal]);
   const schema = withNames(withFields(fields, c?.fields), c?.names);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
   const a = c?.activation;
+  /** What reading one page back found. */
+  const read = (path: string) => { if (!a && open('publish')) return unknown; const x = a?.check.pages.find(p => p.path === path); return <Status tone={!x ? 'none' : x.result === 'matched' ? 'ok' : 'stop'}>{!x ? 'Not yet' : x.result === 'matched' ? 'Matches' : x.result === 'different' ? 'Different' : 'No answer'}</Status>; };
+  const others = a?.check.pages.filter(x => x.result !== 'matched' && ![...c!.pages, ...c!.removes ?? []].some(l => l.path === x.path)) ?? [];
   const moved = c && c.serving && c.serving.generation !== c.base.generation && !a;
 
-  const wantsLook = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
-  /** One button of a step. It keeps its width while it works, and a second press does nothing. */
-  const step = (at: 'approve' | 'publish' | 'check', words: string[], main = true, rest = 0) => <button type="button" className="wb-button" data-main={main ? '' : undefined} aria-disabled={!!doing} onClick={() => { if (!doing) void session[at](); }}><Words of={words} show={doing === at ? words.length - 1 : rest} /></button>;
-  /** What one changed value was and is. A field nobody described can’t be shown, and must not look empty. */
-  const values = (i: Candidate['included'][number]) => { const f = schema.fields.find(x => x.id === i.fieldId); return f ? [showValue(f, i.before), showValue(f, i.after)] as const : ['Can’t be shown here', 'Can’t be shown here'] as const; };
-  /** All of a long text can be read, in a box that scrolls, so that the pages under it stay in reach. */
-  const long = (name: string, words: string) => words.length > 300 ? <div className="wb-long" role="region" aria-label={name} tabIndex={0}>{words}</div> : words;
-  const entries = [...new Set(c?.included.map(i => i.recordId))].map(id => c!.included.filter(i => i.recordId === id));
-  const answers = new Map(a?.check.pages.map(p => [p.path, p.result]));
-  /** A page of this copy, and beside it what visitors got when it was read back. That has a place from the start. */
-  const page = (l: PageLink) => { const said = answers.get(l.path); return <li key={l.path}><div>{l.label} <code>{l.path}</code></div>{said && <Status tone={said === 'matched' ? 'ok' : 'stop'}>{said === 'matched' ? 'Matches' : said === 'different' ? 'Different' : 'No answer'}</Status>}</li>; };
-  const others = [...answers.keys()].filter(path => ![...c!.pages, ...c!.removes ?? []].some(l => l.path === path));
+  /** While it works it can’t be pressed, and the words at the top say what is going on. Its name is whole, and what is shown is short enough for a phone. */
+  const button = (words: string, short: string, act: () => void, main = true) => <button type="button" className="wb-button" data-main={main ? '' : undefined} disabled={!!doing} aria-label={words} onClick={act}>{short}</button>;
+  const lookAgain = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
+  const done = (yes: boolean, tone: 'ok' | 'busy' | 'stop' = 'ok') => <Status tone={yes ? tone : 'none'}>{yes ? 'Done' : 'Not yet'}</Status>;
+  /** As much room for a button as for a word, or a phone would put one of them on a line of its own and the steps under it would move. A wide one reaches into the gap beside it. */
+  const end = (what: React.ReactNode) => <span className="wb-step">{what}</span>;
+  /** Room for what a step says next is kept, so that a step that is done moves nothing under it. */
+  const two = (words: React.ReactNode, lines = room(1, 2)) => <span style={{ display: 'block', minHeight: lines }}>{words}</span>;
+  /** Its reply was lost, so nobody can say yet that it happened or that it didn’t. */
+  const open = (step: 'approve' | 'publish') => uncertain?.what === step, unknown = <Status tone="stop">Not known</Status>, waits = 'The reply was lost, so this may or may not have happened.';
 
-  return (
-    <div className="wb-whole">
-      <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={(wantsLook || (c && uncertain)) &&
-        // One button, so it keeps its place and the keyboard. Looking again also asks about a lost reply.
-        <button type="button" className="wb-button" data-main="" aria-disabled={!!doing} onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }}
-          onClick={() => { if (!doing) void (wantsLook ? session.open() : session.settle()); }}><Words of={['Look again', 'Find out', 'Looking it up…']} show={doing === 'settle' ? 2 : wantsLook ? 0 : 1} /></button>} />
-      <div className="wb-columns">
-        <div className="wb-main">
-          <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline}><Dot tone={status.tone} />{status.short}</h2><p className="wb-lede">{status.detail}</p></div>
-          {c && <>
-            {/* Each step keeps its button’s place, so a second press on Approve never finds Publish there. */}
-            <ol className="wb-steps">
-              <li data-done=""><div><h3>Fixed copy</h3><p>{c.preparedBy} made this from {c.base.releaseId}, {when(c.preparedAt)}. Later edits to the draft don’t get in.</p>
-                {what(c) && <p>{what(c)}</p>}
-                {c.leftOut.length > 0 && <p>{c.leftOut.length === 1 ? '1 other draft change is' : `${c.leftOut.length} other draft changes are`} left out.</p>}{c.note && <blockquote>{c.note}</blockquote>}</div></li>
-              <li data-done={c.approval ? '' : undefined}><div><h3>Approval</h3>{c.approval
-                ? <p>{c.approval.by} approved this exact copy for {place}, {when(c.approval.at)}.</p>
-                : <p>{moved ? 'A new copy is needed first.' : c.may.approve === true ? `Approving records that this exact copy may go to ${place}. It doesn’t publish it.` : c.may.approve}</p>}</div>
-                {c.may.approve === true && <div className="wb-do">{(can.approve || doing === 'approve') && step('approve', [`Approve this copy for ${place}`, 'Approving…'])}</div>}
-              </li>
-              <li data-done={a ? '' : undefined}><div><h3>Publish to {place}</h3>{!a
-                ? <p>{moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}` : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
-                : <dl className="wb-facts"><div><dt>Switched</dt><dd>{a.by} published {a.releaseId}, {when(a.at)}</dd></div>
-                    <div><dt>Checked</dt><dd>{[describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ')}</dd></div></dl>}</div>
-                <div className="wb-do">{!a
-                  ? <>{(can.publish || doing === 'publish') && step('publish', [`Publish to ${place}`, 'Publishing…'])}
-                    {can.rebuild && onRebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined)}>Start again from {c.serving!.releaseId}</button>}</>
-                  : <>{(can.check || doing === 'check') && step('check', ['Check the pages', 'Check again', 'Checking…'], false, a.check.state === 'not-checked' ? 0 : 1)}
-                    {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</>}</div>
-              </li>
-            </ol>
-            {entries.length > 0 && <section aria-label="What changes"><h3>What changes</h3>{entries.map(of => <div key={of[0]!.recordId} className="wb-differs"><h4>{entryName(of[0]!)}</h4>
-              <Both label={`What changes in ${entryName(of[0]!)}`} head={[c.base.releaseId, 'This copy']} rows={of.map(i => { const [was, now] = values(i); const name = label(i.fieldId);
-                return { name, was: long(`${name}, ${c.base.releaseId}`, was), now: <>{long(`${name}, this copy`, now)}{i.differsFromDraft && <small>The draft had a different value and keeps it.</small>}</> }; })} /></div>)}</section>}
-            <Compare candidate={c} preview={preview} label={label} />
-          </>}
-        </div>
-        {c && <aside className="wb-rail" aria-label="What this copy contains">
-          <section><h2>{c.pages.length === 1 ? '1 page changes' : `${c.pages.length} pages change`}</h2><ul className="wb-pagelist">{c.pages.map(page)}</ul></section>
-          {!!c.removes?.length && <section><h2>{c.removes.length === 1 ? '1 page goes' : `${c.removes.length} pages go`}</h2><ul className="wb-pagelist">{c.removes.map(page)}</ul><p className="wb-small">Visitors get “Page not found” there.</p></section>}
-          <section><h2>Left out</h2>{c.leftOut.length ? <><ul>{c.leftOut.map(l => <li key={`${l.recordId}.${l.fieldId}`}>{valueName(l, label(l.fieldId))}{l.changedBy && <span>by {l.changedBy}</span>}</li>)}</ul><p className="wb-small">Still in the draft.</p></> : <p>The draft had no other changes.</p>}</section>
-          <section><h2>Exact copy</h2><p>Goes to {place}, replacing {c.base.releaseId}. Review rules {c.policyVersion}.</p><details><summary>Fingerprint</summary><code className="wb-digest">{c.digest}</code></details></section>
-          {others.length > 0 && <section><h2>Also read back</h2><ul className="wb-pagelist">{others.map(path => page({ path, label: '' }))}</ul></section>}
-        </aside>}
-      </div>
-      <Notices>{state.refusal && !closed && <Notice actions={<button type="button" className="wb-square" aria-label="Close" onClick={() => { setClosed(true); headline.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}>{state.refusal}</Notice>}</Notices>
+  return <>
+    <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}>Open<span className="wb-wide">{place}</span></a>} />
+    <div className="wb-body"><div className="wb-column">
+      <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 360) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 3))}</p></div>
+      <Said>{state.refusal}</Said>
+      {c && <>
+        {/* Each step has its button in its own row. In one place, a second press meant for the first would publish. */}
+        <Card title="How far it is">
+          <SettingRow title="Fixed copy" detail={two(<>{c.preparedBy} made this from {c.base.releaseId}, {when(c.preparedAt)}. Later edits to the draft don’t get in.</>)}>{end(done(true))}</SettingRow>
+          <SettingRow title="Approval" detail={two(c.approval ? `${c.approval.by} approved this exact copy for ${place}, ${when(c.approval.at)}.`
+            : open('approve') ? waits : moved ? 'A new copy is needed first.' : c.may.approve === true ? 'Allows exactly this copy to go out. It doesn’t publish it.' : c.may.approve)}>{end((can.approve || doing === 'approve') && !uncertain ? button(`Approve this copy for ${place}`, 'Approve', () => void session.approve()) : !c.approval && open('approve') ? unknown : done(!!c.approval))}</SettingRow>
+          <SettingRow title={`Publishing to ${place}`} detail={two(a ? `${a.by} published ${a.releaseId}, ${when(a.at)}.`
+            : open('publish') ? waits : moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}`
+              : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish)}>{end((can.publish || doing === 'publish') && !uncertain ? button(`Publish to ${place}`, 'Publish', () => void session.publish()) : !a && open('publish') ? unknown : done(!!a))}</SettingRow>
+          <SettingRow title="Reading the pages back" detail={two(a ? [describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ') : open('publish') ? waits : 'Each page is read as a visitor gets it, and compared.')}>{end((can.check || doing === 'check') && !uncertain
+            ? button(a!.check.state === 'not-checked' ? 'Check the pages' : 'Check again', 'Check', () => void session.check(), false) : !a && open('publish') ? unknown : done(!!a && a.check.state !== 'not-checked', status.tone))}</SettingRow>
+        </Card>
+        {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
+        <Card title="What goes out" detail={what(c) || undefined}>
+          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
+            was: f ? showValue(f, i.before) : 'Something else', now: <><strong>{f ? showValue(f, i.after) : 'Rewritten'}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
+          {redesigned(c) && <SettingRow title="Page design" detail="New. It can change every page." />}
+          {!c.included.length && !redesigned(c) && <SettingRow title="No field changes" />}
+        </Card>
+        <Card title={c.pages.length === 1 ? '1 page changes' : `${c.pages.length || 'No'} pages change`}>
+          {c.pages.map(l => <SettingRow key={l.path} title={l.label} detail={<code>{l.path}</code>}>{read(l.path)}</SettingRow>)}
+          {!c.pages.length && <SettingRow title="No page of the site shows what goes out." />}
+        </Card>
+        {!!c.removes?.length && <Card title={c.removes.length === 1 ? '1 page goes' : `${c.removes.length} pages go`} detail="Visitors get “Page not found” there.">{c.removes.map(l => <SettingRow key={l.path} title={l.label} detail={<code>{l.path}</code>}>{read(l.path)}</SettingRow>)}</Card>}
+        <Card title="Left out" detail={!c.leftOut.length ? undefined : `${c.leftOut.length === 1 ? '1 other draft change is' : `${c.leftOut.length} other draft changes are`} left out, and still in the draft.`}>
+          {!c.leftOut.length && <SettingRow title="The draft had no other changes." />}
+          {c.leftOut.map(l => <SettingRow key={`${l.recordId}.${l.fieldId}`} title={valueName(l, label(l.fieldId))} detail={l.changedBy && `by ${l.changedBy}`} />)}</Card>
+        <Card title="Exact copy" detail={`Goes to ${place}, replacing ${c.base.releaseId}. Review rules ${c.policyVersion}.`}><SettingRow title="Fingerprint" detail={<code className="wb-digest">{c.digest}</code>} /></Card>
+        {/* Last, because it is only known once they have been read. */}
+        {others.length > 0 && <Card title="Other addresses that don’t match">{others.map(x => <SettingRow key={x.path} title={x.path}>{read(x.path)}</SettingRow>)}</Card>}
+      </>}</div>
+      {c && <Compare candidate={c} preview={preview} label={label} />}
     </div>
-  );
+    <Notices>{uncertain && c ? <Notice actions={button('Find out', 'Find out', () => void session.settle())}><strong>Nothing more can be sent until this is known.</strong> It is asked about by itself every few seconds.</Notice>
+      : lookAgain ? <Notice actions={<button type="button" className="wb-button" data-main="" onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }} onClick={() => void session.open()}>Look again</button>}>{c ? 'Nothing here can be decided until the server has answered.' : 'Looking again only reads. It sends nothing.'}</Notice>
+      : can.rebuild && onRebuild && c && <Notice actions={button(`Start again from ${c.serving!.releaseId}`, 'Start again', () => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined))}><strong>This copy can’t go out any more.</strong> The same changes can go into a new one, built on {c.serving!.releaseId}.</Notice>}</Notices></>;
 }
 
 function Compare({ candidate: c, preview, label }: { label(id: string): string; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {

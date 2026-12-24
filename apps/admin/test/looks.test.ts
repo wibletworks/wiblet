@@ -44,3 +44,11 @@ test('the admin asks for nothing from outside, and keeps its colours in one plac
     assert.doesNotMatch(rest, /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|lab|lch|oklab|oklch)a?\(|:\s*(?:white|black|red|gr[ae]y)\b/i, `${path} uses the named colours`);
   }
 });
+
+test('every class that has a rule is still used', () => {
+  const code = ['src', 'connected', 'example'].flatMap(dir => (readdirSync(new URL(`../${dir}/`, import.meta.url), { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f)).map(f => read(`${dir}/${f}`))).join('\n');
+  // An ID isn’t a class, though it can have the same name.
+  const used = new Set([...code.matchAll(/(?<!#|\b[iI]d="|Id\(')\bwb-[\w-]+/g)].map(m => m[0]));
+  for (const path of ['src/ui/admin.css', 'connected/connected.css', 'connected/agents.css'])
+    assert.deepEqual([...new Set([...read(path).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(wb-[\w-]+)/g)].map(m => m[1]!))].filter(c => !used.has(c)), [], path);
+});

@@ -1,1 +1,1 @@
-steps-1280,steps-1024,steps-760,steps-390,steps-320,copy,history-phone,published,out-of-date
+list,list-phone,list-ink,editor,editor-phone,editor-ink,structure,structure-phone,structure-ink,installation,installation-phone,agents,agents-phone,agents-ink,releases,releases-phone,claim,claim-phone,field,field-phone,sheet,sheet-phone,review,review-phone,review-ink,copy,copy-phone

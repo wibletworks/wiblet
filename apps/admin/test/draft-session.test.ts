@@ -243,6 +243,43 @@ for (const when of ['before it is sent', 'while it is out'] as const) test(`a co
   await jo.tick(); assert.equal(calls.length, when === 'while it is out' ? 2 : 1, 'and nothing more is sent');
 });
 
+test('a field the site no longer has can’t leave someone with a question nobody can answer', async () => {
+  const db = drafts(), jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));
+  jo.session.edit('opens', '2027-02-12'); jo.session.hold('closes', '3 ap');
+  ana.session.edit('opens', '2027-02-19'); await ana.tick();
+  await jo.tick();
+  assert.equal(jo.session.get().conflicts.opens?.theirs, '2027-02-19');
+  assert.deepEqual(jo.session.retire(['summary', 'opens', 'closes']), { opens: true, closes: false }, 'and says nothing of a field nobody was in the middle of');
+  await jo.tick(); await jo.tick();
+  assert.deepEqual([jo.session.get().phase, jo.session.get().typed, jo.session.get().unsaved], ['saved', {}, []]);
+  assert.equal(db.current('tides').body.opens, '2027-02-12', 'after theirs, so both are in the history');
+  assert.deepEqual(jo.session.retire(['opens', 'closes']), {}, 'once');
+});
+
+test('what was refused, or is locked, in a field the site has dropped doesn’t hold back the rest', async () => {
+  const db = drafts(), own = db.as('jo'); let locked: string[] = [];
+  const jo = await opened({
+    read: async id => { const said = await own.read(id); return said.status === 'ok' ? { ...said, draft: { ...said.draft, readOnly: locked } } : said; },
+    save: async op => op.body.opens === start.opens ? own.save(op) : { status: 'invalid', issues: { opens: 'There is no such field.' } },
+  });
+  jo.session.edit('opens', '2027-02-12'); await jo.tick(); assert.equal(jo.session.get().phase, 'rejected');
+  assert.deepEqual(jo.session.retire(['opens']), { opens: false });
+  jo.session.edit('closes', '2027-04-11'); await jo.tick();
+  assert.deepEqual([jo.session.get().phase, db.current('tides').body.closes], ['saved', '2027-04-11']);
+  jo.session.edit('cover', 'b.svg'); locked = ['cover']; await jo.session.refresh(); assert.deepEqual([jo.session.get().phase, jo.session.get().unsaved], ['held', ['cover']]);
+  assert.deepEqual(jo.session.retire(['cover']), { cover: false }); assert.deepEqual([jo.session.get().phase, jo.session.get().body.cover], ['saved', 'a.svg']);
+});
+
+test('what someone writes after an undo that asked is theirs', async () => {
+  const db = drafts(), jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));
+  jo.session.edit('opens', '2027-02-12'); await jo.tick(); jo.session.leave('opens');
+  await ana.session.refresh(); ana.session.edit('opens', '2027-02-19'); await ana.tick(); await jo.session.refresh();
+  jo.session.undo('opens'); assert.equal(jo.session.get().conflicts.opens?.undo, true);
+  jo.session.edit('opens', '2027-02-26'); assert.deepEqual(jo.session.get().conflicts.opens, { mine: '2027-02-26', theirs: '2027-02-19', by: 'ana' });
+  assert.deepEqual(jo.session.retire(['opens']), { opens: true }); await jo.tick();
+  assert.equal(db.current('tides').body.opens, '2027-02-26');
+});
+
 test('a conflict that moves again shows the newest value', async () => {
   const db = drafts();
   const jo = await opened(db.as('jo')), ana = await opened(db.as('ana'));

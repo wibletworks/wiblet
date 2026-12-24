@@ -65,6 +65,9 @@ export function Caution({ tone = 'caution', id, about, children }: { tone?: 'cau
       <span ref={tip} id={id} role="tooltip" popover="manual" className="wb-tip">{children}</span></>}</span>;
 }
 
+/** A height for words that can take so many lines, and more on a phone, so that what is under them stays where it is when they change. `below` is the width from which it is more. */
+export const room = (lines: number, onPhone: number, below = 700) => `clamp(${lines}lh, (${below}px - 100vw) * 999, ${onPhone}lh)`;
+
 /** The words on a button that change while it works, such as Save and Saving…. It is as wide as the longest, so nothing beside it moves. */
 export const Words = ({ of, show }: { of: string[]; show: number }) => <span className="wb-words">{of.map((words, n) => <span key={words} data-off={n === show ? undefined : ''}>{words}</span>)}</span>;
 
@@ -75,9 +78,9 @@ export const Waiting = ({ label, rows = 3 }: { label: string; rows?: number }) =
 /** What a form as a whole has to say, such as why it wasn’t accepted, in a line that is kept for it above its button. Point the field it is about at `id`. */
 export const Said = ({ id, children }: { id?: string; children?: React.ReactNode }) => <p id={id} className="wb-said" role="alert">{children && <><Icon name="caution" /><span>{children}</span></>}</p>;
 
-/** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. `choice` is for two values of which one stays. */
-export const Notice = ({ children, actions, choice }: { children: React.ReactNode; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
-  <div className="wb-notice" role="alert"><p>{children}</p>{actions}{choice && <div className="wb-choice" role="group" aria-label={choice.label}>{choice.of.map(c => <button key={c.does} type="button" aria-disabled={c.disabled} onClick={() => { if (!c.disabled) c.onSelect(); }}><strong>{c.value}</strong><span>{c.does}</span></button>)}</div>}</div>;
+/** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. It is read out once. What is said about it later goes in `news`, which is read out by itself, and the values are read when someone comes to them. `choice` is for two values of which one stays. */
+export const Notice = ({ children, news, actions, choice, box }: { children: React.ReactNode; /** More for its own element, such as a name for all of it. */ box?: React.ComponentProps<'div'> & { [data: `data-${string}`]: string }; news?: string; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
+  <div className="wb-notice" {...box}><p><span role="alert"><span>{children}</span></span>{news !== undefined && <span role="status">{news && ` ${news}`}</span>}</p>{actions}{choice && <div className="wb-choice" role="group" aria-label={choice.label}>{choice.of.map(c => <button key={c.does} type="button" aria-disabled={c.disabled} onClick={() => { if (!c.disabled) c.onSelect(); }}><strong>{c.value}</strong><span>{c.does}</span></button>)}</div>}</div>;
 /** Where a screen puts its notices. Several stack up from the foot, so put the newest first. `done` says that something worked, until it is closed: it is there from the start, so that it is read out when it gets its words. */
 export const Notices = ({ children, done, onClose }: { children?: React.ReactNode; done?: string; onClose?(): void }) => <div className="wb-notices">{children}
   {done !== undefined && <div className={done ? 'wb-notice' : undefined}><p role="status">{done}</p>{done && <button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button>}</div>}</div>;
@@ -87,9 +90,9 @@ export const Filters = ({ label, items }: { label: string; items: { label: strin
   <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
 
 /** A list of `Row`s. With a label it is a group, and several can follow each other. */
-export function Rows({ label, count, at, children }: { label?: string; count?: number; /** Its heading, for a screen that hands the keyboard there. */ at?: RefObject<HTMLHeadingElement | null>; children: React.ReactNode }) {
+export function Rows({ label, count, children }: { label?: string; count?: number; children: React.ReactNode }) {
   const id = useId();
-  return <div className="wb-group">{label && <h2 id={id} ref={at} tabIndex={at && -1}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
+  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */
@@ -155,12 +158,12 @@ export function TickRow({ name, title, detail, picture, checked, disabled, descr
 export function Both({ label, head, rows }: {
   /** What the table is about, for someone who can’t see it. */
   label: string; head: [string, string];
-  rows: { name: string; was: React.ReactNode; now: React.ReactNode; tick?: Omit<TickProps, 'name' | 'id' | 'about'>; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; more?: React.ReactNode }[];
+  rows: { /** Needed when rows can come and go, so that the keyboard and what is open stay with their row. */ key?: string; name: string; was: React.ReactNode; now: React.ReactNode; tick?: Omit<TickProps, 'name' | 'id' | 'about'>; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; more?: React.ReactNode }[];
 }) {
   const id = useId(), more = rows.some(r => r.more);
   // The roles are written out because a phone lays the table out as blocks, and a browser then forgets that it is one.
   return <table className="wb-both" role="table" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Field</th>{head.map(h => <th key={h} role="columnheader" scope="col">{h}</th>)}{more && <th role="columnheader" scope="col"><span className="wb-vh">More</span></th>}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${n}`; return <tr key={wrong} role="row">
+    <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${r.key ?? n}`; return <tr key={wrong} role="row" data-row={r.key}>
       <th role="rowheader" scope="row" aria-labelledby={`${wrong}-name`}><div>{r.tick && <Tick {...r.tick} name={r.name} id={`${wrong}-tick`} about={r.caution ? wrong : undefined} />}<span><label id={`${wrong}-name`} htmlFor={r.tick && `${wrong}-tick`}>{r.name}</label> <Caution id={wrong} about={r.name} tone={r.tone}>{r.caution}</Caution></span></div></th>
       <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
 }

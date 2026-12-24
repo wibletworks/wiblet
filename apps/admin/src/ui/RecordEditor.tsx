@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
 import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
-import { accessOf, unsureOf, type DraftSession } from '../draft-session.ts';
-import { describeDraft } from '../status.ts';
+import { accessOf, type DraftSession } from '../draft-session.ts';
+import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
+import { describeDraft, stateWord } from '../status.ts';
+import { Decisions } from './Decisions.tsx';
 import { FieldSheet } from './FieldSheet.tsx';
+import { Icon } from './icons.tsx';
+import { Caution, Empty, More, Notice, PageHead, Words } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
@@ -23,6 +27,8 @@ export interface RecordEditorProps {
   initialView?: 'page' | 'sheet';
   onView?(view: 'page' | 'sheet'): void;
   actions?: React.ReactNode;
+  /** A question of the screen around it, such as about leaving. It is asked where the editor asks its own. */
+  ask?: React.ReactNode;
   onReview?(fieldId: string): void;
 }
 
@@ -55,7 +61,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [everything, setEverything] = useState(true); // On a phone, only choosing an area on the page narrows the fields to its own.
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
-  const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number } | null>(null);
+  const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number; wrong: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>('beside');
@@ -70,7 +76,8 @@ export function RecordEditor(p: RecordEditorProps) {
   }, []);
   useEffect(() => {
     if (!fieldFocus) return;
-    root.current!.querySelector<HTMLElement>(`[data-field="${CSS.escape(fieldFocus.id)}"] [data-focus]`)?.focus();
+    const at = `[data-field="${CSS.escape(fieldFocus.id)}"]`, find = (what: string) => root.current!.querySelector<HTMLElement>(`${at} ${what}`);
+    ((fieldFocus.wrong && find('[data-wrong]')) || find('[data-focus]:not(:disabled)') || find('[data-lock]'))?.focus();
   }, [fieldFocus]);
 
   // Leaving with unsent work is worth a question; the browser words it.
@@ -84,7 +91,8 @@ export function RecordEditor(p: RecordEditorProps) {
 
   const label = (ids: string[]) => ids.map(id => schema.fields.find(f => f.id === id)?.label ?? id).join(', ');
   const current = pointing ? pointing.part ?? pointing.fieldIds[0]! : null;
-  const go = useCallback((id: string) => setFieldFocus(f => ({ id, n: (f?.n ?? 0) + 1 })), []);
+  /** `wrong` goes to the part of the field that needs correcting. */
+  const go = useCallback((id: string, wrong = false) => setFieldFocus(f => ({ id, n: (f?.n ?? 0) + 1, wrong })), []);
 
   const point = useCallback((to: Pointing) => {
     const known = to.fieldIds.filter(id => schema.fields.some(f => f.id === id));
@@ -97,7 +105,7 @@ export function RecordEditor(p: RecordEditorProps) {
     setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id });
     setReveal(r => r + 1);
   }, []);
-  // Opening a field’s detail moves what is below it. Wait for the press to finish so the click lands where it was aimed.
+  // The page follows the field someone comes to. Wait for the press to finish so the click lands where it was aimed.
   const press = useRef<{ down: boolean; next: string | null }>({ down: false, next: null });
   useEffect(() => {
     const up = () => setTimeout(() => { const { next } = press.current; press.current = { down: false, next: null }; if (next) enter(next); });
@@ -115,14 +123,43 @@ export function RecordEditor(p: RecordEditorProps) {
   }, [view, room]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog],[role=group][data-focus]');
+      const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog],dialog,[data-choice]');
       if (e.key.toLowerCase() === 'p' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.defaultPrevented) toggle();
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [toggle]);
 
-  const status = describeDraft(state);
+  // A newer version of the site can drop a field while someone is asked about it. Then nothing on screen could settle it.
+  const names = useRef<{ [fieldId: string]: string }>({}), [gone, setGone] = useState<{ [label: string]: boolean }>({});
+  useEffect(() => {
+    for (const f of p.schema.fields) names.current[f.id] = f.label;
+    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !p.schema.fields.some(f => f.id === id))));
+    if (settled.length) setGone(was => ({ ...was, ...Object.fromEntries(settled.map(([id, kept]) => [names.current[id] ?? 'one of its fields', kept])) }));
+  }, [p.schema, session, state]);
+  const status = describeDraft(state), leftOutId = useId(), readList = async (id: string) => { await choices?.read(id); };
+  const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
+  // The signs beside the fields. One that comes while someone is in that field waits until they leave it.
+  const [inside, setInside] = useState<string | null>(null), [mistyped, setMistyped] = useState<{ [fieldId: string]: string | null }>({}), [dropped, setDropped] = useState<{ [fieldId: string]: number }>({});
+  // How much of what others put into each text was there when this person last came to it, and when something of theirs was last put together with it.
+  const joined = useRef<{ [fieldId: string]: number }>({});
+  for (const [id, a] of Object.entries(state.arrivals)) if (a.how === 'joined') joined.current[id] = a.count;
+  const [read, setRead] = useState<{ [fieldId: string]: number }>({}), [refusedUndo, setRefusedUndo] = useState<string | null>(null), last = useRef('');
+  const visit = (id: string | null) => {
+    if (id === inside) return;
+    setInside(id);
+    if (id !== null) { last.current = id; setRefusedUndo(was => was === id ? was : null); setRead(was => ({ ...was, [id]: state.arrivals[id]?.count ?? 0 })); }
+  };
+  const shownNotes = useRef<FieldNotes>({});
+  const notes = useMemo(() => settleNotes(shownNotes.current, Object.fromEntries(schema.fields.flatMap((f): [string, FieldNotes[string]][] => {
+    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0) });
+    return note ? [[f.id, note]] : [];
+  })), inside), [schema, state, lists, mistyped, inside, read]);
+  useEffect(() => { shownNotes.current = notes; }, [notes]);
+  // Someone who asks to choose is taken there, once it is on screen.
+  const [asked, setAsked] = useState<{ id: string; n: number } | null>(null);
+  useEffect(() => { if (asked) root.current!.querySelector<HTMLElement>(`[data-choice="${CSS.escape(asked.id)}"]`)?.focus(); }, [asked]);
+  const wrong = schema.fields.filter(f => notes[f.id] && notes[f.id]!.tone !== 'help' && !notes[f.id]!.waits).map(f => f.id);
   const servedFrom = p.served?.find(s => s.destination.id === showing);
   const source = useMemo<PreviewSource>(() => servedFrom ? { kind: 'served', destinationId: servedFrom.destination.id } : { kind: 'draft', body: state.body }, [servedFrom, state.body]);
   const ready = !['loading', 'unavailable', 'denied', 'missing'].includes(state.phase) || (state.phase === 'missing' && Object.keys(state.body).length > 0);
@@ -134,41 +171,47 @@ export function RecordEditor(p: RecordEditorProps) {
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
   const actualFit = fit ?? (room === 'compact' ? 'fill' : view === 'sheet' || (room === 'narrow' && fields) ? 'phone' : 'desktop');
 
+  const views = [
+    ...(room === 'beside' && view === 'page' && pages.length ? [{ label: fields ? 'Hide fields' : 'Show fields', onSelect: toggle }] : []),
+    ...(pages.length ? [view === 'page' ? { label: 'Put the fields first', onSelect: () => look('sheet') } : { label: 'Put the page first', onSelect: () => look('page') }] : []),
+    ...(showPage ? [
+      ...(p.served ?? []).filter(s => s.destination.id !== servedFrom?.destination.id).map(s => ({ label: `Show what ${s.destination.label} serves`, onSelect: () => setShowing(s.destination.id) })),
+      ...(servedFrom ? [{ label: 'Show the draft', onSelect: () => setShowing('draft') }] : []),
+      ...(actualFit === 'desktop-actual' ? [] : [{ label: 'Show at actual size', onSelect: () => setFit('desktop-actual') }]),
+      ...(actualFit === 'fill' ? [] : [{ label: 'Fill the space', onSelect: () => setFit('fill') }]),
+    ] : []),
+    ...(state.phase === 'read-only' && !state.unsaved.length ? [{ label: 'Check again what I may change', onSelect: () => session.retry() }] : []),
+  ];
+
   return (
     <div className="wb-editor" ref={root} data-room={room} data-view={view} data-fields={showSheet ? '' : undefined}>
-      <div className="wb-bar">
-        <nav aria-label="Where you are"><a href={p.listing.href}>{p.listing.label}</a><span aria-hidden="true">/</span><h1>{ready ? title : schema.label}</h1></nav>
-        {ready && pages.length > 0 && <div className="wb-segment" role="group" aria-label="View">
-          {(['page', 'sheet'] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); p.onView?.(v); if (v === 'page') setFields(room === 'beside'); }}>{v === 'page' ? 'Page' : 'Sheet'}</button>)}
-        </div>}
-        {ready && p.actions && <div className="wb-act">{p.actions}</div>}
-      </div>
-      {status.tone === 'stop' && <div className="wb-strip" role="alert"><p><strong>{status.short}.</strong> {status.detail}{state.phase === 'conflict' && ` Find them in ${label(Object.keys(state.conflicts))}.`}</p>
-        {status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}</div>}
-      {state.lostCopy && <div className="wb-strip" role="alert"><p><strong>Some earlier work couldn’t be restored.</strong> This browser kept unsaved changes from your last visit, but the copy is damaged. Check the fields you were working on.</p>
-        <button type="button" className="wb-button" onClick={() => session.dismissLostCopy()}>OK</button></div>}
-      {state.withdrawn.length > 0 && <div className="wb-strip" role="alert"><p><strong>You can no longer see {label(state.withdrawn)}.</strong> Your unsaved change to {label(state.withdrawn)} was removed from this screen.</p>
-        <button type="button" className="wb-button" onClick={() => session.dismissWithdrawn()}>OK</button></div>}
-      {state.uncleared && state.phase !== 'denied' && <div className="wb-strip" role="alert"><p><strong>Part of this draft may still be in this browser.</strong> You can no longer see all of it, but the browser didn’t let us remove its copy. Close this tab and clear its site data.</p></div>}
-      {!ready ? (state.phase === 'loading' && <p className="wb-loading" role="status">Opening the draft…</p>) : (
+      <PageHead crumb={p.listing} title={ready ? title : schema.label} state={stateWord(state)} actions={ready && <>
+        {/* Keeps its place while there is nothing to say. */}
+        <button type="button" className="wb-button" data-quiet="" style={wrong.length ? undefined : { visibility: 'hidden' }} onClick={() => { setFields(true); setEverything(true); go(wrong[0]!, true); }}>
+          <Words of={['99 to fix', `${wrong.length} to fix`]} show={1} /></button>
+        {views.length > 0 && <More label={`this ${schema.label.toLowerCase()}`} items={views} />}
+        {p.actions}</>} />
+      {/* Before the fields, so that Tab gets here from the top. It is drawn over the foot of the sheet. */}
+      {(ready || p.ask) && <Decisions chosen={asked} leaving={!!p.ask} first={(p.ask || refusedUndo !== null || Object.keys(gone).length > 0) && <>{p.ask}{refusedUndo !== null && <Notice actions={<button type="button" className="wb-button" onClick={() => setRefusedUndo(null)}>OK</button>}><strong>Nothing was undone.</strong> {label([refusedUndo])} may include someone else’s words. Change it by hand instead.</Notice>}{Object.entries(gone).map(([name, kept]) => <Notice key={name} actions={<button type="button" className="wb-button" onClick={() => setGone(({ [name]: _, ...rest }) => rest)}>OK</button>}><strong>This site no longer has {name}.</strong> {kept ? 'What you wrote there goes to the draft, and the other value is in its history.' : 'What wasn’t saved there has been dropped.'}</Notice>)}</>} schema={schema} session={session} state={state} lists={lists} onReadList={readList} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} onDrop={id => setDropped(was => ({ ...was, [id]: (was[id] ?? 0) + 1 }))} />}
+      {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
+        : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
               <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{pages.map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
-              <select aria-label="Version to show" value={servedFrom ? showing : 'draft'} onChange={e => setShowing(e.currentTarget.value)}>
-                <option value="draft">Showing: draft</option>
-                {p.served?.map(s => <option key={s.destination.id} value={s.destination.id}>Showing: {s.destination.label}</option>)}
-              </select>
+              {/* Always there, so that nothing moves when what is shown changes. */}
+              <span className="wb-state" role="status">{servedFrom ? `${servedFrom.destination.label}, ${servedFrom.releaseId}` : 'Draft'}</span>
+              <Caution id={leftOutId} about="the page" tone="help">{!servedFrom && away.length > 0 && `Leaves out ${label(away)}, which you can’t see or which has no value yet.`}</Caution>
               <div className="wb-segment" role="group" aria-label="What a click does">
                 <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>Edit</button>
                 <button type="button" aria-pressed={mode === 'browse'} onClick={() => setMode('browse')}>Browse</button>
               </div>
-              <select aria-label="Page size" className="wb-wide" value={actualFit} onChange={e => setFit(e.currentTarget.value as Fit)}>
-                <option value="desktop">Desktop, fit</option><option value="desktop-actual">Desktop, actual size</option><option value="phone">Phone</option><option value="fill">Fill this space</option>
-              </select>
-              {view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'} <kbd className="wb-wide">P</kbd></button>}
+              <div className="wb-segment wb-wide" role="group" aria-label="Page size">
+                <button type="button" aria-pressed={actualFit === 'desktop' || actualFit === 'desktop-actual'} aria-label="Desktop" onClick={() => setFit('desktop')}><Icon name="desktop" /></button>
+                <button type="button" aria-pressed={actualFit === 'phone'} aria-label="Phone" onClick={() => setFit('phone')}><Icon name="phone" /></button>
+              </div>
+              {room !== 'beside' && view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'}</button>}
             </div>
-            <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : `Draft r${state.revision}${Object.keys(state.unsure).length ? ' is the last confirmed. A later save has no answer yet' + (state.unsaved.some(f => unsureOf(state, f) !== 'sent') ? ', and some changes aren’t sent yet' : '') : unsent ? ', with changes that aren’t saved yet' : ''}${away.length ? `. Leaves out ${label(away)}, which you can’t see or which has no value yet` : ''}`}</p>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
@@ -182,15 +225,16 @@ export function RecordEditor(p: RecordEditorProps) {
             onPointerDownCapture={() => { press.current = { down: true, next: null }; }}>
             {view === 'page' && room !== 'beside' && <header>
               <h2>{group ? label(group) : 'All fields'}</h2>
-              {pointing && room === 'compact' && <button type="button" className="wb-plain" onClick={() => setEverything(e => !e)}>{group ? 'All fields' : `Only ${label(pointing.fieldIds)}`}</button>}
+              {pointing && room === 'compact' && <button type="button" className="wb-plain" onClick={() => setEverything(e => !e)}>{group ? 'All fields' : 'Only this part'}</button>}
               <button type="button" className="wb-button" onClick={leave}>Done</button>
             </header>}
             <div className="wb-scroll">
               <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
-                lists={lists} onReadList={async id => { await choices?.read(id); }}
+                lists={lists} onReadList={readList} notes={notes} dropped={dropped}
                 current={current} only={group}
                 onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
-                onLeave={leave} onReturn={go} onReview={p.onReview}
+                onInside={visit} onWrong={(id, why) => setMistyped(was => (was[id] ?? null) === why ? was : { ...was, [id]: why })}
+                onLeave={leave} onReturn={go} onReview={p.onReview} onChoose={id => setAsked(was => ({ id, n: (was?.n ?? 0) + 1 }))} onRefuse={setRefusedUndo}
                 onPage={(to, id) => { setPath(to); setView('page'); setPointing({ fieldIds: [id], part: id }); setReveal(r => r + 1); }} />
             </div>
           </section>

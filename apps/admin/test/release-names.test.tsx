@@ -30,10 +30,10 @@ test('a copy says what changes in it, with fields and entries the screen was ope
   const text = await screen({ fields: [by, name], names: { maker: { 'e-1': 'Iris Galloway' } },
     included: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'maker', before: null, after: 'e-1', differsFromDraft: false }, { recordId: 'e-1', recordTitle: 'Iris Calloway', kind, fieldId: 'full-name', before: 'Iris Calloway', after: 'Iris Galloway', differsFromDraft: false }],
     leftOut: [{ recordId: 'e-2', recordTitle: 'Oona Blyth', kind, fieldId: 'full-name', changedBy: 'Ana' }] });
-  assert.match(text, /Tides Field t-2 This copy Made by Empty Iris Galloway/);
-  assert.match(text, /Maker: Iris Calloway Field t-2 This copy Full name Iris Calloway Iris Galloway/);
-  assert.match(text, /Left out Maker: Oona Blyth, Full name by Ana/);
-  assert.doesNotMatch(text, /artist|e-1|e-2|can’t (show|be shown)/i);
+  assert.match(text, /Tides: Made by Empty Iris Galloway/);
+  assert.match(text, /Maker: Iris Calloway, Full name Iris Calloway Iris Galloway/);
+  assert.match(text, /Left out 1 other draft change is left out, and still in the draft\. Maker: Oona Blyth, Full name by Ana/);
+  assert.doesNotMatch(text, /artist|e-1|e-2|rewritten|can’t show/i);
 });
 
 const link: Difference = { recordId: 'tides', recordTitle: 'Tides', fieldId: 'maker', live: null, draft: 'e-1' }, own: Difference = { recordId: 'e-1', recordTitle: 'Iris Calloway', kind, fieldId: 'full-name', live: null, draft: 'Iris Calloway' };

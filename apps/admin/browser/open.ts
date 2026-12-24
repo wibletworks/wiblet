@@ -30,9 +30,22 @@ export async function open(size = { width: 1440, height: 900 }, more: object = {
   return { page, frame, errors, context, close: () => context.close() };
 }
 /** Opens every entry of a review, so each change has its own tick on screen. */
-export const unfold = async (page: Page) => { const shut = page.getByRole('button', { name: /^Show changes/ }); await page.getByRole('button', { name: /^(Show|Hide) changes/ }).first().waitFor(); while (await shut.count()) await shut.first().click(); };
+export const unfold = async (page: Page) => { const shut = page.getByRole('button', { name: /^Show changes/, expanded: false }); await page.getByRole('button', { name: /^Show changes/ }).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 export const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
-export const says = (page: Page, text: string | RegExp) => page.locator('.wb-status').getByText(text).first().waitFor();
+/** Anywhere around the page being edited: at the foot, over it or in its place. */
+export const says = (page: Page, text: string | RegExp) => page.locator('.wb-status,.wb-notice,.wb-empty').getByText(text).first().waitFor();
+/** The one word of state beside the title. */
+export const state = (page: Page, word: 'Saving' | 'Saved' | 'Not saved' | 'Read only') => page.locator('.wb-bar .wb-state').getByText(word, { exact: true }).waitFor();
+/** What the sign beside a field says. Its words wait in a tip, which is there to be read out before it is opened. */
+export const sign = (page: Page, field: string, text: string | RegExp) => page.locator(`[data-field="${field}"] .wb-tip`).getByText(text).waitFor({ state: 'attached' });
+/** Opens the menu with the rest of what can be done with one field. The field has to be the current one. */
+export async function more(page: Page, label: string) { await page.getByRole('button', { name: `More for ${label}`, exact: true }).click(); const menu = page.getByRole('group', { name: label, exact: true }); await menu.waitFor(); return menu; }
+/** Takes only this field on to review, from its menu. */
+export const justThis = async (page: Page, label: string) => { await (await more(page, label)).getByRole('button', { name: 'Review just this change' }).click(); };
+/** Give a ticked date a value of its own, or take that back, from its three dots among the changes. */
+export async function other(page: Page, label: string, words = 'Send a different date, and keep the draft’s') { await (await more(page, label)).getByRole('button', { name: words }).press('Enter'); }
+/** Takes the keyboard to the choice between two values, from the field’s menu, as someone without a mouse would. */
+export async function choose(page: Page, label: string) { await (await more(page, label)).getByRole('button', { name: 'Choose between the two values' }).press('Enter'); await page.waitForFunction((name: string) => (globalThis as any).document.activeElement?.getAttribute('aria-label') === name, `Two values for ${label}`); }
 /** What a visitor to the isolated test site gets, over plain HTTP. */
 export const visit = async (path: string) => (await fetch(new URL(path, site.siteUrl))).text();
 export const stored = async () => (await example('example/edits', { draftId: 'tides' })) as { actor: string; body: { [k: string]: any } }[];
