@@ -135,7 +135,7 @@ function Tick({ name, checked, disabled, onTick, id, about }: TickProps) {
 /** One thing in a `Card` that is included or not. What it holds opens under it, only when someone asks for it. */
 export function TickRow({ name, title, detail, picture, checked, disabled, describedBy, onTick, caution, tone, end, open = false, onOpen, children }: Omit<TickProps, 'id' | 'about'> & {
   /** `name` is what the tick is called, such as “Include Visit”. */
-  title: string; /** Up to two lines. */ detail?: React.ReactNode; picture?: string; describedBy?: string;
+  title: string; /** Up to two lines of words. Nothing in it can be pressed. */ detail?: React.ReactNode; picture?: string; describedBy?: string;
   /** What is missing or wrong now. Its sign has a place of its own in every row. */
   caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help';
   /** Quiet words, such as “3 changes”, or a button that puts something right. */

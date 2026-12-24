@@ -133,6 +133,7 @@ test('a row that is included says how much of it is, holds the fields that decid
   await row.click(); assert.deepEqual([await mixed(), await field('Description').isChecked()], [[false, false], false]);
   await field('Closes').check(); assert.deepEqual(await mixed(), [false, true]);
   assert.match(await row.evaluate((e: Element) => e.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent).join(' ')), /Closes is before Opens.*Two fields/);
+  assert.equal(await button('Write it').locator('..').evaluate((e: Element) => getComputedStyle(e).overflow), 'visible', 'nothing cuts off its focus ring');
   // One that can’t be included can still be reached, and says why.
   const not = page.getByRole('checkbox', { name: 'Include Visit' }); await not.focus(); await page.keyboard.press('Space');
   assert.deepEqual(await not.evaluate((e: HTMLInputElement) => [e.checked, e.indeterminate]), [false, true], 'it looks as it did'); await page.waitForTimeout(200); assert.equal(await page.locator('.wb-status').getByText('ticked').count(), 0);
@@ -169,7 +170,7 @@ for (const [name, more] of Object.entries({ 'at 390px': { viewport: { width: 390
     await fits('the screen'); await shot(page, `parts-${name.replace(/\W+/g, '-')}`);
     await button('Show changes in Salt paper').click(); await fits('the two values of each field'); const title = await page.locator('.wb-tickline label').first().boundingBox(); assert.ok(title.height < 40, 'its title has room');
     // Anywhere on the row ticks it, so that there is enough to hit.
-    if (name.endsWith('px')) for (const what of ['Include Salt paper', 'Closes']) { const box = page.getByRole('checkbox', { name: what, exact: true }), was = await box.isChecked(), line = await box.locator('..').boundingBox(); assert.ok(line.height >= 43.5, what); await page.touchscreen.tap(line.x + line.width / 2, line.y + 4); assert.notEqual(await box.isChecked(), was, what); } await button('Show changes in Salt paper').scrollIntoViewIfNeeded(); await shot(page, `parts-ticks-${name.replace(/\W+/g, '-')}`);
+    if (name.endsWith('px')) for (const what of ['Include Salt paper', 'Closes']) { const box = page.getByRole('checkbox', { name: what, exact: true }); await box.evaluate((e: Element) => e.scrollIntoView({ block: 'center' })); const was = await box.isChecked(), line = await box.locator('..').boundingBox(); assert.ok(line.height >= 43.5, what); await page.touchscreen.tap(line.x + line.width / 2, line.y + 4); assert.notEqual(await box.isChecked(), was, what); } await button('Show changes in Salt paper').scrollIntoViewIfNeeded(); await shot(page, `parts-ticks-${name.replace(/\W+/g, '-')}`);
     await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = e.scrollHeight; }); await shot(page, `parts-${name.replace(/\W+/g, '-')}-below`); await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = 0; });
     if (name.endsWith('px')) {
       const small = () => page.evaluate(() => [...document.querySelectorAll('.wb-row>a,.wb-act button,.wb-acts button,.wb-filters a,.wb-pop button,.wb-control select,.wb-control input,.wb-cell input,.wb-cell button:not(.wb-sign),.wb-menu')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent));
