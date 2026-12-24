@@ -3,13 +3,14 @@ import { request as httpRequest } from 'node:http';
 import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
-import type { Activation as Shown, ApproveRequest, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
+import type { Activation as Shown, ApproveRequest, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, Finding, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import { DESIGN, DETAILS, MENUS, PAGE } from '../../../admin/src/site.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
 import { endShown, show, type Where } from './copies.ts';
 import { assemble, loadDesign, mismatches, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
+import { compare, readAll } from './findings.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
 import { BEFORE, letterOf, TERMS, WITH, type Terms } from './stages.ts';
 import { structureOf, type Structure } from './structure.ts';
@@ -679,10 +680,19 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return await json<Shown>(value, `SELECT json_build_object('operationId', operation, 'releaseId', release, 'generation', generation, 'by', name, 'at', at,
       'check', json_strip_nulls(json_build_object('state', check_state, 'at', check_at, 'pages', check_pages))) FROM releases.activations WHERE candidate = $1 AND site = $2 AND destination = $3`, [c.id, site, at]) ?? null;
   }
-  /** What stops this copy although nothing about it changed: the site’s fields no longer fit its page design, or these pages have to be seen on another stage first. */
-  async function blockers(value: Value, s: Structure, c: Row): Promise<Blocker[]> {
+  /** The release this copy starts from. For every copy that can still go out, that is what is served now. */
+  const under = async (value: Value, c: Row) => manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!);
+  /** What is wrong with its pages. Only what this person may see: whoever opens a copy sees both sides of all that it changes. */
+  async function findings(value: Value, c: Row): Promise<Finding[]> {
+    const [next, was] = [await manifestOf(value, c.bundle), await under(value, c)], { access, search } = await terms(value);
+    const said = await readAll([...next.pages, ...was.pages].map(x => x.file), async hashes => (await json<{ [hash: string]: string }>(value, "SELECT json_object_agg(hash, encode(bytes, 'base64')) FROM releases.files WHERE hash IN (SELECT jsonb_array_elements_text($1::jsonb))", [JSON.stringify(hashes)])) ?? {});
+    return compare(next, was, said, { listed: search && access === 'open', site: c.fixed.destination.url, first: Number(c.baseGeneration) === 0 });
+  }
+  /** What stops this copy although nothing about it changed: the site’s fields no longer fit its page design, something is wrong with its pages, or they have to be seen on another stage first. */
+  async function blockers(value: Value, s: Structure, c: Row, wrong?: Finding[]): Promise<Blocker[]> {
     const first = await unseen(value, s, c), plain = { recordId: '', fieldId: '' };
-    return [...misfits(s, await designed(c.fixed.design.after)).map((message, i) => ({ id: `design-${i}`, ...plain, message })), ...(first ? [{ id: 'after', ...plain, message: first }] : [])];
+    return [...misfits(s, await designed(c.fixed.design.after)).map((message, i) => ({ id: `design-${i}`, ...plain, message })),
+      ...(wrong ?? await findings(value, c)).filter(f => f.stops).map(({ message }, i) => ({ id: `finding-${i}`, ...plain, message })), ...(first ? [{ id: 'after', ...plain, message: first }] : [])];
   }
   /** Why the stage that comes before this one doesn’t let it through: it has to serve this very bundle now, and to have been checked. */
   async function unseen(value: Value, s: Structure, c: Row): Promise<string | null> {
@@ -716,14 +726,14 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
       for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) || l.recordId === DETAILS || l.recordId === DESIGN ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
-      const { given, ended } = await approval(value, s, c, found), live = await serving(value), stopped = await blockers(value, s, c), mine = await mayApprove(value, c), { schemas: _, brings, ...fixed } = c.fixed;
+      const { given, ended } = await approval(value, s, c, found), live = await serving(value), wrong = await findings(value, c), stopped = await blockers(value, s, c, wrong), mine = await mayApprove(value, c), { schemas: _, brings, ...fixed } = c.fixed;
       const shownBrings = brings && await broughtTo(value, s, brings);
       // What a link named before is as the release beneath it has it, not as the draft does now.
-      const base = await contentOf(value, (await manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!)).content);
+      const base = await contentOf(value, (await under(value, c)).content);
       let together: Candidate['together'];
       if (!given && mine === true && !stopped.length && live?.generation === c.baseGeneration) for (const { destination } of all) if (!together && await paired(value, destination)) together = await other(destination)!.alike(value, s, c.bundle) ?? undefined;
       return { status: 'ok', candidate: { ...fixed, ...(shownBrings ? { brings: shownBrings } : {}), fields: fieldsOf(s, [...fixed.included, ...leftOut, ...keptOf(shownBrings), ...[...shownBrings?.drops ?? [], ...together?.drops ?? []].map(fieldId => ({ fieldId }))]), names: await namesOf(value, s, [...c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), ...keptOf(shownBrings)], going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
-        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: stopped, activation: await activated(value, c),
+        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: stopped, findings: wrong, activation: await activated(value, c),
         serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: mine, publish: await may(value, 'publish') || 'A publisher needs to do this.' }, ...(together ? { together } : {}) } };
     }, false);
   }

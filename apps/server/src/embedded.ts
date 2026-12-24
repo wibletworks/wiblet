@@ -5,11 +5,15 @@
  */
 export function embedded(html: string, given: ReadonlySet<string> = new Set()): Set<'picture' | 'font'> {
   const found = new Set<'picture' | 'font'>();
-  const see = (written: string, font = false) => {
+  asks(html, (written, font) => {
     const address = written.replace(/[\t\n\r]/g, '').trim();
     // `data:,` is nothing at all, and so is `data:;base64,=`, as in the link that stops a browser asking for an icon.
     if (/^data:[^,]*,(?!=*$)./is.test(address) && !given.has(address)) found.add(font ? 'font' : 'picture');
-  };
+  });
+  return found;
+}
+/** Gives `see` each address where a page asks for a picture or a font, as it is written there, and `each` every tag with its attributes. It reads what a browser would, and no words, comments or scripts. */
+export function asks(html: string, see: (written: string, font: boolean) => void, each: (name: string, has: ReadonlyMap<string, string>) => void = () => {}): void {
   const css = (text: string) => {
     const plain = text.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/\\(?:([\da-f]{1,6})\s?|([g-z]))/gi, (_, hex, letter) => letter ?? character(parseInt(hex, 16)).replace(/["'()\\]/, ' '));
     const inside: string[] = [];
@@ -36,6 +40,7 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
       const name = read[1]!.toLowerCase();
       if (!has.has(name)) has.set(name, decoded(read[2] ?? read[3] ?? read[4] ?? ''));
     }
+    each(tag, has);
     if (/^(?:style|script|textarea|title)$/.test(tag)) {
       // In a drawing it can close itself.
       const from = next.lastIndex; if (/^\s*\/>/.test(html.slice(from, from + 20))) continue;
@@ -44,12 +49,11 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
       next.lastIndex = to;
     }
     for (const [name, value] of has) {
-      if (PICTURE.get(name)?.test(tag) && (tag !== 'link' || /icon|preload/i.test(has.get('rel') ?? ''))) see(value);
-      else if (/^(?:image)?srcset$/.test(name)) for (const [each] of value.matchAll(/[^\s,]\S*/g)) see(each.replace(/^[\d.]+[wxh],+|(?<!,),+$/g, ''));
+      if (PICTURE.get(name)?.test(tag) && (tag !== 'link' || /icon|preload/i.test(has.get('rel') ?? ''))) see(value, false);
+      else if (/^(?:image)?srcset$/.test(name)) for (const [, one] of value.matchAll(/([^\s,]\S*?)(?:(?<!,),+(?=\s|$)|(?=\s|$)[^,]*(?:,|$))/g)) see(one!, false);
       else if (/^(?:style|fill|stroke|filter|mask|clip-path|cursor|marker(?:-\w+)?)$/.test(name)) css(value);
     }
   }
-  return found;
 }
 const CSS = /\\[\s\S]|@font-face|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|(?<![\w-])([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
 /** Where a tag names a picture by itself. A style sheet, a sound or a video from such an address is shown nowhere. */

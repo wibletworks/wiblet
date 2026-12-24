@@ -200,11 +200,13 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 | Finding | Consequence |
 | --- | --- |
 | A page that search engines may list now would ask them to stay away, on a stage where `search` is on | Stops the copy. Nobody can wave it through |
-| A page asks for a picture the copy doesn’t have | Stops the copy |
+| A page asks for a picture or file the copy doesn’t have | Stops the copy, unless the stage serves pages with that gap already. An old one doesn’t hold up an unrelated correction, and the first release of an empty stage is only told |
 | A link leads to no page | Said, not stopped. An old one doesn’t hold up an unrelated correction |
 | A required report hasn’t come | Holds the copy. The words are that it is missing, not that the site is wrong |
 | A required report failed | Holds the copy, and says what and where |
 | It failed and later passed on the same copy | **Unstable**. Holds the copy, and both stay on record |
+
+“Now” is the release the copy starts from, which is the same thing for every copy that can still go out. Search counts only on an open stage: nobody can list a private one. [What counts exactly](../../internal/publishing/README.md#what-is-wrong-with-its-pages).
 
 **One optional runner:** a program that opens each changed page at 390 px and reports a control that is cut off. It brings its own browser, so a bare installation needs none. The operator adds it with a token of its own, which lets it read the copies that wait for its report and answer for them, and nothing else. A report names the copy’s digest, the terms and the version of the check, so a copy made after a live correction starts without one.
 
@@ -284,7 +286,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
-7. Findings and reports
+7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages). Reports not yet, and no screen shows the findings
 8. The screens
 9. [Evidence](../evidence/) and timings against the budgets
 

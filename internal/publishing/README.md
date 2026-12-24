@@ -136,6 +136,25 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
+### What is wrong with its pages
+
+`candidate.findings` lists it, worked out from the stored pages when someone opens the copy. So a copy from before this has it too. Each finding is compared with the release the copy starts from, which is what is served now for every copy that can still go out: `new`, `there` already, or `fixed`.
+
+| `kind` | Found | Consequence |
+| --- | --- | --- |
+| `hidden` | A page asks search engines to stay away, in a `robots`, `googlebot` or `bingbot` line. Only looked for on an open stage where `search` is on | If they may list that address now, the copy stops. A new page that says so, or one that did already, is only listed |
+| `file` | A page asks for a picture, style, script, font or other file that isn’t in the copy | Stops the copy if it is new, except the first one of a stage |
+| `link` | A link inside the site leads to no page | Only listed |
+
+- **What stops a copy is in `blockers` as well,** so `approve` and `activate` refuse it. Nobody can wave it through: the page has to be corrected.
+- **What visitors have already never holds up a correction,** also a missing file. A missing address counts as old if any page of the release has it. So a fault of the page design doesn’t stop the next exhibition, and is one finding that names its first ten pages and says on how many it is.
+- **The first release of a stage has nothing before it,** so a missing file is listed as new and doesn’t stop it. Otherwise a design that Production already shows with a gap could never reach an empty Test, which Production may be waiting for.
+- **To hide a page from search engines on purpose,** its operator has to run `wiblet stage production no-search` first, publish it, and then run `search`. No one in Wiblet can.
+- **Only the site’s own addresses count,** exactly as the site answers them. `/Tides` and `/tides/` are not `/tides`. What follows `?` or `#`, other sites, `mailto:`, `data:` and Wiblet’s own `/-/` are left alone. A page of another stage is another site.
+- **It reads tags, not words.** Comments, scripts and text are skipped. [`findings.ts`](../../apps/server/src/releases/findings.ts) shares its reader with the one that looks for [pictures written into a page](#the-page-design), so there is one to get right. It is no full HTML parser, and draws nothing: a file in a style sheet’s `@import`, or in markup that a browser would repair in an unusual way, can be missed.
+
+With 300 exhibitions on both sides it took 62 ms the first time, PostgreSQL included, and 8 ms after that, because what a page says is remembered by the SHA-256 of its bytes. `findings.test.ts` has the cases without a database, and `release-findings.test.ts` goes through real stages.
+
 ### Entries that exhibitions link to
 
 An owner can make a collection, such as Artist, and link exhibitions to it. An artist is [an entry of its own](../persistence/README.md#a-sites-structure) with no page. To a copy it is a record like any other, **of which only the name counts.** No other field of an artist reaches a page, a copy or a review, whatever it holds.
