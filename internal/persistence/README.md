@@ -110,7 +110,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 - **It can only be shortened.** The database refuses to extend it, change who it names or delete it, because edits name the agent and this row says who stood behind them. To carry on, make a new one.
 - **An agent cannot lend or create drafts.** The database refuses an agent as a sponsor, and `create_own_draft` answers `NULL` for one, even with a row in `draft_creators`.
 
-**No credential is stored here.** The server must prove which agent is calling before it passes the ID on. How is not decided. Nor is who may lend: like grants, rows are added by the host with ordinary SQL, and nothing sets a longest duration.
+The host can add these rows with ordinary SQL, as above. Such an agent has no token, so it can't call the server. An owner does it with [a function that also stores the proof](#an-owner-lets-an-agent-in).
 
 `delegated_saves` records each answered save an agent tries, in the same transaction: when, the agent, site, draft, operation ID, base revision and outcome, which is `save_draft`'s reply. Refused ones are there too, and so is each retry. It never holds what was written. Join `delegations` for the sponsor and client. An unknown outcome that was rolled back leaves no record, and neither does input the gateway refuses before asking the database. Reads are not recorded. A person's saves are still recorded only as edits, and nothing prunes or limits the table.
 
@@ -121,6 +121,26 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 **Anything that asks who contributed must join `delegations`.** An edit names only the agent, and its sponsor counts as a contributor too when a release needs an independent reviewer. The server's login adds these rows, as it adds edits, so the record is only as trustworthy as the server.
 
 `save_draft` adds that record around `decide_save`. Never call `decide_save` directly.
+
+### An owner lets an agent in
+
+`site_owners` names who owns a site. The host adds the rows. Owning a site gives no access to any field.
+
+| Call | Gives |
+| --- | --- |
+| `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
+| `end_agent(site, person, agent)` | `ended`, also when repeated. `denied` unless that person is an owner or the agent's sponsor. An agent that isn't there is `denied` too |
+| `prove_agent(site, hash)` | The agent's ID and `live` or `ended`, or null |
+| `list_agents(site, person)` | Every agent on the site for an owner, otherwise the ones that person sponsors |
+| `count_unproven(site)` | Nothing. Adds one to this minute's count of calls that proved nothing |
+
+- **The owner who asks is the sponsor.** Lending someone else's access has no function. One call covers one draft, with `read` and `save` on each named field, and is stored whole or not at all.
+- **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
+- **The token has no end of its own.** It works while its delegation does. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
+- **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.
+- **Losing ownership** stops someone issuing. It does not end agents they sponsor, which are still held to what that person may do. They can still end them, and so can any owner.
+
+These functions run with their owner's rights, and `PUBLIC` can't call them. Give the server `EXECUTE` and none of the tables. Pass only a person the server's session proved.
 
 ### Taking access away
 
@@ -174,7 +194,7 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 
 Not built: uploads, image revisions and crops, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
 
-Not built: roles, teams, collection-wide grants, explicit restrictions, a way for a person to lend access themselves, and a record of who granted what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
 ## Storage contract
 
@@ -290,7 +310,7 @@ When changing this code, refuse an actor without a `save` grant before locking t
 - **Losing access while a save is on its way.** If that save names a field that has just been withheld, the whole save is `denied`, other fields too. The admin keeps the text and offers **Save again**, which sends only what may still be saved.
 - **Schema changes.** Nothing adds a new field to an existing draft, or checks field IDs, required values, or types other than links.
 - **Creating drafts through the gateway.** `draftGateway` cannot. Server code calls `create_own_draft`, as the [local server](../../apps/server/README.md#exhibitions) does. Rights for a whole team or collection are not decided.
-- **Roles, teams, restrictions, lending by people themselves, and an audit record of people's actions**, as listed under the grants.
+- **Roles, teams, restrictions, lending by people who aren't owners, and an audit record of people's actions**, as listed under the grants.
 - **Database roles.** Anyone who can run SQL here can call `save_edit` or `read_draft` and skip the grants. The [local server](../../apps/server/README.md#how-access-is-decided) uses a login that cannot create drafts, change grants or rewrite edits, but it can still read a whole draft. Limiting it to `load_draft` and `save_draft` needs those functions to run with their owner's rights, which is not built.
 - **Very precise numbers.** JavaScript rounds a stored number such as `12345678901234567890`. The gateway cannot write one, but an import could. An editor would then save the rounded value without touching the field, or be denied if they may only read it. An import must refuse numbers a JavaScript number cannot hold, or store them as text.
 - **Request size.** The gateway sets no limit. Each server must, because PostgreSQL refuses very large bodies with an error the client would repeat. The local server answers `invalid` above 200 kB.

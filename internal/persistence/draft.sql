@@ -546,6 +546,112 @@ BEGIN
   RETURN %1$I.save_draft(place, label, who, attempt, base, coalesce(sent, '{}') || jsonb_build_object(field, value));
 END;
 $fn$;
+
+-- Who owns a site. An owner may let agents in. It gives no access to any field.
+CREATE TABLE IF NOT EXISTS %1$I.site_owners (
+  site text NOT NULL CHECK (site <> ''),
+  actor text NOT NULL CHECK (actor <> ''),
+  PRIMARY KEY (site, actor)
+);
+-- What proves an agent: the SHA-256 of a random token the server showed once. It ends with its delegation.
+CREATE TABLE IF NOT EXISTS %1$I.agent_tokens (
+  actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
+  hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$')
+);
+CREATE TABLE IF NOT EXISTS %1$I.delegation_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL REFERENCES %1$I.delegations(actor),
+  who text NOT NULL,
+  what text NOT NULL CHECK (what IN ('issued', 'ended'))
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_agent_records() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'an agent''s token and its record cannot change'; -- end the delegation instead
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_agent_records BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_tokens
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_agent_records();
+CREATE OR REPLACE TRIGGER keep_agent_records BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.delegation_events
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_agent_records();
+-- Calls that proved nothing, by the minute, so that guessing can't fill the disk. It says nothing of who.
+CREATE TABLE IF NOT EXISTS %1$I.unproven_agents (
+  site text NOT NULL,
+  minute timestamptz NOT NULL,
+  tries bigint NOT NULL,
+  PRIMARY KEY (site, minute)
+);
+
+-- These run with their owner's rights, so the server's login can ask but can't read a hash or write a
+-- grant. The caller must pass its own site and the actor its session proved.
+
+-- Lets in one agent for one draft, sponsored by the owner who asks. Gives its ID, 'denied' or 'invalid'.
+CREATE OR REPLACE FUNCTION %1$I.issue_agent(place text, who text, named text, label text, fields jsonb, links jsonb, hours int, proof text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  wanted text[] := ARRAY(SELECT DISTINCT jsonb_array_elements_text(fields));
+  pick record;
+  agent text;
+BEGIN
+  -- Holding the row makes taking ownership away wait for us, and us for it.
+  PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
+  IF NOT FOUND OR EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who) THEN RETURN 'denied'; END IF;
+  -- The owner's limit is 30 days.
+  IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 OR cardinality(wanted) = 0 OR coalesce(named, '') = ''
+     OR coalesce(proof, '') !~ '^[0-9a-f]{64}$' THEN RETURN 'invalid'; END IF;
+  -- Only what the owner may do now. One answer for hidden and absent.
+  IF NOT wanted <@ %1$I.granted_fields(place, label, who, 'read') OR NOT wanted <@ %1$I.granted_fields(place, label, who, 'save') THEN RETURN 'denied'; END IF;
+  FOR pick IN SELECT l.kind, t.id FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
+      LEFT JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key AND f.key = ANY (wanted) ORDER BY 1, 2 LOOP
+    IF pick.kind IS NULL OR NOT %1$I.hold_link(place, pick.kind, pick.id, who) THEN RETURN 'denied'; END IF;
+  END LOOP;
+
+  INSERT INTO %1$I.delegations (site, sponsor, client, expires_at)
+    VALUES (place, who, named, clock_timestamp() + make_interval(hours => hours)) RETURNING actor INTO agent;
+  INSERT INTO %1$I.agent_tokens (actor, hash) VALUES (agent, proof);
+  INSERT INTO %1$I.draft_grants (site, name, actor, action, field)
+    SELECT place, label, agent, a, f FROM unnest('{read,save}'::text[]) a, unnest(wanted) f;
+  INSERT INTO %1$I.link_grants (site, kind, id, actor)
+    SELECT DISTINCT place, l.kind, t.id, agent FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
+      JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key;
+  INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'issued');
+  RETURN agent;
+END;
+$fn$;
+
+-- Ends an agent for its delegator or an owner of its site. Waits for a save of its own already under way.
+CREATE OR REPLACE FUNCTION %1$I.end_agent(place text, who text, agent text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF NOT EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = agent AND d.site = place AND (d.sponsor = who
+      OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who))) THEN RETURN 'denied'; END IF;
+  UPDATE %1$I.delegations d SET expires_at = clock_timestamp() WHERE d.actor = agent AND d.expires_at > clock_timestamp();
+  IF FOUND THEN INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'ended'); END IF;
+  RETURN 'ended';
+END;
+$fn$;
+
+-- Whose token this is, and whether its time is up. Null: nobody's here. It allows nothing by itself.
+CREATE OR REPLACE FUNCTION %1$I.prove_agent(place text, proof text)
+RETURNS text LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT d.actor || CASE WHEN d.expires_at > clock_timestamp() THEN ' live' ELSE ' ended' END
+  FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+$fn$;
+CREATE OR REPLACE FUNCTION %1$I.count_unproven(place text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  INSERT INTO %1$I.unproven_agents AS u VALUES (place, date_trunc('minute', clock_timestamp()), 1)
+    ON CONFLICT (site, minute) DO UPDATE SET tries = u.tries + 1;
+$fn$;
+-- Every agent on the site for an owner, otherwise the ones this person lent access to.
+CREATE OR REPLACE FUNCTION %1$I.list_agents(place text, who text)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce(json_agg(json_build_object('id', d.actor, 'client', d.client, 'yours', d.sponsor = who,
+      'expiresAt', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'ended', d.expires_at <= clock_timestamp())
+    ORDER BY d.created_at DESC, d.actor), '[]')
+  FROM %1$I.delegations d WHERE d.site = place AND (d.sponsor = who
+    OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who));
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.issue_agent, %1$I.end_agent, %1$I.prove_agent, %1$I.count_unproven, %1$I.list_agents FROM PUBLIC;
 $sql$, home);
 END;
 $setup$;

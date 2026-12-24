@@ -1,0 +1,115 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import type { Pool } from 'pg';
+import { adminPool, draftsPool, setUp } from '../src/database.ts';
+import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
+import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
+
+// What the server's limited login can make the database do for agents. The people here are only names.
+const dir = fileURLToPath(new URL('../../../.wiblet-local/test/', import.meta.url));
+const state = await localState(dir);
+const database = { ...state.database, database: `issue_${Date.now()}` };
+let admin: Pool, pool: Pool;
+before(async () => {
+  startDatabase(state);
+  const root = adminPool(state.database);
+  await root.query(`CREATE DATABASE ${database.database}`); await root.end();
+  await setUp(database, state.secret);
+  await addFixture(database, state.secret, fixtureLogin(dir));
+  admin = adminPool(database); pool = draftsPool(database);
+  await admin.query("INSERT INTO site_owners VALUES ($1, 'own'), ($1, 'own2'), ('elsewhere', 'far')", [SITE]);
+  await grant('own', ['title', 'summary', 'artist']); await grant('ed', ['title', 'summary', 'artist']);
+  await admin.query("INSERT INTO link_grants VALUES ($1, 'artist', 'alex-lee', 'own')", [SITE]);
+});
+after(async () => { await pool?.end(); await admin?.end(); compose(state, 'stop', 'db'); });
+
+const grant = (actor: string, fields: string[], actions = ['read', 'save']) =>
+  admin.query('INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest($4::text[]) action, unnest($5::text[]) field', [SITE, DRAFT, actor, actions, fields]);
+const hash = () => createHash('sha256').update(randomBytes(32)).digest('hex');
+const one = async (sql: string, values: unknown[], db = pool) => (await db.query({ text: sql, values, rowMode: 'array' })).rows[0]?.[0] as string | null;
+const issue = (who: string, { site = SITE, draft = DRAFT, fields = ['title'], links = {}, hours = 24, proof = hash() }: { site?: string; draft?: string; fields?: string[]; links?: object; hours?: number; proof?: string } = {}) =>
+  one('SELECT issue_agent($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::int, $8)', [site, who, 'Example agent', draft, JSON.stringify(fields), JSON.stringify(links), hours, proof]);
+const end = (who: string, agent: string, site = SITE) => one('SELECT end_agent($1, $2, $3)', [site, who, agent]);
+const proven = (proof: string, site = SITE) => one('SELECT prove_agent($1, $2)', [site, proof]);
+const count = async (table: string) => Number(await one(`SELECT count(*) FROM ${table}`, [], admin));
+const uuid = /^[0-9a-f-]{36}$/;
+
+test('only an owner of that site issues, and all of it is stored or none', async () => {
+  const before = [await count('delegations'), await count('agent_tokens'), await count('draft_grants'), await count('delegation_events')];
+  // Editing everything is not owning, and owning another site is not owning this one.
+  for (const who of ['ed', 'far', 'nobody']) assert.equal(await issue(who), 'denied', who);
+  // An owner lends only what they may do themselves now. Hidden and absent get one answer.
+  await grant('own', ['opens'], ['read']);
+  for (const wrong of [{ fields: ['closes'] }, { fields: ['title', 'nothing'] }, { fields: ['opens'] }, { draft: 'nowhere' }, { fields: ['title', 'artist'], links: { artist: ['sam-ray'] } },
+    { fields: ['artist'], links: { artist: ['nowhere'] } }, { fields: ['title'], links: { artist: ['alex-lee'] } }, { fields: ['title'], links: { title: ['alex-lee'] } }]) assert.equal(await issue('own', wrong), 'denied', JSON.stringify(wrong));
+  for (const wrong of [{ hours: 0 }, { hours: 721 }, { hours: -1 }, { fields: [] }, { proof: 'short' }]) assert.equal(await issue('own', wrong), 'invalid', JSON.stringify(wrong));
+  assert.deepEqual([await count('delegations'), await count('agent_tokens'), await count('draft_grants') - 1, await count('delegation_events')], before);
+
+  const proof = hash(), agent = await issue('own', { fields: ['title', 'artist'], links: { artist: ['alex-lee'] }, proof });
+  assert.match(agent!, uuid);
+  assert.equal(await proven(proof), `${agent} live`);
+  assert.deepEqual((await admin.query('SELECT action, field FROM draft_grants WHERE actor = $1 ORDER BY 1, 2', [agent])).rows.map(r => `${r.action} ${r.field}`), ['read artist', 'read title', 'save artist', 'save title']);
+  assert.deepEqual((await admin.query('SELECT sponsor, extract(epoch FROM expires_at - created_at)::int AS lasts FROM delegations WHERE actor = $1', [agent])).rows, [{ sponsor: 'own', lasts: 24 * 3600 }]);
+  // An agent can't own a site, even if someone writes it down.
+  await admin.query('INSERT INTO site_owners VALUES ($1, $2)', [SITE, agent]);
+  assert.equal(await issue(agent!), 'denied');
+  await assert.rejects(issue('own', { proof }), { code: '23505' });
+});
+
+test('an owner or the delegator ends an agent, at once and for good', async () => {
+  const proof = hash(), agent = (await issue('own', { proof }))!;
+  // Someone who may not end it can't tell it from one that isn't there.
+  for (const who of ['ed', 'far', 'nobody', agent]) assert.equal(await end(who, agent), 'denied', who);
+  assert.equal(await end('own', 'nothing'), 'denied');
+  assert.equal(await end('far', agent, 'elsewhere'), 'denied');
+  assert.equal(await proven(proof), `${agent} live`);
+  assert.equal(await end('own2', agent), 'ended');
+  assert.equal(await proven(proof), `${agent} ended`);
+  assert.equal(await end('own', agent), 'ended'); // Asked again after a lost reply.
+  assert.deepEqual((await admin.query('SELECT who, what FROM delegation_events WHERE actor = $1 ORDER BY id', [agent])).rows, [{ who: 'own', what: 'issued' }, { who: 'own2', what: 'ended' }]);
+  // The delegator can still end it after losing the site.
+  const second = hash(), later = (await issue('own2', { proof: second, fields: ['title'] }));
+  assert.equal(later, 'denied', 'owning a site grants no field on it');
+  await grant('own2', ['title']);
+  const mine = (await issue('own2', { proof: second }))!;
+  await admin.query("DELETE FROM site_owners WHERE actor = 'own2'");
+  assert.equal(await issue('own2'), 'denied');
+  assert.equal(await end('own2', mine), 'ended');
+});
+
+test('proof is one exact hash on one site, and time ends it', async () => {
+  const proof = hash(), agent = (await issue('own', { proof, hours: 720 }))!;
+  for (const wrong of [hash(), proof.toUpperCase(), proof.slice(0, -1), '', agent]) assert.equal(await proven(wrong), null, wrong);
+  assert.equal(await proven(proof, 'elsewhere'), null);
+  await admin.query("UPDATE delegations SET expires_at = clock_timestamp() + interval '300 milliseconds' WHERE actor = $1", [agent]);
+  assert.equal(await proven(proof), `${agent} live`);
+  await delay(350);
+  assert.equal(await proven(proof), `${agent} ended`);
+});
+
+test('unknown proofs are counted by the minute, not one row each', async () => {
+  for (let n = 0; n < 5; n++) await one('SELECT count_unproven($1)', [SITE]);
+  const { rows } = await admin.query('SELECT site, tries FROM unproven_agents');
+  assert.ok(rows.length <= 2); assert.equal(rows.reduce((n, r) => n + Number(r.tries), 0), 5);
+});
+
+test('the list shows an owner every agent on the site, others only what they lent, and nobody a hash', async () => {
+  const proof = hash(), agent = (await issue('own', { proof }))!;
+  const seen = async (who: string, site = SITE) => JSON.parse((await one('SELECT list_agents($1, $2)', [site, who]))!) as any[];
+  const mine = (await seen('own')).find(a => a.id === agent);
+  assert.deepEqual(Object.keys(mine).sort(), ['client', 'ended', 'expiresAt', 'id', 'yours']);
+  assert.deepEqual([mine.client, mine.ended, mine.yours], ['Example agent', false, true]);
+  assert.ok((await seen('own2')).every(a => a.yours), 'no longer an owner');
+  assert.deepEqual([await seen('ed'), await seen('own', 'elsewhere'), await seen('far', 'elsewhere')], [[], [], []]);
+  assert.ok(!JSON.stringify(await seen('own')).includes(proof));
+});
+
+test('the server’s login reaches none of this except through those questions', async () => {
+  for (const sql of ['SELECT * FROM site_owners', "INSERT INTO site_owners VALUES ('a','b')", 'SELECT * FROM agent_tokens', "INSERT INTO agent_tokens VALUES ('a','b')", 'DELETE FROM agent_tokens', 'SELECT * FROM delegation_events', 'DELETE FROM delegation_events', 'SELECT * FROM unproven_agents', 'UPDATE unproven_agents SET tries = 0']) {
+    await assert.rejects(pool.query(sql), { code: '42501' }, sql);
+  }
+  for (const sql of ['UPDATE agent_tokens SET hash = repeat($$a$$, 64)', 'DELETE FROM agent_tokens', 'TRUNCATE agent_tokens', 'UPDATE delegation_events SET who = $$x$$', 'DELETE FROM delegation_events']) await assert.rejects(admin.query(sql), /cannot change/, sql);
+});
