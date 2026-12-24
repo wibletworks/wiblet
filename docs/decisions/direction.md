@@ -29,6 +29,23 @@ The owner approved one design direction for the whole admin and asked for the ex
 
 [How the admin looks and behaves](../../apps/admin/ui-guide.md) holds the rules.
 
+## Bridge loss and operating contract · 25/12/2026
+
+The owner confirmed one decision. The rest of the Bridge’s operating contract stays a proposal until it has evidence. None of it is built, and no gate changes.
+
+**Decided.** The management server is an additional backup destination for the Bridge’s data, so losing the Bridge need not mean losing enquiries. It is not a live mirror and it does not replace an independent backup. A management server on the same host as the Bridge is not an independent copy, and the admin must say so.
+
+**Still proposals.** Each needs the evidence in [decision 008](README.md) before it is accepted.
+
+| Topic | Where it is written | What is open |
+| --- | --- | --- |
+| How the Bridge is placed: one server, a separate server, separate storage | “Operating contract” in [07](../architecture/07-bridge.md) and [22](../architecture/22-installation.md) | Which profile ships first |
+| Archiving the Bridge’s database continuously (WAL) or taking periodic copies | “When the Bridge is lost” in [31](../architecture/31-recovery.md) | Loss window, size and restore time, measured |
+| How long Bridge copies are kept, and how much the management server holds | [31](../architecture/31-recovery.md) | Defaults per data class, and the owner’s confirmation |
+| High availability for the Bridge | “Outages” in [07](../architecture/07-bridge.md) | Whether it is needed, and one writer per stage |
+| Where member records live when a runtime runs without management | “Website membership” in [07](../architecture/07-bridge.md) | Management as the only authority, or a replicated copy |
+| Stage secret references, pairing, key rotation and the scoped management API | “Operating contract” in [07](../architecture/07-bridge.md) | The whole mechanism |
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.
