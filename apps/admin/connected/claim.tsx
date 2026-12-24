@@ -8,7 +8,7 @@ const wrong = {
   name: 'Type your name on one line, up to 100 characters.',
   email: 'That email address wasn’t accepted. Check it.',
   password: 'Use 16 to 128 characters for the password.',
-  unknown: 'The server didn’t give a clear answer, so this may be claimed already. Try again. If it was, you’ll be asked to sign in.',
+  unknown: 'No clear answer came back. Try again: if it is yours already, you’ll be asked to sign in.',
 };
 
 /** Before an installation has an owner. `command` prints the code on the computer it runs on, and `installation` is what it says the code is for. */

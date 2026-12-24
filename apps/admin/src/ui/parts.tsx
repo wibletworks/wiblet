@@ -142,7 +142,7 @@ export function Dialog({ title, detail, onClose, busy, children }: { title: stri
 
 export interface MoreItem { label: string; onSelect(): void; disabled?: boolean; /** For what takes something away. */ stop?: boolean }
 /** The rest of what can be done with one thing. `label` names that thing, as in “More for Visit”. */
-export function More({ label, items, text, about }: { label: string; items: MoreItem[]; /** A quiet line or two above them, read out with them, such as who changed this last. */ about?: React.ReactNode; /** Words on the button, in place of the three dots. */ text?: string }) {
+export function More({ label, items, text, word, about }: { label: string; items: MoreItem[]; /** A quiet line or two above them, read out with them, such as who changed this last. */ about?: React.ReactNode; /** Words on the button, in place of the three dots. */ text?: string; /** For a button in a sentence. */ word?: boolean }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), id = useId();
   const all = () => [...box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -159,7 +159,7 @@ export function More({ label, items, text, about }: { label: string; items: More
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: now.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); now[(to + now.length) % now.length]?.focus(); }
   };
-  return <span className="wb-more"><button ref={button} type="button" className={text ? 'wb-button' : 'wb-square'} data-quiet={text ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
+  return <span className="wb-more"><button ref={button} type="button" className={word ? 'wb-link' : text ? 'wb-button' : 'wb-square'} data-quiet={text && !word ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
     {open && <div ref={box} id={id} popover="manual" className="wb-pop" role="group" aria-label={label} aria-describedby={about ? `${id}-about` : undefined} onKeyDown={keys} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false); }}>
-      {about && <p id={`${id}-about`}>{about}</p>}{items.map(i => <button key={i.label} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
+      {about && <p id={`${id}-about`}>{about}</p>}{items.map((i, n) => <button key={`${n} ${i.label}`} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
 }

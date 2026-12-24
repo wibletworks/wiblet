@@ -484,6 +484,26 @@ test('leaving the list while creating can’t start a second one', async () => {
   await context.close();
 });
 
+test('a refusal that comes after the window was closed is still said, and a list says who may add to it only once it knows', async () => {
+  const { page, context } = await arriveAtList();
+  let release = () => {}; createHeld = new Promise(r => { release = r; }); createSays = 403;
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water');
+  await page.getByRole('button', { name: 'Create exhibition' }).click(); await page.keyboard.press('Escape'); release();
+  await page.locator('.wb-notice').getByText('You don’t have permission to create an exhibition.').waitFor();
+  listSays = 503; await page.reload(); await page.getByText('Can’t read the list of exhibitions.').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'New exhibition' }).count(), 0);
+  await context.close();
+});
+
+test('two with one title are told apart in the list', async () => {
+  const { page, go, context } = await arriveAtList();
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Tides'); await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await go('All exhibitions');
+  const names = page.locator('.wb-entries li'); await names.nth(2).waitFor();
+  assert.deepEqual((await names.allInnerTexts()).map(t => t.split(/\s+/).filter(Boolean)), [['Tides', 'e-1'], ['Banks'], ['Tides', 'e-3']]);
+  await context.close();
+});
+
 const [lines, red, river] = assets as [Choice, Choice, Choice];
 const alex: Choice = { value: 'alex-lee', label: 'Alex Lee' }, sam: Choice = { value: 'sam-ray', label: 'Sam Ray' }, noor: Choice = { value: 'noor-vale', label: 'Noor Vale' };
 /** As above, with lists. Tides may use two images and two artists, Banks one of each. */

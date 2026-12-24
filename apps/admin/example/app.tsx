@@ -4,7 +4,7 @@ import '../src/ui/admin.css';
 import './example.css';
 import {
   DraftLine, DraftSession, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, Shell,
-  type Change, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served,
+  type Change, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served, PageHead, Row, Rows,
 } from '../src/index.ts';
 import { schema, served as servedRecords } from './fixture.ts';
 import { pages, renderSite, type Records } from './site.ts';
@@ -50,7 +50,7 @@ function App() {
   if (screen === 'review' && known) return <Reviewing key={id + field} id={id} field={field} />;
   if (screen === 'releases' && id) return <Releasing key={id} id={id} />;
   return <Frame current="exhibitions" status={<span>Synthetic example. Choose an exhibition.</span>}>
-    <div className="wb-list"><h1>Exhibitions</h1><ul>{Object.entries(servedRecords).map(([k, r]) => <li key={k}><a href={`#/exhibitions/${k}`}>{String(r.title)}<span>/exhibitions/{k}</span></a></li>)}</ul></div>
+    <PageHead title="Exhibitions" /><div className="wb-body"><Rows>{Object.entries(servedRecords).map(([k, r]) => <Row key={k} title={String(r.title)} detail={`/exhibitions/${k}`} href={`#/exhibitions/${k}`} />)}</Rows></div>
   </Frame>;
 }
 

@@ -34,7 +34,9 @@ export function ListScreen({ title, things, reading, failed, onRead, action, emp
 
 interface EntryListProps {
   /** What one is called, and several. */
-  kind: { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema };
+  kind: { id: string | null; label: string; plural: string; schema: RecordSchema };
+  /** Undefined while that isn’t known, or where there is no list to add to. */
+  mayAdd: boolean | undefined;
   entries: Listed[] | undefined; unread: boolean; onRead(): void;
   link: Pick<Connection, 'create'>;
   busy: string; onBusy(title: string): void;
@@ -43,7 +45,7 @@ interface EntryListProps {
 }
 
 /** The entries of one collection. `busy` and `unclear` are kept by the host, because they outlast this screen. */
-export function EntryList({ kind, entries, unread, onRead, link, busy, onBusy, unclear, onUnclear, onCreated }: EntryListProps) {
+export function EntryList({ kind, mayAdd, entries, unread, onRead, link, busy, onBusy, unclear, onUnclear, onCreated }: EntryListProps) {
   /** What its first field is called, such as Title or Name. */
   const name = kind.schema.fields.find(f => f.id === kind.schema.titleField)?.label ?? 'Title', called = lower(name), one = lower(kind.label), many = lower(kind.plural);
   const [asking, setAsking] = useState(false), [problem, setProblem] = useState(''), [refused, setRefused] = useState('');
@@ -61,10 +63,11 @@ export function EntryList({ kind, entries, unread, onRead, link, busy, onBusy, u
     // Being denied a repeat says nothing about the first try.
     const open = said.status === 'unknown' || (said.status === 'denied' && before !== undefined);
     onUnclear(was => { const now = new Map(was); if (open) now.set(title, operationId); else now.delete(title); return now; });
-    if (!here.current || (inWindow && mine !== visit.current)) return onRead(); // They have moved on, so don’t take them anywhere.
-    if (said.status === 'created') return onCreated(said.entry);
-    if (said.status === 'unknown') { if (inWindow) shut(); return onRead(); }
-    (inWindow ? setProblem : setRefused)(said.status === 'refused' ? `That ${called} wasn’t accepted. Change it and try again.` : `You don’t have permission to create ${a(kind.label)}.`);
+    const waiting = inWindow && mine === visit.current;
+    if (!here.current) return onRead(); // They have moved on, so don’t take them anywhere. Nor if they closed the window.
+    if (said.status === 'created') return waiting || !inWindow ? onCreated(said.entry) : onRead();
+    if (said.status === 'unknown') { if (waiting) shut(); return onRead(); }
+    (waiting ? setProblem : setRefused)(said.status === 'refused' ? `That ${called} wasn’t accepted. Change it and try again.` : `You don’t have permission to create ${a(kind.label)}.`);
   };
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -72,11 +75,11 @@ export function EntryList({ kind, entries, unread, onRead, link, busy, onBusy, u
     if (title) void create(title, true); else if (!busy) setProblem(`Give it a ${called} first. You can change it later.`);
   };
   return <><ListScreen title={kind.plural} things={entries} reading="Reading the list…" failed={unread ? `Can’t read the list of ${many}` : undefined} onRead={onRead}
-    action={kind.mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>}
-    empty={{ title: `There are no ${many} yet.`, detail: kind.mayAdd ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.` }}
+    action={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>}
+    empty={{ title: `There are no ${many} yet.`, detail: mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.` }}
     notices={<>{refused && <Notice>{refused}</Notice>}{[...unclear.keys()].reverse().map(title => <Notice key={title} actions={<button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title, false)}><Words of={['Try again', 'Trying again…']} show={busy === title ? 1 : 0} /></button>}>
       The server didn’t give a clear answer, so “{title}” may or may not have been created. Trying again can’t make a second one.</Notice>)}</>}>
-    {!!entries?.length && !kind.mayAdd && <p className="wb-after">You can’t add {a(kind.label)}. Ask a site administrator if you need to.</p>}</ListScreen>
+    {!!entries?.length && mayAdd === false && <p className="wb-after">You can’t add {a(kind.label)}. Ask a site administrator if you need to.</p>}</ListScreen>
     {asking && <Dialog title={`New ${one}`} onClose={shut}><form className="wb-create" onSubmit={submit}>
       <label>{name} of the new {one}<input name="title" autoComplete="off" autoFocus aria-describedby="wb-new-said" aria-invalid={problem ? true : undefined} /></label>
       <Said id="wb-new-said">{problem}</Said>

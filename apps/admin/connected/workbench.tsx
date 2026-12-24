@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Notices, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Notices, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { ReleaseArea, releaseRoute, servedPreview, useChanged, usePlace, useServed } from './release-area.tsx';
@@ -128,7 +128,7 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
     setBusy(false);
     setProblem(said === 'refused' ? 'That email and password don’t match an account.'
       : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
-        : person === null ? 'You signed in, but this browser didn’t keep it. Allow cookies for this address, then try again.'
+        : person === null ? 'This browser didn’t keep your sign-in. Allow cookies for this address, then try again.'
           : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
   };
   return <Door title="Sign in to Wiblet" foot={what}>
@@ -286,7 +286,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
-      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <EntryList key={kind.id} kind={kind} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
+      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
           asked.current++; // A list asked for before this may not have it.
@@ -314,8 +314,8 @@ function Uses({ link, entry, one, addressOf }: { link: Connection; entry: string
   }, [link, entry]);
   // Its line is there from the start, so that the answer pushes nothing.
   const places = [...new Map((uses ?? []).map(u => [u.id, u])).values()], called = (u: Use) => u.title || 'one without a title', more = places.slice(3);
-  return <section className="wb-uses" aria-label={`Where this ${one} is used`}><p>{!uses ? '\u00a0' : places.length ? <>Used in {places.slice(0, 3).map((u, n) => <Fragment key={u.id}>{n > 0 && ', '}<a href={addressOf(u)}>{called(u)}</a></Fragment>)}{more.length > 0 && <> and <More label={`where this ${one} is used`} text={`${more.length} more`} items={more.map(u => ({ label: called(u), onSelect: () => { location.hash = addressOf(u); } }))} /></>}. A change here shows in each draft. Visitors see it once a release includes it.</>
-    : 'Nothing you can see uses this yet.'}</p></section>;
+  return <section className="wb-uses" aria-label={uses ? `Where this ${one} is used` : undefined}>{uses && <div>{places.length ? <>Used in {places.slice(0, 3).map((u, n) => <Fragment key={u.id}>{n > 0 && ', '}<a href={addressOf(u)}>{called(u)}</a></Fragment>)}{more.length > 0 && <> and <More label={`where this ${one} is used`} text={`${more.length} more`} word items={more.map(u => ({ label: called(u), onSelect: () => { location.hash = addressOf(u); } }))} /></>}</>
+    : 'Nothing you can see uses this yet.'}</div>}<Caution id="wb-uses-help" about={`changing this ${one}`} tone="help">{places.length > 0 && 'A change here shows in each draft. Visitors see it once a release includes it.'}</Caution></section>;
 }
 
 /** Shown while unsaved work holds a switch back. If saving finishes, the switch happens by itself. */
