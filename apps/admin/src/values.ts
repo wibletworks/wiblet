@@ -2,13 +2,23 @@ import type { Field, Json } from './contracts.ts';
 import { namedBy, type ChoiceList } from './choice-lists.ts';
 import { formatDate } from './dates.ts';
 
+/** How one use frames its picture: the point to look at, in percent across and down, and how much larger to draw it. */
+export type Crop = { x: number; y: number; zoom: number };
+/** Null when nothing was chosen, or when it isn’t framing we can show. */
+export function cropOf(value: Json | undefined): Crop | null {
+  const { x, y, zoom } = (value ?? {}) as { [part: string]: Json };
+  const within = (n: Json | undefined, least: number, most: number): n is number => Number.isInteger(n) && Number(n) >= least && Number(n) <= most;
+  return within(x, 0, 100) && within(y, 0, 100) && within(zoom, 100, 400) ? { x, y, zoom } : null;
+}
+
 export function showValue(field: Field, value: Json | undefined): string {
   if (value === undefined || value === null || value === '') return 'Empty';
   if (field.type === 'date') return formatDate(String(value));
   if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice we can’t show';
   if (field.type === 'image') {
-    const v = value as { asset?: string; alt?: string };
-    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}`;
+    const v = value as { asset?: string; alt?: string; crop?: Json }, crop = cropOf(v.crop);
+    const framed = crop ? `, framed ${crop.x}% across and ${crop.y}% down at ${crop.zoom}% zoom` : v.crop === undefined ? '' : ', framed in a way we can’t show';
+    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}${framed}`;
   }
   return String(value);
 }

@@ -77,7 +77,7 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 ## Wording a value
 
-[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. If a value gains a part, such as how a picture is framed, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture. It never changes the shared picture, and it must keep any part of the value it doesn’t know.
+[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture. It never changes the shared picture, and it must keep any part of the value it doesn’t know.
 
 ## Framing one use of a picture
 
