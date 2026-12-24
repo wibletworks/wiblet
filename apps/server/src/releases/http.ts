@@ -19,7 +19,7 @@ const intent = (v: Input) => only(v, 'operationId', 'candidateId', 'digest', 'de
 /** Each address, the only shape it takes, and what it asks. A field nobody expects is refused, so a request can’t name a person or a right. */
 const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: any) => Promise<unknown>] } = {
   destinations: [v => only(v), p => p.destinations()],
-  compare: [v => only(v, 'recordId', 'destinationId') && id(v.recordId) && id(v.destinationId), (p, v) => p.compare(v)],
+  compare: [v => only(v, 'recordId', 'destinationId') && (v.recordId === undefined || id(v.recordId)) && id(v.destinationId), (p, v) => p.compare(v)],
   freeze: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'changes', 'note', 'design') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && list(v.changes, change) && text(v.note, 5000) && (v.design === undefined || id(v.design)), (p, v) => p.freeze(v)],
   restore: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'releaseId', 'part', 'removes', 'note') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && id(v.releaseId) && (v.part === 'all' || v.part === 'design') && list(v.removes, id) && text(v.note, 5000), (p, v) => p.restore(v)],
   candidate: [v => only(v, 'candidateId') && id(v.candidateId), (p, v) => p.candidate(v.candidateId)],

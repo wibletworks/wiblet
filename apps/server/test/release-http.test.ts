@@ -10,6 +10,7 @@ const freeze = { operationId: 'o', destinationId: 'test', expectedGeneration: 0,
 test('each address asks its one question with exactly what was sent', async () => {
   for (const [name, input, method, args] of [
     ['destinations', {}, 'destinations', []], ['approve', intent, 'approve', [intent]], ['activate', intent, 'activate', [intent]], ['freeze', freeze, 'freeze', [freeze]],
+    ['compare', { recordId: 'tides', destinationId: 'test' }, 'compare', [{ recordId: 'tides', destinationId: 'test' }]], ['compare', { destinationId: 'test' }, 'compare', [{ destinationId: 'test' }]],
     ['candidate', { candidateId: 'c-1' }, 'candidate', ['c-1']], ['page', { candidateId: 'c-1', side: 'after', path: '/' }, 'page', ['c-1', 'after', '/']], ['history', { destinationId: 'test' }, 'releases', ['test']],
   ] as const) {
     asked.length = 0;
@@ -24,6 +25,7 @@ test('anything else is refused before it reaches the releases', async () => {
     ['approve', { ...intent, actor: 'kit' }], ['approve', { ...intent, expectedGeneration: '0' }], ['approve', { ...intent, digest: undefined }], ['approve', null], ['approve', [intent]],
     ['freeze', { ...freeze, site: 'other' }], ['freeze', { ...freeze, changes: [{ recordId: 'tides', fieldId: 'opens' }] }], ['freeze', { ...freeze, changes: [{ ...freeze.changes[0], by: 'ana' }] }], ['freeze', { ...freeze, note: 'a\0b' }],
     ['freeze', { ...freeze, changes: [{ ...freeze.changes[0], value: { alt: '\0' } }] }],
+    ['compare', { recordId: null, destinationId: 'test' }], ['compare', { recordId: '', destinationId: 'test' }], ['compare', { recordId: 'tides' }], ['compare', { destinationId: 'test', all: true }],
     ['page', { candidateId: 'c-1', side: 'both', path: '/' }], ['candidate', {}], ['operation', { operationId: 'x'.repeat(201) }],
   ] as const) assert.equal(await askReleases(people, `/api/release/${name}`, input), 'invalid', `${name} ${JSON.stringify(input)}`);
   for (const path of ['/api/release/', '/api/release/toString', '/api/release/approve/', '/api/releases/approve', '/api/release/publish']) assert.equal(await askReleases(people, path, intent), null, path);

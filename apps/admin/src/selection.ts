@@ -24,12 +24,14 @@ export const missingNames = ({ comparison }: Given, picks: Picks): Difference[] 
   comparison.differences.filter(n => n.kind && n.live === null && !picks[keyOf(n)] && comparison.differences.some(d => picks[keyOf(d)]?.value === n.recordId));
 
 /**
- * What is ticked for someone who came to send one entry: their own work in it, and the names it needs that are theirs too.
- * Nothing a colleague had a part in, and nothing in another entry: they may not be finished, and this person may not have looked.
+ * What is ticked for someone who came to send one entry: their own work in it, and the names it needs that are theirs too. Nothing in
+ * another entry, because they came for this one. With null they came to all of their changes, so it is all of their own work, but
+ * nothing in the entries of `away`, where the draft may be older than what they wrote. A new name goes only with something that links to it.
+ * Nothing a colleague had a part in, either way: they may not be finished, and this person may not have looked.
  */
-export function ownWork(given: Given, recordId: string): Picks {
-  const mine = include(given, {}, given.comparison.differences.filter(d => d.recordId === recordId && d.mine));
-  return include(given, mine, missingNames(given, mine).filter(d => d.mine));
+export function ownWork(given: Given, recordId: string | null, away: string[] = []): Picks {
+  const mine = include(given, {}, given.comparison.differences.filter(d => d.mine && (recordId === null ? !away.includes(d.recordId) && !(d.kind && d.live === null) : d.recordId === recordId)));
+  return include(given, mine, missingNames(given, mine).filter(d => d.mine && !away.includes(d.recordId)));
 }
 
 /** What someone had chosen on a review when they left it. `saw` is the draft’s value then: a tick covers what the person saw. */
@@ -42,17 +44,21 @@ export function chosen({ differences }: Comparison, picks: Picks, outs: string[]
 /**
  * The same choices in a newer comparison. A tick comes back if its value hasn’t moved, if another value was chosen for it on purpose, or
  * if only this person has worked on it since: going back to correct something mustn’t take it out. Any other is in `untick`, to be looked at
- * again. `fresh` is what would be ticked for a first visit, for changes they hadn’t seen.
+ * again. In an entry of `away` only a value chosen on purpose stays, because the draft may be older than what they wrote. `fresh` is what would be ticked for a first visit, for changes they hadn’t seen.
  */
-export function recall(given: Given, was: Pick<Chosen, 'picks' | 'outs'>, fresh: Picks): { picks: Picks; untick: Difference[] } {
+export function recall(given: Given, was: Pick<Chosen, 'picks' | 'outs'>, fresh: Picks, away: string[] = []): { picks: Picks; untick: Difference[] } {
   const picks: Picks = {}, untick: Difference[] = [];
   for (const d of given.comparison.differences) {
     const key = keyOf(d), kept = was.picks[key];
     if (!kept) { if (fresh[key] && !was.outs.includes(key)) picks[key] = fresh[key]; continue; }
     const { saw, ...pick } = kept;
-    if (same(saw, d.draft) || !same(pick.value, saw)) picks[key] = pick;
+    if (!same(pick.value, saw)) picks[key] = pick;
+    else if (away.includes(d.recordId)) continue;
+    else if (same(saw, d.draft)) picks[key] = pick;
     else if (d.mine && ready(given, d)) picks[key] = { value: d.draft };
     else untick.push(d);
   }
+  // What a new name was there for may be gone. Alone it can’t go out.
+  for (const d of given.comparison.differences) if (d.kind && d.live === null && !Object.values(picks).some(p => p.value === d.recordId)) delete picks[keyOf(d)];
   return { picks, untick };
 }

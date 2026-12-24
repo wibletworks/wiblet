@@ -7,6 +7,8 @@ export interface Line {
   request(path: string, body: unknown): Promise<unknown>;
   /** A corner of this person’s store in this tab. */
   keep(name: string): RecoveryStore;
+  /** Entries with unsent work in this tab. */
+  keptIn(): string[];
 }
 export type Part = 'prepare' | 'approve' | 'publish';
 export interface Place extends Destination {
