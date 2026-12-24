@@ -8,7 +8,7 @@ About 45 minutes, with one person who looks after words or pictures for a living
 2. Create one exhibition called **Tidewater**. Choose the artist **Oona Blyth** and the cover **Stacked bowls**, and leave the rest empty.
 3. Run `docker compose exec wiblet wiblet add-colleague`. In another browser, sign in as Kit and open **Tidewater**. That one is yours.
 4. Leave Jo signed in, on **All exhibitions**, in a wide window. Have [the editing guide](../../../apps/admin/README.md#use-it) open in another tab for them.
-5. Practise a change by Kit. Wiblet answers only on its own computer, so you share a keyboard, and take turns. In Jo’s browser, open the developer tools and set the network to **Offline**. Jo makes a change. You make yours in Kit’s browser and wait for **Saved to draft**. Click back into Jo’s page, then set the network back. Jo’s page then sends its change and finds yours.
+5. Practise a change by Kit. Wiblet answers only on its own computer, so you share a keyboard, and take turns. In Jo’s browser, open the developer tools and set the network to **Offline**. Jo makes a change. You make yours in Kit’s browser and wait for **Saved to draft**. Set the network back and click back into Jo’s page. It finds yours within 30 seconds, because it waits longer between tries the longer it was offline. Where both changes are kept, **Saved to draft** can take up to 30 more.
 6. Ask if you may take notes, and record the screen if they agree. No real names in the notes, and keep recordings out of Git.
 
 ## Read this out
