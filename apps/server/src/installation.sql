@@ -122,15 +122,20 @@ BEGIN
   DELETE FROM installation.claim_code;
 END;
 $fn$;
+-- Whether someone is an owner here: whoever claimed it, and whoever owns its site.
+CREATE OR REPLACE FUNCTION installation.owned_by(who text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) OR EXISTS (SELECT FROM installation.sites s JOIN drafts.site_owners o ON o.site = s.id WHERE o.actor = who);
+$fn$;
 -- What is here. Everyone signed in needs the site's name and its code. Its fields are drafts.read_schema's to give, to each
--- person their own. Only the owner gets the counts and the plugins.
+-- person their own. Only an owner gets the counts and the plugins.
 CREATE OR REPLACE FUNCTION installation.inventory(who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT json_strip_nulls(json_build_object('owner', i.owner IS NOT DISTINCT FROM who,
-    'collections', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
+  SELECT json_strip_nulls(json_build_object('owner', installation.owned_by(who),
+    'collections', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
         'entries', (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = c.site AND e.collection = c.id)) ORDER BY c.owner, lower(n.definition ->> 'label'), c.id), '[]')
       FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id) END,
-    'plugins', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
+    'plugins', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
     || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
 $fn$;
@@ -143,10 +148,10 @@ CREATE OR REPLACE FUNCTION installation.site()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT id FROM installation.sites;
 $fn$;
--- Who signed in and out, for the owner. Null for anyone else.
+-- Who signed in and out, for an owner. Null for anyone else.
 CREATE OR REPLACE FUNCTION installation.read_sign_ins(who text, before bigint)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT CASE WHEN EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) THEN drafts.sign_in_page(before) END;
+  SELECT CASE WHEN installation.owned_by(who) THEN drafts.sign_in_page(before) END;
 $fn$;
 -- The site's own code. Asked for by its digest, so an open page never mixes two. An earlier version stays there for a page that is still open.
 CREATE OR REPLACE FUNCTION installation.template(sum text)
@@ -158,7 +163,7 @@ CREATE OR REPLACE FUNCTION installation.imported_schema(sum text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT schema FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
-REVOKE ALL ON FUNCTION installation.version, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+REVOKE ALL ON FUNCTION installation.version, installation.owned_by, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.version, installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

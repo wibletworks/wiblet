@@ -1,0 +1,62 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Pool } from 'pg';
+import { usable } from './agents.ts';
+import { PEOPLE_TURN, sessionHost } from './database.ts';
+import { addPerson, setPassword, signsIn, within, type Session } from './identity.ts';
+import { isName, isPassword, transaction } from './installation.ts';
+
+const hashed = (code: string) => createHash('sha256').update(code).digest('hex');
+/** What a link holds: 256 random bits. It is in one answer, then in the person’s own link, and nowhere else. */
+const CODE = /^[\w-]{43}$/;
+
+/** Who has access to an installation’s site, for a signed-in person. Whether they may see or change it is decided in people.sql. */
+export function peopleOf(pool: Pool, session: Session, site: string) {
+  const { actor } = session;
+  return {
+    /** Null for anyone but an owner. */
+    read: (): Promise<object | null> => sessionHost(pool, session).transact(async value => JSON.parse(await value('SELECT installation.read_people($1, $2)', [site, actor]) ?? 'null')),
+    /** What the owners did, newest first, or what came before one of them. */
+    events: (before: string | null): Promise<object | null> => sessionHost(pool, session).transact(async value =>
+      JSON.parse(await value("SELECT installation.read_access_events($1, $2, nullif($3, '')::bigint)", [site, actor, before ?? '']) ?? 'null')),
+    /** One change, once for each operation ID. Anything that isn’t one is refused there too, so that it is on record. */
+    async change(sent: unknown): Promise<object> {
+      const { operationId, change, ...more } = Object(sent) as { [name: string]: unknown };
+      let asked = !Object.keys(more).length && typeof change === 'object' && change && !Array.isArray(change) && Object.values(change).every(storable) ? change as { [part: string]: unknown } : {};
+      // What nobody could see, or sign in with, is nothing. The rest is checked there.
+      if ('name' in asked) asked = { ...asked, name: isName(asked.name) ? asked.name.trim() : '' };
+      if ('email' in asked) asked = { ...asked, email: typeof asked.email === 'string' && asked.email.length <= 200 && signsIn(asked.email.trim()) ? asked.email.trim().toLowerCase() : '' };
+      const code = randomBytes(32).toString('base64url');
+      return sessionHost(pool, session, PEOPLE_TURN).transact(async value => {
+        const { invitation, endsAt, ...said } = JSON.parse((await value('SELECT installation.change_people($1, $2, $3, $4::jsonb, $5)', [site, actor, usable(operationId) ?? '', JSON.stringify(asked), hashed(code)]))!);
+        return invitation ? { ...said, link: { code, endsAt } } : said;
+      });
+    },
+  };
+}
+const storable = (value: unknown): boolean => value === null || typeof value === 'boolean' || usable(value) !== null || Array.isArray(value) && value.length <= 10 && value.every(v => usable(v) !== null);
+
+/** What a link that works once is for, or null for one that doesn’t work. It asks nothing about who is asking, because having the link is the proof. */
+export async function readLink(accounts: Pool, given: unknown): Promise<object | null> {
+  const { code } = Object(given) as { code?: unknown };
+  if (typeof code !== 'string' || !CODE.test(code)) return null;
+  const said = (await accounts.query('SELECT installation.read_invitation($1) AS said', [hashed(code)])).rows[0].said;
+  if (!said) return null;
+  const { person, ...shown } = said;
+  return { ...shown, kind: person ? 'link' : 'invitation' };
+}
+/** Spends it: the account, its password, what it gives and the spent link are stored together or not at all. Then they sign in as usual. */
+export async function useLink(accounts: Pool, secret: string, given: unknown): Promise<'joined' | 'code' | 'password'> {
+  const { code, password } = Object(given) as { [key: string]: unknown };
+  if (!isPassword(password)) return 'password'; // Before the code, so that a slip here doesn’t spend it.
+  if (typeof code !== 'string' || !CODE.test(code)) return 'code';
+  const proof = hashed(code);
+  return transaction(accounts, async client => {
+    const held = (await client.query('SELECT installation.read_invitation($1, true) AS said', [proof])).rows[0].said as { person: string | null; name: string; email: string } | null;
+    if (!held) return 'code';
+    const one = within(client), known = held.person ?? (await client.query('SELECT id FROM "user" WHERE email = $1', [held.email])).rows[0]?.id as string | undefined;
+    // Someone who was here before is the same person, with what they wrote.
+    if (known) await setPassword(one, secret, known, password);
+    await client.query('SELECT installation.finish_invitation($1, $2)', [proof, known ?? await addPerson(one, secret, { name: held.name, email: held.email, password })]);
+    return 'joined';
+  });
+}

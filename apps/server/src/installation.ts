@@ -40,6 +40,7 @@ export function readInstallation<T extends Installation>(dir: string): T | null 
 export const keepInstallation = (dir: string, state: Installation, replace = false) => keepPrivate(stateFile(dir), JSON.stringify(state, null, 2) + '\n', replace);
 
 const installationSql = readFileSync(new URL('./installation.sql', import.meta.url), 'utf8');
+const peopleSql = readFileSync(new URL('./people.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat, also after stopping part-way. Refuses a database that belongs elsewhere before changing anything in it. */
 export async function establish(state: Installation): Promise<void> {
@@ -66,6 +67,7 @@ async function inTurn(admin: Pool, state: Installation): Promise<void> {
   await setUp(state.database, state.secret);
   await setUpPublishing(state.database);
   await admin.query(installationSql);
+  await admin.query(peopleSql);
   await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
   await admin.query('SELECT record_project(id, schema) FROM installation.sites'); // For a site imported before this was recorded.
 }
@@ -90,15 +92,19 @@ export async function newClaimCode(s: DatabaseSettings, which = 'This installati
 
 export const isClaimed = async (accounts: Pool): Promise<boolean> => (await accounts.query('SELECT installation.claimed() AS yes')).rows[0].yes === true;
 
+/** One line that can be seen, for a person’s name. */
+export const isName = (name: unknown): name is string => typeof name === 'string' && /^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u.test(name.trim()) && /[\p{L}\p{N}]/u.test(name);
+export const isPassword = (password: unknown): password is string => typeof password === 'string' && password.length >= 16 && password.length <= 128;
+
 export type Claimed = 'claimed' | 'closed' | 'code' | 'name' | 'email' | 'password';
 /** Makes the first person and names them the owner, or changes nothing. Someone else’s claim under way is waited for. */
 export async function claim(accounts: Pool, authSecret: string, given: unknown): Promise<Claimed> {
   const { code, name, email, password } = Object(given) as { [key: string]: unknown };
   if (await isClaimed(accounts)) return 'closed';
   // Before the code, so that a slip here doesn't cost a try.
-  if (typeof name !== 'string' || !/^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u.test(name.trim()) || !/[\p{L}\p{N}]/u.test(name)) return 'name';
+  if (!isName(name)) return 'name';
   if (typeof email !== 'string' || email.length > 200 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return 'email';
-  if (typeof password !== 'string' || password.length < 16 || password.length > 128) return 'password';
+  if (!isPassword(password)) return 'password';
   const proof = hashed(typeof code === 'string' ? code.slice(0, 100) : '');
   return transaction(accounts, async client => {
     const said = (await client.query('SELECT installation.try_claim($1) AS said', [proof])).rows[0].said;
@@ -110,7 +116,8 @@ export async function claim(accounts: Pool, authSecret: string, given: unknown):
     return 'claimed';
   });
 }
-async function transaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
+/** All of it or nothing, on one connection. */
+export async function transaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   let broken = true; // Closing the connection rolls back whatever was open.
   try {

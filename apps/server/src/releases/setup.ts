@@ -62,15 +62,18 @@ export async function setPolicy(s: DatabaseSettings, site: string, destination: 
 
 /**
  * Without a reviewer the site’s owner prepares, approves and publishes alone. With one, the owner prepares and the reviewer does the rest.
- * Everyone else’s rights at this destination end, and every approval that rested on one.
+ * Everyone else’s rights at this destination end, and every approval that rested on one. What an owner gave someone under People
+ * isn’t this command’s to end: they get what their job has here, also when the destination is newer than they are.
  */
 export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string): Promise<void> {
   const admin = adminPool(s);
   try {
     await setPolicy(s, site, destination, !!reviewer);
     // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.
-    await admin.query(`DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)`, [site, destination, owner, reviewer ?? owner]);
+    await admin.query(`DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)
+      AND actor NOT IN (SELECT t.actor FROM drafts.team($1) t WHERE t.actor <> $3)`, [site, destination, owner, reviewer ?? owner]);
     await allowReleasing(s, site, destination, owner, reviewer ? ['prepare'] : ['prepare', 'approve', 'publish']);
+    await admin.query('SELECT releases.give_acts($1, t.actor, t.jobs) FROM drafts.team($1) t WHERE t.actor <> ALL ($2::text[])', [site, [owner, reviewer ?? owner]]);
     if (!reviewer) return void await admin.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
     await allowReleasing(s, site, destination, reviewer, ['approve', 'publish']);
     // A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition.

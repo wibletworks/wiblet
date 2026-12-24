@@ -188,3 +188,18 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
   SELECT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
 $fn$;
 REVOKE ALL ON FUNCTION releases.owns FROM PUBLIC;
+
+-- What a job given under People lets someone do at each destination of the site. An editor sends copies for approval, and a
+-- reviewer approves and publishes them.
+CREATE OR REPLACE FUNCTION releases.give_acts(place text, person text, jobs text[])
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  acts text[] := CASE WHEN 'owner' = ANY (jobs) THEN '{prepare,approve,publish}'::text[] ELSE CASE WHEN 'editor' = ANY (jobs) THEN '{prepare}'::text[] ELSE '{}' END || CASE WHEN 'reviewer' = ANY (jobs) THEN '{approve,publish}'::text[] ELSE '{}' END END;
+BEGIN
+  -- Only what they shouldn't have. A right that ends takes its approvals with it, so one that stays isn't touched.
+  DELETE FROM releases.grants g WHERE g.site = place AND g.actor = person AND g.action <> ALL (acts);
+  INSERT INTO releases.grants (site, destination, actor, action) SELECT d.site, d.id, person, a FROM releases.destinations d, unnest(acts) a WHERE d.site = place
+    ON CONFLICT (site, destination, actor, action) DO UPDATE SET expires_at = NULL WHERE grants.expires_at IS NOT NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION releases.give_acts FROM PUBLIC;

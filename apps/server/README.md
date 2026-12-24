@@ -149,7 +149,7 @@ Only an installation answers these. The local example has no such address.
 | --- | --- |
 | `GET /api/setup` | `{claimed: true, installation}`, or `{claimed: false, command, installation}` with what the operator types to get a code. `installation` is the first eight characters of its ID, for [telling two apart](../../docs/setup.md#if-another-page-answers). Nothing is allowed because of it. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, `tool` is what the operator types before a command, and `contained` is there, and `true`, when it runs in Docker. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
+| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, `tool` is what the operator types before a command, and `contained` is there, and `true`, when it runs in Docker. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but an owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.
 
@@ -162,15 +162,60 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 `serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
 
+### Who has access
+
+Only an installation answers these. An owner uses them under [**People**](../../docs/user-guide.md#people) in the Workbench. The local example has no such address.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/people` | `{status: "ok", people, invitations}` for an owner, otherwise `{status: "denied"}` |
+| `GET /api/people/events` | `{status: "ok", more, events}`, what was done about people, newest first, in fifties. `?before=<the last id>` gives those before it. `denied` for anyone else |
+| `POST /api/people` with `{operationId, change}` | One change. Always `200`, as for a save |
+| `POST /api/join/read` with `{code}` | What a link is for: `{kind, name, email, jobs, by, site, endsAt}`. `kind` is `invitation`, or `link` for a new way in. `403` `code` for any that doesn’t work. No session needed |
+| `POST /api/join` with `{code, password}` | `201` with `{status: "joined"}`. Then sign in as usual. `403` `code`, or `422` `password`, which doesn’t spend it |
+
+```json
+{ "operationId": "…", "change": { "do": "invite", "name": "Bo Example", "email": "bo@example.test", "jobs": ["editor", "reviewer"] } }
+{ "status": "saved", "link": { "code": "…", "endsAt": "2026-12-31T10:15:00Z" } }
+```
+
+| `do` | With | Does |
+| --- | --- | --- |
+| `invite` | `name`, `email`, `jobs` | Makes a link that works once, for 7 days |
+| `take-back` | `invitation`, its ID | Ends an open one |
+| `change` | `person`, `jobs`, and `was`, the jobs the asker saw | Gives exactly what [those jobs open](../../internal/persistence/README.md#giving-people-a-job), and at each destination what they may do there |
+| `remove` | `person` | Ends all of it, with their sessions, their password, the agents they let in and the invitations they made |
+| `link` | `person` | Makes a new way in, for someone who lost their password. An earlier one stops |
+
+| `status` | Means |
+| --- | --- |
+| `saved` | Done, or done already by this same request |
+| `repeated` | This request made a link already. It can’t be shown again, so take it back and make another |
+| `stale` | It isn’t as the asker saw it. Read again |
+| `denied` | They aren’t an owner. With `why`: `self` for one’s own access, `first` for whoever claimed the installation. Neither can be changed here |
+| `invalid`, sometimes with `issues` | Correct the part named there |
+| `mismatch` | The operation ID was used for something else |
+
+- **`people` has everyone who can do anything on the site,** with `jobs`, `lastSignIn`, `agents` and `acts`, what they may do about releases. Someone who got their access from [a command](#run-it), or before this existed, has no `jobs`. `has` then counts what they can open. They get nothing new by themselves until an owner gives them a job.
+- **A link is `<address>/workbench/#/join/<code>`,** which the Workbench makes. What follows `#` is never sent to a server. The code has 256 random bits, is in that one answer and in the body of the two `join` requests, and is stored as its SHA-256.
+- **A link stops** when it is used, taken back or 7 days old, and when whoever made it no longer owns the site. Two people who use one at once make one account.
+- **The account, its access and the spent link are stored together** or not at all. Someone who had access before is the same person again, with their name on what they wrote.
+- **After no answer or a `503`,** repeat a change exactly. For a link, look in the list first.
+- **Every change is on record,** with who, what, when and about whom. Every refusal is in `refused_saves`, as for the [structure](../../internal/persistence/README.md#changing-the-structure). Neither has a code or a password.
+- **`src/people.sql` decides** all of it, and says in which order it locks things. In short: one change about people at a time, then the other person’s sessions, so that what they have under way ends first and what they send next is refused.
+- **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
+
+`test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
 - **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **The operator can end every session one person has,** in all their browsers, with `pnpm wiblet end-sessions <email>` or, in Docker, `docker compose exec wiblet wiblet end-sessions <email>`. A save already under way finishes first, and is stored. The next request from any of those sessions gets `401`, so an open Workbench asks for sign-in and clears work it hadn’t saved. Repeating it changes nothing. If something holds a session for more than 8 seconds, none is ended and it says so.
-- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. [End those](#issue-list-and-end) separately. It works on an installation; the local example has no such command.
+- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. An owner takes someone’s access away, with all of that, [under **People**](#who-has-access). It works on an installation; the local example has no such command.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Each copy of Wiblet has a name of its own for it, so that one browser can be signed in to two: a browser ignores the port when it sends a cookie. For the same reason other programs you run on `127.0.0.1` can receive it.
-- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP. Claiming makes the first person, once.
+- **Nobody can sign up.** Claiming makes the first person, once. After that an account comes only from [an owner’s link](#who-has-access), or from the operator’s commands.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands and the set-up at each start use the administrator's password. What answers requests is given the other two. This limits what a mistake in a query can do, not what someone who runs code in the server can: it is the same program, and can read the private file.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `personDrafts` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
@@ -245,7 +290,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 - **The caller chooses the operation ID** before the first try, one for each intended change.
 - **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The address answers `503` for both and prints only the error's kind, because the error itself can quote the draft.
 - **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
-- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does. Suspending people is [not built](#not-done). When it is, it must end what they lent.
+- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does, and so does [taking their access away](#who-has-access).
 - **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.
 - **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
 
@@ -284,7 +329,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 ### Who signed in and out
 
-`GET /api/sign-ins` answers the owner with `{status: "ok", more, signIns}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. In an installation the owner is the person who claimed it, also before there is a site. In the local example it is an owner of the site. Anyone else signed in gets `{status: "denied"}`.
+`GET /api/sign-ins` answers an owner with `{status: "ok", more, signIns}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. In an installation that is whoever claimed it, also before there is a site, and anyone who [has been made one](#who-has-access). In the local example it is an owner of the site. Anyone else signed in gets `{status: "denied"}`.
 
 ```json
 { "id": 12, "at": "2026-12-24T10:15:00Z", "what": "ended", "person": { "id": "…", "name": "Jo Example" } }
@@ -294,7 +339,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | --- | --- |
 | `signed-in` | A session of theirs began |
 | `signed-out` | They signed out |
-| `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided). Each session has its own entry |
+| `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided), or an owner by [taking their access away](#who-has-access), or their new way in did. Each session has its own entry |
 | `removed` | Someone took it out of the database, or brought its end forward there, some other way |
 
 - **The database writes it,** in the transaction that begins or ends the session. A sign-in that can’t be recorded doesn’t happen.
@@ -505,10 +550,10 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of refused sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, recovery for whoever claimed the installation, suspending someone for a while, a record of refused sign-ins, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account. Asking who is signed in isn't counted, because every open Workbench asks every few seconds.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
-- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the test site](../site/README.md) on this computer.
+- **One site.** There is no way to share a single exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the test site](../site/README.md) on this computer.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

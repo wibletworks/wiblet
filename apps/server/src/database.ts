@@ -36,8 +36,11 @@ export const draftsPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s
 
 export class SignedOut extends Error {}
 
+/** Changing who has access, or ending anyone’s sessions, waits here first, before it holds even its own session. src/people.sql says why. */
+export const PEOPLE_TURN = "SELECT pg_advisory_xact_lock(hashtextextended('wiblet people', 0))";
 /** One transaction per call, for as long as this session exists. */
-export const sessionHost = (drafts: Pool, session: Session): Host => draftsHost(drafts, async value => {
+export const sessionHost = (drafts: Pool, session: Session, first?: typeof PEOPLE_TURN): Host => draftsHost(drafts, async value => {
+  if (first) await value(first, []);
   // Signing out waits for this transaction. A save that arrives after it finds no session.
   if (await value('SELECT identity.hold_session($1, $2)', [session.id, session.actor]) !== 't') throw new SignedOut();
 });
