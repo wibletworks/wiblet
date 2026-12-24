@@ -44,6 +44,8 @@ interface Author { actor: string; sponsor: string | null; name: string | null; c
 interface Drafts { [recordId: string]: { revision: number; body: Body } }
 /** What a release or a copy has of one entry: a record with pages, one that is only linked to, or one of the site’s own pages, menus and settings. */
 const bodyIn = (c: Content, recordId: string): Body | undefined => c.records[recordId] ?? c.linked?.[recordId] ?? c.parts?.[recordId];
+/** Where a value leads, as `targets` in structure.ts gives it. */
+type Target = ReturnType<Structure['targets']>[number];
 const blank = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim());
 /** Nothing, as a field holds it that nobody filled in. A menu has a list. */
 const none = (v: Json) => v === null || v === '' || Array.isArray(v) && !v.length;
@@ -137,50 +139,57 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   /** When the first of their rights that end by themselves does, because a visit may rest on it. */
   const rightsEnd = async (value: Value) => Number(await value(`SELECT extract(epoch FROM min(e)) * 1000 FROM (SELECT expires_at AS e FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = $3
     UNION ALL SELECT expires_at FROM draft_grants WHERE site = $1 AND actor = $3 AND action = 'read' UNION ALL SELECT expires_at FROM link_grants WHERE site = $1 AND actor = $3) x WHERE e > clock_timestamp()`, [site, at, actor]) ?? Infinity);
-  const mayUse = async (value: Value, kind: string, id: string, person = actor) => await value('SELECT hold_link($1, $2, $3, $4)', [site, kind, id, person]) === 't';
-  /** Asks the one field policy, once per draft. */
-  const fieldsFor = (value: Value, act: 'read' | 'save', person = actor) => {
-    const known = new Map<string, Promise<Set<string>>>();
-    return (recordId: string) => {
-      if (!known.has(recordId)) known.set(recordId, json<string[]>(value, 'SELECT to_json(granted_fields($1, $2, $3, $4))', [site, recordId, person, act]).then(f => new Set(f)));
-      return known.get(recordId)!;
-    };
+  // Each of the next four asks the database one question, however many there are: a site can have thousands of fields that differ. What decides is the same function there for one as for all.
+  /** Which of these someone may link to and see. It holds the rows behind each yes until the transaction ends, always in the same order. */
+  async function mayLink(value: Value, targets: Target[], person = actor): Promise<(t: Target) => boolean> {
+    const key = (t: Target) => `${t.kind} ${t.id}`, asked = [...new Map(targets.map(t => [key(t), t])).values()].sort((a, b) => a.kind < b.kind || a.kind === b.kind && a.id < b.id ? -1 : 1);
+    const said = asked.length ? (await json<boolean[]>(value, `SELECT json_agg(hold_link($1, t ->> 'kind', t ->> 'id', $2) ORDER BY nth) FROM (SELECT * FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY a(t, nth) ORDER BY nth) x`, [site, person, JSON.stringify(asked)]))! : [];
+    const yes = new Set(asked.filter((_, n) => said[n] === true).map(key));
+    return t => yes.has(key(t));
+  }
+  /** The fields each of these entries has for this person: the one field policy, asked for all of them at once. */
+  const granted = async (value: Value, recordIds: Iterable<string>, act: 'read' | 'save', person = actor): Promise<Map<string, Set<string>>> => {
+    const ids = [...new Set(recordIds)];
+    return new Map(ids.length ? Object.entries((await json<{ [recordId: string]: string[] }>(value, 'SELECT json_object_agg(id, granted_fields($1, id, $2, $3)) FROM jsonb_array_elements_text($4::jsonb) id', [site, person, act, JSON.stringify(ids)]))!).map(([id, fields]) => [id, new Set(fields)]) : []);
   };
+  /** Whether the draft could hold each of these values: `links` as a link, for a field that is one, and `fits` as what a field of the site’s own pages, menus and settings takes. */
+  async function storable(value: Value, s: Structure, changes: Change[]): Promise<Map<Change, { links: boolean; fits: boolean }>> {
+    const asked = changes.map(c => ({ field: c.fieldId, value: c.value, kind: s.links[c.fieldId], type: s.part(c.recordId) && s.field(c.fieldId)!.type }));
+    const said = asked.length ? (await json<{ links: boolean; fits: boolean }[]>(value, `SELECT json_agg(json_build_object('links', x ->> 'kind' IS NULL OR link_shaped(x ->> 'kind', x -> 'value'),
+        'fits', x ->> 'type' IS NULL OR fits(x ->> 'type', x -> 'value') AND (x ->> 'type' <> 'option' OR listed($1, x ->> 'field', x -> 'value'))) ORDER BY nth) FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY a(x, nth)`, [site, JSON.stringify(asked)]))! : [];
+    return new Map(changes.map((c, n) => [c, said[n]!]));
+  }
   /** What these values link to is called: as the first of these copies or releases has it, and otherwise now. For values this person may see. */
   async function namesOf(value: Value, s: Structure, parts: { fieldId: string; values: (Json | undefined)[] }[], ...from: Content[]): Promise<Names> {
-    const names: Names = {};
+    const found = new Map<string, Target & { fieldId: string; own: boolean; name: string | undefined }>();
     for (const { fieldId, values } of parts) for (const { kind, id } of values.flatMap(v => s.targets(fieldId, v))) {
-      if (names[fieldId]?.[id] !== undefined) continue;
-      const entry = s.kinds[kind] ?? s.parts[kind], had = from.map(c => entry ? bodyIn(c, id)?.[entry.schema.titleField] : c.links[fieldId]?.[id]?.label).find((n): n is string => typeof n === 'string');
-      const name = had ?? await (entry ? value('SELECT entry_name($1, $2)', [site, id]) : value('SELECT target_label(site, kind, id) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3', [site, kind, id]));
-      if (name !== undefined) (names[fieldId] ??= {})[id] = name;
+      if (found.has(`${fieldId} ${id}`)) continue;
+      const entry = s.kinds[kind] ?? s.parts[kind], name = from.map(c => entry ? bodyIn(c, id)?.[entry.schema.titleField] : c.links[fieldId]?.[id]?.label).find((n): n is string => typeof n === 'string');
+      found.set(`${fieldId} ${id}`, { fieldId, id, kind, own: !!entry, name });
     }
+    const ask = [...found.values()].filter(x => x.name === undefined);
+    const said = ask.length ? (await json<(string | null)[]>(value, `SELECT json_agg(CASE WHEN (x ->> 'own')::boolean THEN entry_name($1, x ->> 'id') ELSE (SELECT target_label(t.site, t.kind, t.id) FROM link_targets t WHERE t.site = $1 AND t.kind = x ->> 'kind' AND t.id = x ->> 'id') END ORDER BY nth)
+      FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY a(x, nth)`, [site, JSON.stringify(ask)]))! : [];
+    ask.forEach((x, n) => { x.name = said[n] ?? undefined; });
+    const names: Names = {};
+    for (const { fieldId, id, name } of found.values()) if (name !== undefined) (names[fieldId] ??= {})[id] = name;
     return names;
   }
-  /** Whether one value is this person’s to see: the field, and what it links to. */
-  function visible(value: Value, s: Structure): (recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean> {
-    const fields = fieldsFor(value, 'read');
-    return async (recordId, fieldId, v) => {
-      if (!(await fields(recordId)).has(fieldId)) return false;
-      for (const { kind, id } of s.targets(fieldId, v)) if (!await mayUse(value, kind, id)) return false;
-      return true;
-    };
+  /** Which of these values are this person’s to see: the field, and what it links to. */
+  async function visible<T extends { recordId: string; fieldId: string; value: Json | undefined }>(value: Value, s: Structure, parts: T[]): Promise<T[]> {
+    // Links first: that can wait for someone who is taking a right away, and by then the fields may have gone too.
+    const to = parts.map(x => s.targets(x.fieldId, x.value)), may = await mayLink(value, to.flat()), fields = await granted(value, parts.map(x => x.recordId), 'read');
+    return parts.filter((x, n) => fields.get(x.recordId)!.has(x.fieldId) && to[n]!.every(may));
   }
   /** Every value in the copy, on both sides, or nothing. A reviewer never approves something with a part left out. */
   async function sees(value: Value, s: Structure, included: Part[], person = actor): Promise<boolean> {
-    if (!included.length) return true;
-    const fields = await readable(value, included.map(i => i.recordId), person), links = new Map<string, [string, string]>();
-    for (const i of included) {
-      if (!fields[i.recordId]!.includes(i.fieldId)) return false;
-      for (const { kind, id } of [i.before, i.after].flatMap(v => s.targets(i.fieldId, v))) links.set(`${kind} ${id}`, [kind, id]);
-    }
-    for (const [kind, id] of links.values()) if (!await mayUse(value, kind, id, person)) return false;
-    return true;
+    const links = included.flatMap(i => [i.before, i.after].flatMap(v => s.targets(i.fieldId, v)));
+    if (!links.every(await mayLink(value, links, person))) return false;
+    const fields = await granted(value, included.map(i => i.recordId), 'read', person);
+    return included.every(i => fields.get(i.recordId)!.has(i.fieldId));
   }
-  /** The fields each of these entries has for this person. The one field policy, asked for all of them at once. */
-  const readable = async (value: Value, recordIds: string[], person: string) => (await json<{ [recordId: string]: string[] }>(value, "SELECT json_object_agg(id, granted_fields($1, id, $2, 'read')) FROM jsonb_array_elements_text($3::jsonb) id", [site, person, JSON.stringify([...new Set(recordIds)])]))!;
   /** What was found once, so that a request with several questions about the same pages asks for each part of them once. Never kept from one request to the next, and the last check before a switch begins with nothing. */
-  interface Found { open?: Promise<{ design: string; content: Content }[]>; fields: Map<string, string[]>; uses: Map<string, boolean>; clear: Map<string, boolean> }
+  interface Found { open?: Promise<{ design: string; content: Content }[]>; fields: Map<string, Set<string>>; uses: Map<string, boolean>; clear: Map<string, boolean> }
   const nothingYet = (): Found => ({ fields: new Map(), uses: new Map(), clear: new Map() });
   /**
    * The part of these pages that isn’t public anyway, by record and field: what no open stage serves now with this same page design. Under another
@@ -207,17 +216,13 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const said = await (async () => {
       if ((await terms(value)).access === 'open') return true;
       if (!await involved(value, person)) return false;
-      const parts = await hidden(value, await manifestOf(value, bundle), found), ask = [...new Set(parts.map(x => x.recordId))].filter(id => !found.fields.has(`${person} ${id}`));
-      if (ask.length) for (const [id, fields] of Object.entries(await readable(value, ask, person))) found.fields.set(`${person} ${id}`, fields);
-      if (!parts.every(x => found.fields.get(`${person} ${x.recordId}`)!.includes(x.fieldId))) return false;
-      for (const x of parts) {
-        for (const { kind, id } of s.targets(x.fieldId, x.value)) {
-          const key = `${person} ${kind} ${id}`;
-          if (!found.uses.has(key)) found.uses.set(key, await mayUse(value, kind, id, person));
-          if (!found.uses.get(key)) return false;
-        }
-      }
-      return true;
+      const parts = await hidden(value, await manifestOf(value, bundle), found);
+      for (const [id, fields] of await granted(value, parts.map(x => x.recordId).filter(id => !found.fields.has(`${person} ${id}`)), 'read', person)) found.fields.set(`${person} ${id}`, fields);
+      if (!parts.every(x => found.fields.get(`${person} ${x.recordId}`)!.has(x.fieldId))) return false;
+      const links = parts.flatMap(x => s.targets(x.fieldId, x.value)), key = (t: Target) => `${person} ${t.kind} ${t.id}`;
+      const fresh = links.filter(t => !found.uses.has(key(t))), may = await mayLink(value, fresh, person);
+      for (const t of fresh) found.uses.set(key(t), may(t));
+      return links.every(t => found.uses.get(key(t)));
     })();
     found.clear.set(`${person} ${bundle}`, said);
     return said;
@@ -254,16 +259,18 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   // ---- Comparing drafts with what is live ----
 
+  // OFFSET 0 has each name looked at once, and not for every grant there is.
   const readDrafts = async (value: Value, s: Structure): Promise<Drafts> => {
     const found = await json<{ [recordId: string]: Drafts[string] & { collection: string | null } }>(value, `SELECT coalesce(json_object_agg(m.name, json_build_object('revision', d.revision, 'body', d.body,
       'collection', (SELECT e.collection FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection WHERE e.site = $1 AND e.name = m.name AND c.owner = 'site'))), '{}')
-    FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read' AND name ~ '^[A-Za-z0-9_-]{1,100}$') m, load_draft($1, m.name, $2) d`, [site, actor]) ?? {};
+    FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read' OFFSET 0) m, load_draft($1, m.name, $2) d WHERE m.name ~ '^[A-Za-z0-9_-]{1,100}$'`, [site, actor]) ?? {};
     // One made since the structure was read would pass for a record with pages.
     return Object.fromEntries(Object.entries(found).filter(([id, d]) => d.collection === ((s.linked(id) ?? s.part(id))?.id ?? null)));
   };
-  /** Up to the revision that was read, because a later save may have landed since. */
-  const authors = async (value: Value, recordId: string, fieldId: string, live: Json, upTo: number) => await json<Author[]>(value, `SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
-    'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, $2, $3, $4::jsonb, $5::bigint) a`, [site, recordId, fieldId, JSON.stringify(live), String(upTo)]) ?? [];
+  /** Who changed each of these fields, newest first, since it was as it is live. Up to the revision that was read, because a later save may have landed since. */
+  const authors = async (value: Value, asked: { recordId: string; fieldId: string; live: Json; revision: number }[]) => asked.length ? (await json<Author[][]>(value, `SELECT json_agg((SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
+      'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, x ->> 'recordId', x ->> 'fieldId', x -> 'live', (x ->> 'revision')::bigint) a) ORDER BY nth)
+    FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY q(x, nth)`, [site, JSON.stringify(asked)]))! : [];
   type Hand = Omit<Author, 'revision'>;
   /**
    * For each of these values, whoever had a part in exactly it at any time, because the draft can have gone back to what is live in between, or what is
@@ -280,7 +287,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         UNION SELECT b.n, who FROM (SELECT DISTINCT a.*, went.was FROM a JOIN went USING (label, field, val)) b, releases.writers($1, b.label, b.field, b.was, b.val) who
         UNION SELECT a.n, who FROM a JOIN went USING (label, field, val), unnest(went.contributors) who WHERE went.apart) w
       LEFT JOIN drafts.delegations d ON d.actor = w.who`, [site, JSON.stringify(asked.map((x, n) => ({ n, ...x })))]) ?? [] : [];
-    return asked.map((_, n) => found.filter(w => w.n === n));
+    const by: Hand[][] = asked.map(() => []);
+    for (const w of found) by[w.n]!.push(w);
+    return by;
   }
   const nameOf = (a: Hand | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
 
@@ -293,20 +302,22 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   };
   /** An entry that is only linked to counts once a record links to it, in a draft this person can read or in what is served. */
   async function differences(value: Value, s: Structure, content: Content, drafts: Drafts): Promise<(Difference & { authors: Author[] })[]> {
-    const found: (Difference & { authors: Author[] })[] = [], may = visible(value, s);
     const used = linksOf(s, [...Object.entries(drafts).filter(([id]) => !s.linked(id)).map(([, d]) => d.body), ...Object.values(content.records)]);
-    for (const [recordId, { body, revision }] of Object.entries(drafts)) for (const f of s.linked(recordId) && !used.has(recordId) || away(s, recordId, body, bodyIn(content, recordId)) ? [] : s.counted(recordId, body, bodyIn(content, recordId))) {
-      if (!Object.hasOwn(body, f.id)) continue; // Withheld. It leaves no trace here either.
-      const live = bodyIn(content, recordId)?.[f.id] ?? null, draft = body[f.id]!;
-      if (same(live, draft) || (live === null && none(draft)) || !await may(recordId, f.id, live)) continue;
-      const by = await authors(value, recordId, f.id, live, revision), last = nameOf(by[0]);
-      // The newest release that changed this field, and how far the draft had got when that copy was made, or the one on another stage that it was brought from.
-      const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', coalesce(c.heads -> ($3::text || '.' || $4::text), c.heads -> $3::text)) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
-        WHERE a.site = $1 AND a.destination = $2 AND c.fixed -> 'included' @> jsonb_build_array(jsonb_build_object('recordId', $3::text, 'fieldId', $4::text)) ORDER BY a.generation DESC LIMIT 1`, [site, at, recordId, f.id]);
-      const corrected = before && before.head !== null && before.head >= (by[0]?.revision ?? 0);
-      found.push({ recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
-    }
-    return found;
+    const differs = Object.entries(drafts).flatMap(([recordId, { body, revision }]) => {
+      const had = bodyIn(content, recordId);
+      return (s.linked(recordId) && !used.has(recordId) || away(s, recordId, body, had) ? [] : s.counted(recordId, body, had)).flatMap(({ id: fieldId }) => {
+        if (!Object.hasOwn(body, fieldId)) return []; // Withheld. It leaves no trace here either.
+        const live = had?.[fieldId] ?? null, draft = body[fieldId]!;
+        return same(live, draft) || live === null && none(draft) ? [] : [{ recordId, fieldId, value: live, live, draft, revision, body }];
+      });
+    });
+    const theirs = await visible(value, s, differs), by = await authors(value, theirs.map(({ recordId, fieldId, live, revision }) => ({ recordId, fieldId, live, revision })));
+    // The newest release that changed each field, and how far the draft had got when that copy was made, or the one on another stage that it was brought from.
+    const before = await last(value, Number.MAX_SAFE_INTEGER, theirs);
+    return theirs.map(({ recordId, fieldId, live, draft, body }, n) => {
+      const authors = by[n]!, changedBy = nameOf(authors[0]), newest = before[`${recordId}.${fieldId}`], corrected = newest && newest.head !== null && newest.head >= (authors[0]?.revision ?? 0);
+      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), body), fieldId, live, draft, authors, ...(changedBy ? { changedBy } : {}), ...(corrected ? { corrected: { releaseId: newest.releaseId } } : {}) };
+    });
   }
   /** Whose work each is. Someone may have brought back words that were somebody else’s before the draft last matched what is live, so that is asked too. */
   async function owned(value: Value, all: (Difference & { authors: Author[] })[]): Promise<typeof all> {
@@ -454,8 +465,13 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const built = usable(s, await designed(r.design ?? was.design));
 
       const drafts = await readDrafts(value, s), all = await differences(value, s, content, drafts);
-      const savable = fieldsFor(value, 'save'), records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...content.linked }, parts = structuredClone(content.parts ?? {});
-      const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [];
+      const records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...content.linked }, parts = structuredClone(content.parts ?? {});
+      const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [], differing = new Map(all.map(d => [`${d.recordId}.${d.fieldId}`, d]));
+      // Asked for all of them at once, and used below one by one, in the order they were sent. The first line there refuses the rest.
+      const real = r.changes.filter(c => { const draft = drafts[c.recordId]?.body; return draft && Object.hasOwn(draft, c.fieldId) && s.field(c.fieldId) && !s.gone(c.fieldId); });
+      // This can wait for someone who is taking a grant away, so it comes first, with all that `sees` asks for at the end. The right to save is asked for after it.
+      const may = await mayLink(value, real.flatMap(c => [c.value, bodyIn(content, c.recordId)?.[c.fieldId]].flatMap(v => s.targets(c.fieldId, v)))), fits = await storable(value, s, real);
+      const savable = await granted(value, real.filter(c => !same(c.value, drafts[c.recordId]!.body[c.fieldId])).map(c => c.recordId), 'save');
       for (const c of r.changes) {
         const draft = drafts[c.recordId]?.body, id = `${c.recordId}.${c.fieldId}`;
         // One answer for a field out of sight and one that isn’t there.
@@ -466,11 +482,11 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (!here) throw changed(notShown(s, c.recordId, c.fieldId) + (known && built.id !== p.design.id && shows(s, p.design, c.recordId, c.fieldId) ? ' The site’s new page design does show it, so include that too.' : ''));
         const part = s.part(c.recordId), theirs = same(c.value, draft[c.fieldId]), kind = s.links[c.fieldId], before = bodyIn(content, c.recordId)?.[c.fieldId] ?? null, entry = s.linked(c.recordId), title = s.title(c.recordId, bodyIn(content, c.recordId), draft);
         // Sending a value the draft doesn’t have is writing one, so it takes the right to.
-        if (!theirs && !(await savable(c.recordId)).has(c.fieldId)) throw denied();
-        for (const t of s.targets(c.fieldId, c.value)) if (!await mayUse(value, t.kind, t.id)) throw denied();
-        const difference = all.find(d => d.recordId === c.recordId && d.fieldId === c.fieldId);
+        if (!theirs && !savable.get(c.recordId)?.has(c.fieldId)) throw denied();
+        if (!s.targets(c.fieldId, c.value).every(may)) throw denied();
+        const difference = differing.get(id);
         if (difference?.corrected && c.replaces !== difference.corrected.releaseId) throw changed(`${where} was corrected in ${difference.corrected.releaseId}, after the draft’s ${s.label(c.fieldId)} was written. Choose which one goes out.`);
-        const unready = unfit(s, c.fieldId, c.value) ?? (part && !blank(c.value) && await value("SELECT fits($3, $4::jsonb) AND ($3 <> 'option' OR listed($1, $2, $4::jsonb))", [site, c.fieldId, s.field(c.fieldId)!.type, JSON.stringify(c.value)]) !== 't' ? `${s.label(c.fieldId)} can’t go out like this. Choose it again.` : null) ?? (kind && await value('SELECT link_shaped($1, $2::jsonb)', [kind, JSON.stringify(c.value)]) !== 't' ? `${s.label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
+        const unready = unfit(s, c.fieldId, c.value) ?? (part && !blank(c.value) && !fits.get(c)!.fits ? `${s.label(c.fieldId)} can’t go out like this. Choose it again.` : null) ?? (kind && !fits.get(c)!.links ? `${s.label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
         if (unready) wrong.push(`${title}: ${unready}`);
         else if (entry && blank(c.value)) wrong.push(`${title} needs ${s.label(c.fieldId)} before it can go out.`);
         if (same(before, c.value)) continue;
@@ -499,8 +515,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads: headsOf(drafts), note: r.note, removing: r.removes ?? [], leftOut: left(all, included) });
     }));
   }
-  const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
-    .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) }));
+  const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => { const goes = new Set(included.map(i => `${i.recordId}.${i.fieldId}`)); return all.filter(d => !goes.has(`${d.recordId}.${d.fieldId}`))
+    .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) })); };
 
   /** Every switch of every stage, with where a copy was brought from. */
   const switches = async (value: Value) => await json<Switch[]>(value, `SELECT coalesce(json_agg(json_build_object('stage', a.destination, 'generation', a.generation, 'release', a.release, 'bundle', a.bundle,
@@ -516,11 +532,12 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     WHERE a.site = $1 AND a.destination || ' ' || a.generation = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))
       AND EXISTS (SELECT FROM jsonb_array_elements(c.fixed -> 'included') i JOIN jsonb_array_elements($3::jsonb) w ON w ->> 0 = i ->> 'recordId' AND w ->> 1 = i ->> 'fieldId')`,
     [site, JSON.stringify(among.map(nodeOf)), JSON.stringify(included.map(i => [i.recordId, i.fieldId]))]) ?? [];
-  /** For each field that a copy here ever changed, by `record.field`, the newest one up to that generation. */
-  const last = async (value: Value, upTo: number) => await json<{ [field: string]: Last }>(value, `SELECT coalesce(json_object_agg(k, json_build_object('releaseId', release, 'generation', generation, 'head', head)), '{}') FROM (
+  /** For each field that a copy here ever changed, by `record.field`, the newest one up to that generation. Only of `among`, if that is given. */
+  const last = async (value: Value, upTo: number, among?: { recordId: string; fieldId: string }[]) => among && !among.length ? {} : await json<{ [field: string]: Last }>(value, `SELECT coalesce(json_object_agg(k, json_build_object('releaseId', release, 'generation', generation, 'head', head)), '{}') FROM (
       SELECT DISTINCT ON (k) k, a.release, a.generation, coalesce(c.heads -> k, c.heads -> (i ->> 'recordId')) AS head FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate,
         jsonb_array_elements(c.fixed -> 'included') i, LATERAL (SELECT (i ->> 'recordId') || '.' || (i ->> 'fieldId') AS k) x
-      WHERE a.site = $1 AND a.destination = $2 AND a.generation <= $3::bigint ORDER BY k, a.generation DESC) n`, [site, at, String(upTo)]) ?? {};
+      WHERE a.site = $1 AND a.destination = $2 AND a.generation <= $3::bigint${among ? ' AND k IN (SELECT jsonb_array_elements_text($4::jsonb))' : ''} ORDER BY k, a.generation DESC) n`,
+    [site, at, String(upTo), ...(among ? [JSON.stringify(among.map(x => `${x.recordId}.${x.fieldId}`))] : [])]) ?? {};
   /** What changes from one content to the next, entries with only a name included. A name that goes is no longer linked to, and that is in the list already. */
   function changes(s: Structure, was: Content, next: Content): Part[] {
     const out: Part[] = [];
@@ -727,9 +744,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const c = await row(value, id), found = nothingYet();
       // One answer for a copy out of sight and one that isn’t there. The numbers would otherwise tell how many there are.
       if (!c || !await opens(value, s, c, found)) return { status: 'denied' };
-      const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
+      const fields = await granted(value, c.fixed.leftOut.map(l => l.recordId), 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
-      for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) || l.recordId === DETAILS || l.recordId === DESIGN ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
+      for (const l of c.fixed.leftOut) { const mine = fields.get(l.recordId)!; if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) || l.recordId === DETAILS || l.recordId === DESIGN ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
       const { given, ended } = await approval(value, s, c, found), live = await serving(value), wrong = await findings(value, c), said = await reports(value, c), stopped = await blockers(value, s, c, wrong, said), mine = await mayApprove(value, c), { schemas: _, brings, ...fixed } = c.fixed;
       const shownBrings = brings && await broughtTo(value, s, brings);
       // What a link named before is as the release beneath it has it, not as the draft does now.
@@ -850,8 +867,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (!await clear(value, s, live.bundle)) return null;
         const drafts = await readDrafts(value, s);
         const found = (await owned(value, await differences(value, s, content, drafts))).map(({ authors: _, ...d }) => d);
-        const may = visible(value, s), records: Comparison['records'] = {};
-        for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of s.counted(id, drafts[id]?.body, bodyIn(content, id))) { const v = bodyIn(content, id)?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
+        const records: Comparison['records'] = Object.fromEntries(found.map(d => [d.recordId, {}]));
+        for (const x of await visible(value, s, Object.keys(records).flatMap(recordId => { const had = bodyIn(content, recordId); return s.counted(recordId, drafts[recordId]?.body, had).map(f => ({ recordId, fieldId: f.id, value: had?.[f.id] ?? null })); }))) records[x.recordId]![x.fieldId] = x.value;
         // Neither the design served now nor the site’s newest one has a place for these.
         const designs = [await designed(was.design), p.design], unused = found.filter(d => !designs.some(b => shows(s, b, d.recordId, d.fieldId)));
         return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: told(s, found), records, fields: fieldsOf(s, found),
@@ -924,11 +941,11 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         // Someone without a part in a private stage isn’t told that it can’t be read either.
         if ((await terms(value)).access !== 'open' && !await involved(value) || live && !await clearNow(value, s)) return [];
         if (!live) throw new Unreadable('what is served now is not known');
-        const record = bodyIn(await contentOf(value, (await manifestOf(value, live.bundle)).content), recordId), may = visible(value, s), body: Body = {};
+        const record = bodyIn(await contentOf(value, (await manifestOf(value, live.bundle)).content), recordId), body: Body = {};
         // A field added since that release is empty in it. Without it here, the draft would seem to differ. One the project no longer has is left out: nobody can see or send it.
         // A page is asked for as its draft has it now: with the fields that its template there shows.
         const draft = record && s.part(recordId) ? await json<Body>(value, 'SELECT body FROM load_draft($1, $2, $3)', [site, recordId, actor]) : undefined;
-        if (record) for (const f of new Set([...s.counted(recordId, draft, record).map(x => x.id), ...Object.keys(record)])) if (!s.gone(f) && await may(recordId, f, record[f] ?? null)) body[f] = record[f] ?? null;
+        if (record) for (const x of await visible(value, s, [...new Set([...s.counted(recordId, draft, record).map(x => x.id), ...Object.keys(record)])].filter(f => !s.gone(f)).map(fieldId => ({ recordId, fieldId, value: record[fieldId] ?? null })))) body[x.fieldId] = x.value;
         if (!Object.keys(body).length) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
         return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body }];

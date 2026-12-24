@@ -1,4 +1,4 @@
-// Quarry Steps as an import leaves it, with a test site of its own: a design that is ready for an artist, and an owner who can add one.
+// Quarry Steps as an import leaves it, with a test site of its own: a design that is ready for an artist, and an owner who can add one. Or another project, for one whose own pages and menus go out too.
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,9 +34,9 @@ export const render = (request: any) => now.render({ ...request, site, page: nul
 }
 
 /** Jo owns the site and prepares, Ana edits, Kit approves and publishes. Everyone who can open an exhibition sees its artist, unless a test ends that. */
-export async function quarry(name: string) {
-  const w = await world(name), from = withoutParts(), project = await sound(from), SITE = project.id;
-  rmSync(dirname(from), { recursive: true, force: true });
+export async function quarry(name: string, at?: string) {
+  const w = await world(name), from = at ?? withoutParts(), project = await sound(from), SITE = project.id;
+  if (!at) rmSync(dirname(from), { recursive: true, force: true });
   const pool = draftsPool(w.database), folder = join(w.folder, 'quarry'), site = await serveSite(folder, 0), design = await templateDesign(SITE, project.schema, project.code, w.builds);
   await addDestination(w.database, SITE, { id: 'test', label: 'Test site', url: site.origin }, folder, design);
   for (const t of project.targets) {
@@ -63,7 +63,7 @@ export async function quarry(name: string) {
   async function exhibition(id: string, body: Body): Promise<void> {
     await w.admin.query('SELECT create_draft($1, $2)', [SITE, id]);
     for (const [person, actions] of [['jo', ['read', 'save']], ['ana', ['read', 'save']], ['kit', ['read']], ['sam', ['read']]] as const)
-      await w.admin.query("INSERT INTO draft_grants (site, name, actor, action, field) SELECT $1, $2, $3, a, f.id FROM unnest($4::text[]) a, collection_fields f WHERE f.site = $1 AND f.collection = 'exhibition'", [SITE, id, person, actions]);
+      await w.admin.query("INSERT INTO draft_grants (site, name, actor, action, field) SELECT $1, $2, $3, a, f.id FROM unnest($4::text[]) a, collection_fields f WHERE f.site = $1 AND f.collection = (SELECT c.id FROM collections c WHERE c.site = $1 AND c.owner = 'project')", [SITE, id, person, actions]);
     await edit('ana', id, body);
   }
   const structure = async (asked: object, who = 'jo') => {
