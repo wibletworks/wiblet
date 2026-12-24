@@ -105,7 +105,7 @@ test('a new page and its menu go from Test to Production, where another page and
   const b = await between();
   assert.deepEqual([lines(b), b.wrong, b.removes], [[['Main menu.menu_items', 'Map'], ['About us.page_title', 'Foot of the page', 'Shop', 'Site details.phone'], []], [], []]);
   // The menu without its page can’t go.
-  assert.match(said(await bring('production', { choices: [{ recordId: map, fieldId: null, take: 'target' }] })), /^Main menu: Map goes to [^,]+, which wouldn’t be on Production\./);
+  assert.equal(said(await bring('production', { choices: [{ recordId: map, fieldId: null, take: 'target' }] })), 'Main menu: Map goes to Map, which wouldn’t be on Production. Include that page, or take Map out of the menu.');
   const c = await copy(await bring());
   assert.deepEqual([c.pages.map(p => p.path).sort(), c.removes], [['/', '/about', '/map', '/shop', walk].sort(), []], 'the menu is on every page');
 
@@ -212,6 +212,11 @@ test('someone who can’t see one field of one page is told nothing of the priva
   // Production has no opening words on About, so no open stage gives them away.
   assert.equal((await on.admin.query(`DELETE FROM draft_grants WHERE name = 'about' AND field = 'lead' AND actor = (SELECT id FROM identity."user" WHERE email = $1)`, [kit.email])).rowCount, 1);
   assert.deepEqual(await sees(), [['dev', 'production'], false, false, 'denied', false, false]);
+  // Nor of the title of a page that a menu would leave behind.
+  const alone = async () => { owner = theirs; try { return (await between('production', { choices: [{ recordId: news, fieldId: null, take: 'target' }, { recordId: 'menu_main', fieldId: 'menu_items', take: 'source' }] }, 'dev'))?.wrong; } finally { owner = mine; } };
+  assert.deepEqual(await alone(), ['Main menu: News goes to News, which wouldn’t be on Production. Include that page, or take News out of the menu.']);
+  await on.admin.query(`DELETE FROM draft_grants WHERE name = $1 AND field = 'page_title' AND actor = (SELECT id FROM identity."user" WHERE email = $2)`, [news, kit.email]);
+  assert.equal(await alone(), undefined);
 });
 
 test('words corrected on Production don’t disappear behind a template from Test without a yes, and words nobody would see are marked', async () => {
