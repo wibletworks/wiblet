@@ -112,6 +112,15 @@ test('plans stay out of search until they are asked for', async () => {
   await plans.first().waitFor();
   assert.ok(await results.count());
   await close();
+  const { page: other, close: end } = await visit('/maintain/'), box = other.getByRole('checkbox', { name: /plans and records/ });
+  await other.keyboard.press('/');
+  assert.ok(await box.isChecked(), 'they are wanted there');
+  await other.keyboard.press('Escape');
+  await other.locator('.navbar').getByRole('link', { name: 'Use Wiblet' }).click();
+  await other.waitForURL('**/use/');
+  await other.keyboard.press('/');
+  assert.ok(!await box.isChecked(), 'and not after leaving');
+  await end();
 });
 
 test('if the search file doesn’t arrive, it says so and can be tried again', async () => {

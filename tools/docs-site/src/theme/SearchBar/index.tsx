@@ -12,9 +12,11 @@ let chosen = false; // Outside the component, because another page can bring ano
 export default function SearchBar(): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), list = useRef<HTMLOListElement>(null);
   const [sections, setSections] = useState<Section[]>(), [failed, setFailed] = useState(false);
-  const [query, setQuery] = useState(''), [everything, setEverything] = useState(false);
+  const [query, setQuery] = useState(''), [ticked, setTicked] = useState<boolean>();
   const history = useHistory(), location = useLocation(), title = useId(), part = location.pathname.split('/')[1];
   const near: Reader = part === 'build' || part === 'agents' || part === 'maintain' ? part : 'use';
+  // Whoever maintains Wiblet wants the plans. Elsewhere they wait for a tick, which then holds everywhere.
+  const everything = ticked ?? near === 'maintain';
 
   const load = () => {
     setFailed(false);
@@ -24,7 +26,6 @@ export default function SearchBar(): ReactNode {
   const open = () => {
     if (!dialog.current || dialog.current.open) return;
     load();
-    if (near === 'maintain') setEverything(true);
     dialog.current.showModal();
     input.current?.select();
   };
@@ -72,10 +73,10 @@ export default function SearchBar(): ReactNode {
           <div className="search-top"><label id={title} htmlFor={`${title}-words`}>Search the guides</label><button type="button" onClick={() => dialog.current?.close()}>Close</button></div>
           {/* Not type="search": there Escape only empties the box, and the dialog stays. */}
           <input ref={input} id={`${title}-words`} type="text" role="searchbox" inputMode="search" autoComplete="off" spellCheck={false} value={query} onChange={event => setQuery(event.target.value)} />
-          <label className="search-all"><input type="checkbox" checked={everything} onChange={event => setEverything(event.target.checked)} /> Include plans and records for maintainers</label>
+          <label className="search-all"><input type="checkbox" checked={everything} onChange={event => setTicked(event.target.checked)} /> Include plans and records for maintainers</label>
         </form>
         <p role="status">{status} {failed && <button type="button" onClick={load}>Try again</button>}</p>
-        <ol ref={list}>{shown.map(entry => <li key={entry.url}><Link to={entry.url} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey) leave(); }}>
+        <ol ref={list}>{shown.map(entry => <li key={entry.url}><Link to={entry.url} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) leave(); }}>
           <span className="search-where">{READERS[entry.reader]} · {entry.title}</span>
           <strong>{entry.heading || entry.title}</strong>
           <span>{extract(entry.text, query).map((piece, at) => piece.hit ? <mark key={at}>{piece.text}</mark> : piece.text)}</span>
