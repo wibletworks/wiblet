@@ -65,6 +65,8 @@ async function person(who: { email: string; password: string }, size = { width: 
   return page;
 }
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+/** Opens every entry of a review, so each change has its own tick on screen. */
+const unfold = async (page: any) => { const shut = button(page, /^Show changes/); await button(page, /^(Show|Hide) changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 const headline = (page: any, name: string) => page.getByRole('heading', { level: 2, name, exact: true }).waitFor();
 const go = (page: any, hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
 const visit = async (path: string) => { const r = await fetch(siteUrl + path); return { status: r.status, text: await r.text() }; };
@@ -165,7 +167,7 @@ test('the screens follow what someone may see and do, and keep the keyboard', { 
     assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'));
 
     // Taken away while the screen is open. Nothing in the draft changes to say so.
-    await go(jo, '#/review/tides');
+    await go(jo, '#/review/tides'); await jo.getByRole('region', { name: 'Tides' }).waitFor(); await unfold(jo);
     const words = jo.getByText(/still being decided/); await words.first().waitFor();
     const gone = (await admin.query("DELETE FROM drafts.draft_grants WHERE name = 'tides' AND field = 'summary' AND actor = (SELECT id FROM identity.\"user\" WHERE email = $1) RETURNING *", [fixtureLogin(dir).email])).rows;
     assert.equal(gone.length, 2);
@@ -194,10 +196,11 @@ test('one person alone, on a phone, corrects, approves and publishes when the si
   await go(jo, '#/exhibitions/banks');
   await jo.getByRole('button', { name: 'Show fields' }).click();
   await type(jo, 'Closes', '20 mar 2027');
-  await send(jo);
-  await button(jo, 'Approve this copy for Test site').click();
-  await button(jo, 'Publish to Test site').click();
+  await jo.getByRole('link', { name: 'Review and publish' }).click(); // Two presses from the draft to visitors having it.
+  await jo.getByText('1 change goes out.').waitFor(); await shot(jo, 'publish-phone-alone');
+  await button(jo, 'Publish 1 change to Test site').click();
   await headline(jo, 'Published and checked');
+  await jo.getByText(/approved this exact copy for Test site/).waitFor(); // Recorded, though nobody was asked twice.
   await shot(jo, 'publish-phone');
   assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'nothing runs off the side');
   assert.match((await visit('/exhibitions/banks')).text, /20 March/);

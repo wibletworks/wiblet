@@ -100,6 +100,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, person, act]) === 't';
   const involved = async (value: Value) => await may(value, 'prepare') || await may(value, 'approve') || await may(value, 'publish');
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
+  /** Whether this person may do all of it, also with work of their own. `mayApprove` still decides for each copy. */
+  const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, actor]) === 't';
   const linked = (kind: string, v: Json | undefined): string | null => {
     const id = kind === 'asset' ? (v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null) : v;
     return typeof id === 'string' && id ? id : null;
@@ -172,7 +174,25 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   /** Up to the revision that was read, because a later save may have landed since. */
   const authors = async (value: Value, recordId: string, fieldId: string, live: Json, upTo: number) => await json<Author[]>(value, `SELECT coalesce(json_agg(json_build_object('actor', a.actor, 'sponsor', a.sponsor, 'client', a.client, 'revision', a.revision,
     'name', identity.person_name(coalesce(a.sponsor, a.actor))) ORDER BY a.revision DESC), '[]') FROM releases.authors($1, $2, $3, $4::jsonb, $5::bigint) a`, [site, recordId, fieldId, JSON.stringify(live), String(upTo)]) ?? [];
-  const nameOf = (a: Author | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
+  type Hand = Omit<Author, 'revision'>;
+  /**
+   * For each of these values, whoever had a part in exactly it at any time, because the draft can have gone back to what is live in between, or what is
+   * live have moved to something it once held: so counted from what each earlier copy started from as well. If it was changed on the way out, only that
+   * copy knows of it. All in one question, because it reads every copy there has been.
+   */
+  async function hadPart(value: Value, asked: { recordId: string; fieldId: string; live: Json; value: Json }[]): Promise<Hand[][]> {
+    const found = asked.length ? await json<(Hand & { n: number })[]>(value, `WITH a AS (SELECT n, "recordId" AS label, "fieldId" AS field, coalesce(live, 'null') AS live, coalesce(value, 'null') AS val
+        FROM jsonb_to_recordset($3::jsonb) AS r(n int, "recordId" text, "fieldId" text, live jsonb, value jsonb)),
+      went AS MATERIALIZED (SELECT i ->> 'recordId' AS label, i ->> 'fieldId' AS field, i -> 'before' AS was, i -> 'after' AS val, (i -> 'differsFromDraft')::boolean AS apart, c.contributors
+        FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i WHERE c.site = $1 AND c.destination = $2)
+      SELECT coalesce(json_agg(json_build_object('n', w.n, 'actor', w.who, 'sponsor', d.sponsor, 'client', d.client, 'name', identity.person_name(coalesce(d.sponsor, w.who))) ORDER BY w.n, w.who), '[]') FROM (
+        SELECT a.n, who FROM a, releases.writers($1, a.label, a.field, a.live, a.val) who
+        UNION SELECT b.n, who FROM (SELECT DISTINCT a.*, went.was FROM a JOIN went USING (label, field, val)) b, releases.writers($1, b.label, b.field, b.was, b.val) who
+        UNION SELECT a.n, who FROM a JOIN went USING (label, field, val), unnest(went.contributors) who WHERE went.apart) w
+      LEFT JOIN drafts.delegations d ON d.actor = w.who`, [site, at, JSON.stringify(asked.map((x, n) => ({ n, ...x })))]) ?? [] : [];
+    return asked.map((_, n) => found.filter(w => w.n === n));
+  }
+  const nameOf = (a: Hand | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
 
   /** The entries of other collections that these bodies link to. */
   const linksOf = (s: Structure, bodies: (Body | undefined)[]) => new Set(bodies.flatMap(b => Object.entries(s.links).flatMap(([f, kind]) => (s.kinds[kind] && linked(kind, b?.[f])) || [])));
@@ -192,6 +212,16 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       found.push({ recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
     }
     return found;
+  }
+  /** Whose work each is. Someone may have brought back words that were somebody else’s before the draft last matched what is live, so that is asked too. */
+  async function owned(value: Value, all: (Difference & { authors: Author[] })[]): Promise<typeof all> {
+    const had = await hadPart(value, all.map(d => ({ recordId: d.recordId, fieldId: d.fieldId, live: d.live, value: d.draft })));
+    return all.map((d, n) => {
+      // An agent’s words are said to be for someone, so that person isn’t named again for the same part.
+      const theirs: Hand[] = [...d.authors, ...had[n]!.filter((a, _, all) => !all.some(x => x.sponsor === a.actor))].filter(a => a.actor !== actor);
+      const others = [...new Set(theirs.map(a => nameOf(a) ?? 'Someone else'))];
+      return { ...d, ...(others.length ? { others } : d.authors.length ? { mine: true as const } : {}) };
+    });
   }
 
   // ---- Making a fixed copy ----
@@ -329,16 +359,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (entry) names[c.recordId] = { [c.fieldId]: c.value };
         else (records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).filter(f => s.schema.fields.some(x => x.id === f)).map(f => [f, null])))[c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: title, fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
-        // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever had a part in exactly this value
-        // before, because the draft can have gone back to what is live in between, or what is live have moved to something it once held: so counted from
-        // what each earlier copy started from as well. If it was changed on the way out, only that copy knows of it.
-        contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]),
-          ...await json<string[]>(value, "SELECT coalesce(json_agg(w), '[]') FROM releases.writers($1, $2, $3, $4::jsonb, $5::jsonb) w", [site, c.recordId, c.fieldId, JSON.stringify(before), JSON.stringify(c.value)]) ?? [],
-          ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM (SELECT DISTINCT i -> 'before' AS was FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i
-            WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb) b, releases.writers($1, $3, $4, b.was, $5::jsonb) who`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? [],
-          ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i, unnest(c.contributors) who
-            WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb AND (i -> 'differsFromDraft')::boolean`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
+        // Also when the draft has moved on since: the value may still be theirs, and nobody can tell.
+        contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]));
       }
+      contributors.push(...(await hadPart(value, included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, live: i.before, value: i.after })))).flat().map(a => a.actor));
       if (!await sees(value, s, included)) throw denied(); // They would make a copy they can’t open.
       const { linked: held, without } = hold(s, records, names);
       for (const { recordId, fieldId, id } of without) {
@@ -482,14 +506,14 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
         const was = await manifestOf(value, live.bundle), content = await contentOf(value, was.content), drafts = await readDrafts(value, s);
-        const found = (await differences(value, s, content, drafts)).map(({ authors: _, ...d }) => d);
+        const found = (await owned(value, await differences(value, s, content, drafts))).map(({ authors: _, ...d }) => d);
         const may = visible(value, s), records: Comparison['records'] = {};
         for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of s.counted(id)) { const v = bodyIn(content, id)?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
         // Neither the design served now nor the site’s newest one has a place for these.
         const designs = [await designed(was.design), p.design], unused = found.filter(d => !designs.some(b => shows(s, b, d.recordId, d.fieldId)));
         return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: told(s, found), records, fields: fieldsOf(s, found),
           blockers: unused.map(({ recordId, fieldId }) => ({ id: `unused-${recordId}.${fieldId}`, recordId, fieldId, message: notShown(s, recordId, fieldId) })), names: await namesOf(value, s, found.map(d => ({ fieldId: d.fieldId, values: [d.live, d.draft] })), content),
-          ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }) };
+          ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }), ...(await alone(value) ? { alone: true as const } : {}) };
       }, false);
     },
 
@@ -533,11 +557,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     },
 
     /** Where this person can take part in publishing, and how. */
-    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[] })[]> {
+    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[]; alone?: true })[]> {
       return run(async (value, s) => {
         const mine: ('prepare' | 'approve' | 'publish')[] = [];
         for (const a of ['prepare', 'approve', 'publish'] as const) if (await may(value, a)) mine.push(a);
-        return mine.length ? [{ ...await place(value), may: mine }] : [];
+        return mine.length ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}) }] : [];
       }, false);
     },
     /** One page of a copy or of the release it was built on: the stored public bytes, with pictures put inside, because the preview may not fetch. */

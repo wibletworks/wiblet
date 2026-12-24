@@ -30,6 +30,9 @@ const ELSEWHERE: { [words: string]: string } = {
   '… may or may not have been created': 'apps/admin/browser/connected.check.ts',
   'Try again': 'apps/server/browser/journey.check.ts',
   'Don’t know if it was published': 'apps/server/browser/publish.check.ts',
+  'Review and publish': 'apps/server/browser/setup.check.ts',
+  'Publish 1 change to Test site': 'apps/server/browser/publish.check.ts',
+  'Look at the copy before publishing': 'apps/admin/browser/release.check.ts',
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
@@ -37,7 +40,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'No name yet': 'apps/server/test/collections.test.ts',
 };
 /** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
-const PARTS = ['Saved to draft', 'Both edits were put together here.', 'Start again'];
+const PARTS = ['Saved to draft', 'This includes work by', 'Both edits were put together here.', 'Start again'];
 
 const run = async (file: string, ...args: string[]) => { await promisify(execFile)('node', [join(root, file), ...args], { cwd: root, env }); };
 async function program(ready: RegExp, ...args: string[]): Promise<ChildProcess> {
@@ -156,18 +159,20 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor();
 
   // Send a change for approval
+  const unfold = async () => { const shut = button(jo, /^Show changes/); await button(jo, /^(Show|Hide) changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
   const ticks = (name: string) => jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name, exact: true }); // Other exhibitions are listed too.
   const before = await visitors(); assert.match(before, /5 February/);
   await saved(jo, async () => { await box(jo, 'Opens').fill('12 feb 2027'); await jo.keyboard.press('Enter'); });
-  await look(jo); await button(jo, 'Review just this change').click(); await headline(jo, 'Choose what goes in');
+  await look(jo); await button(jo, 'Review just this change').click(); await headline(jo, 'Choose what goes in'); await look(jo); await unfold();
   assert.equal(await ticks('Opens').isChecked(), true); assert.equal(await ticks('Description').isChecked(), false);
   await look(jo); await button(jo, 'Send a different date, and keep the draft’s').click(); await button(jo, 'Use the draft’s date').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was wrong.');
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await ticks('Description').check();
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await ticks('Description').waitFor();
-  assert.equal(await ticks('Description').isChecked(), false, 'leaving drops the tick'); await ticks('Description').check(); // A second copy, which the first will overtake.
-  await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
+  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold(); await ticks('Description').check(); await look(jo);
+  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold();
+  assert.equal(await ticks('Description').isChecked(), true, 'the tick waited'); // A second copy, which the first will overtake.
+  assert.equal(await ticks('Opens').isChecked(), true, 'Jo’s own change was ticked for them');
+  await button(jo, 'Send 2 changes for approval').click(); await headline(jo, 'Waiting for approval');
 
   // Approve and publish
   const kit = await person(colleagueLogin(dir));

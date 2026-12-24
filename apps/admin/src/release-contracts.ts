@@ -13,6 +13,10 @@ export interface Difference {
   live: Json;
   draft: Json;
   changedBy?: string;
+  /** Everything in the draft’s value since it last matched what is served is this person’s own. Left out when that isn’t known, or an agent did some of it. */
+  mine?: true;
+  /** Everyone else with a part in it, newest first, an agent with the person who let it in. */
+  others?: string[];
   /** What is served was corrected after this draft value was written. Including the field needs a choice between the two. */
   corrected?: { releaseId: string };
 }
@@ -35,6 +39,8 @@ export interface Comparison {
   names?: Names;
   /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
   design?: { live: string; next: string };
+  /** This person may prepare, approve and publish their own work here, so one act may do all three. Each is still asked for and checked by itself. */
+  alone?: true;
 }
 
 /** What to change about the release being served now. The value is explicit, so it may differ from the draft. */

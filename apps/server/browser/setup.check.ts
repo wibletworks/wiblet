@@ -169,21 +169,20 @@ test('the owner publishes the imported site’s pages, and they stay up when Wib
   assert.match(await wiblet('publishing'), /The owner can now prepare, approve and publish/);
   site = spawn('node', [tool, 'site'], { cwd: root, env });
   await new Promise<void>((ok, no) => { site!.once('close', code => no(new Error(`the test site ended with ${code}`))); site!.stdout!.on('data', d => { if (String(d).includes(siteUrl)) ok(); }); });
-  const visitor = await (await browser.newContext()).newPage(), press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`${siteUrl}/exhibitions`);
   assert.equal(await visitor.getByText('Salt paper').count(), 0);
 
   await page.evaluate('dispatchEvent(new Event("focus"))'); // As coming back from the terminal does. No reload.
-  await page.getByRole('link', { name: 'Review changes' }).click();
+  await page.getByRole('link', { name: 'Review and publish' }).click();
   await page.getByRole('heading', { name: 'Review changes' }).waitFor();
-  await page.getByRole('checkbox').first().waitFor(); // The heading is there before the list.
-  for (const box of await page.getByRole('checkbox').all()) await box.check();
+  await page.getByRole('checkbox', { name: 'Everything in Salt paper' }).check(); // One tick for all of it.
+  await page.getByText('All 7 changes go out.').waitFor(); await page.getByRole('button', { name: 'Show changes in Salt paper' }).click();
   // What a field links to is named, although this site's lists are only on the server.
   for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.locator('.wb-changes').getByText(words, { exact: true }).waitFor();
   await shot(page, 'setup-review');
-  await page.getByRole('button', { name: /^Send \d changes for approval$/ }).click();
+  await page.getByRole('button', { name: /^Publish \d changes to Test site$/ }).click();
   await page.getByText(/→ Oona Blyth/).first().waitFor();
-  await press('Approve this copy for Test site'); await press('Publish to Test site');
   await page.getByRole('heading', { name: 'Published and checked' }).waitFor();
   await shot(page, 'setup-published');
 

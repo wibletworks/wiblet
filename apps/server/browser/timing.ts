@@ -47,7 +47,7 @@ try {
   for (let i = 0; i < 10; i++) {
     const words = `Banks again ${i}`;
     await go('#/exhibitions/banks'); await title.fill(words); await saved(); await go('#/review/banks/title');
-    await button('Send 1 change for approval').click(); await button('Approve this copy for Test site').click();
+    await button('Look at the copy before publishing').click(); await button('Approve this copy for Test site').click();
     const publish = button('Publish to Test site'); await publish.waitFor();
     const at = performance.now();
     await Promise.all([publish.click(), took('Pressing Publish to a visitor getting it', at, visible(words)), took('Pressing Publish to “Published and checked”', at, page.getByRole('heading', { level: 2, name: 'Published and checked' }).waitFor())]);
