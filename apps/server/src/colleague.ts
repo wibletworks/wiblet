@@ -15,6 +15,7 @@ export async function addColleague(s: DatabaseSettings, secret: string, site: st
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock_shared(structure_turn($1))', [site]); // No field is added meanwhile.
+      await client.query('SELECT let_create($1, $2)', [site, actor]); // Before the drafts that the grants lock, as everywhere.
       await client.query(`INSERT INTO draft_grants (site, name, actor, action, field)
         SELECT e.site, e.name, $2, action, f.id FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection
           JOIN collection_fields f ON f.site = c.site AND f.collection = c.id AND f.shared, unnest('{read,save}'::text[]) action
@@ -22,7 +23,6 @@ export async function addColleague(s: DatabaseSettings, secret: string, site: st
         ON CONFLICT (site, name, actor, action, field) DO UPDATE SET expires_at = NULL`, [site, actor]);
       await client.query(`INSERT INTO link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM link_targets WHERE site = $1
         ON CONFLICT (site, kind, id, actor) DO UPDATE SET expires_at = NULL`, [site, actor]);
-      await client.query('SELECT let_create($1, $2)', [site, actor]);
       const { rows: [{ n }] } = await client.query(`SELECT count(*)::int AS n FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection
         WHERE e.site = $1 AND c.owner = 'project'`, [site]);
       await client.query('COMMIT');
