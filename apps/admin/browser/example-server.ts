@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Body } from '../src/contracts.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
 import { everything, type Template } from '../connected/site-preview.ts';
 import { exampleSite, type ExampleSite } from '../test/example-site.ts';
+import { addressed, gallery, quarry } from '../test/example-template.ts';
 
 /**
  * TRANSPORT DOUBLE. The real screens of an installation, with one of this repository’s projects just imported, before a server
@@ -32,9 +33,9 @@ export interface Stand extends ExampleSite {
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may: ['prepare', 'approve', 'publish'], alone: true };
 
 export async function stand(name: string): Promise<Stand> {
-  const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template: Template = await import(pathToFileURL(first.template).href);
+  const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
-  const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, {})).outputFiles[0]!.contents;
+  const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
   const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, waiting: [], generation: 1, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
   function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, waiting: [], generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }

@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
-import { Broken, build, sound, type Problem } from '../src/project.ts';
+import { Broken, build, publicPages, sound, type Problem } from '../src/project.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
 // No database, network or Git: only the project in the repository, copied and then broken in one way at a time.
@@ -206,6 +206,20 @@ test('a page with thousands of escapes, entities and addresses is read in one go
   for (const html of [`<style>${many(40_000, '.\\31 a{background:url(/a.png)}')}</style>`, `<style>${many(40_000, ".a\\'b{color:red}")}</style>`, `<img srcset="${many(40_000, '/a?b=1&amp;c=2 1x, ')}">`, `<p style="${many(20_000, 'background:url(&quot;/a.png&quot;);')}">`]) assert.deepEqual(asFiles(html), { html, files: [] });
   assert.ok(performance.now() - begun < 2_000, `${Math.round(performance.now() - begun)} ms`);
 });
+
+test('a template brings its own font and picture as files, and hears what is wrong with one', async t => {
+  const p = await sound(quarry), html = publicPages(p)[0]!.html(), { files } = asFiles(html);
+  assert.deepEqual(files.map(f => f.type).sort(), ['font/woff', 'image/svg+xml']); assert.ok(files.some(f => f.bytes.equals(readFileSync(join(quarry, 'brand/letters.woff')))), 'its own bytes');
+  const at = join(mkdtempSync(join(tmpdir(), 'wiblet-brand-')), 'site'); t.after(() => rmSync(dirname(at), { recursive: true })); cpSync(quarry, at, { recursive: true });
+  const says = async () => { const [first] = await wrong(at); return [first!.file.split('/').slice(-2).join('/'), first!.line, first!.says]; };
+  writeFileSync(join(at, 'brand/letters.woff'), 'no font'); assert.deepEqual(await says(), ['template/site.ts', 3, '../brand/letters.woff isn’t the kind of file its name says.']);
+  writeFileSync(join(at, 'brand/letters.woff'), Buffer.concat([Buffer.from('wOFF'), Buffer.alloc(1_000_000)])); assert.deepEqual(await says(), ['template/site.ts', 3, '../brand/letters.woff is larger than 1 MB.']);
+  writeFileSync(join(at, 'brand/letters.woff'), readFileSync(join(quarry, 'brand/letters.woff')));
+  for (const odd of ['', '<!doctype html><p>Not found</p>']) { writeFileSync(join(at, 'brand/mark.svg'), odd); assert.deepEqual(await says(), ['template/site.ts', 4, '../brand/mark.svg isn’t the kind of file its name says.']); }
+  rmSync(join(at, 'brand/letters.woff')); assert.match(String((await says())[2]), /^There is no \.\.\/brand\/letters\.woff beside/);
+});
+
+test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));
 
 test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {
   const p = await sound(quarry), at = '/exhibitions/slow-granite';

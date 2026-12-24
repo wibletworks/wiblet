@@ -90,7 +90,7 @@ test('a site whose pages are all in its code shows them, and says who changes th
   await row('Exhibitions').click();
   await page.getByText('The words of this page are in the site’s code, so a developer changes them.').waitFor();
   const frame = page.frameLocator('iframe');
-  await frame.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor(); await frame.locator('img').first().waitFor();
+  await frame.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor(); await frame.locator('main img').first().waitFor();
   await shot(page, 'look');
   await frame.getByRole('link', { name: 'Visit', exact: true }).first().click(); await page.getByRole('heading', { name: 'Visit', level: 1 }).waitFor();
   await close();
@@ -98,8 +98,8 @@ test('a site whose pages are all in its code shows them, and says who changes th
 
 for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with its template first and only the fields that show`, async () => {
   const { page, field, frame, saved, close } = await open('#/in/pages/visit', size), name = size === PHONE ? '-phone' : '';
-  await frame.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await frame.locator('img').waitFor();
-  await until(() => frame.locator('img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
+  await frame.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await frame.locator('main img').waitFor();
+  await until(() => frame.locator('main img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
   assert.deepEqual(await page.locator('.wb-cell > header > span:first-child').allTextContents(), ['Template', 'Title', 'Address', 'Opening words', 'Picture', 'Opening hours', 'Text']);
   assert.equal(await field('Opening hours').locator('input').evaluate((e: Element) => getComputedStyle(e).textOverflow), 'ellipsis', 'a line that is cut says so');
   assert.equal(await page.locator('.wb-bar [data-main]').textContent(), 'Review and publish');
