@@ -1251,6 +1251,7 @@ test('a copy overtaken by another release can only be started again', async () =
   await status(page, 'Out of date');
   assert.match(await visit('/exhibitions/tides'), /5 February/);
   await shot(page, 'out-of-date');
+  await button(page, 'Close').press('Enter'); assert.equal(await page.getByText(/has moved on to t-2/).count(), 0); assert.equal(await holding(page), 'Out of date');
   await button(page, 'Start again from t-2').click();
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
   await unfold(page);

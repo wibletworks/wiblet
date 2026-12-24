@@ -6,6 +6,7 @@ import type { ReleaseSession } from '../release-session.ts';
 import { describeCheck, describeRelease, entryName, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
+import { Icon } from './icons.tsx';
 import { Both, Notice, Notices, PageHead, Status, Words } from './parts.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
@@ -47,6 +48,9 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
     look.current = null;
     if (document.activeElement === document.body) headline.current?.focus();
   });
+  /** What the server refused stays until it is closed or something else is tried. */
+  const [closed, setClosed] = useState(false);
+  useEffect(() => setClosed(false), [state.refusal]);
   const schema = withNames(withFields(fields, c?.fields), c?.names);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
@@ -107,7 +111,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
           {others.length > 0 && <section><h2>Also read back</h2><ul className="wb-pagelist">{others.map(path => page({ path, label: '' }))}</ul></section>}
         </aside>}
       </div>
-      <Notices>{state.refusal && <Notice>{state.refusal}</Notice>}</Notices>
+      <Notices>{state.refusal && !closed && <Notice actions={<button type="button" className="wb-square" aria-label="Close" onClick={() => { setClosed(true); headline.current?.focus(); }}><Icon name="close" /></button>}>{state.refusal}</Notice>}</Notices>
     </div>
   );
 }
