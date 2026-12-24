@@ -1,0 +1,16 @@
+diff --git a/apps/admin/src/ui/FieldSheet.tsx b/apps/admin/src/ui/FieldSheet.tsx
+index 04ca289..7735b05 100644
+--- a/apps/admin/src/ui/FieldSheet.tsx
++++ b/apps/admin/src/ui/FieldSheet.tsx
+@@ -131,9 +131,8 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
+   const [failed, setFailed] = useState(false);
+   useEffect(() => {
+     if (!near) return;
+-    let live = true;
+-    setFailed(false);
+-    p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body }).then(r => { if (live) setPages(r); }, () => { if (live) { setPages(null); setFailed(true); } });
++    let live = true; // Nothing is set before the answer: that would draw this again for every letter, and React stops at fifty in one go.
++    p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body }).then(r => { if (live) { setPages(r); setFailed(false); } }, () => { if (live) { setPages(null); setFailed(true); } });
+     return () => { live = false; };
+   }, [near, p.preview, p.recordId, id, state.body]);
+   const first = p.served?.[0], conflict = state.conflicts[id], who = state.changedBy[id]?.name;

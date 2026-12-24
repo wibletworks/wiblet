@@ -1,0 +1,16 @@
+name: Trial
+on: { push: { branches: ['walk/page-journey'] } }
+permissions: { contents: read }
+concurrency: { group: trial-page-journey, cancel-in-progress: true }
+jobs:
+  setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh browser
+      - run: |
+          set +e; cd apps/admin; T="node --import tsx --test --test-name-pattern=hundred|name.over|faster browser/writing.check.ts"
+          for i in 1 2 3 4; do $T; done; echo BEFORE; patch -p3 -R < ../../before.diff; $T
+        shell: bash
