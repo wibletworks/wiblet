@@ -61,7 +61,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 | **That code isn’t right, or it has ended** | Check it, and that the page and the command name the same installation. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
 | **This installation has an owner now** | Someone claimed it. If that’s you, sign in. Claiming never opens again |
 | **The server didn’t give a clear answer** | Try again. If the first try worked, you are asked to sign in |
-| `This installation has an owner already` | The same, from the command |
+| `Installation … has an owner already` | The same, from the command. Its name is on the sign-in page too |
 | `This installation’s database is missing or empty` | Its Docker volume has gone. Put it back. Wiblet won’t start an empty one in its place |
 | `This database belongs to another installation` | The private files and the volume are from different copies. Bring back the pair |
 
@@ -77,9 +77,11 @@ curl http://127.0.0.1:4320/api/setup
 
 | It answers | Do this |
 | --- | --- |
-| `"installation":"3f9a2c1d"`, the name `wiblet claim` gave | This is the right one. Reload the page |
-| Another name, `{"error":"not-found"}` or anything else | Another program has the port. Stop it, then do what the next row says. Or leave it and [use another port](#start-it-with-docker) |
-| `Connection refused`, while Docker says it is healthy | Docker never got the port, or lost it. Run `docker compose up -d --force-recreate --no-deps wiblet` |
+| `"installation":"3f9a2c1d"`, with the name `wiblet claim` gave | This is the right one. Reload the page |
+| Something else, such as another name or `{"error":"not-found"}` | Another program has the port. The example, or a Wiblet started with Node, stops with Ctrl+C in its own terminal. Then ask again. Or leave it running and [use another port](#start-it-with-docker) |
+| Nothing: `Couldn’t connect to server` or `Connection refused` | Your computer’s port leads nowhere, even if Docker says **healthy**. This also happens after you stop the other program. Run `docker compose up -d --force-recreate --no-deps wiblet`. With Node, run `pnpm wiblet start` again |
+
+If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setup`, and `PORT=4400` before `docker compose up`.
 
 Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
@@ -159,7 +161,7 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 ## What is kept, and who can read it
 
-`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start and never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree.
+`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start. The passwords and the secret are never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree. Its first eight characters are [the installation’s name](#if-another-page-answers), which anyone on this computer can see. Knowing it opens nothing.
 
 - **With Node** it is in `.wiblet-local/installation/`. Only your account can read it, and Git ignores it.
 - **With Docker** it is on the `private` volume, readable by the container’s own user. PostgreSQL reads its password from a file on its own volume. Anyone who can use Docker on this computer can read both.

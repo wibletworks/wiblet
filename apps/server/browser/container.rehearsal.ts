@@ -118,7 +118,8 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await main.good('down'); // The volumes stay.
   assert.equal((await main.up()).code, 0); await main.healthy();
   await page.reload(); await heading();
-  assert.match((await main.wiblet('claim')).text, /has an owner already/);
+  const owned = (await main.wiblet('claim')).text, name = (await page.evaluate("fetch('/api/setup').then(r => r.json())")).installation;
+  assert.ok(owned.startsWith(`Installation ${name} has an owner already`), owned);
   const logs = await main.good('logs');
   assert.ok(!logs.includes(code) && !logs.includes(ada.password));
 });

@@ -72,8 +72,9 @@ const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t sa
 function App({ inside, ownership, what: given = '' }: Entrance) {
   const [where, setWhere] = useState<Where>({ at: 'checking' });
   const [what, setWhat] = useState(given);
-  // Someone who was signed in when this opened hasn’t needed it before. Without an answer they can still sign in.
-  useEffect(() => { if (where.at === 'out' && !what) ownership?.().then(o => { if (o.claimed && o.installation) setWhat(`This is installation ${o.installation}, which has an owner.`); }, () => {}); }, [where.at, what]);
+  const know = (o?: Ownership) => { if (o?.claimed && o.installation) setWhat(`This is installation ${o.installation}, which has an owner.`); };
+  // Someone who has just claimed it, or was signed in when this opened, hasn’t needed it before. Without an answer they can still sign in.
+  useEffect(() => { if (where.at === 'out' && !what) ownership?.().then(know, () => {}); }, [where.at, what]);
 
   const enter = (person: Person) => {
     const link = connect({ person, onEnd: (why, left) => setWhere({ at: 'out',
@@ -86,6 +87,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
       const person = await whoIsHere();
       if (person) return enter(person);
       const note = lost(forget(sessionStorage)).trim(), owned = await ownership?.();
+      know(owned);
       setWhere(owned && !owned.claimed ? { at: 'unclaimed', command: owned.command, installation: owned.installation } : { at: 'out', note });
     } catch { setWhere({ at: 'unreachable' }); }
   };

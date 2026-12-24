@@ -67,7 +67,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   claim: { needs: [0, 0], how: 'claim', async run() {
     const { state } = await ready();
-    const code = await newClaimCode(state.database);
+    const code = await newClaimCode(state.database, `Installation ${nameOf(state)}`);
     console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`
       // The container can’t see what this computer’s port leads to, so a person has to compare.
       + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);

@@ -76,14 +76,14 @@ const hashed = (code: string) => createHash('sha256')
   .update(code.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')).digest('hex');
 
 /** For the operator’s terminal and nowhere else. It replaces any earlier code. */
-export async function newClaimCode(s: DatabaseSettings): Promise<string> {
+export async function newClaimCode(s: DatabaseSettings, which = 'This installation'): Promise<string> {
   const admin = adminPool(s), code = [...randomBytes(12)].map(b => LETTERS[b & 31]).join('').replace(/.{4}(?=.)/g, '$&-');
   try {
     // One statement. The row it holds makes a claim under way finish first.
     const { rowCount } = await admin.query(`WITH open AS (SELECT FROM installation.installation WHERE owner IS NULL FOR UPDATE)
       INSERT INTO installation.claim_code (hash, expires_at) SELECT $1, clock_timestamp() + interval '15 minutes' FROM open
       ON CONFLICT (single) DO UPDATE SET hash = excluded.hash, expires_at = excluded.expires_at, wrong = 0`, [hashed(code)]);
-    if (!rowCount) throw new Stop('This installation has an owner already. They can sign in. Nothing was changed.');
+    if (!rowCount) throw new Stop(`${which} has an owner already. They can sign in. Nothing was changed. If you see another name in the browser, docs/setup.md says what to do, under “If another page answers”.`);
     return code;
   } finally { await admin.end(); }
 }
