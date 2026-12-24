@@ -397,6 +397,33 @@ test('the first pictures a site gets go to whoever makes entries, and to who app
   } finally { await here.stop(); }
 });
 
+test('someone’s save just before the lock counts: it does nothing, and shows again with a code that works', async () => {
+  await save(owner, slow, { closes: null });
+  const next = version({ manifest: m => { m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'closes'); }, fixtures: f => each(f, body => { delete body.closes; }), template: t => t.replace(/ \+ part\('p', `\$\{slot\}-closes`.*?\);/, ';') });
+  const first = shown(await update(next)), before = await rows(RIGHTS), holder = await on.admin.connect();
+  assert.match(first.text, /Gone from the form: Closes\. 1 exhibition has something in it/);
+  try {
+    await holder.query('BEGIN'); await holder.query('SELECT FROM installation.installation FOR UPDATE');
+    const doing = update(next, first.mark);
+    for (;;) { if ((await on.admin.query("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted")).rows[0].n) break; await new Promise(ok => setTimeout(ok, 20)); }
+    await save(owner, slow, { closes: '2028-01-01' });
+    await holder.query('COMMIT');
+    const again = shown(await doing);
+    assert.equal(again.status, 'moved'); assert.match(again.text, /Closes\. 2 exhibitions have something in it/); assert.deepEqual(await rows(RIGHTS), before);
+    assert.equal((await update(next, again.mark)).status, 'done');
+  } finally { holder.release(); }
+});
+
+test('a field that is only ready for now keeps out of the way of the others', async () => {
+  const smith = { id: 'smith', label: 'Smith', type: 'choice' }, forge = (t: string) => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'smith') ? part('p', 'smith', id, body, 'smith', 'No smith yet', named('smith')) : ''}${dates('page', id, body)}");
+  await bring(version({ manifest: m => { m.records = { smith: [{ id: 'wren', label: 'Wren Example' }] }; m.schema.fields.push({ ...smith, records: 'smith' }); }, fixtures: f => each(f, body => { body.smith = 'wren'; }), template: forge }));
+  const waits = (label: string, more?: Manifest) => version({ manifest: m => { m.schema.ready.push({ ...smith, label, sample: 'Someone' }); if (more) m.schema.fields.push(more); }, fixtures: f => { if (more) each(f, body => { body[more.id] = 'x'; }); }, template: forge });
+  await assert.rejects(update(waits('Made by', { id: 'maker', label: 'Made by', type: 'text' })), /Two fields would be called Made by: a new one, and smith, which stays in the form/);
+  assert.match(await bring(waits('Made by')), /Smith is now called Made by\./);
+  await save(owner, slow, { smith: 'wren' });
+  await assert.rejects(update(version({ manifest: m => { m.records = { patron: [{ id: 'a', label: 'A' }] }; m.schema.fields.push({ id: 'giver', label: 'Giver', type: 'choice', records: 'patron' }); }, fixtures: f => each(f, body => { body.giver = 'a'; }) })), /The list patron has the ID of a field that an earlier version was ready for/);
+});
+
 test('nobody can do this over HTTP or with the server’s own logins, and a restart keeps it', async () => {
   for (const path of ['/api/update', '/api/import']) assert.equal((await on.http('POST', path, { cookie: owner, body: { project: 'projects/quarry-steps' } })).status, 404);
   for (const statement of ["SELECT update_project('quarry-steps', '{}', '{}')", "UPDATE installation.sites SET name = 'x'", 'SELECT * FROM installation.site_versions']) await assert.rejects(pool.query(statement), /permission denied/);

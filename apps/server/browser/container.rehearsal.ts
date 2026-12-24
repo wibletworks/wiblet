@@ -191,7 +191,7 @@ test('a newer version of the project keeps what is there, and an open page takes
   const page = browser.contexts()[0].pages()[0], visit = async (path: string) => (await fetch(main.site + path)).text();
   await page.goto(`${main.url}#/exhibitions`);
   await page.getByRole('main').getByRole('link', { name: /Salt paper/ }).click();
-  await page.getByLabel('Room', { exact: true }).fill('Upper loft');
+  await page.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
   const before = await visit('/visit');
   await main.inside('sh', '-c', `cp -r projects/gallery /tmp/next; sed -i 's/"label": "Room"/"label": "Space"/' /tmp/next/wiblet.json; sed -i 's/one kettle/two kettles/' /tmp/next/template/site.ts`);
@@ -201,10 +201,10 @@ test('a newer version of the project keeps what is there, and an open page takes
   assert.equal(shown.code, 0, shown.text); assert.match(shown.text, /Room is now called Space\./);
   const code = /wiblet update \/tmp\/next ([0-9a-f]{8})/.exec(shown.text)![1]!;
   assert.equal((await main.wiblet('update', '/tmp/next', '00000000')).code, 1);
-  assert.equal(await page.getByLabel('Room', { exact: true }).inputValue(), 'Upper loft', 'nothing has changed yet');
+  assert.equal(await page.getByRole('textbox', { name: 'Room', exact: true }).inputValue(), 'Upper loft', 'nothing has changed yet');
   const done = await main.wiblet('update', '/tmp/next', code);
   assert.equal(done.code, 0, done.text); assert.match(done.text, /everything people made here is kept/);
-  assert.equal(await page.getByLabel('Space', { exact: true }).inputValue(), 'Upper loft', 'without a reload');
+  assert.equal(await page.getByRole('textbox', { name: 'Space', exact: true }).inputValue(), 'Upper loft', 'without a reload');
   assert.match((await main.wiblet('update', '/tmp/next', code)).text, /from these same files/);
   assert.equal(await visit('/visit'), before, 'visitors see it once it is published');
 });

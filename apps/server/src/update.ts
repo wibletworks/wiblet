@@ -41,15 +41,15 @@ const few = (names: string[], most = 3) => names.length > most ? `${names.slice(
 /** People’s own words go to the operator’s terminal here. A character that isn’t shown could move its cursor or hide a line. */
 const clean = (words: string) => words.replace(/[\s\p{C}]+/gu, ' ');
 const short = (words: string, most: number) => { const all = [...clean(words)]; return all.length > most ? `${all.slice(0, most - 1).join('')}…` : all.join(''); };
-const nameIn = (body: Body, titleField: string) => { const name = body[titleField]; return typeof name === 'string' ? short(name.trim(), 60) : ''; };
+const nameIn = (body: Body, titleField: string) => { const name = body[titleField]; return typeof name === 'string' ? short(clean(name).trim(), 60) : ''; };
 const lower = (words: string) => /^\p{Lu}\p{Lu}/u.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1);
 
 /**
  * The fields the project has once it is here. A design can be ready for a field that an earlier version had in the form. An
- * owner can’t add one with that ID any more, so it stays the project’s, after the ones it lists.
+ * owner can’t add one with that ID any more, so it stays the project’s, after the ones it lists, with the label it has there.
  */
 function taken(now: Now, p: Project): Project {
-  const adopted = (p.schema.ready ?? []).flatMap(r => now.known[r.id]?.owner === 'project' && now.known[r.id]!.collection === now.collection ? [...now.fields, ...now.retired].find(f => f.id === r.id) ?? [] : []);
+  const adopted = (p.schema.ready ?? []).flatMap(r => now.known[r.id]?.owner === 'project' && now.known[r.id]!.collection === now.collection ? [...now.fields, ...now.retired].filter(f => f.id === r.id).map(f => ({ ...f, label: r.label })) : []);
   if (!adopted.length) return p;
   const ids = new Set([...p.schema.fields, ...adopted].map(f => f.id));
   const fields = [...p.schema.fields, ...adopted.map(f => { if (f.type !== 'date' || !f.notBefore || ids.has(f.notBefore)) return f; const { notBefore: _, ...rest } = f; return rest; })];
@@ -121,6 +121,8 @@ export function planUpdate(now: Now, given: Project): Plan {
   if (theirs.length) fields.push(`Kept as ${theirs.length === 1 ? 'it is' : 'they are'}: ${few(theirs.map(f => f.label), 10)}, which an owner added.`);
   for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Structure first.');
 
+  for (const f of p.schema.fields.slice(given.schema.fields.length)) if (given.schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`Two fields would be called ${f.label}: a new one, and ${f.id}, which stays in the form because the pages are still ready for it.`, `give one of them another label, or take ${f.id} out of "ready".`);
+
   // ---- What the design is ready for ----
   const ready: string[] = [];
   for (const r of schema.ready ?? []) {
@@ -128,7 +130,7 @@ export function planUpdate(now: Now, given: Project): Plan {
     const was = has ? undefined : other(r.id, r.type);
     if (was) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, and an earlier version’s was as ${TYPES[was]}. Nobody could go back to a release made with that one.`, 'match its type, or give this another ID.');
     if (has && (has.collection !== now.collection || !alike(has.type, r.type))) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, but on this site that is ${has.collection === now.collection ? TYPES[has.type] : 'a field of another collection'}.`, 'match its type, or give this another ID.');
-    else if (now.others.some(c => c.id === r.id) || r.id === now.collection || now.targets.some(t => t.kind === r.id)) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
+    else if (now.others.some(c => c.id === r.id) || r.id === now.collection || (has?.owner !== 'project' && now.targets.some(t => t.kind === r.id))) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
     else if (has?.owner === 'site' && !now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}, which an owner added.`);
     else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Structure, and the pages show it.`);
   }
@@ -142,6 +144,7 @@ export function planUpdate(now: Now, given: Project): Plan {
   for (const c of now.others) if ([schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
   const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), kinds = new Set(now.targets.map(t => t.kind));
   for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (kind !== 'asset' && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
+    else if (kind !== 'asset' && !kinds.has(kind) && now.past[kind] && !now.known[kind]) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
   for (const t of p.targets) {
     const was = now.targets.find(x => x.kind === t.kind && x.id === t.id), what = t.kind === 'asset' ? `The picture ${t.id}` : `${t.id}, in ${t.kind},`;
     if (!was) continue;
