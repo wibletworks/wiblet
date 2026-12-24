@@ -124,6 +124,7 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   const pages = run('listing its pages', () => design.pages(records).map(({ path, label }) => ({ path, label })))
     .map(({ path, label }) => ({ path, label, file: draw(path, () => design.render(path, records, look)) }));
   if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Unfit('The page design uses one address twice.');
+  if (pages.some(p => p.path.startsWith('/-/'))) throw new Unfit('The page design uses an address that begins with /-/. Those are kept for Wiblet.');
   const missing = draw('its “not found” page', () => design.missing(records, look));
   for (const m of media.values()) keep(await bytes(m.file));
   const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };

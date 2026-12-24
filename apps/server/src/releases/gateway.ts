@@ -5,10 +5,12 @@ import { same } from '../../../admin/src/json.ts';
 import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { readStage, ticket, visit as visitTo, VISIT } from '../../../../internal/publishing/access.ts';
 import { assemble, loadDesign, mismatches, picture, Unfit, type Built, type Content, type Pinned } from './design.ts';
+import { BEFORE, TERMS, type Terms } from './stages.ts';
 import { structureOf, type Structure } from './structure.ts';
 
-/** What the server knows about publishing. The same for everyone. */
+/** What the server knows about publishing to one stage. The same for everyone. */
 export interface Publishing {
   destination: string;
   delivery: ReturnType<typeof writeDelivery>;
@@ -20,6 +22,8 @@ export interface Publishing {
   schema: RecordSchema;
   /** Where this server finds the destination, if not at the address people use. */
   reach?: string;
+  /** The delivery folder, for a stage that may be private. */
+  folder?: string;
 }
 
 type Part = Candidate['included'][number];
@@ -38,13 +42,13 @@ class Stop extends Error { answer: { status: 'changed'; message: string } | { st
 const changed = (message: string) => new Stop({ status: 'changed', message });
 const denied = () => new Stop({ status: 'denied' });
 
-/** Take `who` and `site` from the server’s own session, never from a request. */
-export function releases(host: Host, who: { actor: string; name: string }, site: string, p: Publishing) {
+/** One stage for one person. `all` has every stage of the site, this one too. */
+function stageOf(host: Host, who: { actor: string; name: string }, site: string, p: Publishing, all: Publishing[]) {
   const { actor } = who, at = p.destination;
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. */
   const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true) => host.transact(async value => {
-    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true)", []);
+    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', '1', true)", []);
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = $2 FOR UPDATE', [site, at]);
     await reconcile(value, turn);
     return work(value, await structureOf(value, site, p.schema));
@@ -93,12 +97,14 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     for (const hash of new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing))) files.set(hash, await bytes(hash));
     return { digest, manifest, files };
   }
+  const termsFor = async (value: Value, stage: string): Promise<Terms> => await json<Terms>(value, TERMS, [site, stage]) ?? BEFORE;
+  const terms = (value: Value) => termsFor(value, at);
   const place = async (value: Value) => (await json<Candidate['destination']>(value, "SELECT json_build_object('id', id, 'label', label, 'url', url) FROM releases.destinations WHERE site = $1 AND id = $2", [site, at]))!;
 
   // ---- Who may do and see what ----
 
   const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, person, act]) === 't';
-  const involved = async (value: Value) => await may(value, 'prepare') || await may(value, 'approve') || await may(value, 'publish');
+  const involved = async (value: Value, person = actor) => await may(value, 'prepare', person) || await may(value, 'approve', person) || await may(value, 'publish', person);
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
   /** Whether this person may do all of it, also with work of their own. `mayApprove` still decides for each copy. */
   const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, actor]) === 't';
@@ -146,6 +152,57 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     }
     return true;
   }
+  /** What was found once, so that a request with several questions about the same pages asks for each part of them once. Never kept from one request to the next, and the last check before a switch begins with nothing. */
+  interface Found { open?: Promise<{ design: string; content: Content }[]>; fields: Map<string, string[]>; uses: Map<string, boolean>; clear: Map<string, boolean> }
+  const nothingYet = (): Found => ({ fields: new Map(), uses: new Map(), clear: new Map() });
+  /**
+   * The part of these pages that isn’t public anyway, by record and field: what no open stage serves now with this same page design. Under another
+   * design an open stage can hold a value that none of its pages show.
+   */
+  async function hidden(value: Value, m: Manifest, found: Found): Promise<{ recordId: string; fieldId: string; value: Json }[]> {
+    const content = await contentOf(value, m.content), known = (await (found.open ??= (async () => {
+      const now: { design: string; content: Content }[] = [];
+      for (const q of all) if ((await termsFor(value, q.destination)).access === 'open') {
+        const live = await q.delivery.live().catch(unreadable), its = live && await manifestOf(value, live.bundle);
+        if (its) now.push({ design: its.design, content: await contentOf(value, its.content) });
+      }
+      return now;
+    })())).filter(k => k.design === m.design);
+    return Object.entries({ ...content.records, ...content.linked }).flatMap(([recordId, body]) => Object.entries(body).filter(([f, v]) => !blank(v) && !known.some(k => same(bodyIn(k.content, recordId)?.[f] ?? null, v))).map(([fieldId, v]) => ({ recordId, fieldId, value: v })));
+  }
+  /**
+   * The one question about a private stage: whether this person takes part there and may see all of `bundle`. An open one hides nothing. Whoever is
+   * turned away gets the answer for a stage that isn’t there, because even “you can’t see this” would tell of something.
+   */
+  async function clear(value: Value, s: Structure, bundle: string, person = actor, found = nothingYet()): Promise<boolean> {
+    const before = found.clear.get(`${person} ${bundle}`);
+    if (before !== undefined) return before;
+    const said = await (async () => {
+      if ((await terms(value)).access === 'open') return true;
+      if (!await involved(value, person)) return false;
+      const parts = await hidden(value, await manifestOf(value, bundle), found), ask = [...new Set(parts.map(x => x.recordId))].filter(id => !found.fields.has(`${person} ${id}`));
+      if (ask.length) for (const [id, fields] of Object.entries((await json<{ [recordId: string]: string[] }>(value, "SELECT json_object_agg(id, granted_fields($1, id, $2, 'read')) FROM jsonb_array_elements_text($3::jsonb) id", [site, person, JSON.stringify(ask)]))!)) found.fields.set(`${person} ${id}`, fields);
+      if (!parts.every(x => found.fields.get(`${person} ${x.recordId}`)!.includes(x.fieldId))) return false;
+      for (const x of parts) {
+        const kind = s.links[x.fieldId], id = kind ? linked(kind, x.value) : null, key = `${person} ${kind} ${id}`;
+        if (id && !found.uses.has(key)) found.uses.set(key, await mayUse(value, kind!, id, person));
+        if (id && !found.uses.get(key)) return false;
+      }
+      return true;
+    })();
+    found.clear.set(`${person} ${bundle}`, said);
+    return said;
+  }
+  /** The same about what is served now. Nobody can say it of a stage that can’t be read. */
+  async function clearNow(value: Value, s: Structure, person = actor, found?: Found): Promise<boolean> {
+    if ((await terms(value)).access === 'open') return true;
+    const live = await serving(value);
+    return !!live && clear(value, s, live.bundle, person, found);
+  }
+  /** Every value the copy changes, on both sides, and on a private stage everything else on its pages too. */
+  const seesCopy = async (value: Value, s: Structure, c: Row, person = actor, found?: Found) => await sees(value, s, c.fixed.included, person) && await clear(value, s, c.bundle, person, found);
+  /** Whether this copy is theirs to open. On a private stage what is served now may hold something newer that they can’t see, and a copy tells of it. */
+  const opens = async (value: Value, s: Structure, c: Row, found?: Found) => await involved(value) && await seesCopy(value, s, c, actor, found) && (!await serving(value) || await clearNow(value, s, actor, found));
   /** Why this person can’t approve this copy, or true. */
   async function mayApprove(value: Value, c: Row, person = actor): Promise<true | string> {
     if (!await may(value, 'approve', person)) return 'A reviewer needs to approve this.';
@@ -312,11 +369,12 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   }
 
   /** Starts both kinds of copy. Gives what is live, once everything about the request itself holds. */
-  async function begin(value: Value, r: { operationId: string; expectedGeneration: number }, key: string): Promise<{ again: string } | { live: Activation; was: Manifest; content: Content }> {
+  async function begin(value: Value, s: Structure, r: { operationId: string; expectedGeneration: number }, key: string): Promise<{ again: string } | { live: Activation; was: Manifest; content: Content }> {
     if (!await may(value, 'prepare')) throw denied();
     const again = await repeated(value, r.operationId, key);
     if (again) return { again };
     const live = await serving(value), { label: where } = await place(value);
+    if (live && !await clearNow(value, s)) throw denied();
     if (!live) throw changed(`We can’t read what ${where} serves now, so nothing can be prepared.`);
     if (live.generation !== r.expectedGeneration) throw changed(`${where} now serves ${live.releaseId}. Compare again before making a copy.`);
     const was = await manifestOf(value, live.bundle);
@@ -332,7 +390,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     if (r.destinationId !== at) return { status: 'denied' };
     const key = `freeze ${sha256(canonical(r))}`;
     return answered(run(async (value, s) => {
-      const start = await begin(value, r, key);
+      const start = await begin(value, s, r, key);
       if ('again' in start) return { status: 'frozen', candidateId: start.again };
       const { live, was, content } = start, { label: where } = await place(value);
       if (r.design !== undefined && r.design !== p.design.id) throw changed('The page design changed since you looked. Compare again.');
@@ -396,7 +454,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     if (r.destinationId !== at) return { status: 'denied' };
     const key = `restore ${sha256(canonical(r))}`;
     return answered(run(async (value, s) => {
-      const start = await begin(value, r, key);
+      const start = await begin(value, s, r, key);
       if ('again' in start) return { status: 'frozen', candidateId: start.again };
       const { live, was, content } = start;
       const old = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation > 0', [site, at, r.releaseId]);
@@ -427,14 +485,14 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const row = (value: Value, id: string) => json<Row>(value, `SELECT json_build_object('id', id, 'digest', digest, 'bundle', bundle, 'content', content, 'baseGeneration', base_generation, 'fixed', fixed, 'contributors', contributors)
     FROM releases.candidates WHERE id = $1 AND site = $2 AND destination = $3`, [id, site, at]);
   /** The approval that counts now, or why the last one doesn’t. */
-  async function approval(value: Value, s: Structure, c: Row): Promise<{ given: { id: string; by: string; at: string; actor: string } | null; ended?: string }> {
+  async function approval(value: Value, s: Structure, c: Row, found?: Found): Promise<{ given: { id: string; by: string; at: string; actor: string } | null; ended?: string }> {
     const last = await json<{ id: string; by: string; at: string; actor: string; policy: number; digest: string }>(value, `SELECT json_build_object('id', id::text, 'by', name, 'at', at, 'actor', actor, 'policy', policy, 'digest', digest)
       FROM releases.approvals WHERE candidate = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
     if (!last || last.digest !== c.digest) return { given: null };
     if (last.policy !== (await policy(value)).version) return { given: null, ended: 'The review rules changed after this was approved.' };
     // A right given back doesn’t bring back what ended with it.
     const over = await value('SELECT EXISTS (SELECT FROM releases.ended WHERE site = $1 AND destination = $2 AND actor = $3 AND at > (SELECT at FROM releases.approvals WHERE id = $4::bigint))', [site, at, last.actor, last.id]) === 't';
-    if (over || await mayApprove(value, c, last.actor) !== true || !await sees(value, s, c.fixed.included, last.actor)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
+    if (over || await mayApprove(value, c, last.actor) !== true || !await seesCopy(value, s, c, last.actor, found)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
     return { given: last };
   }
   async function activated(value: Value, c: Row): Promise<Shown | null> {
@@ -448,13 +506,13 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
 
   async function candidate(id: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }> {
     return run(async (value, s) => {
-      const c = await involved(value) ? await row(value, id) : undefined;
+      const c = await row(value, id), found = nothingYet();
       // One answer for a copy out of sight and one that isn’t there. The numbers would otherwise tell how many there are.
-      if (!c || !await sees(value, s, c.fixed.included)) return { status: 'denied' };
+      if (!c || !await opens(value, s, c, found)) return { status: 'denied' };
       const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
       for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
-      const { given, ended } = await approval(value, s, c), live = await serving(value), { schemas: _, ...fixed } = c.fixed;
+      const { given, ended } = await approval(value, s, c, found), live = await serving(value), { schemas: _, ...fixed } = c.fixed;
       // What a link named before is as the release beneath it has it, not as the draft does now.
       const base = await contentOf(value, (await manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!)).content);
       return { status: 'ok', candidate: { ...fixed, fields: fieldsOf(s, [...fixed.included, ...leftOut]), names: await namesOf(value, s, c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
@@ -463,21 +521,33 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     }, false);
   }
 
+  /** Why a stage that should be private can’t be trusted to be, or null. Asked from outside as a stranger. One that doesn’t answer, or has trouble of its own, shows nobody anything. */
+  async function ajar(value: Value): Promise<string | null> {
+    if ((await terms(value)).access === 'open') return null;
+    const { url, label } = await place(value);
+    if (p.folder && (await readStage(p.folder).catch(unreadable))?.access !== 'private') return `Nobody can tell who may look at ${label}. Nothing was published. Ask whoever runs Wiblet to restart it.`;
+    const got = await visit(url, '/', p.reach).catch(() => null);
+    return !got || got.status === 401 || got.status >= 500 ? null
+      : got.status === 403 ? `What answers at ${label}’s address was started for another one. Nothing was published. Ask whoever runs Wiblet to start ${label} again with the same port.`
+      : `${label} is meant to be private, but it shows its pages to anyone. Nothing was published. Ask whoever runs Wiblet to restart ${label}.`;
+  }
+
   async function act(what: 'approve' | 'publish', i: Intent): Promise<ActResult> {
     if (i.destinationId !== at) return { status: 'denied' };
     const key = intentKey(what, i);
     return answered(run(async (value, s) => {
-      const c = await row(value, i.candidateId);
-      if (!c || !await may(value, what) || !await sees(value, s, c.fixed.included)) throw denied();
+      const c = await row(value, i.candidateId), found = nothingYet();
+      if (!c || !await may(value, what) || !await opens(value, s, c, found)) throw denied();
       if (await repeated(value, i.operationId, key)) return { status: 'applied' };
       const live = await serving(value), rules = await policy(value), { label: where } = c.fixed.destination;
       if (!live) throw changed(`We can’t read what ${where} serves now, so nothing was done.`);
       if (i.digest !== c.digest || i.expectedGeneration !== c.baseGeneration) throw changed('This isn’t the copy you reviewed.');
       if (i.policyVersion !== `p${rules.version}`) throw changed('The review rules changed. Look again before going on.');
+      if (canonical(await place(value)) !== canonical(c.fixed.destination)) throw changed(`${where} has another address since this copy was made. Make a new one.`);
       if (live.generation !== c.baseGeneration) throw changed(`${where} has moved on to ${live.releaseId}.`);
       const blocked = await blockers(s, c);
       if (blocked.length) throw changed(blocked.map(b => b.message).join(' '));
-      const { given } = await approval(value, s, c);
+      const { given } = await approval(value, s, c, found);
       if (what === 'approve') {
         if (given) throw changed('This is already approved.');
         if (await mayApprove(value, c) !== true) throw denied();
@@ -486,11 +556,14 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         return { status: 'applied' };
       }
       if (!given) throw changed('This needs approval first.');
+      const open = await ajar(value);
+      if (open) throw changed(open);
       const bundle = await bundleOf(value, c.bundle);
       const switched = await p.delivery.activate(bundle, { expected: c.baseGeneration, bundle: c.bundle, operationId: i.operationId, actor, by: who.name, at: new Date().toISOString(),
         approved: { candidateId: c.id, digest: c.digest, approval: given.id, policy: i.policyVersion } }, async () => {
         // Only a rename comes after this. It also proves that this transaction, and with it our turn, is still ours.
-        if (!await may(value, 'publish') || !await sees(value, s, c.fixed.included) || !(await approval(value, s, c)).given) throw denied();
+        const last = nothingYet();
+        if (!await may(value, 'publish') || !await seesCopy(value, s, c, actor, last) || !(await approval(value, s, c, last)).given) throw denied();
       });
       await record(value, switched);
       return { status: 'applied' };
@@ -508,7 +581,9 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (!await involved(value)) return null;
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
-        const was = await manifestOf(value, live.bundle), content = await contentOf(value, was.content), drafts = await readDrafts(value, s);
+        const was = await manifestOf(value, live.bundle), content = await contentOf(value, was.content);
+        if (!await clear(value, s, live.bundle)) return null;
+        const drafts = await readDrafts(value, s);
         const found = (await owned(value, await differences(value, s, content, drafts))).map(({ authors: _, ...d }) => d);
         const may = visible(value, s), records: Comparison['records'] = {};
         for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of s.counted(id)) { const v = bodyIn(content, id)?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
@@ -520,36 +595,18 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       }, false);
     },
 
-    /** After `not-applied` that ID is spent, so a request still on its way can’t land later. */
-    async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
-      return run(async (value, s) => {
-        const held = await busy();
-        await reconcile(value, true);
-        // Their own, so they may know it even after losing every right here.
-        const live = await value('SELECT candidate FROM releases.activations WHERE site = $1 AND actor = $2 AND operation = $3', [site, actor, operationId]);
-        if (live) return { status: 'applied' as const, candidateId: live };
-        const seen = await prior(value, operationId);
-        if (seen?.outcome === 'applied') return { status: 'applied' as const, candidateId: seen.candidate! };
-        if (!await involved(value)) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
-        // If the folder can’t be read, a switch may be in it that isn’t recorded yet.
-        if (!seen && (held || !await serving(value))) return { status: 'unknown' as const };
-        if (!seen) await value("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, $2, $3, '', 'refused')", [site, actor, operationId]);
-        return { status: 'not-applied' as const };
-      }).catch(error => { if (error?.code === '55P03') return { status: 'unknown' as const }; throw error; }); // Someone still has the turn, perhaps that very request.
-    },
-
     /** Asks the destination itself for every page, as a visitor would. It never switches anything. */
     async check({ candidateId, generation }: { candidateId: string; generation: number }): Promise<void> {
       const now = async (value: Value) => { const live = await serving(value); return live?.generation === generation && live.approved?.candidateId === candidateId ? live : null; };
       const asked = await run(async (value, s) => {
         const c = await row(value, candidateId);
-        if (!c || !await involved(value) || !await sees(value, s, c.fixed.included) || !await now(value)) return null;
-        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url };
+        if (!c || !await opens(value, s, c) || !await now(value)) return null;
+        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, stage: (await terms(value)).access === 'private' && p.folder ? await readStage(p.folder) : null };
       }, false);
       if (!asked) return;
       const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file }))];
       const pages = await Promise.all(wants.map(async ({ path, status, file }): Promise<PageCheck> => {
-        const got = await visit(asked.url, path, p.reach).catch(() => null);
+        const got = await visit(asked.url, path, p.reach, asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined).catch(() => null);
         return { path, result: !got || got.status >= 500 ? 'unreachable' : got.status === status && sha256(got.body) === file ? 'matched' : 'different' };
       }));
       await run(async value => {
@@ -564,26 +621,29 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       return run(async (value, s) => {
         const mine: ('prepare' | 'approve' | 'publish')[] = [];
         for (const a of ['prepare', 'approve', 'publish'] as const) if (await may(value, a)) mine.push(a);
-        return mine.length ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}) }] : [];
+        // One that can’t be read is listed for whoever has a part in it. They are told so when they ask for more.
+        return mine.length && (!await serving(value) || await clearNow(value, s)) ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}) }] : [];
       }, false);
     },
     /** One page of a copy or of the release it was built on: the stored public bytes, with pictures put inside, because the preview may not fetch. */
     async page(candidateId: string, side: 'before' | 'after', path: string): Promise<string | null> {
       return run(async (value, s) => {
         const c = await row(value, candidateId);
-        if (!c || !await involved(value) || !await sees(value, s, c.fixed.included)) return null;
+        if (!c || !await opens(value, s, c)) return null;
         const bundle = side === 'after' ? c.bundle : await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]);
         return bundle ? shown(await bundleOf(value, bundle), path) : null;
       }, false);
     },
     /** What visitors get at one address now. */
     async servedPage(path: string): Promise<string | null> {
-      return run(async (value, s) => { const live = await serving(value); return live && shown(await bundleOf(value, live.bundle), path); }, false);
+      return run(async (value, s) => { const live = await clearNow(value, s) ? await serving(value) : null; return live && shown(await bundleOf(value, live.bundle), path); }, false);
     },
     /** What each destination has for one entry, for the fields this person may read. */
     async served(recordId: string): Promise<Served[]> {
       return run(async (value, s) => {
         const live = await serving(value);
+        // Someone without a part in a private stage isn’t told that it can’t be read either.
+        if ((await terms(value)).access !== 'open' && !await involved(value) || live && !await clearNow(value, s)) return [];
         if (!live) throw new Unreadable('what is served now is not known');
         const record = bodyIn(await contentOf(value, (await manifestOf(value, live.bundle)).content), recordId), may = visible(value, s), body: Body = {};
         // A field added since that release is empty in it. Without it here, the draft would seem to differ. One the project no longer has is left out: nobody can see or send it.
@@ -597,12 +657,13 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       if (destinationId !== at) return null;
       return run(async (value, s) => {
         if (!await involved(value)) return null;
-        const live = await serving(value), list: WaitingCopy[] = [];
+        const live = await serving(value), list: WaitingCopy[] = [], found = nothingYet();
+        if (live && !await clearNow(value, s)) return null;
         const ids = live && await json<string[]>(value, `SELECT coalesce(json_agg(id ORDER BY n DESC), '[]') FROM (SELECT id, n FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint
           AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 50) c`, [site, at, String(live.generation)]);
         for (const id of ids ?? []) {
           const c = (await row(value, id))!;
-          if (await sees(value, s, c.fixed.included)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, s, c)).given });
+          if (await seesCopy(value, s, c, actor, found)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, s, c, found)).given });
         }
         return list;
       }, false);
@@ -613,17 +674,93 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (!await involved(value)) return null;
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
+        if (!await clearNow(value, s)) return null;
         const was = await manifestOf(value, live.bundle);
         const past = await json<{ generation: number; releaseId: string; bundle: string; candidate: string | null; by: string; at: string }[]>(value, `SELECT coalesce(json_agg(json_build_object('generation', generation, 'releaseId', release, 'bundle', bundle, 'candidate', candidate, 'by', name, 'at', at) ORDER BY generation DESC), '[]')
           FROM releases.activations WHERE site = $1 AND destination = $2 AND generation > 0`, [site, at]) ?? [];
-        const list: PastRelease[] = [];
+        const list: PastRelease[] = [], found = nothingYet();
         for (const { bundle, candidate: id, ...r } of past) {
           const m = await manifestOf(value, bundle), c = id ? await row(value, id) : undefined;
-          list.push({ ...r, current: r.generation === live.generation, otherDesign: m.design !== was.design, note: c && await sees(value, s, c.fixed.included) ? c.fixed.note : '',
+          list.push({ ...r, current: r.generation === live.generation, otherDesign: m.design !== was.design, note: c && await seesCopy(value, s, c, actor, found) ? c.fixed.note : '',
             removes: was.pages.filter(x => !m.pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label })) });
         }
         return list;
       }, false);
+    },
+    /** An address that opens this stage for this person, or null. Made in the stage’s turn, so it can’t carry a right that is being taken away. */
+    async visit(): Promise<string | null> {
+      return run(async (value, s) => {
+        const live = await serving(value), { url } = await place(value);
+        if (!live || !await involved(value) || !await clearNow(value, s)) return null;
+        if ((await terms(value)).access === 'open') return `${url}/`;
+        const stage = p.folder ? await readStage(p.folder) : null;
+        if (stage?.access !== 'private') throw new Unreadable('who may look at this stage is not known');
+        // Any right of theirs that ends by itself may be the one this rests on.
+        const ends = await value(`SELECT extract(epoch FROM min(e)) * 1000 FROM (SELECT expires_at AS e FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = $3
+          UNION ALL SELECT expires_at FROM draft_grants WHERE site = $1 AND actor = $3 AND action = 'read' UNION ALL SELECT expires_at FROM link_grants WHERE site = $1 AND actor = $3) x WHERE e > clock_timestamp()`, [site, at, actor]);
+        return url + ticket(stage, live.generation, ends ? Math.min(Number(ends), Date.now() + VISIT) : undefined);
+      });
+    },
+    /** For a question about an operation, which names no stage. In a transaction that has every stage’s turn. Whether nothing more can come of a request here. */
+    async settled(value: Value): Promise<{ sure: boolean; involved: boolean }> {
+      const held = await busy();
+      await reconcile(value, true);
+      // If the folder can’t be read, a switch may be in it that isn’t recorded yet.
+      return { sure: !held && !!await serving(value), involved: await involved(value) };
+    },
+  };
+}
+
+/** Take `who` and `site` from the server’s own session, never from a request. With several stages, the first is the one an older screen shows. */
+export function releases(host: Host, who: { actor: string; name: string }, site: string, given: Publishing | Publishing[]) {
+  const all = [given].flat(), stages = new Map(all.map(p => [p.destination, stageOf(host, who, site, p, all)])), first = stages.get(all[0]!.destination)!;
+  /** A stage that isn’t here gets the answer the first one gives about any other. */
+  const on = (destinationId: string) => stages.get(destinationId) ?? first;
+  /** A copy belongs to one stage. One that isn’t there is refused there as well. */
+  const home = async (candidateId: string) => stages.size === 1 ? first : on(await host.transact(value => value('SELECT destination FROM releases.candidates WHERE id = $1 AND site = $2', [candidateId, site])) ?? '');
+  /** One that can’t be read doesn’t take away what the others say, but nothing at all is never said for sure without it. */
+  const every = async <T>(ask: (stage: typeof first) => Promise<T[]>) => {
+    const said: T[] = []; let lost: unknown;
+    for (const stage of stages.values()) await ask(stage).then(some => { said.push(...some); }, error => { if (!(error instanceof Unreadable)) throw error; lost = error; });
+    if (lost && !said.length) throw lost;
+    return said;
+  };
+
+  return {
+    compare: r => on(r.destinationId).compare(r),
+    freeze: r => on(r.destinationId).freeze(r),
+    restore: r => on(r.destinationId).restore(r),
+    approve: (i: Intent) => on(i.destinationId).approve(i),
+    activate: (i: Intent) => on(i.destinationId).activate(i),
+    releases: (destinationId: string) => on(destinationId).releases(destinationId),
+    waiting: (destinationId: string) => on(destinationId).waiting(destinationId),
+    candidate: async (id: string) => (await home(id)).candidate(id),
+    check: async (r: { candidateId: string; generation: number }) => (await home(r.candidateId)).check(r),
+    page: async (candidateId: string, side: 'before' | 'after', path: string) => (await home(candidateId)).page(candidateId, side, path),
+    destinations: () => every(stage => stage.destinations()),
+    served: (recordId: string) => every(stage => stage.served(recordId)),
+    servedPage: async (path: string, destinationId?: string) => destinationId !== undefined && !stages.has(destinationId) ? null : on(destinationId ?? '').servedPage(path),
+    visit: async (destinationId: string) => stages.get(destinationId)?.visit() ?? null,
+
+    /** After `not-applied` that ID is spent, so a request still on its way can’t land later, on any stage. */
+    async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
+      return host.transact(async value => {
+        await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true)", []);
+        await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([...stages.keys()])]);
+        // The request says nothing about where it was for, so each of them has to say.
+        let sure = true, involved = false;
+        for (const stage of stages.values()) { const said = await stage.settled(value); sure &&= said.sure; involved ||= said.involved; }
+        // Their own, so they may know it even after losing every right here.
+        const live = await value('SELECT candidate FROM releases.activations WHERE site = $1 AND actor = $2 AND operation = $3', [site, who.actor, operationId]);
+        if (live) return { status: 'applied' as const, candidateId: live };
+        const seen = await value("SELECT json_build_object('outcome', outcome, 'candidate', candidate) FROM releases.operations WHERE site = $1 AND actor = $2 AND id = $3", [site, who.actor, operationId]);
+        const known = seen === undefined ? undefined : JSON.parse(seen) as { outcome: 'applied' | 'refused'; candidate: string | null };
+        if (known?.outcome === 'applied') return { status: 'applied' as const, candidateId: known.candidate! };
+        if (!involved) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
+        if (!known && !sure) return { status: 'unknown' as const };
+        if (!known) await value("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, $2, $3, '', 'refused')", [site, who.actor, operationId]);
+        return { status: 'not-applied' as const };
+      }).catch(error => { if (error?.code === '55P03') return { status: 'unknown' as const }; throw error; }); // Someone still has the turn, perhaps that very request.
     },
   } satisfies ReleaseGateway & ReleaseHistory & { [more: string]: unknown };
 }
@@ -639,10 +776,10 @@ function shown({ manifest, files }: Bundle, path: string): string {
   return html;
 }
 
-const visit = (origin: string, path: string, reach = origin) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
+const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
   const url = new URL(path, origin);
   if (url.origin !== new URL(origin).origin) return no(new Error('another address'));
-  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { 'cache-control': 'no-cache', host: url.host }, signal: AbortSignal.timeout(3000) }, res => {
+  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { 'cache-control': 'no-cache', host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
     const got: Buffer[] = [];
     res.on('data', c => got.push(c)).on('end', () => ok({ status: res.statusCode!, body: Buffer.concat(got) })).on('error', no);
   }).on('error', no);

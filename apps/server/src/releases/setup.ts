@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
+import type { PoolClient } from 'pg';
 import { adminPool, identityPool, type DatabaseSettings } from '../database.ts';
 import { canonical, writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { writeStage } from '../../../../internal/publishing/access.ts';
 import { assemble, type Built, type Content } from './design.ts';
+import { endVisits, hold, letterOf, within, type Right, type Terms } from './stages.ts';
 
 const releaseSql = readFileSync(new URL('../../../../internal/publishing/release.sql', import.meta.url), 'utf8');
 
@@ -29,65 +32,83 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
 
 export interface Destination { id: string; label: string; url: string }
 
-/** Creates a destination that serves an empty site, so every release has something before it. Repeating it changes nothing. */
-export async function addDestination(s: DatabaseSettings, site: string, to: Destination, folder: string, design: Built): Promise<void> {
+/**
+ * Creates a destination that serves an empty site, so every release has something before it. Repeating it changes nothing. It is made whole or not
+ * at all: with `terms`, never for a moment without them. Left out, it is a test site as it was before there were stages.
+ */
+export async function addDestination(s: DatabaseSettings, site: string, to: Destination, folder: string, design: Built, terms?: Terms): Promise<void> {
   const admin = adminPool(s);
   try {
-    await admin.query('INSERT INTO releases.destinations (site, id, label, url) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [site, to.id, to.label, to.url]);
-    await admin.query('INSERT INTO releases.policies (site, destination, version, independent) SELECT $1, $2, 1, true WHERE NOT EXISTS (SELECT FROM releases.policies WHERE site = $1 AND destination = $2)', [site, to.id]);
-    const recorded = (await admin.query('SELECT FROM releases.activations WHERE site = $1 AND destination = $2', [site, to.id])).rowCount;
-    const delivery = writeDelivery(folder), live = await delivery.live();
-    if (live && recorded) return;
-    // One without the other is a lost folder or a lost database. Starting afresh would hide which.
-    if (recorded) throw new Error(`${to.label} has a history in the database, but its delivery folder is empty. Put the folder back.`);
-    if (live && live.generation > 0) throw new Error(`The delivery folder already serves ${live.releaseId}, which this database doesn’t know. Use another folder.`);
-    const content: Content = { records: {}, links: {} }, empty = await assemble(design, content, async () => { throw new Error('an empty site has no pictures'); });
-    for (const [hash, bytes] of empty.files) await admin.query('INSERT INTO releases.files VALUES ($1, $2) ON CONFLICT DO NOTHING', [hash, bytes]);
-    await admin.query('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.manifest.content, canonical(content)]);
-    await admin.query('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.digest, canonical(empty.manifest)]);
-    const first = live ?? await delivery.activate(empty, { expected: -1, bundle: empty.digest, approved: null, operationId: 'setup', actor: 'setup', by: 'Setup', at: new Date().toISOString() }, async () => {});
-    await admin.query(`INSERT INTO releases.activations (site, destination, generation, release, bundle, operation, actor, name, at) VALUES ($1, $2, 0, $3, $4, $5, $6, $7, $8)`,
-      [site, to.id, first.releaseId, first.bundle, first.operationId, first.actor, first.by, first.at]);
+    await within(admin, async c => {
+      const { rowCount: fresh } = await c.query('INSERT INTO releases.destinations (site, id, label, url) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [site, to.id, to.label, to.url]);
+      await hold(c, site, to.id);
+      await c.query('INSERT INTO releases.policies (site, destination, version, independent) SELECT $1, $2, 1, true WHERE NOT EXISTS (SELECT FROM releases.policies WHERE site = $1 AND destination = $2)', [site, to.id]);
+      if (fresh && terms) {
+        await writeStage(folder, { id: to.id, ...terms });
+        await c.query('INSERT INTO releases.terms (site, destination, version, body) VALUES ($1, $2, 1, $3)', [site, to.id, terms]);
+      }
+      const recorded = (await c.query('SELECT FROM releases.activations WHERE site = $1 AND destination = $2', [site, to.id])).rowCount;
+      const delivery = writeDelivery(folder, undefined, letterOf(to.id)), live = await delivery.live();
+      if (live && recorded) return;
+      // One without the other is a lost folder or a lost database. Starting afresh would hide which.
+      if (recorded) throw new Error(`${to.label} has a history in the database, but its delivery folder is empty. Put the folder back.`);
+      if (live && live.generation > 0) throw new Error(`The delivery folder already serves ${live.releaseId}, which this database doesn’t know. Use another folder.`);
+      const content: Content = { records: {}, links: {} }, empty = await assemble(design, content, async () => { throw new Error('an empty site has no pictures'); });
+      for (const [hash, bytes] of empty.files) await c.query('INSERT INTO releases.files VALUES ($1, $2) ON CONFLICT DO NOTHING', [hash, bytes]);
+      await c.query('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.manifest.content, canonical(content)]);
+      await c.query('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.digest, canonical(empty.manifest)]);
+      const first = live ?? await delivery.activate(empty, { expected: -1, bundle: empty.digest, approved: null, operationId: 'setup', actor: 'setup', by: 'Setup', at: new Date().toISOString() }, async () => {});
+      if (first.bundle !== empty.digest) throw new Error(`The delivery folder of ${to.label} was begun with another page design. Remove that folder, then repeat this.`);
+      await c.query(`INSERT INTO releases.activations (site, destination, generation, release, bundle, operation, actor, name, at) VALUES ($1, $2, 0, $3, $4, $5, $6, $7, $8)`,
+        [site, to.id, first.releaseId, first.bundle, first.operationId, first.actor, first.by, first.at]);
+    });
   } finally { await admin.end(); }
 }
 
-/** Whether someone who worked on a change may approve it. A new version ends the approvals given under the old one. */
+/** Whether someone who worked on a change may approve it. A new version ends the approvals given under the old one. What the stage is set to stays. */
 export async function setPolicy(s: DatabaseSettings, site: string, destination: string, independent: boolean): Promise<void> {
   const admin = adminPool(s);
-  try {
-    await admin.query(`INSERT INTO releases.policies (site, destination, version, independent)
-      SELECT site, destination, version + 1, $3 FROM (SELECT * FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1) now WHERE independent <> $3`, [site, destination, independent]);
-  } finally { await admin.end(); }
+  try { await within(admin, c => putPolicy(c, site, destination, independent)); } finally { await admin.end(); }
 }
+const putPolicy = (c: PoolClient, site: string, destination: string, independent: boolean) => c.query(`INSERT INTO releases.policies (site, destination, version, independent)
+  SELECT site, destination, version + 1, $3 FROM (SELECT * FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1) now WHERE independent <> $3`, [site, destination, independent]);
 
 /**
  * Without a reviewer the site’s owner prepares, approves and publishes alone. With one, the owner prepares and the reviewer does the rest.
- * Everyone else’s rights at this destination end, and every approval that rested on one.
+ * Everyone else’s rights at this destination end, and every approval that rested on one. `folder` is where a private stage keeps who may look.
  */
-export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string): Promise<void> {
+export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string, folder?: string): Promise<void> {
   const admin = adminPool(s);
   try {
-    await setPolicy(s, site, destination, !!reviewer);
-    // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.
-    await admin.query(`DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)`, [site, destination, owner, reviewer ?? owner]);
-    await allowReleasing(s, site, destination, owner, reviewer ? ['prepare'] : ['prepare', 'approve', 'publish']);
-    if (!reviewer) return void await admin.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
-    await allowReleasing(s, site, destination, reviewer, ['approve', 'publish']);
-    // A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition.
-    // Each entry has its own collection’s fields. What an owner keeps to the owners, a field or a collection, stays theirs. `fields` is for a site with no collections.
-    await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', f.id FROM drafts.site_drafts m
-      LEFT JOIN drafts.entry_collections e ON e.site = m.site AND e.name = m.name LEFT JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
-      CROSS JOIN LATERAL (SELECT x.id FROM drafts.collection_fields x WHERE x.site = c.site AND x.collection = c.id AND x.shared AND c.seen_by IS DISTINCT FROM 'owners' UNION ALL SELECT unnest($3::text[]) WHERE c.id IS NULL) f
-      WHERE m.site = $1 ON CONFLICT DO NOTHING`, [site, reviewer, fields]);
-    await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [site, reviewer]);
+    await within(admin, async c => {
+      await hold(c, site, destination);
+      await putPolicy(c, site, destination, !!reviewer);
+      // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.
+      const others = `site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)`, them = [site, destination, owner, reviewer ?? owner];
+      if (folder && (await c.query(`SELECT FROM releases.grants WHERE ${others}`, them)).rowCount) await endVisits(c, site, destination, folder);
+      await c.query(`DELETE FROM releases.grants WHERE ${others}`, them);
+      await give(c, site, destination, owner, reviewer ? ['prepare'] : ['prepare', 'approve', 'publish']);
+      if (!reviewer) return void await c.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
+      await give(c, site, destination, reviewer, ['approve', 'publish']);
+      await letRead(c, site, reviewer, fields);
+    });
   } finally { await admin.end(); }
 }
 
-/** Gives a person these release rights for good, on top of any they have. */
-export async function allowReleasing(s: DatabaseSettings, site: string, destination: string, actor: string, actions: ('prepare' | 'approve' | 'publish')[]): Promise<void> {
-  const admin = adminPool(s);
-  try {
-    await admin.query(`INSERT INTO releases.grants (site, destination, actor, action) SELECT $1, $2, $3, unnest($4::text[])
-      ON CONFLICT (site, destination, actor, action) DO UPDATE SET expires_at = NULL`, [site, destination, actor, actions]);
-  } finally { await admin.end(); }
+/** A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition. */
+export async function letRead(c: Pick<PoolClient, 'query'>, site: string, reviewer: string, fields: string[]): Promise<void> {
+  // Each entry has its own collection’s fields. What an owner keeps to the owners, a field or a collection, stays theirs. `fields` is for a site with no collections.
+  await c.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', f.id FROM drafts.site_drafts m
+    LEFT JOIN drafts.entry_collections e ON e.site = m.site AND e.name = m.name LEFT JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
+    CROSS JOIN LATERAL (SELECT x.id FROM drafts.collection_fields x WHERE x.site = c.site AND x.collection = c.id AND x.shared AND c.seen_by IS DISTINCT FROM 'owners' UNION ALL SELECT unnest($3::text[]) WHERE c.id IS NULL) f
+    WHERE m.site = $1 ON CONFLICT DO NOTHING`, [site, reviewer, fields]);
+  await c.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [site, reviewer]);
 }
+
+/** Gives a person these release rights for good, on top of any they have. */
+export async function allowReleasing(s: DatabaseSettings, site: string, destination: string, actor: string, actions: Right[]): Promise<void> {
+  const admin = adminPool(s);
+  try { await give(admin, site, destination, actor, actions); } finally { await admin.end(); }
+}
+const give = (c: Pick<PoolClient, 'query'>, site: string, destination: string, actor: string, actions: Right[]) => c.query(`INSERT INTO releases.grants (site, destination, actor, action) SELECT $1, $2, $3, unnest($4::text[])
+  ON CONFLICT (site, destination, actor, action) DO UPDATE SET expires_at = NULL`, [site, destination, actor, actions]);

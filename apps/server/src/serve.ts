@@ -34,7 +34,7 @@ export interface ServerSettings {
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
-  publishing?: Publishing | ((pool: Pool) => Promise<Publishing | undefined>) | undefined;
+  publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
 }
 
 const LIMIT = 200_000;

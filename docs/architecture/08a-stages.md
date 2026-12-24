@@ -1,6 +1,6 @@
 # 08a · Stages
 
-Design for [G2](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Being built, in the order [below](#order-of-work).** Extends [08 · Publishing](08-publishing.md) and [09 · Workspaces](09-workspaces.md), and changes no accepted decision. Read against `main` at `3c1bc76`, and corrected after [two independent reviews](#what-the-review-changed).
+Design for [G2](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Being built, in the order [below](#order-of-work), which says what is there.** Extends [08 · Publishing](08-publishing.md) and [09 · Workspaces](09-workspaces.md), and changes no accepted decision. Read against `main` at `3c1bc76`, and corrected after [two independent reviews](#what-the-review-changed).
 
 **One set of drafts, and up to three sites that each serve their own release.** A redesign can sit on Test for a week while Production gets a corrected date the same afternoon. Moving Test’s work on afterwards keeps that date.
 
@@ -61,7 +61,7 @@ All in the `releases` schema, added beside what is there. Each is append-only li
 
 A stage’s address is on its `destinations` row. Repeating `wiblet stages` with another port changes it, and takes a new version too. A copy says which address it was made for, so one made for the old address can’t go out.
 
-`fixed`, the part of a copy that its digest covers, gets an optional `brings`: the stage and release it came from, the releases both sides had in common, and what was kept. Left out for every other copy, so old copies keep their digest.
+`fixed`, the part of a copy that its digest covers, gets an optional `brings`: the stage and release it came from, the releases both sides had in common, what was kept and what the pages will stop showing. Left out for every other copy, so old copies keep their digest.
 
 ## Bringing work from one stage to another
 
@@ -139,7 +139,7 @@ G1’s test site is open, so its code could say “every visitor has it”. That
 
 **A private stage asks on every request,** for pages and pictures alike. Without a valid visit it gives the same `401` for every address, so it doesn’t tell what exists or which release it has. Its answers are `private, no-store`.
 
-1. **Open Test site** in the admin asks the server. It checks that this person takes part in that stage and can see every value the release holds. A value that an open stage serves too counts as seen.
+1. **Open Test site** in the admin asks the server. It checks that this person takes part in that stage and can see every value the release holds. A value that an open stage serves too counts as seen, if both are drawn with the same page design. Otherwise the open one may hold it without showing it.
 2. The server gives an address with a ticket. It works once and for one minute. The stage remembers the ones it has seen, and refuses any made before it started. Tickets stay out of its log.
 3. The stage swaps it for a cookie of its own: `HttpOnly`, `SameSite=Strict`. The cookie is a different thing from the ticket, so a copied address is worthless afterwards.
 
@@ -147,8 +147,8 @@ G1’s test site is open, so its code could say “every visitor has it”. That
 
 Both are signed with a key that belongs to that one stage and lies beside what it serves. The stage needs no database for this, so it keeps working, and keeps refusing, with management stopped. Whoever can read the key can read the pages anyway.
 
-- **Whatever takes a right away in the terminal makes a new key,** in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
-- **The folder says whether a stage is private,** and the program reads that on every request. Closing a stage writes the folder first and commits after. Opening one commits first. The server puts a folder that disagrees right when it starts, always from the database. A program started for a private stage also refuses when the folder says nothing, so a lost file doesn’t open it.
+- **Whatever takes a right away in the terminal makes a new key,** in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A session ended with `wiblet end-sessions` ends in Wiblet at once, and a visit it had opened within its 15 minutes. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
+- **The folder says whether a stage is private,** and the program reads that on every request. Closing a stage writes the folder first and commits after. Opening one commits first. The server puts a folder that disagrees right when it starts, always from the database, and so does a command that finds nothing to change. A second, empty file says that the folder is a stage’s, so a lost first one shuts it instead of opening it.
 - **The server looks from outside.** `wiblet stages` calls a stage private only when a request without a visit gets `401`, or nothing answers there. Every switch on a private stage asks the same first. A test site still running from before the update is found that way, and the person is told to restart it.
 - **One question guards everything about a private stage:** takes part, and sees all of it. It covers opening, approving and publishing a copy, bringing from or to the stage, its history, its served pages and which release it has. Someone it turns away gets the answer for a stage that isn’t there. A refusal never quotes a title or an address they can’t see.
 - **Each cookie is named for its installation and stage,** because a browser sends cookies to every port of an address. Development and Test can be open side by side.
@@ -210,12 +210,12 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 
 | Command | Does |
 | --- | --- |
-| `wiblet stages [solo\|team]` | Adds the stages that are missing. Repeating it changes nothing that is there, unless the word differs |
+| `wiblet stages [solo\|team]` | Adds the stages that are missing. Repeating it changes nothing that is there, unless the word differs or a port does |
 | `wiblet stage <stage> <setting>` | One term at a time: `open` or `private`, `after-test` or `any-time`, `together` or `apart`, `search` or `no-search`, `needs <check>` or `needs-nothing`, `front <address>` or `no-fronts` |
 | `wiblet allow <email> <stage> <rights>` | `prepare`, `approve`, `publish` or `nothing`. Replaces what they had there |
 | `wiblet runner <name>` | Makes a runner’s token |
 
-`wiblet publishing` keeps its meaning, for the test site alone. With Docker the extra sites are in a Compose profile, `stages`, each with a volume of its own, so no stage can read another’s.
+`wiblet publishing` is for a site without stages, and says so on one that has them. With Docker the extra sites are in a Compose profile, `stages`, each with a volume of its own, so no stage can read another’s.
 
 ## In the admin
 
@@ -275,7 +275,7 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands
+1. Three stages, their terms, private access and the commands. **There, without the commands:** [what each does](../../internal/publishing/README.md#several-stages), except `after`, `together`, `needs` and `fronts`, which come with their own piece
 2. Bringing work across, and `after`
 3. Two approvals in one act, and rights by stage
 4. Late pages, cold reads, races and interruptions

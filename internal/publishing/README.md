@@ -170,6 +170,33 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 
 `waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
 
+### Several stages
+
+A site can have up to three [stages](../../docs/architecture/08a-stages.md), each a destination of its own: `dev`, `test` and `production`. Each has its own folder, releases, rights, rules and approvals. The drafts are shared. [`stages.ts`](../../apps/server/src/releases/stages.ts) names them, and what each is set to when it is made.
+
+| `releases.terms` | Says |
+| --- | --- |
+| `access` | `private`: only for people with a part there who can see all of it. `open`: anyone at the address |
+| `search` | Whether search engines may list its pages |
+
+```ts
+const people = releases(host, session, site, [test, dev, production]);   // the first is what a screen that knows one stage shows
+await people.visit('test');                                              // an address that lets this person in once, or null
+```
+
+- **Terms share the version of the rules.** Changing either ends the approvals that haven’t gone out on that stage, and on no other. Another address does the same, and a copy made for the old one can’t go out.
+- **On a private stage, someone without a part in it, or who can’t see one value it shows, is told nothing at all:** not that it exists, which release it has, its history, its copies or its pages. A value counts as seen if an open stage serves it as well, drawn with the same page design. Under another design an open stage can hold a value that none of its pages show.
+- **That covers copies too.** Someone who could open a copy can’t while something newer is live that they may not see.
+- **A stage whose folder can’t be read** takes nothing from the others: `served` and `destinations` give what they have. They fail only if nobody has anything to say.
+- **A private stage has to be one.** Each switch asks its address first as a stranger, and stops if it gets a page, or if the program there was started for another address. No answer is fine, because then nobody else gets one either.
+- **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts.
+- **Taking a right away makes a new key,** so every open visit there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
+- **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
+- **A test site without terms** is one from before there were stages. It goes on as it was. Once a site has terms anywhere, a program from before them can read, but can’t make or approve a copy: the trigger `know_terms` refuses it.
+- **`operation(id)`** names no stage, so every stage has to say that nothing of it can still come.
+
+`release-stages.test.ts` has these, with three real folders and site programs.
+
 ### When an answer is lost
 
 Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching, or once it has landed unrecorded, gets no answer either, never that nothing was done.
@@ -199,7 +226,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 
@@ -227,7 +254,7 @@ Repeating it with the other argument switches between the two, which ends earlie
 
 ### Set it up and test it
 
-`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
+`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`, `d-0` or `p-0`, with the terms it is given. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
 
 ```sh
 node --test --test-concurrency=1 apps/server/test/release*.test.ts
@@ -255,4 +282,4 @@ It makes a copy of its own under `.wiblet-local/` and removes that, with its dat
 
 [What G1B has shown and what it hasn’t](../../docs/evidence/g1b/README.md) lists each criterion, the timings and a session for someone new.
 
-**Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.
+**Not built:** bringing a release from one stage to another, scheduling, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.

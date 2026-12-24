@@ -31,7 +31,8 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   waiting: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ copies: await p.waiting(v.destinationId) })],
   served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
   page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
-  'served-page': [v => only(v, 'path') && id(v.path), async (p, v) => ({ html: await p.servedPage(v.path) })],
+  'served-page': [v => only(v, 'path', 'destinationId') && id(v.path) && (v.destinationId === undefined || id(v.destinationId)), async (p, v) => ({ html: await p.servedPage(v.path, v.destinationId) })],
+  visit: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ url: await p.visit(v.destinationId) })],
 };
 
 export const RELEASES = '/api/release/';
