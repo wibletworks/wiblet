@@ -702,7 +702,7 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn
     -- An error here would look like an unknown outcome, which the sender repeats. So ask, and never cast.
     WHEN type = 'date' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND (value #>> '{}' = ''
       OR value #>> '{}' ~ '^\d{4}-\d\d-\d\d$' AND pg_input_is_valid(value #>> '{}', 'date'))
-    WHEN type = 'address' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND length(value #>> '{}') <= 200 AND value #>> '{}' ~ '^/([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$'
+    WHEN type = 'address' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND length(value #>> '{}') <= 200 AND value #>> '{}' ~ '^/(?!-(/|$))([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$' -- What begins with /-/ is the server’s own.
     WHEN type = 'option' THEN jsonb_typeof(value) IN ('null', 'string') -- listed says which
     WHEN type = 'colour' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND value #>> '{}' ~ '^#[0-9A-Fa-f]{6}$'
     -- Each item has a label and one of the two. Any of them can be empty while someone is still writing.
