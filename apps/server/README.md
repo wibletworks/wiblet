@@ -56,6 +56,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
+| `GET /open/copy/<id>` | `303` to [a whole copy](../../internal/publishing/README.md#a-copy-for-a-limited-time) for an hour, by a link that works once. Otherwise as `/open/<stage>` |
 | `GET /open/<stage>` | `303` to [a stage](../../docs/setup.md#three-stages), for whoever is signed in, takes part and can see all of it. A private one gets [a link that works once](../../internal/publishing/README.md#who-may-look). `303` to the Workbench when signed out, and `404` otherwise. A link on another site gets `403` |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 

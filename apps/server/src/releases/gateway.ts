@@ -6,7 +6,8 @@ import { same } from '../../../admin/src/json.ts';
 import type { Activation as Shown, ApproveRequest, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
-import { readStage, ticket, visit as visitTo, VISIT } from '../../../../internal/publishing/access.ts';
+import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
+import { endShown, show, type Where } from './copies.ts';
 import { assemble, loadDesign, mismatches, picture, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
 import { BEFORE, letterOf, TERMS, WITH, type Terms } from './stages.ts';
@@ -26,6 +27,8 @@ export interface Publishing {
   reach?: string;
   /** The delivery folder, for a stage that may be private. */
   folder?: string;
+  /** The address where whole copies are shown for a limited time. Left out, none are. */
+  copies?: string;
 }
 
 type Part = Candidate['included'][number];
@@ -62,7 +65,7 @@ interface Last { releaseId: string; generation: number; head: number | null }
 
 /** One stage for one person. `all` has every stage of the site, this one too, and `other` gives the rest of them. */
 function stageOf(host: Host, who: { actor: string; name: string }, site: string, p: Publishing, all: Publishing[], other: (stage: string) => Neighbour | undefined) {
-  const { actor } = who, at = p.destination;
+  const { actor } = who, at = p.destination, where: Where | undefined = p.folder ? { site, stage: at, folder: p.folder } : undefined;
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. With another stage, both, always in the same order. */
   const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true, also?: string) => host.transact(async value => {
@@ -126,6 +129,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
   /** Whether this person may do all of it, also with work of their own. `mayApprove` still decides for each copy. */
   const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, actor]) === 't';
+  /** When the first of their rights that end by themselves does, because a visit may rest on it. */
+  const rightsEnd = async (value: Value) => Number(await value(`SELECT extract(epoch FROM min(e)) * 1000 FROM (SELECT expires_at AS e FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = $3
+    UNION ALL SELECT expires_at FROM draft_grants WHERE site = $1 AND actor = $3 AND action = 'read' UNION ALL SELECT expires_at FROM link_grants WHERE site = $1 AND actor = $3) x WHERE e > clock_timestamp()`, [site, at, actor]) ?? Infinity);
   const linked = (kind: string, v: Json | undefined): string | null => {
     const id = kind === 'asset' ? (v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null) : v;
     return typeof id === 'string' && id ? id : null;
@@ -919,12 +925,22 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if ((await terms(value)).access === 'open') return `${url}/`;
         const stage = p.folder ? await readStage(p.folder) : null;
         if (stage?.access !== 'private') throw new Unreadable('who may look at this stage is not known');
-        // Any right of theirs that ends by itself may be the one this rests on.
-        const ends = await value(`SELECT extract(epoch FROM min(e)) * 1000 FROM (SELECT expires_at AS e FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = $3
-          UNION ALL SELECT expires_at FROM draft_grants WHERE site = $1 AND actor = $3 AND action = 'read' UNION ALL SELECT expires_at FROM link_grants WHERE site = $1 AND actor = $3) x WHERE e > clock_timestamp()`, [site, at, actor]);
-        return url + ticket(stage, live.generation, ends ? Math.min(Number(ends), Date.now() + VISIT) : undefined);
+        return url + ticket(stage, live.generation, await rightsEnd(value));
       });
     },
+    /** Shows a whole copy at an address of its own for a limited time, to whoever may open it here. The database is asked again each time, and the pages never. */
+    async preview({ candidateId, hours = 1 }: { candidateId: string; hours?: number }): Promise<{ url: string; until: string } | null> {
+      return run(async (value, s) => {
+        const c = await row(value, candidateId), live = await serving(value);
+        if (!where || !p.copies || !c || !live || !await opens(value, s, c)) return null;
+        const stage = await readStage(where.folder);
+        if (!stage) return null; // A test site from before stages has no key to let anyone in with.
+        const shown = await show(value, where, stage, { candidate: c.id, generation: live.generation, hours, rights: await rightsEnd(value) }, who, () => bundleOf(value, c.bundle));
+        return shown && { url: p.copies + shown.path, until: shown.until };
+      });
+    },
+    /** Ends what this person opened of a copy. It says nothing of whether there was anything. */
+    async endPreview({ candidateId }: { candidateId: string }): Promise<void> { if (where) await run(value => endShown(value, where, candidateId, actor)); },
     /** For a question about an operation, which names no stage. In a transaction that has every stage’s turn. Whether nothing more can come of a request here. */
     async settled(value: Value): Promise<{ sure: boolean; involved: boolean }> {
       const held = await busy();
@@ -967,6 +983,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     served: (recordId: string) => every(stage => stage.served(recordId)),
     servedPage: async (path: string, destinationId?: string) => destinationId !== undefined && !stages.has(destinationId) ? null : on(destinationId ?? '').servedPage(path),
     visit: async (destinationId: string) => stages.get(destinationId)?.visit() ?? null,
+    preview: async (r: { candidateId: string; hours?: number }) => (await home(r.candidateId)).preview(r),
+    endPreview: async (r: { candidateId: string }) => (await home(r.candidateId)).endPreview(r),
 
     /** After `not-applied` that ID is spent, so a request still on its way can’t land later, on any stage. */
     async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {

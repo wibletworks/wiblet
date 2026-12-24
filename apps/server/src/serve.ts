@@ -9,6 +9,7 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
@@ -35,6 +36,8 @@ export interface ServerSettings {
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
   publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
+  /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
+  intake?: Intake;
 }
 
 const LIMIT = 200_000;
@@ -198,14 +201,16 @@ export async function serve(settings: ServerSettings) {
       if (said === 'invalid') throw new Refused(400, 'invalid');
       return reply(said.answer);
     }
-    const stage = req.method === 'GET' && /^\/open\/([\w-]{1,100})$/.exec(path);
-    if (stage) {
-      // An ordinary link, so a stage opens in a tab of its own. The address it leads to works once, so no page elsewhere may send someone here.
+    const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
+    if (opened) {
+      const [, copy, name] = opened;
+      // An ordinary link, so a stage or a whole copy opens in a tab of its own. The address it leads to works once, so no page elsewhere may send someone here.
       if (from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
       if (!await identity.current(request(req).headers)) return send(303, 'text/plain', '', { location: '/workbench/' });
-      const url = await (await (await signedIn(req)).people())?.visit(stage[1]!);
+      const people = await (await signedIn(req)).people(), url = copy ? (await people?.preview({ candidateId: name! }))?.url : await people?.visit(name!);
       return url ? send(303, 'text/plain', '', { location: url })
-        : send(404, 'text/plain; charset=utf-8', 'There is nothing here that you can open. You need a part in this stage, and to be able to see everything it shows. Ask a site administrator.');
+        : send(404, 'text/plain; charset=utf-8', copy ? `There is no copy here that you can open. You need a part in its stage, and to be able to see everything in it.${settings.contained ? ' Wiblet in Docker shows no whole copies yet.' : ''}`
+          : 'There is nothing here that you can open. You need a part in this stage, and to be able to see everything it shows. Ask a site administrator.');
     }
     const choosing = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
@@ -271,11 +276,14 @@ export async function serve(settings: ServerSettings) {
   identity = betterAuthIdentity(accounts, origin, settings.secret);
   // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
   if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
+  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake);
   return {
     origin, workbench: Boolean(workbench),
     async stop() {
+      const fetched = intake?.stop();
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
+      await fetched;
       await Promise.all([accounts.end(), pool.end()]);
     },
   };

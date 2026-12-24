@@ -34,7 +34,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. [Two more stages](#three-stages) use 4323 and 4324. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. [Two more stages](#three-stages) use 4323 and 4324, and [whole copies](#a-whole-copy-before-it-is-published) 4328. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -221,6 +221,7 @@ docker compose up -d
 | Development | <http://127.0.0.1:4320/open/dev>, which leads to port 4323 | Whoever is signed in, takes part there and can see all of it |
 | Test site | <http://127.0.0.1:4320/open/test>, which leads to port 4322 | The same |
 | Production | <http://127.0.0.1:4324/> | Anyone on this computer |
+| A copy that isn’t published, with Node only | `http://127.0.0.1:4320/open/copy/` and its ID, which leads to port 4328 | [Whoever may open that copy](#a-whole-copy-before-it-is-published) |
 
 - **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
 - **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
@@ -237,11 +238,22 @@ docker compose up -d
 | Also check another address that gives Production’s pages, such as a cache in front of it. It has to answer on this computer, and Wiblet has to run with Node | `wiblet stage production front http://127.0.0.1:4400`, or `no-fronts` |
 | Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
 | Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing` |
-| Use other ports | Set `DEV_PORT`, `SITE_PORT` and `PRODUCTION_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
+| Use other ports | Set `DEV_PORT`, `SITE_PORT`, `PRODUCTION_PORT` and, for whole copies, `COPIES_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
 
 `<stage>` is `dev`, `test` or `production`. Each change to a stage ends the approvals there that haven’t gone out. With two people, use `kit`’s address from the sign-in details.
 
-**If you put back an older copy of a stage’s folder,** run `wiblet stages` before you start its site. A folder from before stages doesn’t say that it is private.
+### A whole copy, before it is published
+
+The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
+
+1. Open the copy in Wiblet. Its ID, such as `c-7`, is at the end of that address. No screen has a button for the whole copy yet.
+2. Signed in to Wiblet, open `http://127.0.0.1:4320/open/copy/c-7` in the same browser.
+
+- **It is there for an hour,** and you are let in for 15 minutes at a time. Open the same link to go on. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day, or end it.
+- **It ends at once** when something goes live on that stage, or when `wiblet allow` takes a right there from anyone. Whoever still may can open it again.
+- **A browser shows one copy at a time,** and asks before a second one takes its place.
+
+**If you put back an older copy of a stage’s folder,** run `wiblet stages` before you start its site. A folder from before stages doesn’t say that it is private. What had ended there since can be open again for as long as it had left, a visit up to 15 minutes and a whole copy up to a day. Take a right there from someone and give it back, and both end. An older version of Wiblet that takes a right away on Production ends no whole copy there either.
 
 **To go back to a copy of this repository from before stages,** know that its site program shows the test site to anyone on this computer, because it doesn’t know that a stage can be private. It can’t make or approve a copy once there are stages. Your content isn’t changed by either.
 
@@ -255,8 +267,13 @@ docker compose up -d
 | `Nobody takes part in …` | Adding the stages was cut short, or every right there was taken away. Run `wiblet stages solo` or `team`, or give rights with `wiblet allow` |
 | `This site has stages`, from `wiblet publishing` | Use `wiblet stages`, `stage` and `allow`. They cover the test site too |
 | **This site is private. Open it from Wiblet.**, in the browser | Use the `/open/` link in the first table, in the browser you signed in with |
+| `There is no copy here that you can open` | You take no part in its stage, or something in it isn’t yours to see. Or there are no stages, or Wiblet runs in Docker, which shows no whole copies yet |
+| **This copy isn’t open, or not any more**, in the browser | It ended or your 15 minutes are over. Use the link to the copy again |
+| A whole copy’s link leads to a page that doesn’t answer | Start `pnpm wiblet site copies`, or `site all` |
 | `There is nothing here that you can open` | You take no part in that stage, which `wiblet allow` changes. Or it shows something you can’t see |
 | **Nothing has been published here yet**, on every page | Run `wiblet stages`. With Node, check that the sites are from the same checkout |
+
+**To see submissions survive an outage,** start [a small program that keeps receipts](../apps/intake/README.md#try-it). It is for made-up ones, works with Node only, and is off unless you start it.
 
 ## Let an AI agent change a draft
 

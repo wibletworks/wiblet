@@ -199,6 +199,13 @@ export interface StageGateway {
   /** Null when this person can’t see all of both sides, or takes no part in one. */
   between(request: { from: string; to: string; choices?: BringChoice[]; design?: Take }): Promise<Between | null>;
   bring(request: BringRequest): Promise<FreezeResult>;
+  /**
+   * An address that shows a whole copy to this person in a window of its own. It opens once and within a minute, so ask for it at each press. The copy
+   * is there for an hour, or for `hours` up to 24. If this person has it open already, `until` stays what it was. Null when they can’t open it, or none can be shown here.
+   */
+  preview(request: { candidateId: string; hours?: number }): Promise<{ url: string; until: string } | null>;
+  /** Ends what this person opened of it, in every window. */
+  endPreview(request: { candidateId: string }): Promise<void>;
 }
 
 /** Names exactly what the person saw. The server refuses if any part is no longer true. */

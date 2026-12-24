@@ -14,7 +14,7 @@ After the first time it needs no network. It builds the site from the guides as 
 
 - **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. It shows the best 30 and says how many there are. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. In Maintain Wiblet it is ticked already. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
-- **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for an installation’s Workbench, 4340 for the local example’s, 4310 and 4311 for the admin’s own example, and 4321 and 4322 for its previews and test sites.
+- **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for an installation’s Workbench, 4340 for the local example’s, 4310 and 4311 for the admin’s own example, 4321 and 4322 for its previews and test sites, 4323 and 4324 for two more stages, and 4328 for whole copies.
 - **Only build it,** into `tools/docs-site/dist/`: add `--build-only`. **Without opening a browser:** add `--no-open`.
 
 | It says | Do this |

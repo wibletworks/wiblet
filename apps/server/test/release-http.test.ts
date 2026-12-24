@@ -12,6 +12,7 @@ test('each address asks its one question with exactly what was sent', async () =
     ['destinations', {}, 'destinations', []], ['approve', intent, 'approve', [intent]], ['approve', { ...intent, also: intent }, 'approve', [{ ...intent, also: intent }]], ['activate', intent, 'activate', [intent]], ['freeze', freeze, 'freeze', [freeze]],
     ['compare', { recordId: 'tides', destinationId: 'test' }, 'compare', [{ recordId: 'tides', destinationId: 'test' }]], ['compare', { destinationId: 'test' }, 'compare', [{ destinationId: 'test' }]],
     ['candidate', { candidateId: 'c-1' }, 'candidate', ['c-1']], ['page', { candidateId: 'c-1', side: 'after', path: '/' }, 'page', ['c-1', 'after', '/']], ['history', { destinationId: 'test' }, 'releases', ['test']],
+    ['preview', { candidateId: 'c-1' }, 'preview', [{ candidateId: 'c-1' }]], ['preview', { candidateId: 'c-1', hours: 24 }, 'preview', [{ candidateId: 'c-1', hours: 24 }]], ['end-preview', { candidateId: 'c-1' }, 'endPreview', [{ candidateId: 'c-1' }]],
   ] as const) {
     asked.length = 0;
     assert.notEqual(await askReleases(people, `/api/release/${name}`, input), 'invalid', name);
@@ -27,6 +28,7 @@ test('anything else is refused before it reaches the releases', async () => {
     ['freeze', { ...freeze, changes: [{ ...freeze.changes[0], value: { alt: '\0' } }] }],
     ['compare', { recordId: null, destinationId: 'test' }], ['compare', { recordId: '', destinationId: 'test' }], ['compare', { recordId: 'tides' }], ['compare', { destinationId: 'test', all: true }],
     ['page', { candidateId: 'c-1', side: 'both', path: '/' }], ['candidate', {}], ['operation', { operationId: 'x'.repeat(201) }],
+    ...[0, 25, 1.5, '2', null, -1].map(hours => ['preview', { candidateId: 'c-1', hours }] as const), ['preview', { candidateId: 'c-1', actor: 'kit' }], ['preview', {}], ['end-preview', { candidateId: 'c-1', hours: 1 }],
   ] as const) assert.equal(await askReleases(people, `/api/release/${name}`, input), 'invalid', `${name} ${JSON.stringify(input)}`);
   for (const path of ['/api/release/', '/api/release/toString', '/api/release/approve/', '/api/releases/approve', '/api/release/publish']) assert.equal(await askReleases(people, path, intent), null, path);
   assert.deepEqual(asked, []);

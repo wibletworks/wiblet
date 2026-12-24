@@ -43,7 +43,7 @@ All in the `releases` schema, added beside what is there. Each is append-only li
 | Table | Holds |
 | --- | --- |
 | `terms` | The terms of a stage from one version of its rules on: `access`, `search`, `after`, `together`, `needs`, `fronts` |
-| `previews` | A copy shown for a limited time: which, who asked, when it ends. Only the end can be moved, and only earlier |
+| `previews` | A copy shown for a limited time: which, who opened it, when it ends. Only the end can be moved, and only earlier |
 | `runners` | A program that may report on copies: its name and the hash of its token |
 | `evidence` | One report on one copy, by one version of one check |
 | `pairs` | Two copies that were approved in one act |
@@ -147,7 +147,7 @@ G1’s test site is open, so its code could say “every visitor has it”. That
 
 Both are signed with a key that belongs to that one stage and lies beside what it serves. The stage needs no database for this, so it keeps working, and keeps refusing, with management stopped. Whoever can read the key can read the pages anyway.
 
-- **Whatever takes a right away in the terminal makes a new key,** in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A session ended with `wiblet end-sessions` ends in Wiblet at once, and a visit it had opened within its 15 minutes. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
+- **Whatever takes a right away in the terminal makes a new key,** on an open stage too, in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A session ended with `wiblet end-sessions` ends in Wiblet at once, and a visit it had opened within its 15 minutes. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
 - **The folder says whether a stage is private,** and the program reads that on every request. Closing a stage writes the folder first and commits after. Opening one commits first. The server puts a folder that disagrees right when it starts, always from the database, and so does a command that finds nothing to change. A second, empty file says that the folder is a stage’s, so a lost first one shuts it instead of opening it.
 - **The server looks from outside.** `wiblet stages` calls a stage private only when a request without a visit gets `401`, or nothing answers there. Every switch on a private stage asks the same first. A test site still running from before the update is found that way, and the person is told to restart it.
 - **One question guards everything about a private stage:** takes part, and sees all of it. It covers opening, approving and publishing a copy, bringing from or to the stage, its history, its served pages and which release it has. Someone it turns away gets the answer for a stage that isn’t there. A refusal never quotes a title or an address they can’t see.
@@ -157,11 +157,13 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 
 ### A copy, for a limited time
 
-**Open this copy** shows a fixed copy as whole pages in a window of its own, on an address used for nothing else. It takes the same right as opening the copy in the admin.
+**Open this copy** shows a fixed copy as whole pages in a window of its own, on an address used for nothing else: port 4328, or `COPIES_PORT`. (`PREVIEW_PORT` was taken by a developer’s preview of a project folder.) `/open/copy/<its ID>` on the server is an ordinary link to it, like `/open/test`. Docker has no service for it yet, because each stage there has a volume that no other program reads. It takes the same right as opening the copy in the admin.
 
-- One browser shows one copy at a time. Opening a second while the first is still open says so, and asks before it takes its place, so no window changes to another copy unseen.
+- One browser shows one copy at a time. Opening a second while the first is still open says so, and asks before it takes its place, so no window changes to another copy unseen. That holds after the 15 minutes of a visit too, because a window may still show it.
+- Each person opens their own, and ends their own. Opening it again doesn’t move its end.
 - It ends after an hour, or up to a day if asked for. Each visit to it lasts 15 minutes, like any other, and is opened again from the admin, which asks about the person’s rights each time. The end is written beside the pages, so it holds with management stopped and for a browser that still has its cookie.
-- Ending it early, publishing on that stage, or taking away a right there ends it at once.
+- Ending it early, publishing on that stage, or taking away a right there ends it at once. The program reads all three from the stage’s own folder: the file that says it is open, the pointer and the key. So whatever publishes or takes a right away can’t forget it.
+- A change of who may look at that stage makes a new key as well, so it ends copies too.
 - Ended, unknown and never made give one answer. The files are removed the next time the server looks.
 - The database keeps who opened which copy and until when.
 
@@ -180,13 +182,13 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 
 G3 builds forms. G2 only proves the part under them: [the receipt](07-bridge.md#the-bridge-is-a-receipt-boundary-not-a-proxy).
 
-**A small program of its own, not started unless asked for.** It takes named, synthetic submissions, and writes each to its own storage before it answers. It has no database, no management login and no way to publish. `apps/site` stays read-only.
+**[A small program of its own](../../apps/intake/README.md), not started unless asked for.** It takes named, synthetic submissions, and writes each to its own storage before it answers. It has no database, no management login and no way to publish. `apps/site` stays read-only.
 
 - **The port decides the stage.** Whatever a request says about a stage is refused.
-- **One file for one attempt,** named by the hash of form and attempt key, holding the receipt, what was sent and what is still to be done with it. It is flushed, linked into place, and the folder flushed too, before anyone gets an answer. Two at once make one, and the one that came second flushes the folder as well. The same again gives the first receipt. The same key with other words is refused.
+- **One file for one attempt,** named by the hash of form and attempt key, holding the receipt, what was sent and what is still to be done with it. It is flushed, linked into place, and the folder flushed too, before anyone gets an answer. Two at once make one, and the one that came second flushes the folder as well. The same again gives the first receipt, also once new ones are refused. The same key with other words is refused.
 - **Test and Production never share a receipt,** also for the same form and key.
-- **Management fetches,** commits to `intake.receipts` and then marks it as taken, in a file beside it. The receipt itself is never written again. A lost mark means fetching it again, which adds nothing.
-- **Cut off from management** it follows [23](23-security.md#confirmed-product-decisions--23122026): refuse, except for forms named as low-risk, and those only for their own short time. The server renews the policy file while it runs. The program never renews it.
+- **Management fetches,** commits to `intake.receipts` and then marks it as taken, in a file beside it. The receipt itself is never written again. A lost mark means fetching it again, which adds nothing. When it starts it looks at all of them once, marked or not, because a database put back from an earlier copy may lack some.
+- **Cut off from management** it follows [23](23-security.md#confirmed-product-decisions--23122026): refuse, except for forms named as low-risk, and those only for their own short time. The server renews the policy file while it runs and its database answers, because without that it can’t take what comes. The program never renews it.
 - **It refuses clearly** when storage fails, when too much waits, or when the time is over. What it confirmed stays.
 
 Files and one shared volume are a mechanism for one computer. Pairing two hosts, a real form, sending anything on and [recovering a lost Bridge](31-recovery.md) are not in this.
@@ -213,6 +215,7 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 | `wiblet stages [solo\|team]` | Adds the stages that are missing. Repeating it changes nothing that is there, unless the word differs or a port does |
 | `wiblet stage <stage> <setting>` | One term at a time: `open` or `private`, `after-test` or `any-time`, `together` or `apart`, `search` or `no-search`, `needs <check>` or `needs-nothing`, `front <address>` or `no-fronts` |
 | `wiblet allow <email> <stage> <rights>` | `prepare`, `approve`, `publish` or `nothing`. Replaces what they had there |
+| `wiblet site copies` | Shows whole copies for a limited time. `wiblet site all` does so beside the stages |
 | `wiblet runner <name>` | Makes a runner’s token |
 
 `wiblet publishing` is for a site without stages, and says so on one that has them. With Docker the extra sites are in a Compose profile, `stages`, each with a volume of its own, so no stage can read another’s.
@@ -263,7 +266,7 @@ From [what G1 measured](../evidence/g1b/README.md#timing), on that kind of machi
 | Cold reads | Every stage started afresh with management and database stopped |
 | Nothing private leaks | Every address of a private stage without, with a wrong and with an old key. A cache in front of all three stages |
 | Late visitors are reported | A front that holds on to pages |
-| Receipts survive an outage | The cases A to F of the Bridge guide that this covers, with the program killed between writing and answering |
+| Receipts survive an outage | [The cases A to F](../../apps/intake/README.md#what-was-tried), from a draft of the Bridge guide, with the program killed between writing and answering |
 | Two approvals in one act | All or nothing, each reason to refuse, and one person’s Production right taken away after Test |
 | An older structure | A site update while Production still serves the design from before it, then a correction there, then a bring |
 | A phone | Choosing on the page, turning or resizing, and coming back to the same place |
@@ -279,8 +282,8 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
-5. Copies for a limited time
-6. Receipts
+5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
+6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
 7. Findings and reports
 8. The screens
 9. [Evidence](../evidence/) and timings against the budgets

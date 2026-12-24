@@ -36,6 +36,8 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
   page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
   'served-page': [v => only(v, 'path', 'destinationId') && id(v.path) && (v.destinationId === undefined || id(v.destinationId)), async (p, v) => ({ html: await p.servedPage(v.path, v.destinationId) })],
+  preview: [v => only(v, 'candidateId', 'hours') && id(v.candidateId) && (v.hours === undefined || count(v.hours) && (v.hours as number) >= 1 && (v.hours as number) <= 24), (p, v) => p.preview(v)],
+  'end-preview': [v => only(v, 'candidateId') && id(v.candidateId), async (p, v) => { await p.endPreview(v); return {}; }],
   visit: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ url: await p.visit(v.destinationId) })],
 };
 

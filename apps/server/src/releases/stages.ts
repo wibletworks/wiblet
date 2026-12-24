@@ -78,10 +78,10 @@ export async function setAddress(admin: Pool, site: string, stage: string, url: 
   });
 }
 
-/** Ends every visit to a private stage. Called in its turn and before the change it belongs to is committed: a stop in between closes visits and changes no right. */
+/** Ends every visit to a stage, and every copy of its that is shown, which an open one can have too. Called in its turn and before the change it belongs to is committed: a stop in between closes visits and changes no right. */
 export async function endVisits(c: PoolClient, site: string, stage: string, folder: string): Promise<void> {
   const terms = await termsOf(c, site, stage);
-  if (terms?.access === 'private') await writeStage(folder, { id: stage, ...terms });
+  if (terms) await writeStage(folder, { id: stage, ...terms });
 }
 
 export type Right = 'prepare' | 'approve' | 'publish';

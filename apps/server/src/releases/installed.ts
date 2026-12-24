@@ -1,10 +1,12 @@
 import { get } from 'node:http';
 import { join } from 'node:path';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { RecordSchema } from '../../../admin/src/contracts.ts';
 import { writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { adminPool, type DatabaseSettings } from '../database.ts';
 import { Stop } from '../installation.ts';
+import { copyNames } from '../../../../internal/publishing/copies.ts';
+import { tidy } from './copies.ts';
 import { templateDesign, type Built } from './design.ts';
 import type { Publishing } from './gateway.ts';
 import { addDestination, letRead, takeParts } from './setup.ts';
@@ -121,10 +123,10 @@ export async function allowOn(s: DatabaseSettings, folders: Folders, email: stri
 /**
  * What a running server needs to publish, or undefined until there is a destination. The site can be imported or updated and
  * the commands above run while it is up, so it looks each time what is there. It has only the server’s own login. The test site comes
- * first, because a screen that knows one destination shows the first.
+ * first, because a screen that knows one destination shows the first. `copies` is the address of the program that shows whole copies, if there is one.
  */
-export function installedPublishing(folders: Folders, reach: Reach | string = {}): (pool: Pool) => Promise<Publishing[] | undefined> {
-  const at: Reach = typeof reach === 'string' ? { [DESTINATION]: reach } : reach, mended = new Set<string>();
+export function installedPublishing(folders: Folders, reach: Reach | string = {}, copies?: string): (pool: Pool) => Promise<Publishing[] | undefined> {
+  const at: Reach = typeof reach === 'string' ? { [DESTINATION]: reach } : reach, mended = new Set<string>(), looked = new Map<string, number>();
   let ready: { digest: string; made: Promise<Omit<Publishing, 'destination' | 'delivery'>> } | undefined;
   return async pool => {
     const { rows: [now] } = await pool.query(`SELECT site ->> 'digest' AS digest, site ->> 'id' AS id, (SELECT json_agg(DISTINCT a.destination) FROM releases.activations a WHERE a.site = i.site ->> 'id') AS stages FROM (SELECT installation.version() AS site) i`);
@@ -143,21 +145,32 @@ export function installedPublishing(folders: Folders, reach: Reach | string = {}
       // One that can’t be put right is that stage’s trouble. It is tried again with the next request.
       await mendIn(pool, now.id, stage, folderOf(folders, stage)).then(() => mended.add(stage), error => { console.error(`The folder of ${stage} can’t be put right: ${String(error?.code ?? error?.name)}`); });
     }
+    // What is left of copies that ended. None of it is shown any more, so this waits for nobody.
+    for (const stage of stages) if (Date.now() - (looked.get(stage) ?? 0) > LOOK) {
+      looked.set(stage, Date.now());
+      const folder = folderOf(folders, stage);
+      await copyNames(folder).then(names => names.length ? inTurn(pool, now.id, stage, c => tidy(async (q, values) => (await c.query({ text: q, values, rowMode: 'array' })).rows[0]?.[0], { site: now.id, stage, folder }), 'SKIP LOCKED') : undefined)
+        .catch(error => { console.error(`What is left of copies on ${stage} can’t be removed: ${String(error?.code ?? error?.name)}`); });
+    }
     return [DESTINATION, ...Object.keys(STAGES)].filter((id, n, order) => stages.includes(id) && order.indexOf(id) === n).map(id => {
       const folder = folderOf(folders, id), found = at[id];
-      return { ...same, destination: id, folder, delivery: writeDelivery(folder, undefined, letterOf(id)), ...(found ? { reach: found } : {}) };
+      return { ...same, destination: id, folder, delivery: writeDelivery(folder, undefined, letterOf(id)), ...(found ? { reach: found } : {}), ...(copies ? { copies } : {}) };
     });
   };
 }
+/** How often a running server looks for copies that ended, at most. */
+const LOOK = 60_000;
 /** In the stage’s turn, so a command that has closed the folder and not yet committed isn’t undone. */
-async function mendIn(pool: Pool, site: string, stage: string, folder: string): Promise<void> {
+const mendIn = (pool: Pool, site: string, stage: string, folder: string) => inTurn(pool, site, stage, async c => {
+  const { rows: [now] } = await c.query(TERMS, [site, stage]);
+  await mend(folder, stage, now && JSON.parse(now.body));
+});
+async function inTurn(pool: Pool, site: string, stage: string, work: (c: PoolClient) => Promise<void>, busy: '' | 'SKIP LOCKED' = ''): Promise<void> {
   const c = await pool.connect();
   let broken = true;
   try {
     await c.query("BEGIN; SET LOCAL lock_timeout = '3s'");
-    await c.query('SELECT id FROM releases.destinations WHERE site = $1 AND id = $2 FOR UPDATE', [site, stage]);
-    const { rows: [now] } = await c.query(TERMS, [site, stage]);
-    await mend(folder, stage, now && JSON.parse(now.body));
+    if ((await c.query(`SELECT id FROM releases.destinations WHERE site = $1 AND id = $2 FOR UPDATE ${busy}`, [site, stage])).rowCount) await work(c);
     await c.query('COMMIT'); broken = false;
   } finally { c.release(broken); }
 }
