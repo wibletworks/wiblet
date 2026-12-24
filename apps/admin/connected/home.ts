@@ -35,11 +35,13 @@ export function needsOf({ all, content, collections, copies, place, owns, addres
   ];
 }
 
-/** Entries that show a picture without words for people who can’t see it. A page’s picture that its template doesn’t show is left alone. */
+/** Entries that show a picture without words for people who can’t see it. A page’s picture that its template doesn’t show is left alone, and so is a page off the site. */
 function undescribed(entries: { [id: string]: { collection: string; body: Body } }, collections: Collection[]): { id: string; fields: string[] }[] {
   const templates = collections.find(c => c.part === 'pages')?.templates ?? [];
   return Object.entries(entries).flatMap(([id, { collection, body }]) => {
-    const c = collections.find(c => c.id === collection), shown = c?.part === 'pages' ? pageFields(c.fields as never, templates, body[PAGE.template]).map(f => f.id) : undefined;
+    const c = collections.find(c => c.id === collection);
+    if (c?.part === 'pages' && !body[PAGE.path]) return []; // It is off the site, so nothing of it goes out.
+    const shown = c?.part === 'pages' ? pageFields(c.fields as never, templates, body[PAGE.template]).map(f => f.id) : undefined;
     const fields = (c?.fields ?? []).filter(f => f.type === 'image' && (!shown || shown.includes(f.id)) && bare(body[f.id])).map(f => f.label);
     return fields.length ? [{ id, fields }] : [];
   });
