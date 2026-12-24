@@ -1,0 +1,88 @@
+// The five arguments and the answers are those of `setField` in the server guide at 53b17fa. This is a separate
+// copy, because an adapter reaches the server only by its address. Change both together.
+export interface SetFieldRequest { draftId: string; operationId: string; baseRevision: number; field: string; value: string | number | boolean | null }
+export type SetFieldResult =
+  | { status: 'saved'; revision: number }
+  | { status: 'stale' } | { status: 'mismatch' } | { status: 'invalid'; issues?: { [fieldId: string]: string } } | { status: 'missing' } | { status: 'denied' }
+  /** The server didn't accept the credential. */
+  | { status: 'invalid-proof' }
+  /** It may or may not have been stored. */
+  | { status: 'unknown' };
+/** Trusted. It decides nothing from its argument but what to set: who is calling is its own affair. */
+export type SetField = (request: SetFieldRequest) => Promise<SetFieldResult>;
+
+const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const TOOL = {
+  name: 'core_entry_set_field_v1',
+  description: 'Set one field of one shared draft to a plain value. It never publishes. Choose a new operationId for each intended change. If the outcome is unknown, repeat exactly the same call with the same operationId.',
+  inputSchema: {
+    type: 'object', additionalProperties: false, required: ['draftId', 'operationId', 'baseRevision', 'field', 'value'],
+    properties: {
+      draftId: { type: 'string', description: 'The draft to change.' },
+      operationId: { type: 'string', description: 'Your own ID for this one change.' },
+      baseRevision: { type: 'integer', minimum: 0, description: 'The draft revision this change was decided on. Never guess a newer one.' },
+      field: { type: 'string', description: 'The ID of the field.' },
+      value: { type: ['string', 'number', 'boolean', 'null'], description: 'The whole new value.' },
+    },
+  },
+};
+const EARLIER = 'If this repeats a call that got no answer, that first attempt may still have been stored.';
+
+/** Answers one line of MCP's stdio transport, or gives undefined when none is due. Without `setField` it refuses every call. */
+export function mcpHandler(setField?: SetField): (line: string) => Promise<string | undefined> {
+  async function answer(message: unknown): Promise<object | undefined> {
+    const { jsonrpc, id, method, params } = Object(message) as { [name: string]: any };
+    const fail = (code: number, text: string) => ({ jsonrpc: '2.0', id: isRequestId(id) ? id : null, error: { code, message: text } });
+    if (jsonrpc !== '2.0' || typeof method !== 'string' || (id !== undefined && !isRequestId(id))) return fail(-32600, 'Invalid request');
+    if (id === undefined) return undefined; // A notification has no answer, so it can't be allowed to save.
+    const reply = (result: object) => ({ jsonrpc: '2.0', id, result });
+    switch (method) {
+      case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' } });
+      case 'ping': return reply({});
+      case 'tools/list': return reply({ tools: [TOOL] });
+      case 'tools/call': return params?.name === TOOL.name ? reply(await call(setField, params.arguments)) : fail(-32602, 'Unknown tool');
+      default: return fail(-32601, 'Method not found');
+    }
+  }
+  return async line => {
+    let message: unknown;
+    try { message = JSON.parse(line); } catch { return JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON' } }); }
+    if (!Array.isArray(message) || !message.length) return JSON.stringify(await answer(message));
+    const answers = []; // 2025-03-26 has batches.
+    for (const one of message) { const said = await answer(one); if (said) answers.push(said); }
+    return answers.length ? JSON.stringify(answers) : undefined;
+  };
+}
+
+async function call(setField: SetField | undefined, args: unknown) {
+  if (!setField) return { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
+  if (!isExact(args)) return told({ status: 'invalid-arguments' }, 'Nothing was sent. Give exactly draftId, operationId, baseRevision, field and a plain value. Who you are and what you may do are never arguments.');
+  const { operationId } = args;
+  let said: SetFieldResult;
+  // The error can quote the draft or the credential, so it goes nowhere.
+  try { said = await setField(args); } catch { said = { status: 'unknown' }; }
+  const tell = (text: string) => told({ ...said, operationId }, text);
+  switch (said?.status) {
+    case 'saved': return tell(`The draft was saved as revision ${said.revision}. Nothing is published.`);
+    case 'denied': return tell(`Refused. Stop, and tell the person. ${EARLIER}`);
+    case 'stale': return tell('Not saved. The draft has changed since that revision. Ask the person for the current one and decide again. Never resend with a newer number by yourself.');
+    case 'mismatch': return tell('Not saved. This operationId was already used for something else.');
+    case 'invalid': return tell(`Not saved. Correct the value or arguments.${Object.entries(said.issues ?? {}).map(([field, issue]) => ` ${field}: ${issue}`).join('')}`);
+    case 'missing': return tell('Not saved. No draft can have that draft ID. Correct it.');
+    case 'invalid-proof': return tell(`The credential was not accepted. Stop, and ask the person to have an owner issue a new token. Never ask to see it. ${EARLIER}`);
+    default:
+      said = { status: 'unknown' };
+      return tell(`The outcome is unknown. It may or may not have been saved. Say so, and repeat exactly the same call, with operationId ${JSON.stringify(operationId)}.`);
+  }
+}
+
+const told = (structuredContent: { status: string; operationId?: string }, text: string) =>
+  ({ isError: structuredContent.status !== 'saved', content: [{ type: 'text', text: `${structuredContent.status}: ${text}` }], structuredContent });
+const isRequestId = (id: unknown) => typeof id === 'string' || typeof id === 'number';
+
+function isExact(args: unknown): args is SetFieldRequest {
+  if (typeof args !== 'object' || args === null || Array.isArray(args) || Object.keys(args).sort().join() !== 'baseRevision,draftId,field,operationId,value') return false;
+  const { draftId, operationId, baseRevision, field, value } = args as { [name: string]: unknown };
+  return [draftId, operationId, field].every(v => typeof v === 'string') && Number.isSafeInteger(baseRevision) && (baseRevision as number) >= 0
+    && (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value));
+}
