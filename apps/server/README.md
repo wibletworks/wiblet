@@ -202,7 +202,7 @@ pnpm typecheck
 pnpm test:server
 ```
 
-`test:server` sends real HTTP to a real server and database. It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
+`test:server` sends real HTTP to a real server and database, and includes the [MCP adapter's tests](src/mcp/README.md#test-it). It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
 
 ```sh
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey

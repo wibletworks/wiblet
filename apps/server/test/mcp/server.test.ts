@@ -1,20 +1,16 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// The real program, server, token and PostgreSQL, with invented people and content. The server is this
-// checkout's, or the one named in WIBLET_SERVER_CHECKOUT while this checkout has none that lets agents in.
-const named = process.env.WIBLET_SERVER_CHECKOUT;
-if (named && !isAbsolute(named)) throw new Error('WIBLET_SERVER_CHECKOUT must be an absolute path');
-const root = named ?? fileURLToPath(new URL('../../../../', import.meta.url));
-const skip = !named && !existsSync(join(root, 'apps/server/src/agents.ts')) && 'this checkout has no server that lets agents in: set WIBLET_SERVER_CHECKOUT';
+// The real program, server, token and PostgreSQL, with invented people and content.
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const load = (name: string) => import(pathToFileURL(join(root, 'apps/server/src', name)).href) as Promise<any>;
 
 let running: any, admin: any, local: any, state: any, jo: string, cookie: string, port: number;
@@ -22,7 +18,6 @@ const SITE = 'alder-street', DRAFT = 'tides', dir = mkdtempSync(join(tmpdir(), '
 const programs: ChildProcessWithoutNullStreams[] = [];
 
 before(async () => {
-  if (skip) return;
   local = await load('local.ts');
   const [{ adminPool, setUp }, { addFixture }, { serve }] = await Promise.all([load('database.ts'), load('fixture.ts'), load('serve.ts')]);
   const home = join(root, '.wiblet-local/test/'); state = await local.localState(home);
@@ -74,14 +69,14 @@ async function connect(more: object = {}) {
   return { id: id as string, set };
 }
 
-test('an agent saves the field it was lent, and nothing else changes', { skip, timeout: 30_000 }, async () => {
+test('an agent saves the field it was lent, and nothing else changes', { timeout: 30_000 }, async () => {
   const { id, set } = await connect(), was = await draft();
   assert.deepEqual(await set('a', was.revision, 'Low water'), { status: 'saved', revision: was.revision + 1 });
   assert.deepEqual(await draft(), { ...was, revision: was.revision + 1, body: { ...was.body, title: 'Low water' } });
   assert.deepEqual((await admin.query('SELECT actor FROM edits WHERE revision = $1', [was.revision + 1])).rows, [{ actor: id }]);
 });
 
-test('the same call again gives the first answer, even after someone else’s edit, and an old revision is stale', { skip, timeout: 30_000 }, async () => {
+test('the same call again gives the first answer, even after someone else’s edit, and an old revision is stale', { timeout: 30_000 }, async () => {
   const { id, set } = await connect(), base = (await draft()).revision;
   assert.deepEqual(await set('a', base, 'Once'), { status: 'saved', revision: base + 1 });
   const now = await draft();
@@ -94,7 +89,7 @@ test('the same call again gives the first answer, even after someone else’s ed
   assert.deepEqual(await outcomes(id), [`${base + 1}`, `${base + 1}`, 'mismatch', 'stale']);
 });
 
-test('another field, another draft, an artist it wasn’t lent and a made-up identity are refused', { skip, timeout: 30_000 }, async () => {
+test('another field, another draft, an artist it wasn’t lent and a made-up identity are refused', { timeout: 30_000 }, async () => {
   const { id, set } = await connect({ fields: ['title', 'artist'], links: { artist: ['sam-ray'] } });
   const other = await asJo('POST', '/api/exhibitions', { title: 'Not lent' }); assert.equal(other.status, 201);
   const was = await draft();
@@ -110,7 +105,7 @@ test('another field, another draft, an artist it wasn’t lent and a made-up ide
   assert.deepEqual(await set('e', was.revision, 'sam-ray', { field: 'artist' }), { status: 'saved', revision: was.revision + 1 });
 });
 
-test('a connected agent stops when it is ended, when its time is up, and when its sponsor loses the field', { skip, timeout: 30_000 }, async () => {
+test('a connected agent stops when it is ended, when its time is up, and when its sponsor loses the field', { timeout: 30_000 }, async () => {
   const [ended, expired, lost] = [await connect(), await connect(), await connect()];
   let base = (await draft()).revision;
   for (const { set } of [ended, expired, lost]) assert.equal((await set('a', base++, `At ${base}`)).status, 'saved');
@@ -123,7 +118,7 @@ test('a connected agent stops when it is ended, when its time is up, and when it
   assert.deepEqual(await lost.set('c', base, 'Given back'), { status: 'saved', revision: base + 1 });
 });
 
-test('a database outage is unknown, and the same call then saves once', { skip, timeout: 100_000 }, async () => {
+test('a database outage is unknown, and the same call then saves once', { timeout: 100_000 }, async () => {
   const { id, set } = await connect(), base = (await draft()).revision, print = console.error;
   console.error = () => {}; // The server names each failure there.
   local.compose(state, 'stop', 'db');
