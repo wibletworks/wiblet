@@ -126,6 +126,14 @@ test('a page design that shows a field only here and there is still found out', 
   assert.deepEqual(vanishing(never, some, content, ['summary']), []); assert.deepEqual(vanishing(some, some, content, ['summary']), []);
 });
 
+test('what a page shows on itself is found without drawing the whole site for it', () => {
+  let drawn = 0; const names = Array.from({ length: 60 }, (_, n) => `p${n}`);
+  const built = (shows: boolean): Built => ({ ...({} as Built), id: String(shows), design: { missing: () => '', lost: () => [], pages: (_, parts) => Object.values(parts!).map(b => ({ path: String(b.page_path), label: '' })), render: (path, _, __, parts) => { drawn++; return Object.values(parts!).filter(b => b.page_path === path).map(b => shows ? String(b.lead) : '').join(); } } satisfies Partial<Built['design']> as unknown as Built['design'] });
+  const content = { links: {}, records: {}, parts: Object.fromEntries(names.map(n => [n, { page_path: `/${n}`, lead: n }])) };
+  assert.deepEqual(vanishing(built(true), built(true), content, ['lead']), []); assert.ok(drawn <= 12, String(drawn));
+  assert.deepEqual(vanishing(built(true), built(false), content, ['lead']), [{ fieldId: 'lead', recordId: 'p0' }]);
+});
+
 test('an entry taken away on Test goes from Production once its page is agreed to', async () => {
   const back = await w.as('jo').restore({ operationId: w.op(), destinationId: 'dev', expectedGeneration: 0, releaseId: 'd-0', part: 'all', removes: [], note: '' });
   assert.equal(back.status, 'changed'); // Nothing to go back to there, and nothing was made.

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import { PAGE } from '../../../admin/src/site.ts';
 import { embedded } from '../embedded.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
@@ -159,10 +160,17 @@ export function vanishing(before: Built, after: Built, content: Content, fieldId
     const own = Object.hasOwn(content.parts ?? {}, recordId), mine = (): [Content['records'], Content['parts']] => structuredClone(own ? [{}, { ...content.parts, [recordId]: body }] : [{ [recordId]: body }, content.parts]);
     try { const [records, parts] = mine(); return JSON.stringify(design.pages(records, parts).map(({ path, label }) => [path, label, design.render(path, records, look, parts)])); } catch { return null; }
   };
+  /** One of the site’s own pages by itself. Null if it stops. */
+  const alone = ({ design }: Built, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body })); } catch { return null; } };
   const all = { ...content.records, ...content.parts }, empty = (v: unknown) => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length;
   /** Whether it makes a difference there. When it can’t be tried, whatever keeps someone from losing it unasked. */
   const reacts = (built: Built, whole: Map<string, string | null>, recordId: string, fieldId: string, unsure: boolean) => {
     const body = all[recordId]!;
+    // Most fields of a page show on that page. Then there is no need to draw all the others four times.
+    if (typeof body[PAGE.path] === 'string' && Object.hasOwn(content.parts ?? {}, recordId)) {
+      const [has, hasnt] = [body, { ...body, [fieldId]: null }].map(b => alone(built, recordId, b, body[PAGE.path] as string));
+      if (has !== null && hasnt !== null && has !== hasnt) return true;
+    }
     if (!whole.has(recordId)) whole.set(recordId, drawn(built, recordId, body));
     return whole.get(recordId) === null ? unsure : whole.get(recordId) !== drawn(built, recordId, { ...body, [fieldId]: null });
   };
