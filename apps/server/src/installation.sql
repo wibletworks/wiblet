@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS installation.claim_code (
   wrong int NOT NULL DEFAULT 0
 );
 
--- The one site it has, put there whole by a local import. Its fields and its template don't change.
+-- The one site it has, put there whole by a local import. A local update puts a newer version of the same project in its place.
 CREATE TABLE IF NOT EXISTS installation.sites (
   single boolean PRIMARY KEY DEFAULT true CHECK (single),
   id text NOT NULL CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'),
@@ -44,8 +44,38 @@ BEGIN
   RAISE EXCEPTION 'an imported site cannot be replaced or removed';
 END;
 $fn$;
-CREATE OR REPLACE TRIGGER keep_site BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.sites
+CREATE OR REPLACE TRIGGER keep_site BEFORE DELETE OR TRUNCATE ON installation.sites
   FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site();
+-- Every version that was ever here, in order. A page that is still open can ask for the template it was opened with.
+CREATE TABLE IF NOT EXISTS installation.site_versions (
+  n bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  digest text NOT NULL,
+  name text NOT NULL,
+  schema jsonb NOT NULL,
+  template text NOT NULL,
+  at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE OR REPLACE FUNCTION installation.keep_site_versions() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'the versions a site had cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_site_versions BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.site_versions
+  FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site_versions();
+-- An import from before versions were kept.
+INSERT INTO installation.site_versions (digest, name, schema, template, at)
+  SELECT digest, name, schema, template, imported_at FROM installation.sites WHERE NOT EXISTS (SELECT FROM installation.site_versions);
+CREATE OR REPLACE FUNCTION installation.change_site() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.id <> OLD.id OR NEW.imported_at <> OLD.imported_at OR NEW.digest = OLD.digest) THEN
+    RAISE EXCEPTION 'an imported site cannot be replaced by another, or changed under the same digest';
+  END IF;
+  INSERT INTO installation.site_versions (digest, name, schema, template) VALUES (NEW.digest, NEW.name, NEW.schema, NEW.template);
+  RETURN NEW;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER change_site BEFORE INSERT OR UPDATE ON installation.sites
+  FOR EACH ROW EXECUTE FUNCTION installation.change_site();
 -- What an installer will record. There isn't one yet, so nothing in Wiblet writes here.
 CREATE TABLE IF NOT EXISTS installation.plugins (
   id text PRIMARY KEY CHECK (id <> ''),
@@ -104,6 +134,11 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
     || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
 $fn$;
+-- Which version of it is here now: {id, digest}, or null. Asked with every request about publishing, so it reads one row.
+CREATE OR REPLACE FUNCTION installation.version()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_build_object('id', id, 'digest', digest) FROM installation.sites;
+$fn$;
 CREATE OR REPLACE FUNCTION installation.site()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT id FROM installation.sites;
@@ -113,17 +148,17 @@ CREATE OR REPLACE FUNCTION installation.read_sign_ins(who text, before bigint)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT CASE WHEN EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) THEN drafts.sign_in_page(before) END;
 $fn$;
--- The site's own code. Asked for by its digest, so an open page never mixes two.
+-- The site's own code. Asked for by its digest, so an open page never mixes two. An earlier version stays there for a page that is still open.
 CREATE OR REPLACE FUNCTION installation.template(sum text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT template FROM installation.sites WHERE digest = sum;
+  SELECT template FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
 -- The fields the project brought, which its page design was built for. For the server itself. A person's own are in read_schema.
 CREATE OR REPLACE FUNCTION installation.imported_schema(sum text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT schema::jsonb FROM installation.sites WHERE digest = sum;
+  SELECT schema FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
-REVOKE ALL ON FUNCTION installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+REVOKE ALL ON FUNCTION installation.version, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.version, installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

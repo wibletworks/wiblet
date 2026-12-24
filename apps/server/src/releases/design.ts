@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from '
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
-import type { Body, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { embedded } from '../embedded.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
@@ -64,12 +64,14 @@ export async function loadDesign(id: string, folder: string): Promise<Built> {
   return { id, design: (await import(pathToFileURL(file).href)).default as SiteDesign };
 }
 
-/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. */
-export function mismatches({ contract }: SiteDesign, schema: RecordSchema): string[] {
+/** Text and long text hold the same thing. A project can change its mind about which one a field is. */
+const holds = (type: string) => type === 'long-text' ? 'text' : type;
+/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. `retired` are fields the site’s project no longer has, which its records still hold. */
+export function mismatches({ contract }: SiteDesign, schema: RecordSchema, retired: Field[] = []): string[] {
   return Object.entries(contract.fields).flatMap(([id, wants]) => {
-    const has = schema.fields.find(f => f.id === id);
+    const has = [...schema.fields, ...retired].find(f => f.id === id);
     return !has ? wants.ready ? [] : [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
-      : has.type !== wants.type ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
+      : holds(has.type) !== holds(wants.type) ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
   });
 }
 
@@ -81,7 +83,7 @@ export function picture(url: string): { type: string; bytes: Buffer } {
   return { type, bytes: coded ? Buffer.from(data, 'base64') : Buffer.from(decodeURIComponent(data)) };
 }
 /** Marks are attributes. The same letters in someone’s words are only words. */
-function marked(html: string): boolean {
+export function marked(html: string): boolean {
   // One attribute at a time, as a browser reads them: quotes, slashes and missing spaces included.
   const attribute = /[\s/]*([^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/y;
   for (const tag of html.matchAll(/<[a-z][^\s/>]*/gi)) for (attribute.lastIndex = tag.index + tag[0].length; ;) {

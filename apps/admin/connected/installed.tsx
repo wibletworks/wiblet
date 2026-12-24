@@ -29,18 +29,17 @@ function Installed({ person, link, onSignOut }: Inside) {
         setProject({ name: site.name, address: 'On this computer', pagesOf: id => template.pages({ [id]: {} }),
           render: (path, records, purpose, look) => template.render({ path, records, purpose, look }) });
       }
-      setHere(now); setOld(false);
+      setHere(was => JSON.stringify(was) === JSON.stringify(now) ? was : now); setOld(false);
     } catch { setOld(true); }
   }, [link]);
-  // An import happens in a terminal, so until there is a site look again every few seconds.
-  const none = !here?.site;
+  // An import or an update happens in a terminal, so look again every few seconds. What someone is typing stays.
   useEffect(() => {
     void read();
     const look = () => { if (document.visibilityState === 'visible') void read(); };
-    const every = none ? setInterval(look, 4000) : undefined;
+    const every = setInterval(look, 4000);
     addEventListener('focus', look);
     return () => { clearInterval(every); removeEventListener('focus', look); };
-  }, [read, none]);
+  }, [read]);
 
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;

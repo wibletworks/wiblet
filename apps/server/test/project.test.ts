@@ -151,6 +151,7 @@ test('a list of pages that isn’t one is said once, however often it is asked f
   const at = copy(t);
   change(at, 'template/site.ts', "path: '/exhibitions'", "path: '/exhibi tions'");
   assert.equal((await wrong(at)).filter(p => p.says.startsWith('pages() must')).length, 1);
+  for (const instead of ['null', '[null]']) { const odd = copy(t); change(odd, 'template/site.ts', 'export const pages = (records: Records): Page[] => [', `export const pages = (): any => ${instead};\nexport const unused = (records: Records): Page[] => [`); assert.deepEqual((await wrong(odd)).map(p => p.says), ['pages() must give at least one { path, label }.'], instead); }
 });
 
 test('what a page writes into itself is found where a browser would load it, and nowhere else', () => {

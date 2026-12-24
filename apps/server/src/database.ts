@@ -21,7 +21,8 @@ type Address = Pick<DatabaseSettings, 'host' | 'port' | 'database'>;
 function pool(s: Address, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
   const made = new Pool({
     host: s.host ?? '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
-    options: `-c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
+    // Compiling a query helps one that runs for seconds. Here it only made short ones take half a second, because the functions in them look costly.
+    options: `-c jit=off -c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
   });
   made.on('error', () => {}); // An idle connection ended, as in a database restart. The next request opens another.
   return made;

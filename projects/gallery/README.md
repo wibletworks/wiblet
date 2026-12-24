@@ -26,6 +26,7 @@ pnpm wiblet preview projects/gallery
 3. **Component.** Change `Three rooms round a yard.` in `template/site.ts`, or a colour in `template/components/page.ts`.
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
 5. **Build.** `pnpm wiblet build projects/gallery` writes the pages to `projects/gallery/dist/`, which Git ignores. Name another folder after it to write there. Open `index.html` in a browser, or read the digest: the same project gives the same one on any computer. Links between the pages need a web server.
+6. **Update.** Once a site was imported from here, `pnpm wiblet update projects/gallery` says what your changes would do to it, and does it when you agree. [Its content stays](../../docs/setup.md#update-a-site).
 
 Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, after [an import](../../docs/setup.md#publish-to-a-test-site).
 
@@ -88,7 +89,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 - **A photograph that belongs to no record,** and a font file, have no place yet. Name fonts that people have, such as `system-ui` or `Georgia`.
 - **`<link rel="icon" href="data:,">`** is allowed. It only stops the browser asking for an icon. A site can’t have one of its own yet.
 
-A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. The template has to be corrected, and [an imported site can’t be updated yet](../../docs/setup.md#import-a-site), so the corrected project needs a new installation.
+A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. Correct the template, and [bring it in with `wiblet update`](../../docs/setup.md#update-a-site). Everything people made stays, and new copies work again.
 
 ## Fields
 
