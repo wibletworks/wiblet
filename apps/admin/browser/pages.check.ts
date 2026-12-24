@@ -71,7 +71,10 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with it
   assert.equal(await field('Opening hours').locator('input').evaluate((e: Element) => getComputedStyle(e).textOverflow), 'ellipsis', 'a line that is cut says so');
   assert.equal(await page.locator('.wb-bar [data-main]').textContent(), 'Review and publish');
   await shot(page, `page${name}`);
-  if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone'); }
+  if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone');
+    const middle = (what: string) => field('Address').locator(what).evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
+    assert.ok(Math.abs(await middle('header > span:first-child') - await middle('.wb-more')) <= 2, 'a field’s name and its button are on one line');
+  }
   await field('Opening hours').locator('input').fill('Every day until dusk');
   await saved(); assert.equal(body('visit').hours, 'Every day until dusk');
   await frame.getByText('Every day until dusk').waitFor({ state: 'attached' });
