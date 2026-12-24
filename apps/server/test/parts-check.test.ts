@@ -80,6 +80,10 @@ test('a template is tried with every template, with empty parts, with hidden one
     [swap("path: '/walks/' + id, label", "path: id === 'dusk' ? '/about' : '/walks/' + id, label"), /^Two pages have the same address, \/about\.$/],
     [swap("page.template === 'front' ? '<ul>'", "page.template === 'front' ? '<a href=\"/tickets\">Tickets</a><ul>'"), /^\/ links to \/tickets, which isn’t a page\.$/],
   ] as const) assert.match((await wrong(t, { template }))[0] ?? 'nothing', says);
+  // An option that changes nothing when it is the usual one is shown all the same. One that never does isn’t.
+  const layout = (m: Manifest) => { m.parts.pages.fields.push({ id: 'layout', label: 'Layout', type: 'option', of: [{ value: 'usual', label: 'Usual' }, { value: 'wide', label: 'Wide' }] }); m.parts.pages.templates[1]!.fields.push('layout'); };
+  assert.deepEqual(await wrong(t, { template: swap("'</nav><main>'", "(page?.values.layout === 'wide' ? '</nav><main class=\"wide\">' : '</nav><main>')"), change: layout }), []);
+  assert.deepEqual(await wrong(t, { change: layout }), ['The template plain doesn’t show layout, which wiblet.json says it does.']);
   // A template that no page starts with is drawn all the same.
   const broken = swap("const main = page ?", "if (page?.template === 'spare') throw new Error('spare'); const main = page ?");
   assert.match((await wrong(t, { template: broken, change: m => { m.parts.pages.templates.push({ id: 'spare', label: 'Spare', fields: [] }); } }))[0]!, /^\/page-from-spare could not be drawn for an editor: spare\./);
