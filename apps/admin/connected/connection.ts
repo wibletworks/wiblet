@@ -1,4 +1,5 @@
-import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, Field, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Body, Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, Field, Option, PageTemplate, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Part } from '../src/site.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
 export interface Person { id: string; name: string; email: string }
@@ -104,7 +105,9 @@ function choicesResult(v: unknown): ChoicesResult {
 /** One entry in a collection’s list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
 /** `unknown`: it may exist. Repeating the same title with the same operation ID can’t make a second one. */
-export type Created = { status: 'created'; entry: Entry } | { status: 'refused' | 'denied' | 'unknown' };
+export type Created = { status: 'created'; entry: Entry } | { status: 'denied' | 'unknown' }
+  /** `about` says what wasn’t accepted, when it wasn’t the title: the address, which another page may have, or something else it was to begin with. */
+  | { status: 'refused'; about?: 'address' | 'values' };
 
 /** An ID becomes part of an address, so anything else is not one. */
 const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
@@ -114,6 +117,8 @@ export interface CollectionField {
   id: string; label: string; type: Field['type']; help?: string; display?: 'title'; notBefore?: string;
   /** The collection it links to, if this person can see that. */
   target?: string;
+  /** What an `option` can be. */
+  of?: Option[];
   /** Only for someone who may change it: whether the site’s project or an owner made it, and whether everyone with the entry’s name gets it. */
   owner?: 'project' | 'site'; shared?: boolean;
 }
@@ -122,6 +127,10 @@ export interface Collection {
   id: string; label: string; plural: string;
   /** The one the site’s project brought, whose entries have pages. */
   main?: true;
+  /** It is one of the parts every site can have, such as its pages. */
+  part?: Part;
+  /** Only for pages: the designs one can have. */
+  templates?: PageTemplate[];
   /** Left out when this person may not see what an entry is called. */
   nameField?: string;
   mayAdd: boolean;
@@ -138,10 +147,21 @@ export type StructureChange =
 export type Changed = { status: 'saved'; collection: string; field?: string } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
 /** An entry that links to another one, and through which field. */
 export interface Use { id: string; collection: string; field: string; title: string }
-const TYPES = ['text', 'long-text', 'date', 'choice', 'image'];
-const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type));
+const TYPES = ['text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu'];
+const isOption = (v: unknown): v is Option => plain(v) && typeof v.value === 'string' && typeof v.label === 'string';
+const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type)) && (v.type !== 'option' || (Array.isArray(v.of) && v.of.every(isOption)));
+const isTemplate = (v: unknown): v is PageTemplate => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && Array.isArray(v.fields) && v.fields.every(f => typeof f === 'string');
 const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.label === 'string' && typeof v.plural === 'string'
-  && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField);
+  && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField)
+  && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
+
+/** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */
+export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } } }
+/** A picture’s name and its bytes, as a `data:image/` address. */
+export interface Picture { label: string; src: string }
+const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark === 'string' && plain(v.entries) && plain(v.names)
+  && Object.entries(v.entries).every(([id, e]) => /^[\w-]{1,100}$/.test(id) && plain(e) && typeof e.collection === 'string' && Number.isInteger(e.revision) && plain(e.body))
+  && Object.values(v.names).every(n => plain(n) && Object.values(n).every(l => typeof l === 'string'));
 
 /** What an installation holds. */
 export interface Installation {
@@ -173,13 +193,17 @@ export interface Connection {
   change(operationId: string, change: StructureChange): Promise<Changed>;
   /** Without a collection, the one the site’s project brought. Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(collection?: string): Promise<Entry[] | null>;
+  /** What every page is drawn from. With the mark of what is on screen, `same` when nothing in it has changed. Null when the server has no such answer. Rejects when we can’t tell. */
+  site(mark?: string): Promise<SiteContent | 'same' | null>;
+  /** One picture, which never changes, so it is asked for once. Null when this person may not see it, or there is none. Rejects when we can’t tell. */
+  picture(id: string): Promise<Picture | null>;
   /** What links to this entry now, in fields this person can read. Null when they can’t see this one. Rejects when we can’t tell. */
   uses(entry: string): Promise<Use[] | null>;
   /**
-   * Asks once. Only `created` means it exists. After `unknown`, ask with the same title and operation ID. A repeat
-   * that is `denied` says nothing about the first one.
+   * Asks once. Only `created` means it exists. After `unknown`, ask with the same title, values and operation ID. A repeat
+   * that is `denied` says nothing about the first one. `values` are what else it begins with, by field.
    */
-  create(title: string, operationId: string, collection?: string): Promise<Created>;
+  create(title: string, operationId: string, collection?: string, values?: Body): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** One other request as this person, such as about a release. Without a body it only reads. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
@@ -204,6 +228,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   forget(storage, o.person.id);
   /** Fields that have had an answer about choices. For them a 404 is a fault, not a server without a list. */
   const hasList = new Set<string>();
+  const pictures = new Map<string, Picture>();
 
   const leave = () => { stop.abort(); return forget(storage); };
   const end = (why: Ending): never => {
@@ -218,14 +243,15 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
     live();
     if (now?.id !== o.person.id) end(now ? 'changed' : 'expired');
   };
-  const ask = async (path: string, body?: unknown): Promise<{ status: number; said: unknown }> => {
+  /** `why` is the server’s one word for a refusal. */
+  const ask = async (path: string, body?: unknown): Promise<{ status: number; said: unknown; why?: unknown }> => {
     live();
     const r = await send(path, options(body, signal()));
     live();
     if (r.status === 401) end('expired');
-    const said: unknown = r.ok ? await r.json() : undefined;
+    const said: unknown = r.ok ? await r.json() : undefined, refusal: unknown = r.status === 422 ? await r.json().catch(() => null) : null;
     live();
-    return { status: r.status, said };
+    return { status: r.status, said, ...(plain(refusal) ? { why: refusal.error } : {}) };
   };
   const answered = async (path: string, body?: unknown): Promise<unknown> => {
     const { status, said } = await ask(path, body);
@@ -256,10 +282,8 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const { status, said } = await ask('/api/schema');
       await stillUs();
       if (status === 404) return null;
-      // The site’s own pages, menus and settings come with these. They have no screen yet, and nobody made them as a collection.
-      const collections = plain(said) && Array.isArray(said.collections) ? said.collections.filter(c => !plain(c) || c.part === undefined) : [null];
-      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !collections.every(isCollection)) throw new Error('Unexpected structure answer');
-      return { mayChange: said.mayChange, mark: said.mark, collections };
+      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !Array.isArray(said.collections) || !said.collections.every(isCollection)) throw new Error('Unexpected structure answer');
+      return { mayChange: said.mayChange, mark: said.mark, collections: said.collections };
     },
     async change(operationId, change) {
       live();
@@ -289,13 +313,34 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
       return list.map(({ id, title }) => ({ id, title }));
     },
-    async create(title, operationId, collection) {
+    async site(mark) {
+      const { status, said } = await ask(`/api/site${mark === undefined ? '' : `?mark=${encodeURIComponent(mark)}`}`);
+      await stillUs();
+      if (status === 404) return null;
+      if (mark !== undefined && plain(said) && said.mark === mark) return 'same';
+      if (!siteContent(said)) throw new Error('Unexpected site answer');
+      return { mark: said.mark, entries: said.entries, names: said.names };
+    },
+    async picture(id) {
+      live();
+      const had = pictures.get(id);
+      if (had) return had;
+      const { status, said } = await ask(`/api/pictures/${encodeURIComponent(id)}`);
+      await stillUs();
+      if (status === 404) return null;
+      if (!plain(said) || said.id !== id || typeof said.label !== 'string' || typeof said.src !== 'string' || !said.src.startsWith('data:image/')) throw new Error('Unexpected picture answer');
+      const picture = { label: said.label, src: said.src };
+      pictures.set(id, picture);
+      return picture;
+    },
+    async create(title, operationId, collection, values) {
       live();
       try {
         await stillUs();
-        const { status, said } = await ask(listOf(collection), { title, operationId });
+        const { status, said, why } = await ask(listOf(collection), { title, operationId, ...(values ? { values } : {}) });
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
-        return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
+        if ([400, 409, 422].includes(status)) return { status: 'refused', ...(why === 'address' || why === 'values' ? { about: why } : {}) };
+        return { status: status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
     },
     async request(path, body) {
