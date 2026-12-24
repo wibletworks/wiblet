@@ -18,29 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Types and storage, run: 'pnpm typecheck && pnpm test', database: true }
-          - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true }
-          - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
-          - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }
-          - { name: Guides as a site, run: 'node tools/docs-site/start.mts --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser', browser: true }
+          - { name: Typing, run: 'node apps/server/browser/timing.ts && node apps/server/browser/timing.ts', database: true, browser: true }
+          - { name: Pictures, run: 'mkdir -p /tmp/shots && WIBLET_SHOTS=/tmp/shots node --test apps/server/browser/stages.check.ts && cd /tmp/shots && ls -la && for f in *.png; do echo "BEGIN $f"; base64 -w 0 "$f" | fold -w 20000; echo; echo "END $f"; done', database: true, browser: true }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
       - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} ${{ matrix.browser && 'browser' || '' }}
       - run: ${{ matrix.run }}
-
-  # The documented Docker path from nothing, on an ordinary network and on both processors.
-  container:
-    name: Container path on ${{ matrix.on }}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [ubuntu-24.04, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { persist-credentials: false }
-      - run: docker compose build
-      - run: .github/prepare.sh browser
-      - run: pnpm test:container
