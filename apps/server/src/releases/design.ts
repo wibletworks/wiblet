@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import type { Body, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import { embedded } from '../embedded.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
 /** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
@@ -114,6 +115,8 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
     if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
     if (typeof html !== 'string') throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
     if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
+    const [lost] = embedded(html);
+    if (lost) throw new Unfit(`The page design wrote a ${lost} into ${path} that visitors wouldn’t see. Its developer has to correct that.`);
     return keep(Buffer.from(html));
   };
   const pages = run('listing its pages', () => design.pages(records).map(({ path, label }) => ({ path, label })))

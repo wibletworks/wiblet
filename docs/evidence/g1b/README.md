@@ -97,7 +97,7 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 | Data loss, or a conflict nobody is told about | None in these checks |
 | A right that doesn’t hold | Review found some, now fixed and tested: approving one’s own words after more typing or after a colleague’s edit, and an approval that came back with a right |
 | Draft leaking | Review found a title and a link ID shown to people without access, now fixed and tested |
-| Different preview and release rendering | None. One function draws both, and a copy’s preview is the stored public page |
+| Different preview and release rendering | One, found after the owner’s run on a Mac by reading the code: a picture or a font written into a template as a `data:` address showed in the editor and in a copy’s preview, and not on the test site. Such a page is refused now, by `check` and by a release, and [a browser check](../../../apps/server/README.md#reading-a-site-project) tries it under the real policies. Otherwise one function draws both, and a copy’s preview is the stored public page |
 | Repairing by hand | Review found one way to need it, now fixed and tested. A damaged pointer still needs a person, by design |
 
 ## Not covered
