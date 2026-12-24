@@ -340,7 +340,8 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     // Where a menu goes is for whoever writes it to say, and no fault of the template.
     const said = new Set(Object.values(starts).flatMap(b => Array.isArray(b[MENU.items]) ? (b[MENU.items] as { href?: string }[]).map(i => i.href?.replace(/[?#].*/s, '')) : []));
     if (real) for (const s of parts?.pages?.start ?? []) known.add(s.path);
-    if (real && twice !== undefined) problems.push({ file, says: sharing(site.pages, twice), fix: 'have someone move one of them, under Pages. It is nothing in the project’s code.' });
+    // Someone can move a page that is kept here. Two that the template lists are its own doing, whoever asks.
+    if (real && twice !== undefined && site.pages.some(g => g.path === twice && g.entry !== undefined)) problems.push({ file, says: sharing(site.pages, twice), fix: 'have someone move one of them, under Pages. It is nothing in the project’s code.' });
     else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
     for (const path of pages) {
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
