@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { verifyPassword } from 'better-auth/crypto';
 import { getMigrations } from 'better-auth/db/migration';
@@ -28,7 +29,9 @@ function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
     // An open Workbench asks who is signed in every few seconds, and tabs share an address. Guessing is limited at sign-in.
     rateLimit: { enabled: true, storage: 'memory', customRules: { '/get-session': false } },
     advanced: {
-      cookiePrefix: 'wiblet',
+      // Cookies ignore ports, so without this, signing in to one Wiblet on this computer would sign you out of another.
+      // The name is this copy’s own and says nothing of its secret, which is random and long.
+      cookiePrefix: `wiblet-${createHash('sha256').update(`cookie ${secret}`).digest('hex').slice(0, 8)}`,
       defaultCookieAttributes: { httpOnly: true, sameSite: 'strict' },
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS] },
     },

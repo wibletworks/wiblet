@@ -87,7 +87,7 @@ test('an owner gets a new random token once, and only its hash is kept', async (
 
 test('only a signed-in owner issues, from this site’s own page', async () => {
   const before = (await list(owner)).length;
-  assert.deepEqual([(await issue(undefined)).status, (await issue('wiblet.session_token=made.up')).status], [401, 401]);
+  assert.deepEqual([(await issue(undefined)).status, (await issue(`${owner.split('=')[0]}=made.up`)).status], [401, 401]);
   assert.deepEqual([(await issue(other)).status, (await issue(other)).json], [403, { error: 'denied' }]);
   for (const more of [{ origin: null }, { origin: 'http://example.test' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { host: 'localhost' }]) assert.equal((await issue(owner, wish(), more)).status, 403, JSON.stringify(more));
   assert.equal((await issue(owner, JSON.stringify(wish()), { 'content-type': 'text/plain' })).status, 415);

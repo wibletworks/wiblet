@@ -130,6 +130,18 @@ test('an interrupted first start carries on', async () => {
   try { assert.equal((await later.http('GET', '/api/setup')).json.claimed, false); } finally { await later.stop(); }
 });
 
+test('one browser can be signed in to two copies on this computer', async () => {
+  const more = await bare(), beside = await run(more, entry);
+  try {
+    const bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic password 2' };
+    assert.equal((await beside.http('POST', '/api/claim', { body: { code: await newClaimCode(more.database), ...bo } })).status, 201);
+    const owner = (await on.admin.query('SELECT email FROM identity."user"')).rows[0].email, jar = [await on.signIn({ ...ada, email: owner }), await beside.signIn(bo)];
+    assert.equal(new Set(jar.map(c => c.split('=')[0])).size, 2, 'so the second doesn’t take the place of the first');
+    // Both go to both, because a browser ignores the port.
+    for (const [copy, email] of [[on, owner], [beside, bo.email]] as const) assert.equal((await copy.http('GET', '/api/auth/get-session', { cookie: jar.join('; ') })).json.user.email, email);
+  } finally { await beside.stop(); }
+});
+
 test('behind a published port it answers only to the address people use', async () => {
   const port = await freePort(), behind = await run(state, entry, { port, listen: '0.0.0.0', publicPort: 4999 });
   try {
