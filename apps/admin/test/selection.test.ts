@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
-import { allPartners, include, missingNames, ownWork, partners } from '../src/selection.ts';
+import { allPartners, chosen, include, missingNames, ownWork, partners, recall } from '../src/selection.ts';
 import type { Comparison, Difference } from '../src/release-contracts.ts';
 
 const of = (fieldId: string, draft: string, more: Partial<Difference> = {}): Difference => ({ recordId: 'tides', recordTitle: 'Tides', fieldId, live: null, draft, mine: true, ...more });
@@ -40,4 +40,16 @@ test('someone’s own work is ticked for them, and nobody else’s', () => {
   // A name someone else wrote is asked about. It isn’t theirs to send without looking.
   const written = rows.map(d => d === name ? { ...name, ...theirs } as Difference : d);
   assert.deepEqual(Object.keys(ownWork({ comparison: about(written), unsettled: {} }, 'tides')), ['tides.title', 'tides.artist']);
+});
+
+test('coming back finds the same ticks, unless a value was changed by someone else meanwhile', () => {
+  const theirs = { mine: undefined, others: ['Ana'] } as Partial<Difference>;
+  const was = about([of('title', 'Tides'), of('opens', '2027-02-19'), of('closes', '2027-04-04'), of('summary', 'Words.', theirs), of('room', 'Loft'), of('cover', 'x')]);
+  const kept = chosen(was, { 'tides.title': { value: 'Tides' }, 'tides.opens': { value: '2027-02-12' }, 'tides.closes': { value: '2027-04-04' }, 'tides.summary': { value: 'Words.' }, 'tides.cover': { value: 'x' } }, ['tides.room']);
+  // Meanwhile this person corrected the title and wrote a credit, and Ana the text and the cover. The closing date went back to what is served.
+  const now = { comparison: about([of('title', 'Tides and banks'), of('opens', '2027-02-26'), of('summary', 'Other words.', theirs), of('room', 'Lower loft'), of('cover', 'y', theirs), of('credit', 'Jo')]), unsettled: {} };
+  const back = recall(now, kept, ownWork(now, 'tides'));
+  assert.deepEqual(back.picks, { 'tides.title': { value: 'Tides and banks' }, 'tides.opens': { value: '2027-02-12' }, 'tides.credit': { value: 'Jo' } }, 'a tick taken off stays off, and a date chosen on purpose stays');
+  assert.deepEqual(back.untick.map(d => d.fieldId), ['summary', 'cover']);
+  assert.deepEqual(recall({ comparison: was, unsettled: {} }, kept, {}).untick, []);
 });

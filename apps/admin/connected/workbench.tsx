@@ -5,7 +5,7 @@ import './connected.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
-import { ReleaseArea, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
+import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { StructureScreen } from './structure.tsx';
@@ -280,7 +280,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
-        {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
+        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
       : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
         {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
