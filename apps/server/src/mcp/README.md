@@ -18,7 +18,7 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
 
 ### With Docker
 
-Your computer needs nothing but Docker. The program runs in Wiblet's own container, and `agent.sh` in your copy of this repository starts it there:
+Your computer needs nothing but Docker. If you set Wiblet up before 25 December 2026, [bring it up to date](../../../../docs/setup.md#start-it-with-docker) first. The program runs in Wiblet's own container, and `agent.sh` in your copy of this repository starts it there:
 
 ```json
 { "mcpServers": { "wiblet": { "command": "sh", "args": ["/path/to/wiblet/apps/server/docker/agent.sh"] } } }
@@ -61,10 +61,11 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | You see | It means |
 | --- | --- |
 | The client says that the server failed or closed | With Docker, the token file isn't private or isn't there, or Wiblet's container isn't running |
-| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the file doesn't hold one token on one line |
+| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the file doesn't hold one token on one line, or the image is older than your copy of the repository: run `docker compose build`, then `docker compose up -d` |
 | Every call answers `invalid-proof` | The token has ended, or isn't this Wiblet's. Issue another |
 
 - **The token goes to `http://127.0.0.1:<port>` and nowhere else,** which with Docker is inside the container. No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
+- **Don't run `agent.sh` with `sh -x`.** That prints every step, and the token with them.
 - **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
 - **With Node, whatever program has that port receives the token.** Check the port. If another program had it, end that agent and issue another token.
 

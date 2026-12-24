@@ -71,12 +71,12 @@ test('the script for Docker passes the token as input only, wants a private file
   const file = (name: string, text: string, mode: number) => { const at = join(dir, name); writeFileSync(at, text); chmodSync(at, mode); return at; };
   // A docker that says how it was called and what it was given. container.rehearsal.ts has the real one.
   file('docker', '#!/bin/sh\necho "$@"; env; echo "--"; if [ -n "$GONE" ]; then exit 1; fi; exec cat\n', 0o755);
-  const mine = (path: string, more: object = {}) => run('sh', [script], ping, { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ...(path ? { WIBLET_AGENT_TOKEN_FILE: path } : {}), ...more });
+  const mine = (path: string, more: object = {}) => run('sh', [script], ping, { PATH: `${dir}:${process.env.PATH}`, HOME: dir, token: 'theirs', ...(path ? { WIBLET_AGENT_TOKEN_FILE: path } : {}), ...more });
   for (const text of [`${token}\n`, token]) {
     file('wiblet-agent-token', text, 0o600);
     const { out, err, code } = await mine(''), [before, after] = out.split('--\n') as [string, string];
     assert.deepEqual([after, err, code], [`${token}\n${ping}`, '', 0]);
-    assert.ok(!before.includes(token), 'neither in an argument nor in an environment variable');
+    assert.ok(!before.includes(token), 'neither in an argument nor in an environment variable, even where the client’s own has that name');
     assert.match(before, /^compose -f \/.*\/compose\.yaml exec -T wiblet node apps\/server\/src\/mcp\/stdio\.ts -\n/);
   }
   symlinkSync(join(dir, 'wiblet-agent-token'), join(dir, 'link'));
