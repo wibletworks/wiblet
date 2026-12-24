@@ -475,6 +475,11 @@ test('finishing what was held asks if someone replaced the value it began from, 
   // A field that was empty when it began is a beginning too.
   jo.session.edit('cover', null); await jo.tick(); jo.session.hold('cover', 'd'); await kit.session.refresh(); kit.session.edit('cover', 'kit.svg'); await kit.tick(); await jo.session.refresh();
   jo.session.finish('cover', 'd.svg'); assert.equal(jo.session.get().conflicts.cover?.theirs, 'kit.svg');
+  // One of the browser’s own windows, such as that for a colour, holds nothing here. It says itself what it began from.
+  jo.session.resolve('cover', 'theirs'); await kit.session.refresh(); kit.session.edit('cover', 'new.svg'); await kit.tick(); await jo.session.refresh();
+  jo.session.finish('cover', 'e.svg', 'kit.svg'); assert.equal(jo.session.get().conflicts.cover?.theirs, 'new.svg');
+  jo.session.finish('cover', 'f.svg', 'e.svg'); assert.deepEqual([jo.session.get().conflicts.cover?.mine, jo.session.get().conflicts.cover?.theirs], ['f.svg', 'new.svg'], 'and the question keeps up with it');
+  jo.session.resolve('cover', 'theirs'); jo.session.finish('cover', 'g.svg', 'new.svg'); await jo.tick(); assert.deepEqual([db.current('tides').body.cover, jo.session.get().conflicts], ['g.svg', {}]);
 });
 
 test('a server that always answers stale is retried with a pause, not in a loop', async () => {
