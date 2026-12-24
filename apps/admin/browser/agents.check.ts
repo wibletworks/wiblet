@@ -268,6 +268,7 @@ test('it fits a phone, with targets big enough to touch', async () => {
     assert.deepEqual(small, [], what);
   };
   await page.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Artist').check(); await fits('the form'); await shot(page, 'agents-phone');
+  assert.ok((await page.getByRole('button', { name: /^End/ }).first().boundingBox()).width < 160, 'a button in a card is as wide as its word');
   await make(); await token.waitFor(); await fits('the token'); await shot(page, 'agents-phone-token');
   await close();
 });
