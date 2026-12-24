@@ -281,3 +281,10 @@ test('what comes in reaches everyone an owner gave a job, and nobody whose acces
   assert.deepEqual(await has(di), ['picture', `read artist ${its}`, `read show ${fields}`, `save artist ${its}`, `save show ${fields}`]);
   assert.deepEqual([await has(eli), await has(finn)], [['picture', `read artist ${its}`, `read show ${fields}`], null]);
 });
+
+test('a file brings none of the site’s own pages, menus and settings, and isn’t told of them', async () => {
+  const { rows: [{ id }] } = await on.admin.query('SELECT owner AS id FROM installation.installation');
+  await on.admin.query('SELECT drafts.put_parts($1, $2, $3::jsonb)', [SITE, id, JSON.stringify({ pages: { fields: [], templates: [{ id: 'plain', label: 'Plain', fields: [] }], start: [{ id: 'about', path: '/about', title: 'About', template: 'plain', values: {} }] } })]);
+  assert.doesNotMatch(await describeContent(state.database), /site_pages|page_path/);
+  await assert.rejects(add(folder([{ from: 'a page', collection: 'site_pages', fields: { page_title: 'Contact' } }])), (e: Error) => e instanceof Broken && /There is no collection “site_pages” here/.test(JSON.stringify(e.problems)) && !/use one of[^"]*site_/.test(JSON.stringify(e.problems)));
+});

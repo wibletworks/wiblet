@@ -8,6 +8,12 @@ CREATE OR REPLACE FUNCTION drafts.newest(place text, what text)
 RETURNS TABLE (revision bigint, definition jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT r.revision, r.definition FROM drafts.schema_revisions r WHERE r.site = place AND r.space = 'main' AND r.collection = what ORDER BY r.revision DESC LIMIT 1;
 $fn$;
+-- What the site's details, or its design settings, are called. There is one entry of each, and no field in it is a name. Null
+-- for every other collection.
+CREATE OR REPLACE FUNCTION drafts.whole_part(place text, what text)
+RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT n.definition ->> 'label' FROM drafts.site_parts p CROSS JOIN LATERAL drafts.newest(place, p.collection) n WHERE p.site = place AND p.collection = what AND p.part IN ('details', 'design');
+$fn$;
 -- Which entries came from a file, and what they were called there. The same file again then makes none twice. `sum` is
 -- of what the file said, to tell when it says something else later. The entry itself is never compared or changed.
 CREATE TABLE IF NOT EXISTS drafts.brought_entries (
@@ -60,7 +66,8 @@ BEGIN
   PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
   IF EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.owner = 'project') THEN RETURN; END IF;
   -- No kind of entry shares an ID with a field. The project's fields and `ready` ones keep theirs.
-  made := drafts.fresh_id(place, given ->> 'label', 'entry', ARRAY(SELECT f ->> 'id' FROM jsonb_array_elements((given -> 'fields') || coalesce(given -> 'ready', '[]')) f));
+  made := drafts.fresh_id(place, given ->> 'label', 'entry', ARRAY(SELECT f ->> 'id' FROM jsonb_array_elements((given -> 'fields') || coalesce(given -> 'ready', '[]')
+    || coalesce(given #> '{parts,pages,fields}', '[]') || coalesce(given #> '{parts,details,fields}', '[]') || coalesce(given #> '{parts,design,fields}', '[]')) f));
   INSERT INTO drafts.collections (site, id, owner, name_field) VALUES (place, made, 'project', given ->> 'titleField');
   INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared)
     SELECT place, f ->> 'id', made, 'project', f ->> 'type', (SELECT l.kind FROM drafts.link_fields l WHERE l.site = place AND l.field = f ->> 'id'), true
@@ -135,6 +142,8 @@ BEGIN
   IF EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = who) THEN RETURN false; END IF;
   SELECT c.owner, c.kept_by INTO about FROM drafts.collections c WHERE c.site = place AND c.id = what;
   IF NOT FOUND AND what IS NOT NULL THEN RETURN false; END IF;
+  -- A site has the menus its design has a place for, and its details and design settings once.
+  IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what AND p.part <> 'pages') THEN RETURN false; END IF;
   IF about.owner = 'site' THEN
     PERFORM 1 FROM drafts.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
     IF FOUND THEN RETURN true; ELSIF about.kept_by = 'owners' THEN RETURN false; END IF;
@@ -144,30 +153,23 @@ BEGIN
 END;
 $fn$;
 
--- Makes an entry and gives its name, or null if this person may not. An entry of the project's collection goes to who
--- made it, as create_own_draft says. One of an owner's collections goes to the people that collection's two choices
--- name, as things stand now. Either goes to everyone an owner gave a job here as well, as members.sql says. After that it has
--- grants of its own like any draft.
-CREATE OR REPLACE FUNCTION drafts.create_entry(place text, who text, what text)
-RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+-- Makes an entry of one of an owner's collections, or of one of the site's parts, under this name. It goes to the people that
+-- collection's two choices name, as things stand now, and to everyone an owner gave a job here, as members.sql says. After that
+-- it has grants of its own like any draft. It asks nobody's rights, so ask first, holding the site's turn.
+CREATE OR REPLACE FUNCTION drafts.make_entry(place text, label text, what text)
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   about record;
-  label text := gen_random_uuid();
 BEGIN
-  SELECT c.* INTO about FROM drafts.collections c WHERE c.site = place AND c.id = what;
-  IF about.owner = 'project' OR what IS NULL THEN
-    label := drafts.create_own_draft(place, who);
-    PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;
-    RETURN label;
-  END IF;
-  PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place));
-  IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
+  SELECT c.* INTO STRICT about FROM drafts.collections c WHERE c.site = place AND c.id = what AND c.owner = 'site';
   INSERT INTO drafts.draft_fields (draft, fields)
     SELECT drafts.create_draft_in(place, label, what), array_agg(f.id ORDER BY f.id) FROM drafts.collection_fields f WHERE f.site = place AND f.collection = what;
   INSERT INTO drafts.draft_grants (site, name, actor, action, field, expires_at)
     SELECT place, label, p.actor, p.action, f.id, CASE WHEN bool_and(p.ends IS NOT NULL) THEN max(p.ends) END FROM (
       SELECT o.actor, a AS action, true AS owns, NULL::timestamptz AS ends FROM drafts.site_owners o, unnest('{read,save}'::text[]) a WHERE o.site = place
       UNION ALL SELECT c.actor, a, false, c.expires_at FROM drafts.draft_creators c, unnest('{read,save}'::text[]) a WHERE c.site = place AND about.kept_by = 'creators'
+      -- Whoever may make a page may see what the site's details and design are, though they can't change them.
+      UNION ALL SELECT c.actor, 'read', false, c.expires_at FROM drafts.draft_creators c WHERE c.site = place AND about.seen_by = 'everyone' AND EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what)
       UNION ALL SELECT g.actor, 'read', false, g.expires_at FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
         JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection AND c.owner = 'project'
         WHERE g.site = place AND g.action = 'read' AND g.field = c.name_field AND about.seen_by = 'everyone'
@@ -175,6 +177,24 @@ BEGIN
     WHERE (p.ends IS NULL OR p.ends > clock_timestamp()) AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = p.actor)
     GROUP BY p.actor, p.action, f.id;
   PERFORM drafts.share_entry(place, label);
+END;
+$fn$;
+
+-- Makes an entry and gives its name, or null if this person may not. An entry of the project's collection goes to who
+-- made it, as create_own_draft says, and to everyone an owner gave a job here. Any other goes to whom make_entry says.
+CREATE OR REPLACE FUNCTION drafts.create_entry(place text, who text, what text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  label text := gen_random_uuid();
+BEGIN
+  IF what IS NULL OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = what AND c.owner = 'project') THEN
+    label := drafts.create_own_draft(place, who);
+    PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;
+    RETURN label;
+  END IF;
+  PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place));
+  IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
+  PERFORM drafts.make_entry(place, label, what);
   RETURN label;
 END;
 $fn$;
@@ -286,6 +306,8 @@ BEGIN
     SELECT c.owner, c.name_field, n.revision, n.definition INTO about FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place AND c.id = what;
     IF NOT FOUND THEN RETURN '{"status": "invalid", "issues": {"collection": "There is no such collection here."}}'; END IF;
     IF asked -> 'base' <> to_jsonb(about.revision) THEN RETURN '{"status": "stale"}'; END IF;
+    IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what) THEN
+      RETURN '{"status": "invalid", "issues": {"label": "The site’s project says what this holds, so it can only be changed there."}}'; END IF;
   END IF;
 
   issues := jsonb_strip_nulls(jsonb_build_object('label', drafts.label_issue(asked -> 'label'))
@@ -330,7 +352,8 @@ BEGIN
 
   IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
     RETURN '{"status": "invalid", "issues": {"type": "Choose what this holds."}}'; END IF;
-  IF (asked ->> 'type' = 'choice') <> EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = asked ->> 'target') OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
+  IF (asked ->> 'type' = 'choice') <> EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = asked ->> 'target'
+       AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = c.id)) OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
     RETURN '{"status": "invalid", "issues": {"target": "Choose what this links to."}}'; END IF;
   IF asked ? 'ready' THEN
     SELECT f INTO slot FROM jsonb_array_elements(drafts.ready_fields(place)) f WHERE f ->> 'id' = asked ->> 'ready' AND f ->> 'type' = asked ->> 'type';
@@ -375,8 +398,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       EXISTS (SELECT FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())) AS creates,
       EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = who AND cardinality(m.jobs) > 0) AS works
   ), kinds AS (
-    SELECT c.*, n.revision, n.definition, CASE WHEN c.owner = 'project' THEN me.creates ELSE me.owns OR me.creates AND c.kept_by = 'creators' END AS adds
-    FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place
+    SELECT c.*, n.revision, n.definition, CASE WHEN c.owner = 'project' THEN me.creates ELSE me.owns OR me.creates AND c.kept_by = 'creators' END AND coalesce(p.part = 'pages', true) AS adds, p.part
+    FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n LEFT JOIN drafts.site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = place
   ), fields AS (
     SELECT f.* FROM me, drafts.collection_fields f JOIN kinds k ON k.id = f.collection WHERE f.site = place
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(k.definition -> 'retired') r WHERE r ->> 'id' = f.id) AND (me.owns
@@ -386,6 +409,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
   ), seen AS (
     SELECT k.owner, k.id, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'mayAdd', k.adds,
+      'part', k.part, 'templates', (SELECT jsonb_agg(t.value || jsonb_build_object('fields', (SELECT coalesce(jsonb_agg(u.value ORDER BY u.nth), '[]') FROM jsonb_array_elements(t.value -> 'fields') WITH ORDINALITY u(value, nth) WHERE u.value #>> '{}' IN (SELECT f.id FROM fields f))) ORDER BY t.nth)
+        FROM jsonb_array_elements(k.definition -> 'templates') WITH ORDINALITY t(value, nth)),
       'nameField', (SELECT f.id FROM fields f WHERE f.id = k.name_field),
       'owner', CASE WHEN me.owns THEN k.owner END, 'revision', CASE WHEN me.owns THEN k.revision END, 'seenBy', CASE WHEN me.owns THEN k.seen_by END, 'keptBy', CASE WHEN me.owns THEN k.kept_by END,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)
@@ -415,13 +440,13 @@ $fn$;
 CREATE OR REPLACE FUNCTION drafts.entry_uses(place text, label text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT (SELECT coalesce(jsonb_agg(jsonb_build_object('id', u.name, 'collection', u.collection, 'field', u.field, 'title', u.title) ORDER BY lower(u.title), u.name, u.field), '[]') FROM (
-      SELECT m.name, x.collection, l.field, coalesce(CASE WHEN c.name_field = ANY (may.fields) THEN drafts.entry_name(place, m.name) END, '') AS title
-      FROM drafts.entry_links l JOIN drafts.site_drafts m ON m.draft = l.draft AND m.site = place
+      SELECT m.name, x.collection, l.field, coalesce(drafts.whole_part(place, x.collection), CASE WHEN c.name_field = ANY (may.fields) THEN drafts.entry_name(place, m.name) END, '') AS title
+      FROM (SELECT draft, revision, field, site, target FROM drafts.entry_links WHERE target = label UNION ALL SELECT draft, revision, field, site, target FROM drafts.menu_links WHERE target = label) l JOIN drafts.site_drafts m ON m.draft = l.draft AND m.site = place
         JOIN drafts.entry_collections x ON x.site = m.site AND x.name = m.name JOIN drafts.collections c ON c.site = x.site AND c.id = x.collection
         CROSS JOIN LATERAL (SELECT drafts.granted_fields(place, m.name, who, 'read') AS fields OFFSET 0) may
       WHERE l.site = place AND l.target = label AND l.revision = (SELECT max(e.revision) FROM drafts.edits e WHERE e.draft = l.draft) AND l.field = ANY (may.fields)) u)
   FROM drafts.entry_collections e WHERE e.site = place AND e.name = label AND drafts.may_link(place, e.collection, label, who);
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema FROM PUBLIC;
+REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.make_entry, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION drafts.change_structure, drafts.read_schema TO wiblet_drafts;

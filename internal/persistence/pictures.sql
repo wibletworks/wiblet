@@ -69,14 +69,15 @@ CREATE OR REPLACE FUNCTION drafts.list_pictures(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   WITH held AS MATERIALIZED (
     SELECT m.name, e.collection, l.field, drafts.linked('asset', d.body -> l.field) AS picture, coalesce(c.name_field, 'title') AS called,
-      CASE jsonb_typeof(d.body -> coalesce(c.name_field, 'title')) WHEN 'string' THEN btrim(d.body ->> coalesce(c.name_field, 'title')) ELSE '' END AS title
+      w.called AS whole, CASE jsonb_typeof(d.body -> coalesce(c.name_field, 'title')) WHEN 'string' THEN btrim(d.body ->> coalesce(c.name_field, 'title')) ELSE '' END AS title
     FROM (SELECT DISTINCT g.name FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND g.name ~ '^[A-Za-z0-9_-]{1,100}$') n
       JOIN drafts.site_drafts m ON m.site = place AND m.name = n.name LEFT JOIN drafts.entry_collections e ON e.site = place AND e.name = n.name
-      LEFT JOIN drafts.collections c ON c.site = place AND c.id = e.collection CROSS JOIN LATERAL drafts.read_draft(m.draft) d
+      LEFT JOIN drafts.collections c ON c.site = place AND c.id = e.collection
+      LEFT JOIN (SELECT p.collection, drafts.whole_part(place, p.collection) AS called FROM drafts.site_parts p WHERE p.site = place OFFSET 0) w ON w.collection = e.collection CROSS JOIN LATERAL drafts.read_draft(m.draft) d
       JOIN drafts.link_fields l ON l.site = place AND l.kind = 'asset' AND drafts.linked('asset', d.body -> l.field) IS NOT NULL
   ), used AS MATERIALIZED (
     SELECT h.picture, jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', h.name, 'collection', h.collection, 'field', h.field,
-        'title', CASE WHEN h.called = ANY (may.fields) THEN h.title ELSE '' END)) ORDER BY lower(CASE WHEN h.called = ANY (may.fields) THEN h.title ELSE '' END), h.name, h.field) AS places
+        'title', coalesce(h.whole, CASE WHEN h.called = ANY (may.fields) THEN h.title ELSE '' END))) ORDER BY lower(coalesce(h.whole, CASE WHEN h.called = ANY (may.fields) THEN h.title ELSE '' END)), h.name, h.field) AS places
     FROM (SELECT DISTINCT name FROM held) n CROSS JOIN LATERAL (SELECT drafts.granted_fields(place, n.name, who, 'read') AS fields OFFSET 0) may
       JOIN held h ON h.name = n.name AND h.field = ANY (may.fields) GROUP BY h.picture
   )
