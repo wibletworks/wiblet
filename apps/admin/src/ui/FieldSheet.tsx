@@ -104,7 +104,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} finish={v => session.finish(field.id, v)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'date' ? (
         <DateField key={p.dropped[field.id] ?? 0} follows={away} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
-          readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
+          readOnly={locked} onCommit={v => session.finish(field.id, v)} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'choice' ? (
         <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
           {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? missing : 'Choose'}</option>}

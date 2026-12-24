@@ -40,7 +40,7 @@ pnpm --filter @wiblet-internal/admin test
 - Return the original revision for an exact retry, even when the draft has moved on.
 - Call `refresh()` when another edit is announced, or on focus and at an interval.
 - Scope the recovery store to one site and one person. Call `forget()` at sign-out, which removes the kept copy, and `close()` when leaving the screen, which keeps it.
-- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent. Call `finish(field, value)` once it is a value. If someone else replaced the one it began from meanwhile, nobody has seen both, so it asks.
+- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent. Call `finish(field, value)` once it is a value. If someone else replaced the one it began from meanwhile, nobody has seen both, so it asks. That goes for dates, addresses, colours and menus.
 - Never call `saved` the stored value while `unsure` names that field. `saved` is only the last value confirmed. `unsure` holds what a save with no answer may have stored, and the two outcomes can’t be told apart until the server answers or the draft is read. It stays while the save is repeated and after reopening. `unsaved` includes those fields, even one changed back to its old value.
 - Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
