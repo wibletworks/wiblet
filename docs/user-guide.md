@@ -84,7 +84,7 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 ### Move a page, or take it off the site
 
-- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
+- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link. With [several stages](#several-stages), the sign beside it names each one that has the page somewhere else.
 - To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
 - **1 item goes nowhere** under **Menus** means that a menu still leads to a page that is off the site. Take the item out before you publish.
 - **Move this page on Test site?** appears when you publish a new address. Choose **Publish the move** if both addresses are right.
@@ -165,7 +165,7 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
-If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose at the top where the changes go. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last.
+If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose at the top where the changes go. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last. The lists of pages, menus and exhibitions go by the same one and name it, as in “Not on Production yet”.
 
 To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
 

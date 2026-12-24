@@ -21,10 +21,13 @@ Someone who may prepare on [several stages](../../docs/architecture/08a-stages.m
 - **Each place has an address of its own:** `#/changes/to/production`, or `#/review/to/production/tides/opens`. Without a place it is the usual one: the last they chose in this tab, else the test site, else the first where they may prepare. The number beside **Changes** is about that one.
 - **Choosing another compares afresh.** What was ticked and written for one waits there. A copy started again goes to the place it was for.
 - **A copy goes by its own place.** If this page doesn’t know that place yet, it asks once more where this person takes part, and offers nothing for another place meanwhile.
+- **The lists go by the same place as that number.** Pages, menus and entries say **Not on Test site yet** in place of **Not published yet**, and **On Test site** in place of **Published**. `stage` turns that on, and without it they are as they always were. The name comes with the comparison itself, so while another place is being compared, no list says one place’s states under another’s name. An entry counts as not there if what it goes by is empty there (`onStage` in [`connected/release-area.tsx`](connected/release-area.tsx)). One that doesn’t differ is left without a word in a list of entries, because the server doesn’t say whether anything on that stage links to it.
+- **Each state has room for the longest,** “Not on Development yet”, also on a phone, where it takes two lines and the column at the end makes way. Pages and Menus wait with their rows until it is known whether there are several stages.
+- **A page that moves or goes** has a warning for each stage that has it at another address ([`connected/served-at.ts`](connected/served-at.ts)).
 - **The keyboard stays on the choice,** because nothing else about the screen is new. `screenOf` says what counts as another screen.
 - **The button names the place,** as in **Send 3 changes for approval on Production**, for whoever can’t see the choice above it.
 
-`test/places.test.ts` has the rules, and `browser/stages.check.ts` draws the screens.
+`test/places.test.ts` has the rules, and `browser/stages.check.ts` draws the screens. The lists are in `test/pages-screen.test.tsx` and `browser/pages.check.ts`.
 
 ## Stages
 

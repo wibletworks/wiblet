@@ -4,11 +4,13 @@ import type { Connection, Entry } from './connection.ts';
 import { a, lower } from './words.ts';
 
 /** One line of a list. */
-export interface Listed { id: string; title: string; href: string; detail?: React.ReactNode; icon?: IconName; picture?: string; /** How deep it sits under the ones above. */ level?: number; changed?: boolean; status?: React.ReactNode }
+export interface Listed { id: string; title: string; href: string; detail?: React.ReactNode; icon?: IconName; picture?: string; /** How deep it sits under the ones above. */ level?: number; /** Its draft isn’t what is served. `new`: nothing of it is there. */ changed?: 'new' | 'changed' | undefined; status?: React.ReactNode }
 
 /** A list of things that open, with what can be done with it at the top. It asks no server, so any collection or page list can use it. */
-export function ListScreen({ title, things, reading, failed, onRead, action, empty, children, notices }: {
+export function ListScreen({ title, things, reading, failed, onRead, action, empty, children, notices, stage }: {
   title: string;
+  /** What `changed` is beside, on a site with several stages. */
+  stage?: string | undefined;
   /** Undefined until it has been read once. Keep the last ones while it is read again. */
   things: Listed[] | undefined; reading: string;
   /** What couldn’t be read, as a sentence without its full stop. */
@@ -24,7 +26,7 @@ export function ListScreen({ title, things, reading, failed, onRead, action, emp
   const again = <button type="button" className="wb-button" onClick={onRead}>Try again</button>, none = things?.length === 0;
   return <><PageHead title={title} actions={!none && action} />
     <div className="wb-body wb-entries">
-      {things?.length ? <Rows>{things.map(({ id, changed, ...t }) => <Row key={id} {...t} status={t.status ?? <span className="wb-slot">{changed && <Status tone="draft">Changed</Status>}</span>} />)}</Rows>
+      {things?.length ? <Rows>{things.map(({ id, changed, ...t }) => <Row key={id} {...t} status={t.status ?? <span className="wb-slot" data-stages={stage && ''}>{changed && <Status tone="draft">{stage && changed === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status>}</span>} />)}</Rows>
         : things ? <Empty title={empty.title} action={action}>{empty.detail}</Empty>
           : failed ? <div role="alert"><Empty title={`${failed}.`} action={again}>The server didn’t answer. Nothing has been lost.</Empty></div> : <Waiting label={reading} rows={4} />}
       {children}
@@ -38,6 +40,8 @@ interface EntryListProps {
   /** Undefined while that isn’t known, or where there is no list to add to. Its button’s place is kept until the list is there. */
   mayAdd: boolean | undefined;
   entries: Listed[] | undefined; unread: boolean; onRead(): void;
+  /** As for `ListScreen`. */
+  stage?: string | undefined;
   link: Pick<Connection, 'create'>;
   busy: string; onBusy(title: string): void;
   unclear: ReadonlyMap<string, string>; onUnclear(change: (was: ReadonlyMap<string, string>) => ReadonlyMap<string, string>): void;
@@ -45,7 +49,7 @@ interface EntryListProps {
 }
 
 /** The entries of one collection. `busy` and `unclear` are kept by the host, because they outlast this screen. */
-export function EntryList({ kind, mayAdd, entries, unread, onRead, link, busy, onBusy, unclear, onUnclear, onCreated }: EntryListProps) {
+export function EntryList({ kind, mayAdd, entries, stage, unread, onRead, link, busy, onBusy, unclear, onUnclear, onCreated }: EntryListProps) {
   /** What its first field is called, such as Title or Name. */
   const name = kind.schema.fields.find(f => f.id === kind.schema.titleField)?.label ?? 'Title', called = lower(name), one = lower(kind.label), many = lower(kind.plural);
   const [asking, setAsking] = useState(false), [problem, setProblem] = useState(''), [refused, setRefused] = useState('');
@@ -74,7 +78,7 @@ export function EntryList({ kind, mayAdd, entries, unread, onRead, link, busy, o
     const title = String(new FormData(e.currentTarget).get('title')).trim();
     if (title) void create(title, true); else if (!busy) setProblem(`Give it a ${called} first. You can change it later.`);
   };
-  return <><ListScreen title={kind.plural} things={entries} reading="Reading the list…" failed={unread ? `Can’t read the list of ${many}` : undefined} onRead={onRead}
+  return <><ListScreen title={kind.plural} things={entries} stage={stage} reading="Reading the list…" failed={unread ? `Can’t read the list of ${many}` : undefined} onRead={onRead}
     action={(mayAdd || !entries) && <button type="button" className="wb-button" data-main="" style={mayAdd ? undefined : { visibility: 'hidden' }} aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>}
     empty={{ title: `There are no ${many} yet.`, detail: mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.` }}
     notices={<>{refused && <Notice>{refused}</Notice>}{[...unclear.keys()].reverse().map(title => <Notice key={title} actions={<button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title, false)}><Words of={['Try again', 'Trying again…']} show={busy === title ? 1 : 0} /></button>}>

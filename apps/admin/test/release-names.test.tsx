@@ -74,4 +74,7 @@ test('a field that never goes out isn’t counted as different from what is serv
   const line = (body: { [f: string]: string }) => renderToStaticMarkup(<DraftLine state={state} served={[{ destination, releaseId: 't-3', activatedAt: '2026-12-24T10:00:00Z', check: 'matched', body }]} />);
   assert.match(line({ 'full-name': 'Iris Calloway' }), /1 field differs from Test site/);
   assert.doesNotMatch(line({ 'full-name': 'Iris Galloway' }), /differ/);
+  // With several stages it is about the one where their changes go, if that has it.
+  const on = (id: string, label: string, name: string) => ({ destination: { id, label, url: '' }, releaseId: `${id}-1`, activatedAt: '2026-12-24T10:00:00Z', check: 'matched' as const, body: { 'full-name': name } }), both = [on('test', 'Test site', 'Iris Galloway'), on('production', 'Production', 'Iris Calloway')], beside = (id: string) => renderToStaticMarkup(<DraftLine state={state} served={both} beside={id} />);
+  assert.match(beside('production'), /1 field differs from Production/); assert.doesNotMatch(beside('test'), /differ/); assert.doesNotMatch(beside('dev'), /differ/);
 });
