@@ -1,0 +1,4 @@
+/* What the shared pieces in ../src/ui/parts.tsx don’t have. Colours by name, from ../src/ui/admin.css. */
+
+/* The foot of the list of places */
+.wb-side nav:has(>.wb-last){display:flex;flex-direction:column}.wb-last{margin-top:auto}

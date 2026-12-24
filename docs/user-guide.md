@@ -4,7 +4,18 @@ For people who look after a site’s words and pictures. You need no technical k
 
 Words in bold are on your screen, spelled the same way. The example is a small gallery with exhibitions, so your own site may have other fields.
 
-> This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases of Test site** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
+> This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
+
+## Find your way
+
+The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
+
+- **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
+- **Content** has each kind of thing you write, such as **Exhibitions**.
+- **Site** has **Releases**: what waits to go out, and what went out.
+- **Settings** is at the bottom, for owners of a site. The settings have a list of their own. **Back to the site** takes you to where you were.
+
+A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
 ## Saved isn’t published
 
@@ -18,7 +29,7 @@ Later edits never slip into a copy that was already sent for approval.
 
 You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
 
-1. Sign in and choose **All exhibitions**. On a phone it is under **Menu**.
+1. Sign in and choose **Exhibitions**. On a phone it is under **Menu**.
 2. Choose **New exhibition**. Type a title, then choose **Create exhibition**. It opens with its page beside its fields.
 3. Choose the **Artist**.
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
@@ -30,7 +41,7 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 ## Change something
 
-Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
+Choose **Exhibitions**, and then the one you want. Click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
 You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, the click takes you to its field instead.
 
@@ -83,7 +94,7 @@ You need the right to prepare a release. Wait for **Saved** first.
 3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. What has no tick stays in the draft.
 4. Add a note for the reviewer if it helps, then choose **Send 1**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
 
-This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
+This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
 - An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button at the foot of the screen adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
@@ -96,7 +107,7 @@ To send what you changed in several exhibitions at once, choose **Changes** on t
 
 You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.
 
-1. Choose **Releases of Test site**. Under **Waiting to go out**, open the copy.
+1. Choose **Releases**. Under **Waiting to go out**, open the copy.
 2. See how far it is, what goes out and what is left out. Under that, compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
 3. Under **How far it is**, choose **Approve**. Visitors still see the old page.
 4. In the row under it, choose **Publish**. Wait for **Published and checked**.
@@ -108,7 +119,7 @@ You need the right to approve, and the right to publish. The site can ask for so
 
 You need the right to prepare a release. This changes what visitors see, not your drafts.
 
-1. Choose **Releases of Test site**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
+1. Choose **Releases**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
 2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
@@ -116,9 +127,9 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 ## Keep something that several exhibitions share
 
-A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
+A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own place on the left. This example uses venues.
 
-1. Choose **All venues**, then **New venue**. Type its name and choose **Create venue**.
+1. Choose **Venues**, then **New venue**. Type its name and choose **Create venue**.
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
@@ -128,9 +139,9 @@ Above its fields, the venue says where it is used, as far as you can see. **No n
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-1. Choose **Structure**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+1. Choose **Settings**, then **Collections and fields**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
-3. Choose **Make the collection**. It is on the left now.
+3. Choose **Make the collection**. Its place is on the left, under **Content**, when you go back.
 4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
 6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
@@ -141,7 +152,7 @@ For owners of a site. Nothing has to be restarted, and no text or picture change
 
 For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
 
-1. Choose **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
+1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
 2. Tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose. Then choose **Make its token**.
 3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
 4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.

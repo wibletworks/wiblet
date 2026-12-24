@@ -307,7 +307,7 @@ const main = async () => (await on.http('GET', '/api/schema', { cookie: owner })
 test('a field the pages were ready for can become the project’s and go back, and every release can still come back', async () => {
   if ((await update(quarry)).status !== 'already') await bring(quarry);
   const waits = version({ manifest: m => { m.schema.ready.push({ ...LENDER, sample: 'The Example Trust' }); }, template: lending });
-  assert.match(await bring(waits), /An owner can add Lender under Structure, and the pages show it\./);
+  assert.match(await bring(waits), /An owner can add Lender under Collections and fields, and the pages show it\./);
   const latest = async () => { const { serving, design } = await ask(owner, 'compare', { recordId: 'any', destinationId: 'test' }); return { serving, next: design?.next }; };
   const { next } = await latest(), drafted = (await read(owner, rain)).body.summary;
   await save(owner, rain, { summary: `${drafted} Bring a coat.` });

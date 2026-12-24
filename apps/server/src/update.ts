@@ -119,7 +119,7 @@ export function planUpdate(now: Now, given: Project): Plan {
   const order = (list: Field[]) => list.map(f => f.id).filter(id => mine.has(id) && now.fields.some(f => f.id === id)).join();
   if (order(now.fields) !== order(schema.fields)) fields.push('The fields are in another order.');
   if (theirs.length) fields.push(`Kept as ${theirs.length === 1 ? 'it is' : 'they are'}: ${few(theirs.map(f => f.label), 10)}, which an owner added.`);
-  for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Structure first.');
+  for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Collections and fields first.');
 
   for (const f of p.schema.fields.slice(given.schema.fields.length)) for (const other of given.schema.fields) if (other.label.toLowerCase() === f.label.toLowerCase()) no(`Two fields would be called ${f.label}: ${other.id}, and ${f.id}, which stays in the form because the pages are still ready for it.`, `give one of them another label, or take ${f.id} out of "ready".`);
 
@@ -132,7 +132,7 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (has && (has.collection !== now.collection || !alike(has.type, r.type))) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, but on this site that is ${has.collection === now.collection ? TYPES[has.type] : 'a field of another collection'}.`, 'match its type, or give this another ID.');
     else if (now.others.some(c => c.id === r.id) || r.id === now.collection || (has?.owner !== 'project' && now.targets.some(t => t.kind === r.id))) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
     else if (has?.owner === 'site' && !now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}, which an owner added.`);
-    else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Structure, and the pages show it.`);
+    else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Collections and fields, and the pages show it.`);
   }
   for (const r of now.ready) if (now.known[r.id]?.owner !== 'project' && !mine.has(r.id) && !schema.ready?.some(x => x.id === r.id)) ready.push(now.known[r.id] ? `The pages no longer show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}. The field and what is in it stay.` : `The pages are no longer ready for ${r.label}.`);
 

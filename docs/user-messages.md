@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents)
 
 ## Editing
 
@@ -119,7 +119,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
-## Structure
+## Collections and fields
 
 Only owners of a site have this screen.
 

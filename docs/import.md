@@ -123,7 +123,7 @@ Under **Worth a look first** it names what is allowed but probably wrong: HTML i
 | It says | Do this |
 | --- | --- |
 | `This content is for …, and the site here is …` | Correct `"site"`, or use the other installation |
-| `… have no field “…”` | It lists the fields there are. An owner can add one under **Structure** |
+| `… have no field “…”` | It lists the fields there are. An owner can add one in **Settings**, under **Collections and fields** |
 | `It has the same "from" as entry …` | Give each entry its own |
 | `names …, and 2 artists are called that` | Write the `from` of the one you mean |
 | `… may not make … now`, or `may not use` | The owner’s access to that was taken away. Every entry is made in the owner’s name, so give it back first |

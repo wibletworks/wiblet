@@ -80,12 +80,12 @@ async function type(page: any, field: string, date: string) {
 test('correct a date, have someone else approve it, lose the answer to the publish, and go back again', { timeout: 120_000 }, async () => {
   const jo = await person(fixtureLogin(dir)), before = await visit('/exhibitions/tides');
   assert.match(before.text, /5 February/);
-  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Tides', exact: true }).click();
+  await jo.locator('.wb-entries').getByRole('link', { name: 'Tides' }).click();
   await jo.locator('.wb-status').getByText('Test site serves t-1').waitFor();
   await type(jo, 'Opens', '12 feb 2027');
   await shot(jo, 'publish-editor');
   // All of Jo's changes, without having come from one of them.
-  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Changes', exact: true }).click(); await jo.getByRole('heading', { name: 'Changes', level: 1 }).waitFor(); await unfold(jo);
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Changes ?\d+$/ }).click(); await jo.getByRole('heading', { name: 'Changes', level: 1 }).waitFor(); await unfold(jo);
   assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), true);
   // A correction that can't be saved. The draft still has the older date, so that one mustn't go out for them.
   await go(jo, '#/exhibitions/tides'); await jo.route('**/draft', (r: any) => r.request().method() === 'POST' ? r.abort() : r.continue());
@@ -104,7 +104,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
 
   // Kit has their own sign-in and browser. The page they compare is the stored one.
   const kit = await person(colleagueLogin(dir));
-  await kit.getByRole('link', { name: 'Releases of Test site' }).click();
+  await kit.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await shot(kit, 'publish-waiting');
   await kit.getByRole('link', { name: 'Open copy c-2' }).click(); // Nobody has to pass the address on.
   await headline(kit, 'Waiting for approval');
@@ -140,7 +140,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await startServer();
 
   await jo.reload();
-  await jo.getByRole('link', { name: 'Releases of Test site' }).click();
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await headline(jo, 'Test site serves t-2');
   await button(jo, 'Bring back t-1').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was right before.');

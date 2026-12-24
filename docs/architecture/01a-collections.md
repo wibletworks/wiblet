@@ -6,7 +6,7 @@ Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Buil
 
 ## What someone can do
 
-1. **The owner opens Structure** and makes a collection: what one is called (Artist), what several are called (Artists), and what its name field is called (Name). Two choices follow: who can **see and choose** artists (everyone who can see an exhibition, or only owners), and who can **add and correct** them (everyone who can create exhibitions, or only owners). A reviewer who can’t see artists can’t approve a copy that has one, and the form says so.
+1. **The owner opens Collections and fields** and makes a collection: what one is called (Artist), what several are called (Artists), and what its name field is called (Name). Two choices follow: who can **see and choose** artists (everyone who can see an exhibition, or only owners), and who can **add and correct** them (everyone who can create exhibitions, or only owners). A reviewer who can’t see artists can’t approve a copy that has one, and the form says so.
 2. **The owner adds a field to Exhibition:** Artist, a link to Artists. If the site’s page design is ready for such a field, the form offers it. If not, it says that the field won’t show on the page.
 3. **An editor adds Iris Calloway under Artists** and chooses that artist in two exhibitions. An artist has fields and no page of its own, so it opens in the field sheet. It lists the exhibitions whose Artist field this person can read. It never says that there are others.
 4. **Correcting the name** once corrects both drafts. Visitors keep the old name until a release includes the change, and the review shows every page it touches.
@@ -128,7 +128,7 @@ Changing the structure through MCP isn’t offered. An agent in G1 is lent one d
 ## The Workbench
 
 - **One section for each collection,** with its own list and create form. The word “exhibition” goes from code and stays only where the site supplies it. An imported project can give `plural`. Without one it is the label and an s.
-- **Structure**, under **Owner**: collections, their fields, who owns each, the ID a page design uses, and the three actions.
+- **Collections and fields**, in **Settings**: collections, their fields, who owns each, the ID a page design uses, and the three actions.
 - **An answer that never came** is handled as creating an exhibition is now: it may or may not have happened, and trying again can’t do it twice.
 - **An open page picks up a change** with its next regular look, within a few seconds. That look now reads the lists of choices too, so a corrected or withdrawn name doesn’t wait for the window to be used. An artist whose name is empty for a moment shows as **No name yet**. What someone is typing stays.
 
@@ -136,7 +136,7 @@ Changing the structure through MCP isn’t offered. An agent in G1 is lent one d
 
 A template gets the main collection’s records only, as now, and asks `look` for an artist’s name. It can’t tell an imported artist from one made in the admin.
 
-It needs a way to say it is **ready for a field the site may not have yet**. A project’s manifest gets an optional `ready` list, each with an ID, a type and a sample for trying it. **Structure** offers those. It is kept inside the stored schema and left out when absent, like `plural`, so a project without them keeps its digest and can still be imported again unchanged. `wiblet check` draws every page with and without them. G1B’s contract gets the same third state beside required and not: today a design naming a field the site lacks can’t publish at all.
+It needs a way to say it is **ready for a field the site may not have yet**. A project’s manifest gets an optional `ready` list, each with an ID, a type and a sample for trying it. **Collections and fields** offers those. It is kept inside the stored schema and left out when absent, like `plural`, so a project without them keeps its digest and can still be imported again unchanged. `wiblet check` draws every page with and without them. G1B’s contract gets the same third state beside required and not: today a design naming a field the site lacks can’t publish at all.
 
 The Ninefold Yard example already has an imported artist list, and two of [G1A’s session scripts](https://github.com/wibletworks/wiblet/tree/build/g1a-complete/docs/evidence/g1a) choose from it, so it stays. A second small gallery, `projects/quarry-steps`, has no artists and is ready for them. The checks below use it.
 
@@ -167,7 +167,7 @@ Each line is one commit or a few, with its tests and guide. Storage comes first.
 | 4 | HTTP addresses for structure and entries | `serve.ts`, `installation.sql`, `exhibitions.ts` becomes `entries.ts` |
 | 5 | Agents can read the structure | `agents.ts`, `mcp/` |
 | 6 | Copies and releases carry linked records | `releases/`, `internal/publishing` |
-| 7 | Structure, and a section for each collection | `apps/admin/connected` |
+| 7 | Collections and fields, and a section for each collection | `apps/admin/connected` |
 | 8 | A design can be ready for a field, and the second example | `project.ts`, `projects/quarry-steps` |
 | 9 | The whole journey, evidence, guides and timing | `apps/server/browser`, `docs/evidence/g1` |
 
