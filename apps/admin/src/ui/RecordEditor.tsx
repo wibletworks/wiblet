@@ -101,6 +101,9 @@ export function RecordEditor(p: RecordEditorProps) {
     setPointing({ fieldIds: known, part }); setEverything(false); setFields(true); go(part);
     setReveal(r => r + 1);
   }, [schema, go]);
+  /** Typed on the page itself. The field is marked, and neither the page nor the keyboard moves. */
+  const type = useCallback((to: Pointing) => { setPointing(to); setEverything(true); if (root.current!.clientWidth <= 700) setFields(false); }, []);
+  const draft = useMemo(() => ({ session, schema: p.schema }), [session, p.schema]);
   const enter = useCallback((id: string) => {
     setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id });
     setReveal(r => r + 1);
@@ -214,7 +217,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
-              onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              draft={draft} onType={type} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href);
                 if (target) { setPath(href); setNotice(''); } else setNotice(`${href} isn’t part of this preview.`);

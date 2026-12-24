@@ -1,1 +1,1 @@
-browser/releases.check.ts browser/release.check.ts browser/connected.check.ts browser/editor.check.ts browser/parts.check.ts browser/crop.check.ts browser/text.check.ts browser/agents.check.ts
+browser/release.check.ts browser/releases.check.ts browser/writing.check.ts

@@ -1,1 +1,1 @@
-*
+editor,editor-phone,copy-phone

@@ -1,1 +1,1 @@
-list,list-phone,list-ink,editor,editor-phone,editor-ink,structure,structure-phone,structure-ink,installation,installation-phone,agents,agents-phone,agents-ink,releases,releases-phone,claim,claim-phone,field,field-phone,long-result-390,long-result-320,published,review,review-phone,review-ink,copy,copy-phone
+long-result-390,long-result-320,editor,editor-phone,copy-phone

@@ -63,7 +63,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
     if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(UNMADE); return void read(); }
-    setLost(operationId);
+    setLost(operationId); setTrouble('');
   };
   useEffect(() => {
     here.current = true;
