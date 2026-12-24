@@ -27,7 +27,7 @@ Later edits never slip into a copy that was already sent for approval.
 
 ## Add an exhibition
 
-You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
+You need the right to create one. Once an owner has given someone a job under [**People**](#people), everyone who works on the site gets what you add. Until then only you can open it.
 
 1. Sign in and choose **Exhibitions**. On a phone it is under **Menu**.
 2. Choose **New exhibition**. Type a title, then choose **Create exhibition**. It opens with its page beside its fields.
@@ -157,6 +157,40 @@ For owners of a site. You can let an outside program, such as an AI agent, chang
 3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
 4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
 
+## People
+
+For owners of a site. Choose **Settings**, then **People**. **Who has access** lists everyone who can open the admin, with what they may do.
+
+### Invite someone
+
+1. Choose **Invite someone**. Fill in **Their name** and **Their email address**. They sign in with that address.
+2. Tick **What they may do**. One person can have two jobs. Under the ticks it says exactly what they permit, and what they don’t.
+
+   | Job | For someone who |
+   | --- | --- |
+   | **Editor** | Writes: changes everything that is shared, adds to it and sends it for approval |
+   | **Reviewer** | Checks: reads everything that is shared, approves changes and publishes them |
+   | **Owner** | Runs the site: everything, with all the settings |
+
+3. Choose **Make the invitation link**, then **Copy link**. It is shown once. Give it to them yourself, because Wiblet sends no mail. For now it opens only on the computer that Wiblet runs on.
+4. They open it, see who invited them, and choose a password of at least 16 characters. They are signed in, and the link doesn’t work again.
+
+A link ends after 7 days. **Open invitations** lists those that haven’t been used. To stop one, open the three dots beside it and choose **Take it back**.
+
+What someone gets covers what is here now and what anyone adds later. What you keep to the owners, a field or a whole collection, stays with the owners. The first time you give someone a job, the owners get everything that others had made as well.
+
+### Change it, or end it
+
+Choose the person. You can’t change your own access, or that of whoever claimed Wiblet.
+
+- **What they may do** has their jobs. A change holds as soon as you choose **Save**. If they may no longer approve, what they approved and isn’t published yet needs approval again.
+- **Make a sign-in link** is for someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them.
+- **Take it away** ends their access. They are signed out everywhere at once and can’t sign in. What they have open of a [private stage](setup.md#three-stages), or of a whole copy, can stay for up to 15 minutes. What they had typed and not saved is lost. The agents they let in end. What they wrote stays, with their name. You can invite them again.
+
+**What was changed here**, under the list, says who did what, and when.
+
+**Other access** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but exhibitions that others add don’t reach them. Give them a job, and they do.
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
@@ -165,7 +199,7 @@ For everyone. Choose your own name at the bottom left, or in **Menu** on a phone
 - **Change password** asks for the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
 - **Where you are signed in** lists each browser and when it ends. **Sign out everywhere else** ends the others. Work that isn’t saved there is lost.
 
-Your email address can’t be changed yet.
+Your email address can’t be changed yet. If you lost your password, ask an owner for [a new sign-in link](#change-it-or-end-it).
 
 ## Finish
 
@@ -185,4 +219,4 @@ Tab moves through the page’s parts, and Enter opens the field, or lets you typ
 | **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check** in the last row of **How far it is**. Publishing again won’t help |
 | **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
 
-[Every message, and what to do](user-messages.md) has the rest. There is no way back in without your password yet, so keep it somewhere safe.
+[Every message, and what to do](user-messages.md) has the rest. If you lose your password, an owner can make you [a new sign-in link](#change-it-or-end-it). Nobody can for whoever claimed Wiblet, so keep that one somewhere safe.

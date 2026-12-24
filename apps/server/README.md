@@ -168,7 +168,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 ### Who has access
 
-Only an installation answers these. The Workbench has no screen for them yet. The local example has no such address.
+Only an installation answers these. An owner uses most of them under [**People**](../../docs/user-guide.md#people) in the Workbench. `/api/settings` and `approval` have no screen yet. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
@@ -203,7 +203,7 @@ Only an installation answers these. The Workbench has no screen for them yet. Th
 | `mismatch` | The operation ID was used for something else |
 
 - **`people` has everyone who can do anything on the site,** with `jobs`, `lastSignIn`, `agents` and `acts`, what they may do about releases. Someone who got their access from [a command](#run-it), or before this existed, has no `jobs`. `has` then counts what they can open. They get nothing new by themselves until an owner gives them a job.
-- **Put a link’s code after a `#`,** because what follows that is never sent to a server. It has 256 random bits, is in that one answer and in the body of the two `join` requests, and is stored as its SHA-256.
+- **A link is `<address>/workbench/#/join/<code>`,** which the Workbench makes. What follows `#` is never sent to a server. The code has 256 random bits, is in that one answer and in the body of the two `join` requests, and is stored as its SHA-256.
 - **A link stops** when it is used, taken back or 7 days old, and when whoever made it no longer owns the site. Two people who use one at once make one account.
 - **The account, its access and the spent link are stored together** or not at all. Someone who had access before is the same person again, with their name on what they wrote.
 - **After no answer or a `503`,** repeat a change exactly. For a link, look in the list first.
@@ -235,7 +235,7 @@ For anyone signed in, also in the local example, and before there is a site. Not
 - **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **The operator can end every session one person has,** in all their browsers, with `pnpm wiblet end-sessions <email>` or, in Docker, `docker compose exec wiblet wiblet end-sessions <email>`. A save already under way finishes first, and is stored. The next request from any of those sessions gets `401`, so an open Workbench asks for sign-in and clears work it hadn’t saved. Repeating it changes nothing. If something holds a session for more than 8 seconds, none is ended and it says so.
-- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. An owner [takes someone’s access away](#who-has-access), with all of that. It works on an installation; the local example has no such command.
+- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. An owner takes someone’s access away, with all of that, [under **People**](#who-has-access). It works on an installation; the local example has no such command.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Each copy of Wiblet has a name of its own for it, so that one browser can be signed in to two: a browser ignores the port when it sends a cookie. For the same reason other programs you run on `127.0.0.1` can receive it.
 - **Nobody can sign up.** Claiming makes the first person, once. After that an account comes only from [an owner’s link](#who-has-access), or from the operator’s commands.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands and the set-up at each start use the administrator's password. What answers requests is given the other two. This limits what a mistake in a query can do, not what someone who runs code in the server can: it is the same program, and can read the private file.

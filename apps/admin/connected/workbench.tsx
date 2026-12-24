@@ -7,6 +7,8 @@ import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Pag
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
+import { Join } from './join.tsx';
+import { codeIn } from './people-access.ts';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
@@ -29,10 +31,11 @@ export interface Project {
 }
 /**
  * One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of
- * the site’s own collection, and its fields. `under` says where it is listed: beside the collections, with what is the whole
- * site’s, or in the settings, which have a list of their own.
+ * the site’s own collection, its fields, and the address it is open at. `under` says where it is listed: beside the collections,
+ * with what is the whole site’s, or in the settings, which have a list of their own.
  */
-export interface Screen { label: string; href: string; icon: IconName; under: 'content' | 'site' | 'settings'; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
+export interface Screen { label: string; href: string; icon: IconName; under: 'content' | 'site' | 'settings'; /** It has addresses of its own below `href`. */ deep?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
+const isAt = (s: Screen, id: string | undefined) => id === s.href || !!s.deep && !!id?.startsWith(`${s.href}/`);
 /** The settings’ own list. It begins with the way back. `rest` is only for who may use it. */
 export const settingsList = (name: string, rest: NavItem[], at: string | undefined, back?: string): ShellProps['sections'] => [
   { items: back ? [{ label: 'Back to the site', href: back, icon: 'previous' }] : [] },
@@ -76,6 +79,7 @@ type Where =
   | { at: 'checking' | 'unreachable' | 'leaving' }
   | { at: 'out' | 'stuck'; note: string }
   | { at: 'unclaimed'; command: string; installation: string | undefined }
+  | { at: 'joining'; code: string; here: Person | null }
   | { at: 'in'; person: Person; link: Connection };
 
 const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t saved were removed from this browser.'
@@ -97,7 +101,8 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
   const check = async () => {
     setWhere({ at: 'checking' });
     try {
-      const person = await whoIsHere();
+      const person = await whoIsHere(), code = ownership && codeIn(location.hash);
+      if (code) return setWhere({ at: 'joining', code, here: person });
       if (person) return enter(person);
       const note = lost(forget(sessionStorage)).trim(), owned = await ownership?.();
       know(owned);
@@ -109,6 +114,10 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
     setWhere(await signOut() ? { at: 'out', note } : { at: 'stuck', note });
   };
   useEffect(() => { void check(); }, []);
+  // A link opened in a tab that is here already changes only what follows the #. What isn’t saved stays in the tab.
+  useEffect(() => { const go = () => { if (ownership && codeIn(location.hash)) location.reload(); }; addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
+  /** The link is spent or not wanted, so its code goes from the address too. */
+  const gone = () => history.replaceState(null, '', LIST);
 
   switch (where.at) {
     case 'in': return <Fragment key={where.person.id}>{inside({ person: where.person, link: where.link, onSignOut: () => {
@@ -116,6 +125,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
       void leave(left === 'failed' ? lost(left).trim() : '');
     }, onNamed: name => setWhere(was => was.at === 'in' ? { ...was, person: { ...was.person, name } } : was) })}</Fragment>;
     case 'unclaimed': return <Claim command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
+    case 'joining': return <Join code={where.code} here={where.here} onIn={person => { gone(); enter(person); }} onLeave={note => { gone(); if (where.here && !note) enter(where.here); else setWhere({ at: 'out', note }); }} />;
     case 'out': return <SignIn note={where.note} what={what} onIn={enter} />;
     case 'stuck': return <Door title="You may still be signed in"><p role="alert">The server didn’t confirm that you signed out. The draft is gone from this screen, but someone using this browser could open it again. {where.note}</p>
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void leave(where.note)}>Try signing out again</button></Door>;
@@ -226,7 +236,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
-  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => s.href === hash) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
   const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
@@ -254,7 +264,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing, !!releasing && !!place]); // The last draws the screen anew once it is known what they may do.
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null;
+  const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => isAt(s, shown?.id)), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null;
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
@@ -289,7 +299,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const set = screen?.under === 'settings', known = structure !== undefined && entries !== undefined && (place !== undefined || waited);
   const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under).map(item);
   /** Where they were before the settings, for the way back. */
-  const from = useRef(LIST), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].includes(hash);
+  const from = useRef(LIST), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
   useEffect(() => { if (known && !set && !toSettings) from.current = hash || LIST; }, [hash, known, set, toSettings]);
   const reviewing = route?.at === 'review';
   const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current) : [
@@ -318,7 +328,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}>Review<span className="wb-wide">{place?.alone ? 'and publish' : 'changes'}</span></a> } : {})} /></>
-      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
+      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
           asked.current++; // A list asked for before this may not have it.
