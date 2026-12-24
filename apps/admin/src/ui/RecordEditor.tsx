@@ -130,6 +130,13 @@ export function RecordEditor(p: RecordEditorProps) {
     return () => removeEventListener('keydown', key);
   }, [toggle]);
 
+  // A newer version of the site can drop a field while someone is asked about it. Then nothing on screen could settle it.
+  const names = useRef<{ [fieldId: string]: string }>({}), [gone, setGone] = useState<{ [label: string]: boolean }>({});
+  useEffect(() => {
+    for (const f of p.schema.fields) names.current[f.id] = f.label;
+    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !p.schema.fields.some(f => f.id === id))));
+    if (settled.length) setGone(was => ({ ...was, ...Object.fromEntries(settled.map(([id, kept]) => [names.current[id] ?? 'one of its fields', kept])) }));
+  }, [p.schema, session, state]);
   const status = describeDraft(state), leftOutId = useId(), readList = async (id: string) => { await choices?.read(id); };
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
   // The signs beside the fields. One that comes while someone is in that field waits until they leave it.
@@ -185,7 +192,7 @@ export function RecordEditor(p: RecordEditorProps) {
         {views.length > 0 && <More label={`this ${schema.label.toLowerCase()}`} items={views} />}
         {p.actions}</>} />
       {/* Before the fields, so that Tab gets here from the top. It is drawn over the foot of the sheet. */}
-      {(ready || p.ask) && <Decisions chosen={asked} leaving={!!p.ask} first={(p.ask || refusedUndo !== null) && <>{p.ask}{refusedUndo !== null && <Notice actions={<button type="button" className="wb-button" onClick={() => setRefusedUndo(null)}>OK</button>}><strong>Nothing was undone.</strong> {label([refusedUndo])} may include someone else’s words. Change it by hand instead.</Notice>}</>} schema={schema} session={session} state={state} lists={lists} onReadList={readList} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} onDrop={id => setDropped(was => ({ ...was, [id]: (was[id] ?? 0) + 1 }))} />}
+      {(ready || p.ask) && <Decisions chosen={asked} leaving={!!p.ask} first={(p.ask || refusedUndo !== null || Object.keys(gone).length > 0) && <>{p.ask}{refusedUndo !== null && <Notice actions={<button type="button" className="wb-button" onClick={() => setRefusedUndo(null)}>OK</button>}><strong>Nothing was undone.</strong> {label([refusedUndo])} may include someone else’s words. Change it by hand instead.</Notice>}{Object.entries(gone).map(([name, kept]) => <Notice key={name} actions={<button type="button" className="wb-button" onClick={() => setGone(({ [name]: _, ...rest }) => rest)}>OK</button>}><strong>This site no longer has {name}.</strong> {kept ? 'What you wrote there goes to the draft, and the other value is in its history.' : 'What wasn’t saved there has been dropped.'}</Notice>)}</>} schema={schema} session={session} state={state} lists={lists} onReadList={readList} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} onDrop={id => setDropped(was => ({ ...was, [id]: (was[id] ?? 0) + 1 }))} />}
       {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
         : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">

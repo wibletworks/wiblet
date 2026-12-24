@@ -123,6 +123,8 @@ What was changed in one visit to a field is undone together, back to before the 
 
 [`src/ui/Decisions.tsx`](src/ui/Decisions.tsx) holds everything that waits for a person: no answer, lost access, work that can’t be saved, two values, and what the screen around the editor asks. It lies over the foot of the sheet and takes the keyboard from nobody. It comes before the fields for the keyboard. Two values are asked about one field at a time: the one the person chose, or else the one already there. When it goes while it has the keyboard, the field it was about gets it, or the last one they were in.
 
+**A field the site has dropped** has no control any more, so nobody could choose between two values in it, finish a word or correct what was refused. `retire` settles all three: the person’s own value goes to the draft as if they had kept it, the other one is already in the history, and they are told once. If the server refuses it, or they may not change the field, it is dropped, so that the rest can be saved.
+
 ## Wording a value
 
 [`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
