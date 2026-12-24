@@ -15,6 +15,8 @@ const WATCH = `{
  * Only what was there both before and after counts, and scrolling doesn’t. Nor do new words in a place that stayed. A move of less than 3px isn’t seen.
  */
 export async function moved(page: Page, act: () => Promise<unknown>): Promise<string[]> {
+  // What changed just before is drawn first, so that it isn’t counted.
+  await page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50))))');
   await page.evaluate(WATCH);
   await act();
   await page.waitForTimeout(300);

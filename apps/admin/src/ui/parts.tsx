@@ -78,8 +78,9 @@ export const Said = ({ id, children }: { id?: string; children?: React.ReactNode
 /** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. `choice` is for two values of which one stays. */
 export const Notice = ({ children, actions, choice }: { children: React.ReactNode; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
   <div className="wb-notice" role="alert"><p>{children}</p>{actions}{choice && <div className="wb-choice" role="group" aria-label={choice.label}>{choice.of.map(c => <button key={c.does} type="button" aria-disabled={c.disabled} onClick={() => { if (!c.disabled) c.onSelect(); }}><strong>{c.value}</strong><span>{c.does}</span></button>)}</div>}</div>;
-/** Where a screen puts its notices. Several stack up from the foot, so put the newest first. */
-export const Notices = ({ children }: { children?: React.ReactNode }) => <div className="wb-notices">{children}</div>;
+/** Where a screen puts its notices. Several stack up from the foot, so put the newest first. `done` says that something worked, until it is closed: it is there from the start, so that it is read out when it gets its words. */
+export const Notices = ({ children, done, onClose }: { children?: React.ReactNode; done?: string; onClose?(): void }) => <div className="wb-notices">{children}
+  {done !== undefined && <div className={done ? 'wb-notice' : undefined}><p role="status">{done}</p>{done && <button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button>}</div>}</div>;
 
 /** Ways to see less of a list. Each has its own address. */
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
@@ -141,7 +142,7 @@ export function Dialog({ title, detail, onClose, busy, children }: { title: stri
 
 export interface MoreItem { label: string; onSelect(): void; disabled?: boolean; /** For what takes something away. */ stop?: boolean }
 /** The rest of what can be done with one thing. `label` names that thing, as in “More for Visit”. */
-export function More({ label, items, text, about }: { label: string; items: MoreItem[]; /** A quiet line or two above them, read out with them, such as who changed this last. */ about?: React.ReactNode; /** Words on the button, in place of the three dots. */ text?: string }) {
+export function More({ label, items, text, word, about }: { label: string; items: MoreItem[]; /** A quiet line or two above them, read out with them, such as who changed this last. */ about?: React.ReactNode; /** Words on the button, in place of the three dots. */ text?: string; /** For a button in a sentence. */ word?: boolean }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), id = useId();
   const all = () => [...box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -158,7 +159,7 @@ export function More({ label, items, text, about }: { label: string; items: More
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: now.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); now[(to + now.length) % now.length]?.focus(); }
   };
-  return <span className="wb-more"><button ref={button} type="button" className={text ? 'wb-button' : 'wb-square'} data-quiet={text ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
+  return <span className="wb-more"><button ref={button} type="button" className={word ? 'wb-link' : text ? 'wb-button' : 'wb-square'} data-quiet={text && !word ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
     {open && <div ref={box} id={id} popover="manual" className="wb-pop" role="group" aria-label={label} aria-describedby={about ? `${id}-about` : undefined} onKeyDown={keys} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false); }}>
-      {about && <p id={`${id}-about`}>{about}</p>}{items.map(i => <button key={i.label} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
+      {about && <p id={`${id}-about`}>{about}</p>}{items.map((i, n) => <button key={`${n} ${i.label}`} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
 }

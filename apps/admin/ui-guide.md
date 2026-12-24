@@ -80,7 +80,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `PageHead` | The row across the top: `crumb`, `title`, `state`, `actions` |
 | `Status` | A word with its dot |
 | `Caution` | The sign beside a field’s name, and its words. Always draw it, with nothing in it while all is well, so that it keeps its place. Name the field in `about`. Give it an `id`, and add that to the control’s `aria-describedby`: that is how the words are read out with it, and how it gets its outline. Put it beside the `<label>`, not inside |
-| `Notice` | What someone must decide or know before going on, inside the screen’s one `Notices`. `choice` holds two values of which one stays |
+| `Notices`, `Notice` | What someone must decide or know before going on, over the foot of the sheet. `choice` holds two values of which one stays. `done` on `Notices` says that something worked, such as a new name. It stays until they close it or something newer is said |
 | `Said` | What a whole form has to say, in a line kept for it above its button |
 | `Waiting` | A list that is being read |
 | `Words` | The words on a button that change while it works |
@@ -88,8 +88,8 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Filters` | Ways to see less of a list. Each has an address of its own |
 | `Card`, `SettingRow` | Settings that belong together. A row takes a `caution` of its own. Pass a function as the control and spread the IDs it gets, so that the control is read out with its name, what it does and what is wrong |
 | `Empty` | Nothing yet, nothing found or nothing left |
-| `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy` |
-| `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. Moving something by dragging also needs **Move up** and **Move down** here |
+| `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy`. Its top stays where it is, so more in it only makes it longer |
+| `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. With `word` its button is a word in a sentence. Moving something by dragging also needs **Move up** and **Move down** here |
 | `Icon` | A small sign beside a word. On its own, its button needs a label. They are drawn for Wiblet: add to [`icons.tsx`](src/ui/icons.tsx) rather than bringing in a set |
 
 ## Colours, words and sizes
