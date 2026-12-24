@@ -4,9 +4,9 @@ import { served, unfinished } from '../example/fixture.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 import { MemoryReleases } from '../example/memory-releases.ts';
 import type { RecoveryStore } from '../src/contracts.ts';
-import type { Candidate, Change, ReleaseGateway } from '../src/release-contracts.ts';
+import type { ApproveRequest, Candidate, Change, ReleaseGateway, Together } from '../src/release-contracts.ts';
 import { ReleaseSession } from '../src/release-session.ts';
-import { describeRelease } from '../src/release-status.ts';
+import { describeRelease, togetherWords } from '../src/release-status.ts';
 
 const date = (value = '2027-02-12'): Change => ({ recordId: 'tides', fieldId: 'opens', value });
 const page = '/exhibitions/tides';
@@ -513,4 +513,54 @@ test('two answers to one lost reply, one overtaken by a new action, leave that a
   assert.equal(s.get().doing, 'publish');
   await s.publish();
   assert.equal(sent, 1);
+});
+
+const twin: Together = { id: 'c-9', digest: 'sha256:9', destination: { id: 'production', label: 'Production', url: '' }, base: { releaseId: 'p-11', generation: 11 }, policyVersion: 'p3', changes: 1, note: '' };
+/** A copy with a twin for Production, as the server gives both until one is approved. */
+async function paired(answer: ReleaseGateway['approve'], operation: ReleaseGateway['operation'] = async () => ({ status: 'unknown' }), kept = store()) {
+  const { site, freeze } = await setup(), id = await freeze([date()]), real = site.as('Kit'), sent: ApproveRequest[] = [];
+  let approved = false, n = 0;
+  const said = async (): Promise<{ status: 'ok'; candidate: Candidate }> => { const c = await real.candidate(id); assert.equal(c.status, 'ok'); const candidate = (c as { candidate: Candidate }).candidate; return { status: 'ok', candidate: approved ? { ...candidate, approval: { by: 'Kit', at: '2026-12-24T11:00:00Z' } } : { ...candidate, together: twin } }; };
+  const s = new ReleaseSession({ candidateId: id, recovery: kept, newId: () => `op${++n}`, gateway: { ...real, candidate: said, operation, approve: async r => { sent.push(structuredClone(r)); return answer(r); } } });
+  return { s, id, sent, kept, now: (yes: boolean) => { approved = yes; } };
+}
+
+test('one approval for two copies names both as they were seen, and afterwards says which the other was', async () => {
+  const p = await paired(async () => { p.now(true); return { status: 'applied' }; });
+  await p.s.open(); const c = p.s.get().candidate!;
+  await p.s.approve(c.together);
+  assert.deepEqual(p.sent, [{ operationId: 'op1', candidateId: p.id, digest: c.digest, destinationId: 'test', expectedGeneration: c.base.generation, policyVersion: c.policyVersion,
+    also: { operationId: 'op2', candidateId: 'c-9', digest: 'sha256:9', destinationId: 'production', expectedGeneration: 11, policyVersion: 'p3' } }]);
+  assert.deepEqual([p.s.get().also, p.s.get().refusal, p.s.get().candidate!.together], [{ id: 'c-9', label: 'Production' }, null, undefined]);
+});
+
+test('without the tick, only this copy is approved, and one act for all of it never takes another along', async () => {
+  const p = await paired(async () => { p.now(true); return { status: 'applied' }; });
+  await p.s.open(); await p.s.publishNow();
+  assert.equal(p.sent.length, 1); assert.equal('also' in p.sent[0]!, false); assert.equal(p.s.get().also, null);
+});
+
+test('a lost reply about two copies is one question, also after a reload, and a refusal says that neither was approved', async () => {
+  let settled = false;
+  const lost = async () => { throw new Error('lost'); }, p = await paired(lost, async id => { assert.equal(id, 'op1'); return settled ? { status: 'applied', candidateId: 'c-7' } : { status: 'unknown' }; });
+  await p.s.open(); await p.s.approve(p.s.get().candidate!.together);
+  assert.deepEqual(JSON.parse(p.kept.value!), { what: 'approve', operationId: 'op1', also: { id: 'c-9', label: 'Production' } });
+  assert.equal(p.s.can().approve, false); assert.equal(p.s.get().also, null, 'nobody knows yet');
+  settled = true; p.now(true); await p.s.settle();
+  assert.deepEqual(p.s.get().also, { id: 'c-9', label: 'Production' }); assert.equal(p.kept.value, null); assert.equal(p.sent.length, 1);
+
+  const kept = store(); kept.value = JSON.stringify({ what: 'approve', operationId: 'op1', also: { id: 'c-9', label: 'Production' } });
+  const later = await paired(lost, async () => ({ status: 'not-applied' }), kept);
+  await later.s.open(); assert.equal(later.s.get().refusal, 'Neither approval was recorded.'); assert.equal(later.s.get().also, null); assert.equal(later.sent.length, 0);
+  const odd = store(); odd.value = JSON.stringify({ what: 'approve', operationId: 'op1', also: 'c-9' });
+  const other = await paired(lost, undefined, odd); await other.s.open(); assert.equal(other.s.get().uncertain, null, 'not something this wrote');
+});
+
+test('what differs where the other copy goes is all named', () => {
+  const words = (more: Partial<Together>) => togetherWords({ ...twin, ...more }, id => id === 'room' ? 'Room' : id);
+  assert.equal(words({}), 'There it replaces p-11, with 1 change.');
+  assert.equal(words({ changes: 0, design: { before: 'a', after: 'b' }, note: 'After the redesign' }), 'There it replaces p-11, with no field changes and another page design. “After the redesign”');
+  assert.equal(words({ changes: 3, removes: [{ path: '/a', label: 'A' }], drops: ['room'], restores: { releaseId: 'p-9', part: 'all' } }), 'There it replaces p-11, with 3 changes. It brings back p-9. A page goes: /a. Room stops showing.');
+  assert.match(words({ removes: ['/a', '/b', '/c', '/d', '/e'].map(path => ({ path, label: path })), drops: ['room', 'floor'], restores: { releaseId: 'p-9', part: 'design' } }), /page design of p-9\. 5 pages go: \/a, \/b, \/c and 2 more\. Room and floor stop showing\.$/);
+  assert.equal(words({ design: { before: 'a', after: 'a' } }), words({}));
 });

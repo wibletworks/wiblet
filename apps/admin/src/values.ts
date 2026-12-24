@@ -1,6 +1,7 @@
 import type { Field, Json } from './contracts.ts';
 import { namedBy, type ChoiceList } from './choice-lists.ts';
 import { formatDate } from './dates.ts';
+import { itemsOf } from './pages.ts';
 
 /** How one use frames its picture: the point to look at, in percent across and down, and how much larger to draw it. */
 export type Crop = { x: number; y: number; zoom: number };
@@ -23,6 +24,17 @@ export function showValue(field: Field, value: Json | undefined): string {
   if (field.type === 'option') return field.of.find(o => o.value === value)?.label ?? 'A choice we can’t show';
   if (field.type === 'menu') return Array.isArray(value) && value.length ? value.map(i => String(Object(i).label)).join(', ') : 'Empty';
   return String(value);
+}
+
+/** Two values to choose between. A menu’s items are said by their words, so one that goes elsewhere on the other side also says where. `names` are what the server calls the entries they go to. */
+export function sideBySide(field: Field, a: Json | undefined, b: Json | undefined, names: { [id: string]: string } = {}): [string, string] {
+  if (field.type !== 'menu') return [showValue(field, a), showValue(field, b)];
+  const [left, right] = [itemsOf(a), itemsOf(b)], goes = (i: (typeof left)[number]) => 'entry' in i ? i.entry : i.href;
+  const say = (mine: typeof left, theirs: typeof left) => mine.map(i => {
+    const same = theirs.filter(o => o.label === i.label);
+    return same.length && !same.some(o => goes(o) === goes(i)) ? `${i.label} (goes to ${'entry' in i ? names[i.entry] || 'something we can’t show' : i.href})` : i.label;
+  }).join(', ') || 'Empty';
+  return [say(left, right), say(right, left)];
 }
 
 /** What to say when two values can’t be named, or read the same. It must never suggest that someone can tell them apart when they can’t. */

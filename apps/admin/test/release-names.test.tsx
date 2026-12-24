@@ -36,6 +36,29 @@ test('a copy says what changes in it, with fields and entries the screen was ope
   assert.doesNotMatch(text, /artist|e-1|e-2|rewritten|can’t show/i);
 });
 
+test('a copy that came from another stage says from where, what was kept and what stops showing', async () => {
+  const from = { id: 'dev', label: 'Development', url: '', releaseId: 'd-4', generation: 4 }, kept = { recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', source: '2027-02-05', target: '2027-02-12', take: 'target' as const, since: 't-2' };
+  const text = await screen({ brings: { from, base: ['t-1'], exact: false, kept: [kept, { ...kept, recordId: 'banks', recordTitle: 'Banks', fieldId: null, has: 'source', source: null, target: null }], drops: ['summary'] } });
+  assert.match(text, /This was brought from Development, which served d-4\./);
+  assert.match(text, /Kept on Test site .*Tides: Opens Fri 5 Feb 2027 Fri 12 Feb 2027 Changed in t-2\. Banks All of it Not there/);
+  assert.match(text, /Stops showing on Test site .*Description/);
+  const exact = await screen({ brings: { from, base: [], exact: true, kept: [], drops: [] } });
+  assert.match(exact, /This is exactly what Development served as d-4\..*Kept on Test site Nothing/); assert.doesNotMatch(exact, /Stops showing/);
+  // Someone with no part there isn’t told which stage it was.
+  const less = await screen({ brings: { elsewhere: true, drops: ['summary'] } });
+  assert.match(less, /This was brought from another stage\..*Stops showing on Test site/); assert.doesNotMatch(less, /Development|Kept on/);
+  // It starts again where it came from, not from anyone’s draft.
+  assert.doesNotMatch(await screen({ brings: { from, base: [], exact: true, kept: [], drops: [] }, serving: { releaseId: 't-3', generation: 3 }, included: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', before: null, after: '2027-02-12', differsFromDraft: false }] }), /The same changes can go into a new one/);
+});
+
+test('a brought copy says where an item of a menu goes when only that is different', async () => {
+  const items = { id: 'menu_items', label: 'Items', type: 'menu' as const }, to = (entry: string, ...more: { label: string; href: string }[]) => [{ label: 'Visit', entry }, ...more], shop = { label: 'Shop', href: 'https://shop.example.test' };
+  const main = { recordId: 'menu_main', recordTitle: 'Main menu', kind: 'Menu', fieldId: 'menu_items' }, foot = { ...main, recordId: 'menu_foot', recordTitle: 'Foot', source: to('p-1', shop), target: to('p-1', { ...shop, href: 'https://old.example.test' }), take: 'target' as const };
+  const text = await screen({ fields: [items], names: { menu_items: { 'p-1': 'Visit', 'p-2': 'Find us' } }, included: [{ ...main, before: to('p-1'), after: to('p-2', shop), differsFromDraft: false }], brings: { from: { id: 'dev', label: 'Development', url: '', releaseId: 'd-4', generation: 4 }, base: [], exact: false, kept: [foot], drops: [] } });
+  assert.match(text, /Menu: Main menu, Items Visit \(goes to Visit\) Visit \(goes to Find us\), Shop /); assert.match(text, /Menu: Foot, Items Visit, Shop \(goes to https:\/\/shop\.example\.test\) Visit, Shop \(goes to https:\/\/old\.example\.test\)/);
+  assert.doesNotMatch(text, /p-1|p-2|\[object|\{/);
+});
+
 const link: Difference = { recordId: 'tides', recordTitle: 'Tides', fieldId: 'maker', live: null, draft: 'e-1' }, own: Difference = { recordId: 'e-1', recordTitle: 'Iris Calloway', kind, fieldId: 'full-name', live: null, draft: 'Iris Calloway' };
 const comparison: Comparison = { destination, serving: { releaseId: 't-1', generation: 1 }, blockers: [], records: { tides: served.tides!, 'e-1': { 'full-name': null } }, differences: [link, own] };
 const run = (picked: Difference[], differences = [link, own]) => compose({ comparison: { ...comparison, differences }, picks: Object.fromEntries(picked.map(d => [`${d.recordId}.${d.fieldId}`, { value: d.draft }])), schema: { ...schema, fields: [...schema.fields, by, name] }, unsettled: {} }).problems;
@@ -51,4 +74,7 @@ test('a field that never goes out isn’t counted as different from what is serv
   const line = (body: { [f: string]: string }) => renderToStaticMarkup(<DraftLine state={state} served={[{ destination, releaseId: 't-3', activatedAt: '2026-12-24T10:00:00Z', check: 'matched', body }]} />);
   assert.match(line({ 'full-name': 'Iris Calloway' }), /1 field differs from Test site/);
   assert.doesNotMatch(line({ 'full-name': 'Iris Galloway' }), /differ/);
+  // With several stages it is about the one where their changes go, if that has it.
+  const on = (id: string, label: string, name: string) => ({ destination: { id, label, url: '' }, releaseId: `${id}-1`, activatedAt: '2026-12-24T10:00:00Z', check: 'matched' as const, body: { 'full-name': name } }), both = [on('test', 'Test site', 'Iris Galloway'), on('production', 'Production', 'Iris Calloway')], beside = (id: string) => renderToStaticMarkup(<DraftLine state={state} served={both} beside={id} />);
+  assert.match(beside('production'), /1 field differs from Production/); assert.doesNotMatch(beside('test'), /differ/); assert.doesNotMatch(beside('dev'), /differ/);
 });

@@ -919,12 +919,12 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     },
 
     /** Where this person can take part in publishing, and how. */
-    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[]; alone?: true })[]> {
+    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[]; alone?: true; private?: boolean })[]> {
       return run(async (value, s) => {
-        const mine: ('prepare' | 'approve' | 'publish')[] = [];
+        const mine: ('prepare' | 'approve' | 'publish')[] = [], set = await json<Terms>(value, TERMS, [site, at]);
         for (const a of ['prepare', 'approve', 'publish'] as const) if (await may(value, a)) mine.push(a);
         // One that can’t be read is listed for whoever has a part in it. They are told so when they ask for more.
-        return mine.length && (!await serving(value) || await clearNow(value, s)) ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}) }] : [];
+        return mine.length && (!await serving(value) || await clearNow(value, s)) ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}), ...(set ? { private: set.access === 'private' } : {}) }] : [];
       }, false);
     },
     /** One page of a copy or of the release it was built on: the stored public bytes, with pictures put inside, because the preview may not fetch. */
@@ -980,7 +980,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (!live) throw new Unreadable('what is served now is not known');
         if (!await clearNow(value, s)) return null;
         const was = await manifestOf(value, live.bundle);
-        const past = await json<{ generation: number; releaseId: string; bundle: string; candidate: string | null; by: string; at: string }[]>(value, `SELECT coalesce(json_agg(json_build_object('generation', generation, 'releaseId', release, 'bundle', bundle, 'candidate', candidate, 'by', name, 'at', at) ORDER BY generation DESC), '[]')
+        const past = await json<{ generation: number; releaseId: string; bundle: string; candidate: string | null; by: string; at: string; check: 'not-checked' | 'matched' | 'failed' }[]>(value, `SELECT coalesce(json_agg(json_build_object('generation', generation, 'releaseId', release, 'bundle', bundle, 'candidate', candidate, 'by', name, 'at', at, 'check', check_state) ORDER BY generation DESC), '[]')
           FROM releases.activations WHERE site = $1 AND destination = $2 AND generation > 0`, [site, at]) ?? [];
         const list: PastRelease[] = [], found = nothingYet();
         for (const { bundle, candidate: id, ...r } of past) {

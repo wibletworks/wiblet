@@ -111,6 +111,9 @@ export interface Report {
   said: { passed: boolean; version: string; at: string; counts: boolean; found: { path: string; what: string }[] }[];
 }
 
+/** A copy for another destination with the very same pages, and everything else that would be different there. */
+export interface Together { id: string; digest: string; destination: Destination; base: Serving; policyVersion: string; changes: number; note: string; design?: { before: string; after: string }; restores?: { releaseId: string; part: RestorePart }; removes?: PageLink[]; drops?: string[] }
+
 /** A fixed copy. Its content never changes; the server adds what has happened to it since. */
 export interface Candidate {
   id: string;
@@ -152,8 +155,8 @@ export interface Candidate {
   serving: Serving | null;
   /** True, or the reason to show. The server checks again when the action arrives. */
   may: { approve: true | string; publish: true | string };
-  /** A copy for another destination with the very same pages, which this person could approve in the same act. Beside the pages, everything that would be different there. */
-  together?: { id: string; digest: string; destination: Destination; base: Serving; policyVersion: string; changes: number; note: string; design?: { before: string; after: string }; restores?: { releaseId: string; part: RestorePart }; removes?: PageLink[]; drops?: string[] };
+  /** One that this person could approve in the same act. */
+  together?: Together;
 }
 
 /** Which side goes into a copy that is brought from one destination to another. The source is where it comes from. */
@@ -293,6 +296,8 @@ export interface PastRelease {
   note: string;
   /** What visitors get now. */
   current: boolean;
+  /** What reading its pages back found, the last time that was done. Left out by a server that doesn’t say. */
+  check?: Activation['check']['state'];
   /** Its page design isn’t the one served now. */
   otherDesign: boolean;
   /** Pages served now that bringing all of it back would take away. */

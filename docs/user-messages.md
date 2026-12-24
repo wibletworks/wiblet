@@ -49,11 +49,12 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
 | **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
 | **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
+| **On Test site**, or **Not on Test site yet** | The same on a site with several stages. The list is compared with the stage where your changes go, which it names above its rows or at the foot of the screen | Nothing. To compare with another, choose it under **Changes** |
 | **… has the address … already**, or **Another page has the address … already** | Each page needs its own. Nothing was saved | Write another |
 | **Give the page a title**, or **Give the page an address**, at the sign beside it in **New page** | It needs both before it can be made | Write one. You can change both later |
 | **Not done yet. Look at what is marked** | Something in the box can’t be used as it is. Nothing was made | Read the sign beside the marked field and correct it |
 | **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
-| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
+| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have. With several stages, each that has it somewhere else is named | Go on if that is right. Nothing sends them on yet |
 | **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
 | **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
 | **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
@@ -72,7 +73,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
-| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
+| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. With several stages it is about the one named at the foot of the screen, and **Not on … yet** means that nothing of it is there. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |
@@ -131,6 +132,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Nobody can tell who may look at …**, or **What answers at …’s address was started for another one** | That stage’s folder or its own program isn’t as it should be. Nothing was published | Ask whoever runs Wiblet to [put it right](setup.md#three-stages), then publish again |
 | **This site is private. Open it from Wiblet.**, on a stage’s own pages | You haven’t been let in, 15 minutes have passed, or something newer went live there | [Open it from Wiblet](setup.md#three-stages) again, in the browser you signed in with |
 | **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many tries in a row got no answer. While one is out, **Asked … times** counts every press. Afterwards an overtaken try isn’t counted, because its answer was ignored. Your ticks and note stay |
+| **You can’t prepare a release for …**, or **there** | You may not send changes to that stage, or the address names one you have no part in | **Choose another place**, or ask a site administrator |
 | **You can’t compare with this destination** | You no longer have access. The list is removed. This stays until a new list arrives: a try that gets no answer says so, but doesn’t undo it | Ask a site administrator, then **Try again**. Your note stays. Every tick and any different date you chose is cleared, because values may have changed meanwhile. Look again and tick what should go. If a copy was refused, the reason goes too, because it can quote the draft. **The copy wasn’t made** stays |
 | **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. It also counts if you were on another screen, unless the change was wholly your own. Each is named until you tick it again or choose **OK**. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
 | **You have work that isn’t saved to the draft yet in …** | You came to **Changes**, and what you wrote there is still in this tab only. The draft may have an older version, so its values aren’t ticked for you there, and any you had ticked were taken off. A date you chose to send instead stays | Open it and wait until it is saved. Then come back |
@@ -143,6 +145,14 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The copy wasn’t made** | No copy exists and that request can’t make one later. Either we looked it up after a lost reply, or it was refused and your access ended before you could be shown why | Send again when you’re ready. If it is refused again, you’ll see the reason |
 | **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered. If you had chosen **Publish**, a copy found this way waits for you to approve and publish it |
 | **Don’t know if it was published** | The reply was lost | Wait, or **Find out**. In the connected Workbench it also asks by itself every few seconds. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
+| **Listed below: 1 thing wrong with its pages** | Something under **What is wrong with its pages** says **Stops it** | Read it there. It says which page |
+| **Listed below: 1 bad report**, or **1 report still to come** | Under **Reports**, a check hasn’t passed | Read what it says there. If it is missing, wait a moment. If it stays, tell whoever runs Wiblet |
+| **It is there until …** | The whole copy is open for you in another window. The words go when something newer is published there, because that ends it | Look at it. After 15 minutes choose **Open this copy** again |
+| **It can’t be opened here** | This Wiblet shows no whole copies, as with Docker, or you may not open this one now | Compare its pages at the foot of the screen instead |
+| **Your browser didn’t open a window** | It blocks new windows for this address | Allow them, then choose **Open this copy** again |
+| **The server didn’t answer, so it may still be open** | Ending the copy got no answer | Choose **End it** again. It ends by itself after an hour |
+| **There is no copy for it that you could approve together with this one** | No copy for that other stage has exactly these pages, or it isn’t yours to approve, or it is approved already | Nothing. Each can be approved by itself |
+| **Neither approval was recorded** | You approved two copies in one act, and it didn’t happen for either | Look at both again, and approve when you’re ready |
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
 | **No access** (on a copy) | You can’t see this copy now, or there is none at this address. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
 | **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check** later. Publishing again won’t help |
@@ -153,6 +163,22 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check**. Publishing again isn’t offered |
 | **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
 
+## Bringing work to another stage
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Choose one more first** | Something was changed on both stages, and nobody can say for you which is right | Choose under **Needs a choice**. The sign beside a name shows which are left |
+| **Agree to what is lost first** | Pages would go or move to another address, or a field that isn’t empty would stop showing | Look at the end of the page, and tick it if that’s right. Otherwise turn a line round, or keep the other page design |
+| **No copy can be made of this as it stands** | A page would have a gap, or two things don’t fit together. The reasons follow | Turn that line round, or correct it on the stage it comes from |
+| **… went from … to … while you were looking** | Something was published on one of the two. They were compared again | Look again. If it says **Choose again**, one of your choices was about a value that isn’t there any more |
+| **Nothing would change on …** | As you have chosen, that stage already has it all | Nothing, or turn a line round |
+| **… has everything that … has** | They serve the same | Nothing |
+| **… (goes to …)** in a menu | The item has the same words on both stages and goes to another page or address | Choose the one that goes to the right place |
+| **These read the same here and aren’t** | Both values have the same name, but not the same content, such as a picture that was replaced | Open both stages and compare the pages |
+| **Can’t compare … with … now** | The server didn’t answer | **Try again**. Your choices stay |
+| **You can’t bring this now** | You need a part in both stages, and to see everything they serve. If a copy was refused, the reason goes too, because it can name an entry. **The copy wasn’t made** stays | Ask a site administrator |
+| **This copy can’t go out any more. Compare the two stages again** | The stage moved on since the copy was made | Follow the link. The new copy needs its own approval |
+
 ## Earlier releases
 
 | You see | What to do |
@@ -160,6 +186,11 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
 | **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
+| **Can’t read what … serves** | **Try again**. The other stages are as they say. It is also read again every few seconds |
+| **Comparing with …** | Wait. On a large site it takes a moment |
+| **You can’t see all of both, so nothing can be said about it** | One of the two stages has something you may not see. Ask a site administrator |
+| **The server didn’t answer. It is asked again in a moment** | Nothing. Come back to the window to ask at once |
+| **You don’t take part there** | The address names a stage you have no part in. **All releases** has yours |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
 ## Pictures

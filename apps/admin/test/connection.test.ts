@@ -265,6 +265,62 @@ test('a served page is asked of the stage that was chosen', async () => {
   assert.deepEqual(sent, ['test', 'production'].map(destinationId => ['/api/release/served-page', { path: '/exhibitions/tides', destinationId }]));
 });
 
+/** One answer to every request, or a status that isn’t one. */
+const said = (answer: unknown) => releaseConnection({ request: async () => { if (typeof answer === 'number') throw Object.assign(new Error('no'), { status: answer }); return answer; }, keep: () => ({ load: () => null, store() {}, clear() {} }), keptIn: () => [] });
+const at = (id: string, n: number) => ({ id, label: id, url: '', releaseId: `${id[0]}-${n}`, generation: n });
+const opens = { recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', source: '2027-02-05', target: null, take: 'source' };
+const between = { from: at('test', 4), to: at('production', 11), base: ['p-10', null], goes: [opens], kept: [{ ...opens, fieldId: null, has: 'target', take: 'target', since: 'p-11' }], choose: [{ ...opens, take: null }], design: { source: 'a', target: 'b', verdict: 'choose', take: null }, exact: false, nothing: false,
+  drops: [{ fieldId: 'room', recordId: 'tides', recordTitle: 'Tides' }], removes: [{ path: '/a', label: 'A' }], wrong: ['Because.'] };
+
+test('what is between two stages is taken only whole, and only for the two that were asked about', async () => {
+  const ask = (answer: unknown) => said(answer).between({ from: 'test', to: 'production' });
+  assert.deepEqual(await ask(between), between); assert.equal(await ask(null), null);
+  assert.equal(await ask(404), null, 'a server from before stages'); await assert.rejects(ask(503));
+  const { design: _, ...plain } = between; assert.deepEqual(await ask(plain), plain);
+  for (const odd of [{}, [], 'no', { from: at('dev', 1) }, { to: at('test', 4) }, { to: { ...at('production', 11), generation: '11' } }, { base: 'p-10' }, { goes: undefined }, { kept: [{ ...opens, take: 'both' }] }, { choose: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', take: null }] }, { goes: [{ ...opens, fieldId: 7 }] },
+    { design: {} }, { design: { ...between.design, verdict: 'maybe' } }, { exact: undefined }, { nothing: 'no' }, { drops: [{ fieldId: 'room' }] }, { removes: ['/a'] }, { wrong: [1] }].map(x => typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length ? { ...between, ...x } : x)) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
+test('another copy that could be approved with it is taken only whole, and never for the same stage', async () => {
+  const copy = { id: 'c-7', digest: 'sha256:0', destination: at('test', 0), base: { releaseId: 't-4', generation: 4 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (together: unknown) => (await said({ status: 'ok', candidate: { ...copy, together } }).candidate('c-7') as { candidate: { together: unknown } }).candidate.together;
+  const twin = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, policyVersion: 'p3', changes: 1, note: '' }, more = { ...twin, design: { before: 'a', after: 'b' }, restores: { releaseId: 'p-9', part: 'all' }, removes: [{ path: '/a', label: 'A' }], drops: ['room'] };
+  for (const good of [twin, more]) assert.deepEqual(await ask(good), good);
+  for (const odd of [null, {}, { ...twin, destination: at('test', 0) }, { ...twin, base: undefined }, { ...twin, digest: 7 }, { ...twin, changes: '1' }, { ...twin, removes: ['/a'] }, { ...twin, drops: [1] }, { ...twin, design: 'new' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
+test('what was found on a copy, and what reports say, count only in a shape that is known', async () => {
+  const copy = { id: 'c-7', digest: 'sha256:0', destination: at('test', 0), base: { releaseId: 't-4', generation: 4 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (more: object) => (await said({ status: 'ok', candidate: { ...copy, ...more } }).candidate('c-7') as { candidate: unknown }).candidate;
+  const finding = { kind: 'file', state: 'new', stops: true, address: '/a.webp', pages: [{ path: '/a', label: 'A' }], on: 12, message: 'On /a.' }, report = { check: 'phone-controls', version: '1', state: 'failed', message: 'It failed.', said: [{ passed: false, version: '1', at: '2026-12-24T10:05:00Z', counts: true, found: [{ path: '/a', what: 'Cut off' }] }] };
+  for (const good of [{ findings: [], reports: [] }, { findings: [finding, { ...finding, kind: 'link', state: 'fixed', stops: undefined }], reports: [report, { ...report, state: 'missing', said: [] }] }]) assert.deepEqual(await ask(good), { ...copy, ...good });
+  for (const odd of [{ findings: {} }, { findings: [{ ...finding, kind: 'other' }] }, { findings: [{ ...finding, state: 'old' }] }, { findings: [{ ...finding, stops: 'yes' }] }, { findings: [{ ...finding, on: undefined }] }, { reports: 'none' }, { reports: [{ ...report, state: 'fine' }] }, { reports: [{ ...report, said: [{}] }] }, { reports: [{ ...report, said: [{ ...report.said[0], found: ['/a'] }] }] }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
+test('a whole copy is opened only at a web address, with its end, and a server without that has none', async () => {
+  const open = (answer: unknown) => said(answer).preview({ candidateId: 'c-7' }), shown = { url: 'http://127.0.0.1:4328/-/enter?t=x', until: '2026-12-24T11:00:00Z' };
+  assert.deepEqual(await open(shown), shown); assert.equal(await open(null), null); assert.equal(await open(404), null); await assert.rejects(open(503));
+  for (const odd of [{}, { url: shown.url }, { ...shown, url: 'javascript:alert(1)' }, { ...shown, url: '/open/copy/c-7' }, { ...shown, until: 'soon' }]) await assert.rejects(open(odd), JSON.stringify(odd));
+  await said({}).endPreview({ candidateId: 'c-7' }); await said(404).endPreview({ candidateId: 'c-7' }); await assert.rejects(said(503).endPreview({ candidateId: 'c-7' }));
+});
+
+test('a copy that came from another stage says where from in full, or only what stops showing', async () => {
+  const copy = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (brings: unknown) => (await said({ status: 'ok', candidate: { ...copy, brings } }).candidate('c-9') as { candidate: unknown }).candidate;
+  const whole = { from: at('test', 4), base: ['p-10', null], exact: false, kept: between.kept, drops: ['room'] };
+  for (const good of [whole, { elsewhere: true, drops: [] }]) assert.deepEqual(await ask(good), { ...copy, brings: good });
+  for (const odd of [null, {}, { drops: [] }, { elsewhere: true }, { ...whole, from: { id: 'test' } }, { ...whole, kept: [{}] }, { ...whole, exact: 'no' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+  const sent: unknown[] = [], line = { request: async (path: string, body: unknown) => { sent.push([path, body]); return { status: 'frozen', candidateId: 'c-9' }; } } as never, request = { operationId: 'o', from: 'test', releaseId: 't-4', to: 'production', expectedGeneration: 11, choices: [], drops: [], removes: [], note: '' };
+  assert.deepEqual(await releaseConnection(line).bring(request), { status: 'frozen', candidateId: 'c-9' }); assert.deepEqual(sent, [['/api/release/bring', request]]);
+});
+
+test('a release says what its check found, or nothing about it', async () => {
+  const release = { releaseId: 't-4', generation: 4, by: 'Kit', at: '2026-12-24T09:00:00Z', note: '', current: true, otherDesign: false, removes: [] };
+  for (const one of [release, { ...release, check: 'matched' }]) assert.deepEqual(await said({ releases: [one] }).releases('test'), [one]);
+  await assert.rejects(said({ releases: [{ ...release, check: 'fine' }] }).releases('test'));
+  await assert.rejects(said([{ ...at('test', 4), may: [], private: 'yes' }]).places());
+});
+
 test('an entry whose access ended before it was read still loses its kept copy', async () => {
   const kept = storage();
   const first = linked({ 'GET /api/exhibitions/e-1/draft': () => ({ status: 'ok', draft }) }, kept).whole.open('e-1', 'e-1');

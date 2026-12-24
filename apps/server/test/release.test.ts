@@ -187,6 +187,7 @@ test('nobody approves work they had a part in unless the site’s rules say an o
   // One act for all three is offered only while the rules, every right and owning the site allow it.
   const alone = async () => [(await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.alone, (await w.as('jo').destinations())[0]!.alone];
   assert.deepEqual(await alone(), [true, true]);
+  assert.equal((await w.as('jo').destinations())[0]!.private, undefined, 'a test site from before stages says nothing of it');
   await w.policy(true); assert.deepEqual(await alone(), [undefined, undefined]); await w.policy(false);
   await w.admin.query("DELETE FROM site_owners WHERE actor = 'jo'"); assert.deepEqual(await alone(), [undefined, undefined]); await w.admin.query('INSERT INTO site_owners VALUES ($1, $2)', [SITE, 'jo']);
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'jo' AND action = 'approve'"); assert.deepEqual(await alone(), [undefined, undefined]); await w.allow('jo', ['approve']);

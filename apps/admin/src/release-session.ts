@@ -1,8 +1,10 @@
 import type { RecoveryStore } from './contracts.ts';
 import { readBack } from './release-status.ts';
-import type { ActResult, Candidate, Intent, ReleaseGateway } from './release-contracts.ts';
+import type { ActResult, ApproveRequest, Candidate, Intent, ReleaseGateway, Together } from './release-contracts.ts';
 
 type What = 'approve' | 'publish';
+/** The other copy an approval was for, and where that one goes. */
+export interface Also { id: string; label: string }
 export interface ReleaseState {
   phase: 'loading' | 'unavailable' | 'missing' | 'denied' | 'ready';
   candidate: Candidate | null;
@@ -10,7 +12,9 @@ export interface ReleaseState {
   fresh: boolean;
   doing: What | 'check' | 'settle' | null;
   /** An action was sent and its outcome isn’t known. Nothing else is offered until it is. */
-  uncertain: { what: What; operationId: string } | null;
+  uncertain: { what: What; operationId: string; also?: Also } | null;
+  /** Approved in the same act as this one, from this screen. Afterwards the server no longer says which it was. */
+  also: Also | null;
   /** Why the last action didn’t happen. */
   refusal: string | null;
 }
@@ -28,7 +32,7 @@ export interface ReleaseSessionOptions {
 export class ReleaseSession {
   readonly #o: ReleaseSessionOptions;
   readonly #listeners = new Set<() => void>();
-  #state: ReleaseState = { phase: 'loading', candidate: null, fresh: false, doing: null, uncertain: null, refusal: null };
+  #state: ReleaseState = { phase: 'loading', candidate: null, fresh: false, doing: null, uncertain: null, also: null, refusal: null };
   #closed = false;
   #asked = 0;
   #answered = 0;
@@ -75,12 +79,13 @@ export class ReleaseSession {
       publish: open && !!c.approval && c.may.publish === true,
       // Once a check has finished with no page to read, another can’t find out more.
       check: !!c.activation && c.serving.generation === c.activation.generation && !readBack(c.activation.check, c.pages).nothing,
-      // What a restore brings back isn’t a list of changes to pick from, so it starts again from the history.
-      rebuild: !onBase && !c.activation && !c.restores && c.included.length > 0,
+      // What a restore brings back isn’t a list of changes to pick from, so it starts again from the history. What came from another stage starts again there.
+      rebuild: !onBase && !c.activation && !c.restores && !c.brings && c.included.length > 0,
     };
   }
 
-  async approve(): Promise<void> { if (this.can().approve) await this.#act('approve'); }
+  /** `also`: another copy with the same pages, exactly as this person saw it. Both are approved, or neither. */
+  async approve(also?: Together): Promise<void> { if (this.can().approve) await this.#act('approve', also); }
 
   async publish(): Promise<void> { if (this.can().publish) await this.#act('publish'); }
 
@@ -123,17 +128,19 @@ export class ReleaseSession {
     this.#forget();
     await this.refresh();
     if (this.#state.uncertain !== uncertain) return; // And again: something new may have been sent since.
-    this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
+    this.#set({ doing: null, uncertain: null, ...(r.status === 'applied' && uncertain.also ? { also: uncertain.also } : {}), refusal: r.status === 'applied' ? null : this.#undone(uncertain.what, uncertain.also) });
     await this.#firstCheck();
   }
 
-  async #act(what: What): Promise<void> {
+  async #act(what: What, also?: Together): Promise<void> {
     const c = this.#state.candidate!;
-    const intent: Intent = {
+    const intentFor = (c: Pick<Candidate, 'id' | 'digest' | 'destination' | 'base' | 'policyVersion'>): Intent => ({
       operationId: (this.#o.newId ?? (() => crypto.randomUUID()))(), candidateId: c.id, digest: c.digest,
       destinationId: c.destination.id, expectedGeneration: c.base.generation, policyVersion: c.policyVersion,
-    };
-    const uncertain = { what, operationId: intent.operationId };
+    });
+    const intent: ApproveRequest = { ...intentFor(c), ...(also ? { also: intentFor(also) } : {}) };
+    // One act, so asking about either of the two tells about both.
+    const uncertain = { what, operationId: intent.operationId, ...(also ? { also: { id: also.id, label: also.destination.label } } : {}) };
     try { this.#o.recovery?.store(this.#o.candidateId, JSON.stringify(uncertain)); } catch { /* The server still has the operation. */ }
     this.#set({ doing: what, refusal: null });
     const { gateway } = this.#o;
@@ -144,19 +151,19 @@ export class ReleaseSession {
     }
     this.#forget();
     await this.refresh();
-    this.#set({ doing: null, refusal: r.status === 'applied' ? null : r.status === 'changed' ? (this.#state.candidate ? r.message : this.#undone(what)) : 'You don’t have permission to do that now.' });
+    this.#set({ doing: null, ...(r.status === 'applied' && uncertain.also ? { also: uncertain.also } : {}), refusal: r.status === 'applied' ? null : r.status === 'changed' ? (this.#state.candidate ? r.message : this.#undone(what, uncertain.also)) : 'You don’t have permission to do that now.' });
     if (r.status === 'applied') await this.#firstCheck();
   }
 
   /** Says it didn’t happen without the server’s reason, which can quote a copy this person may no longer see. */
-  #undone(what: What): string {
-    return what === 'publish' ? `The copy wasn’t published. ${this.#state.candidate?.destination.label ?? 'The destination'} was left as it was.` : 'The approval wasn’t recorded.';
+  #undone(what: What, also?: Also): string {
+    return what === 'publish' ? `The copy wasn’t published. ${this.#state.candidate?.destination.label ?? 'The destination'} was left as it was.` : also ? 'Neither approval was recorded.' : 'The approval wasn’t recorded.';
   }
   #forget(): void { try { this.#o.recovery?.clear(this.#o.candidateId); } catch { /* Asking about it again is harmless. */ } }
   #kept(): ReleaseState['uncertain'] {
     try {
       const k = JSON.parse(this.#o.recovery?.load(this.#o.candidateId) || 'null') as ReleaseState['uncertain'];
-      return k && typeof k.operationId === 'string' && (k.what === 'approve' || k.what === 'publish') ? k : null;
+      return k && typeof k.operationId === 'string' && (k.what === 'approve' || k.what === 'publish') && (k.also === undefined || typeof k.also?.id === 'string' && typeof k.also.label === 'string') ? k : null;
     } catch { return null; }
   }
   #set(next: Partial<ReleaseState>): void {

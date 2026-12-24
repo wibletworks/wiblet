@@ -197,7 +197,7 @@ Some faults show only in a browser. Wiblet brings none. So a stage can wait for 
 - **`wiblet runner <name> remove`** ends its token at once. What it said stays on record and stops counting, so a copy that needs it waits again.
 - **Only Production can need a report,** says the command. The code asks whichever stage has the term.
 
-[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. No screen shows `reports` yet. What holds a copy is among `blockers`, which it does show.
+[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. [The copy’s own screen](../../apps/admin/releases.md#on-a-stage) shows each, beside `findings`.
 
 ### Entries that exhibitions link to
 
@@ -281,6 +281,7 @@ await people.visit('test');                                              // an a
 
 - **Terms share the version of the rules.** Changing either ends the approvals that haven’t gone out on that stage, and on no other. Another address does the same, and a copy made for the old one can’t go out.
 - **On a private stage, someone without a part in it, or who can’t see one value it shows, is told nothing at all:** not that it exists, which release it has, its history, its copies or its pages. A value counts as seen if an open stage serves it as well, drawn with the same page design. Under another design an open stage can hold a value that none of its pages show.
+- **`destinations` says of each stage whether it is `private`,** to those who have a part there, so that a screen can lead them through the link that lets them in. It says nothing of it for a test site from before stages.
 - **That covers copies too.** Someone who could open a copy can’t while something newer is live that they may not see.
 - **A stage whose folder can’t be read** takes nothing from the others: `served` and `destinations` give what they have. They fail only if nobody has anything to say.
 - **A private stage has to be one.** Each switch asks its address first as a stranger, and stops if it gets a page, or if the program there was started for another address. No answer is fine, because then nobody else gets one either.
@@ -398,7 +399,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Going back
 
-`releases('test')` lists what was live. `restore` makes a copy from one of them, which needs approval like any other.
+`releases('test')` lists what was live, each with what its last check found. `restore` makes a copy from one of them, which needs approval like any other.
 
 | `part` | Gives |
 | --- | --- |

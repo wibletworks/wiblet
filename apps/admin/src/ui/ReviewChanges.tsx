@@ -15,6 +15,8 @@ export interface ReviewChangesProps {
   /** The entry they came from, or null for someone who came to all of their changes. */
   recordId: string | null;
   destinationId: string;
+  /** Under the title: a way to choose another destination. Left out for someone who has only one, and then no button needs to say which. */
+  where?: React.ReactNode;
   schema: RecordSchema;
   gateway: ReleaseGateway;
   /** Changes to tick at the start: one field, or the contents of a copy being rebuilt. Left out, it is everything wholly the person’s own: in this entry, or in every one. */
@@ -42,6 +44,8 @@ const named = (d: { recordId: string; fieldId: string }) => ({ recordId: d.recor
 /** “Opens”, “Opens and Closes”, “Opens, Closes and 4 more”. */
 const few = (names: string[], most = 3) => names.length > most + 1 ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ');
 const changesOf = (n: number) => n === 1 ? '1 change' : `${n} changes`;
+/** Someone who chooses another place sees this screen begin again. On a phone the button is then as wide as its empty place, so that the row above the places is as high before the list is there as after. */
+const SEND = { minWidth: 'clamp(0px, (700px - 100vw) * 999, 9em)', minHeight: 'var(--tall)' };
 const NOT_MADE = { text: 'The copy wasn’t made. You can try again.' };
 
 export function ReviewChanges(p: ReviewChangesProps) {
@@ -191,14 +195,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
     return () => { here.current = false; };
   }, []);
 
-  const head = (actions?: React.ReactNode) => <PageHead {...(p.back ? { crumb: p.back } : {})} title={recordId === null ? 'Changes' : 'Review changes'} actions={actions} />;
+  const head = (actions?: React.ReactNode) => <><PageHead {...(p.back ? { crumb: p.back } : {})} title={recordId === null ? 'Changes' : 'Review changes'} actions={actions} />{p.where}</>;
   // Asked wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
   const question = lost && <Notice actions={<button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button>}><strong>The reply was lost,</strong> so the copy may or may not have been made.{comparison?.alone && ' Nothing has been published.'}</Notice>;
   const refusal = trouble && <Notice actions={<button type="button" className="wb-button" data-to={to} onClick={() => setTrouble(null)}>OK</button>}>{trouble.text}</Notice>;
   // The notices lie over the foot of this.
   const frame = { ...watch, className: 'wb-release', style: { position: 'relative' as const } };
-  if (!comparison || !picks) return <div {...frame}>{head()}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>
+  if (!comparison || !picks) return <div {...frame}>{head(p.where && <span style={SEND} />)}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>
     <Notices>{busy && !lost && <Notice>A copy was being made when access ended. It may still be made. We’re waiting for the answer.</Notice>}{refusal}{question}</Notices></div>;
 
   const place = comparison.destination.label, schema = withNames(withFields(p.schema, comparison.fields), comparison.names);
@@ -249,7 +253,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
 
   // The button is named whole and shown short, so that there is room for it on a phone. Where it goes is in the first line.
   const still = busy || !!lost;
-  const send = busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval`, short = `${alone ? 'Publish' : 'Send'} ${changes.length + Number(redesign)}`;
+  const send = busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval${p.where ? ` on ${place}` : ''}`, short = `${alone ? 'Publish' : 'Send'} ${changes.length + Number(redesign)}`;
   const asksAgain = trying > 0 && !stale, first = problems[0], where = first?.key && records.length > 1 ? `${entryName(comparison.differences.find(d => keyOf(d) === first.key)!)}: ` : '';
   const reason = lost ? 'Nothing else can be sent until we know about the last copy.' : stale ? 'Nothing can be sent until the list has been read again.' : waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.'
     : first ? `${where}${first.message}${problems.length > 1 ? ` Then ${problems.length - 1} more to look at.` : ''}`
@@ -257,7 +261,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
 
   return (
     <div {...frame}>
-      {head(<button type="button" className="wb-button" data-main="" data-to="sending" aria-label={send} aria-disabled={cannotSend || !!lost} aria-describedby={problemsId} onClick={() => { if (!cannotSend && !lost) void freeze(alone); }}>
+      {head(<button type="button" className="wb-button" data-main="" data-to="sending" style={p.where ? SEND : undefined} aria-label={send} aria-disabled={cannotSend || !!lost} aria-describedby={problemsId} onClick={() => { if (!cannotSend && !lost) void freeze(alone); }}>
         <Words of={['Making…', short]} show={busy ? 0 : 1} /></button>)}
       <div className="wb-scroll"><div className="wb-column">
         <div><h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2></div>

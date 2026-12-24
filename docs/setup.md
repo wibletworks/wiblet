@@ -231,7 +231,7 @@ docker compose up -d
 - **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
 - **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
 - **People an owner gave a job have it on every stage,** and no command ends that. If an owner chose that nobody approves their own work, a new stage has that rule too, and no invented reviewer.
-- **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three come later in [G2](architecture/08a-stages.md#order-of-work). The server can already [move work from one to another](../internal/publishing/README.md#from-one-stage-to-another).
+- **Changes go where you choose,** at the top of **Changes** and of a review. **Releases** shows all three, and opens each. **Bring to Production** there [moves what Test site has](user-guide.md#several-stages). In the editor, **Version to show** offers what each one serves.
 - **You are let in for one release and at most 15 minutes.** After that, or when something newer goes live, open the link again. It works without a new sign-in while your session lasts.
 - **Taking a right away with these commands closes that stage’s open pages at once.** Any other change to someone’s access, and `end-sessions`, can leave a page open until its 15 minutes are over.
 - **Leave that line in `.env`.** Without it Docker passes over the two new sites: `up` and an update leave them as they are, and `stop` and `down` don’t stop them. If that has happened, put the line back and run the command again.
@@ -254,10 +254,9 @@ docker compose up -d
 
 The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
 
-1. Open the copy in Wiblet. Its ID, such as `c-7`, is at the end of that address. No screen has a button for the whole copy yet.
-2. Signed in to Wiblet, open `http://127.0.0.1:4320/open/copy/c-7` in the same browser.
+Open the copy in Wiblet and choose **Open this copy**. A link does the same in a browser that is signed in: `http://127.0.0.1:4320/open/copy/` and the copy’s ID, such as `c-7`.
 
-- **It is there for an hour,** and you are let in for 15 minutes at a time. Open the same link to go on. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day, or end it.
+- **It is there for an hour,** and you are let in for 15 minutes at a time. Open it again to go on, or choose **End it**. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day.
 - **It ends at once** when something goes live on that stage, or when `wiblet allow` takes a right there from anyone. Whoever still may can open it again.
 - **A browser shows one copy at a time,** and asks before a second one takes its place.
 

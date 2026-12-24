@@ -87,9 +87,10 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Waiting` | A list that is being read |
 | `Words` | The words on a button that change while it works |
 | `room` | A `minHeight` for words that change: how many lines to keep for them, and how many on a phone |
-| `Rows`, `Row` | A list, and one thing in it. All of a row opens it, except what is in `actions` |
+| `Rows`, `Row` | A list, and one thing in it. All of a row opens it, except what is in `actions`. A group’s `note` says something about all of it, such as what its states are compared with |
 | `Filters` | Ways to see less of a list. Each has an address of its own |
 | `Card`, `SettingRow` | Settings that belong together. A row takes a `caution` of its own. Pass a function as the control and spread the IDs it gets, so that the control is read out with its name, what it does and what is wrong |
+| `Several` | A long list in a `Card`: the first 30, and the rest when someone asks |
 | `TickRow` | One thing in a `Card` that goes in or stays out, with how much of it does. `name` is what its tick is called. What it holds opens under it, and only when someone asks |
 | `Both` | Two values of each field beside each other, such as what the site has and what the draft has. Each can have a tick, a `Caution` and a `More` of its own. Cut a very long value first |
 | `Empty` | Nothing yet, nothing found or nothing left |

@@ -89,10 +89,10 @@ export const Notices = ({ children, done, onClose }: { children?: React.ReactNod
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
   <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
 
-/** A list of `Row`s. With a label it is a group, and several can follow each other. */
-export function Rows({ label, count, children }: { label?: string; count?: number; children: React.ReactNode }) {
+/** A list of `Row`s. With a label it is a group, and several can follow each other. `note` is a word more about all of it, such as what its states are beside. */
+export function Rows({ label, count, note, children }: { label?: string; count?: number; note?: string | undefined; children: React.ReactNode }) {
   const id = useId();
-  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
+  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}{note && <span>, {note}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */
@@ -114,6 +114,12 @@ export function Row({ title, detail, href, picture, icon, status, end, actions, 
 export function Card({ title, detail, children }: { title?: string; detail?: React.ReactNode; children: React.ReactNode }) {
   const id = useId();
   return <section className="wb-set" aria-labelledby={title ? id : undefined}>{title && <h2 id={id}>{title}</h2>}{detail && <p>{detail}</p>}<div className="wb-card">{children}</div></section>;
+}
+
+/** The first of a long list in a `Card`, and the rest when someone asks. `what` says what they are, for whoever can’t see it. */
+export function Several<T>({ of, what, first = 30, children }: { of: T[]; what: string; first?: number; children(some: T[]): React.ReactNode }) {
+  const [all, setAll] = useState(false), rest = of.length - first;
+  return <>{children(all || rest <= 0 ? of : of.slice(0, first))}{!all && rest > 0 && <SettingRow title={`${rest} more`}><button type="button" className="wb-button" aria-label={`Show ${rest} more, ${what}`} onClick={() => setAll(true)}>Show them</button></SettingRow>}</>;
 }
 
 type Ids = { 'aria-labelledby': string; 'aria-describedby'?: string };

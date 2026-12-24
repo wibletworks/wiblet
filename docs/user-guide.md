@@ -84,7 +84,7 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 ### Move a page, or take it off the site
 
-- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
+- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link. With [several stages](#several-stages), the sign beside it names each one that has the page somewhere else.
 - To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
 - **1 item goes nowhere** under **Menus** means that a menu still leads to a page that is off the site. Take the item out before you publish.
 - **Move this page on Test site?** appears when you publish a new address. Choose **Publish the move** if both addresses are right.
@@ -165,6 +165,8 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
+If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose at the top where the changes go. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last. The lists of pages, menus and exhibitions go by the same one and name it, as in “Not on Production yet”.
+
 To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
 
 ## Approve and publish
@@ -177,6 +179,13 @@ You need the right to approve, and the right to publish. The site can ask for so
 4. In the row under it, choose **Publish**. Wait for **Published and checked**.
 5. **Open Test site** shows what visitors get.
 
+On a site with stages, the copy also has:
+
+- **Open this copy**, under **The whole copy**: all of it as visitors would get it, in a window of its own, for an hour. Only you can open it from there. **End it** closes it sooner.
+- **What is wrong with its pages**, such as a link that leads nowhere. **Stops it** has to be corrected first. **There already** is on the site now, too, and doesn’t hold you up.
+
+If there is a copy for Production with the very same pages, the row under **Approval** offers it too. Read what is different there, and tick it only if you mean both. The button then says **Approve both**, on a phone still **Approve**, and counts for both. Each is still published by itself.
+
 **Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. If there is no such button, as on a copy that brings back an earlier release, make the copy again. The new copy needs its own approval.
 
 ## Go back to an earlier release
@@ -188,6 +197,22 @@ You need the right to prepare a release. This changes what visitors see, not you
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
 If that release had another page design, **Use only the page design of t-1** in its three dots brings back the design and keeps today’s content.
+
+## Several stages
+
+If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in.
+
+- At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, so open them from here.
+- **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
+- **Releases** in a stage has the copies that wait there and its earlier releases. [Approving](#approve-and-publish) and [going back](#go-back-to-an-earlier-release) work the same on each.
+
+To move what Test site has to Production, without what isn’t ready in the drafts:
+
+1. Under Test site, choose **Bring to Production**.
+2. **Needs a choice** has what was changed on both, such as a date that was corrected on Production meanwhile. Choose one for each.
+3. Look at **Goes** and **Kept**. A correction that only Production has stays there. To have one the other way round, open its three dots.
+4. If **What Production loses** names pages, old addresses or fields, tick the line under them only if that’s right. A page that moves has no page at its old address any more.
+5. Choose **Make a copy for Production**. Nothing is published yet. It is [approved and published](#approve-and-publish) like any other.
 
 ## Keep something that several exhibitions share
 

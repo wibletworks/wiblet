@@ -44,14 +44,14 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   );
 }
 
-/** What visitors have beside this draft. Whether the draft is saved stands beside its title. `served` is undefined while it is being read and null when it can’t be. */
-export function DraftLine({ state, served }: { state: SessionState; served: Served[] | null | undefined }) {
-  const now = served?.[0]?.body;
+/** What visitors have beside this draft. Whether the draft is saved stands beside its title. `served` is undefined while it is being read and null when it can’t be. The number of fields is about the one called `beside`, where this person’s changes go, or else the first. */
+export function DraftLine({ state, served, beside }: { state: SessionState; served: Served[] | null | undefined; beside?: string | undefined }) {
+  const there = served?.find(s => s.destination.id === beside) ?? served?.[0], now = there?.body;
   // Without a draft on screen there is nothing to compare, and zero or “all” would both be untrue. A field left out isn’t known to differ.
   const known = now && Object.keys(state.body).length > 0;
   const notServed = known ? Object.keys(state.body).filter(f => Object.hasOwn(now, f) && !same(state.body[f], now[f])).length : 0;
   return <>
-    {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {served?.[0]?.destination.label}</span>}
+    {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {there?.destination.label}</span>}
     <i />
     {served ? served.map(s => <span key={s.destination.id}><Dot tone={s.check === 'matched' ? 'ok' : 'stop'} /><b>{s.destination.label}</b> serves {s.releaseId}
       <span className="wb-wide">{s.check === 'matched' ? ', checked' : s.check === 'failed' ? ', check failed' : ', not checked'}</span></span>)
