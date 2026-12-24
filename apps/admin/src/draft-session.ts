@@ -15,7 +15,8 @@ export type Phase =
   /** Unsent work that goes nowhere by itself: a save was refused, or the field is locked. */
   | 'held';
 
-export interface Conflict { mine: Json | undefined; theirs: Json | undefined; by?: string }
+/** With `undo`, `mine` is the value from before this person’s last change, not a new one. */
+export interface Conflict { mine: Json | undefined; theirs: Json | undefined; by?: string; undo?: true }
 
 /** Someone else’s words came into a text on this screen. */
 export interface Arrival {
@@ -23,6 +24,15 @@ export interface Arrival {
   count: number;
   /** The latest was put together with an edit made here that hadn’t been saved. */
   merged: boolean;
+  by?: string;
+}
+
+/** The person’s own saved change, which can still be undone. */
+export interface Undo {
+  /** What undoing would put back. */
+  was: Json | undefined;
+  /** Someone changed it since. Then undoing writes nothing and asks. */
+  changed: boolean;
   by?: string;
 }
 
@@ -48,6 +58,8 @@ export interface SessionState {
   changedBy: NonNullable<Draft['changedBy']>;
   /** Fields in `merges` that may hold someone else’s words among the person’s own. It lasts as long as the session. */
   arrivals: { [fieldId: string]: Arrival };
+  /** For fields that don’t merge. Not kept on this device, so it ends with the session. */
+  undo: { [fieldId: string]: Undo };
   /** False when unsent work exists and this device could not keep a copy. */
   kept: boolean;
   /** Unsent work from an earlier visit was found but couldn’t be read. */
@@ -118,6 +130,13 @@ export class DraftSession {
   #issues: SessionState['issues'] = {};
   #changedBy: SessionState['changedBy'] = {};
   #arrivals: SessionState['arrivals'] = {};
+  /** What this person’s last saved change of a field replaced and produced, and the visit to the field it was made in. */
+  readonly #mine = new Map<string, { was: Json | undefined; now: Json | undefined; visit: number }>();
+  readonly #visits = new Map<string, number>();
+  /** The visit each field was last changed in, now and when the outstanding save was made. */
+  #changedIn = new Map<string, number>();
+  #sentIn = new Map<string, number>();
+  readonly #undoing = new Set<string>();
   /** A text in which a character is still being composed. */
   #composing: string | null = null;
   #cancel: (() => void) | null = null;
@@ -161,6 +180,7 @@ export class DraftSession {
   edit(fieldId: string, value: Json): void {
     if (this.#halt || !this.#may(fieldId)) return;
     this.#local = { ...this.#local, [fieldId]: value };
+    this.#changedIn.set(fieldId, this.#visits.get(fieldId) ?? 0); this.#undoing.delete(fieldId);
     delete this.#issues[fieldId];
     this.#refused = false;
     const conflict = this.#conflicts[fieldId];
@@ -176,6 +196,22 @@ export class DraftSession {
     this.#persist(); this.#emit();
   }
 
+  /** The person has left this field. What they change when they come back is undone by itself. */
+  leave(fieldId: string): void { this.#visits.set(fieldId, (this.#visits.get(fieldId) ?? 0) + 1); }
+
+  /** Put back what the person’s own last change replaced, as a new edit. If the draft no longer holds what they wrote, write nothing and ask. The server checks again: a change not heard of here makes the save stale. */
+  undo(fieldId: string): void {
+    const undo = this.#undoable()[fieldId];
+    if (!undo) return;
+    const { was, changed, by } = undo;
+    this.#mine.delete(fieldId);
+    if (!changed) { this.edit(fieldId, was ?? null); this.#undoing.add(fieldId); return; }
+    this.#undoing.add(fieldId);
+    this.#local = { ...this.#local, [fieldId]: was ?? null };
+    this.#conflicts[fieldId] = { mine: was ?? null, theirs: this.#base.body[fieldId], ...(by ? { by } : {}), undo: true };
+    this.#later(); this.#persist(); this.#emit();
+  }
+
   /** Nothing may change a text while a character is being composed in it, or the keyboard would lose its place. Null when that is over. */
   compose(fieldId: string | null): void {
     const over = this.#composing !== null && fieldId === null;
@@ -186,7 +222,7 @@ export class DraftSession {
   resolve(fieldId: string, keep: 'mine' | 'theirs'): void {
     if (this.#halt || !this.#conflicts[fieldId] || (keep === 'mine' && !this.#may(fieldId))) return;
     delete this.#conflicts[fieldId];
-    if (keep === 'theirs') this.#local = put(this.#local, fieldId, this.#base.body[fieldId]);
+    if (keep === 'theirs') { this.#undoing.delete(fieldId); this.#local = put(this.#local, fieldId, this.#base.body[fieldId]); }
     this.#later(); this.#persist(); this.#emit();
   }
 
@@ -194,7 +230,7 @@ export class DraftSession {
   discard(fieldId: string): void {
     if (this.#halt) return;
     const { [fieldId]: _, ...typed } = this.#typed;
-    this.#typed = typed; delete this.#conflicts[fieldId]; delete this.#issues[fieldId];
+    this.#typed = typed; delete this.#conflicts[fieldId]; delete this.#issues[fieldId]; this.#undoing.delete(fieldId);
     this.#local = put(this.#local, fieldId, this.#base.body[fieldId]);
     this.#later(); this.#persist(); this.#emit();
   }
@@ -288,6 +324,7 @@ export class DraftSession {
       const body = { ...this.#base.body };
       for (const f of fields) body[f] = this.#local[f]!;
       this.#inflight = { draftId: this.draftId, operationId: this.#o.newId(), baseRevision: this.#base.revision, body };
+      this.#sentIn = new Map(this.#changedIn);
       this.#persist();
     }
     await this.#send();
@@ -301,6 +338,7 @@ export class DraftSession {
     if (this.#closed || this.#inflight !== op) return;
 
     if (result?.status === 'saved') {
+      for (const [f, now] of Object.entries(this.#sent())) this.#remember(f, this.#base.body[f], now);
       this.#base = { ...this.#base, revision: result.revision, body: op.body };
       this.#attempts = 0; this.#issues = {}; this.#unsure = {};
       this.#done(); this.#later();
@@ -417,12 +455,29 @@ export class DraftSession {
       const both = !this.#o.merges.includes(f) || !this.#may(f) || open || Object.hasOwn(unsure, f) ? null : merged(before[f], mine[f], theirs[f]);
       this.#arrive(f, both !== null && !same(both, theirs[f]), by);
       if (both !== null) { local = put(local, f, both); continue; }
-      conflicts[f] = { mine: mine[f], theirs: theirs[f], ...(by ? { by } : {}) };
+      conflicts[f] = { mine: mine[f], theirs: theirs[f], ...(by ? { by } : {}), ...(this.#undoing.has(f) || open?.undo ? { undo: true } : {}) };
     }
     this.#conflicts = conflicts;
     this.#adopt(draft);
     this.#local = local;
+    for (const f of this.#mine.keys()) if (!this.#may(f)) this.#mine.delete(f);
     if (!this.#sendable().length) this.#refused = false;
+  }
+
+  /** One visit is undone as a whole, back to what was there before it. */
+  #remember(f: string, before: Json | undefined, now: Json | undefined): void {
+    const last = this.#mine.get(f), visit = this.#sentIn.get(f) ?? 0;
+    if (this.#undoing.delete(f) || this.#o.merges.includes(f)) this.#mine.delete(f);
+    else this.#mine.set(f, { was: last?.visit === visit && same(last.now, before) ? last.was : before, now, visit });
+  }
+  #undoable(): SessionState['undo'] {
+    const all: SessionState['undo'] = {}, sent = this.#sent(), { body } = this.#base;
+    if (!this.#halt) for (const [f, { was, now }] of this.#mine) {
+      if (!this.#may(f) || this.#conflicts[f] || this.#typed[f] !== undefined || Object.hasOwn(sent, f) || Object.hasOwn(this.#unsure, f) || !same(this.#local[f], body[f]) || same(was, body[f])) continue;
+      const changed = !same(now, body[f]), by = changed && this.#changedBy[f]?.name;
+      all[f] = { was, changed, ...(by ? { by } : {}) };
+    }
+    return all;
   }
 
   #arrive(f: string, merged: boolean, by: string | undefined): void {
@@ -433,7 +488,7 @@ export class DraftSession {
     this.#halt = halt;
     this.#cancel?.(); this.#cancel = null;
     this.#base = { revision: 0, body: {}, readOnly: null }; this.#local = {}; this.#unsure = {}; this.#held = false; this.#withdrawn = []; this.#purge = false;
-    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {}; this.#arrivals = {};
+    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {}; this.#arrivals = {}; this.#mine.clear(); this.#undoing.clear();
     this.#done(); this.#uncleared = !this.#erase(); this.#emit();
   }
 
@@ -482,7 +537,7 @@ export class DraftSession {
         : mine.some(f => !this.#conflicts[f]) ? (this.#held ? 'held' : 'waiting') : mine.length ? 'conflict' : unsaved.length ? 'held' : 'saved');
     return {
       phase, body: this.#local, saved: this.#base.body, unsure: this.#unsure, revision: this.#base.revision, readOnly: this.#base.readOnly, withdrawn: this.#withdrawn, unsaved, typed: this.#typed,
-      conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy, arrivals: this.#arrivals,
+      conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy, arrivals: this.#arrivals, undo: this.#undoable(),
       kept: this.#kept || !unsaved.length, lostCopy: this.#lostCopy, uncleared: this.#uncleared,
     };
   }
