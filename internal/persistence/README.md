@@ -157,7 +157,7 @@ A field with `shared = false` and a collection with `seen_by` `owners` are in no
 - **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
 - **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as [a new picture](#adding-pictures-and-correcting-their-words). Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
 - **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
-- **Someone joining or leaving waits** for an entry or a field that is being made, and they wait for it. So nobody gets half of one.
+- **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
 
 `apps/server/test/members.test.ts` checks these, with entries, pictures and saves made at the same moment.
 
@@ -184,6 +184,8 @@ The second value says what each choice and picture field links to, as in `{"cove
 | Gives an ID another type or target, names entries by another field, or uses an ID that an owner’s field has | It stops with an error and changes nothing. The command finds these first and says why |
 
 - **What an owner added stays,** after the project’s own fields, in the order it had.
+- **Someone with [a job](#giving-people-a-job) gets a new field and a new picture as their job says,** because `open_field` goes by who has the entry’s name and the job gave them that. Whoever lost their access has no name left, so nothing reaches them.
+- **A [picture that someone added](#adding-pictures-and-correcting-their-words) isn’t the project’s.** The command doesn’t compare it, name it or take it away.
 - **No new field gets the ID of one that any version was `ready` for,** because a release made with that version can come back.
 - **`read_schema` leaves a retired field out,** and a collection of which someone could only read such fields.
 - **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.

@@ -142,6 +142,26 @@ test('a right that ends while a picture is being added leaves nothing, and an ag
   assert.ok(await body(id, 'tides', 'own'));
 });
 
+test('someone with a job has every picture added later, and none once their access is taken away', async () => {
+  const id = await site('jobs'), give = (who: string, ...jobs: string[]) => admin.query('SELECT give_jobs($1, $2, $3::text[], $4)', [id, who, jobs, 'own']), names = async (who: string) => (await list(id, who)).pictures.map(p => p.label);
+  await give('ed', 'editor'); await give('rea', 'reviewer');
+  await added(id, 'own', 'one');
+  assert.deepEqual([await names('ed'), await names('rea'), await labels(id, 'ed')], [['Harbour', 'Sea'], ['Harbour', 'Sea'], ['Harbour', 'Sea']]);
+  assert.deepEqual([(await list(id, 'ed')).mayAdd, (await list(id, 'rea')).mayAdd, await add(id, 'rea', 'no')], [true, false, 'denied'], 'whoever may make entries may add pictures too');
+  const theirs = await added(id, 'ed', 'two', { name: 'Kiln' });
+  assert.deepEqual([await names('own'), await names('rea')], [['Harbour', 'Kiln', 'Sea'], ['Harbour', 'Kiln', 'Sea']]);
+  assert.deepEqual(await rows("SELECT actor, expires_at::text FROM link_grants WHERE site = $1 AND id = $2 ORDER BY 1", id, theirs), [['ed', null], ['jo', END], ['kit', END], ['own', null], ['rea', null]], 'those from before there were jobs go on as they were');
+  // Taking it away waits for a picture being added, and takes that one too. One added after it doesn’t reach them.
+  const making = await holding(t => t.query('SELECT add_picture($1, $2, $3, $4, $5, $6, $7)', [id, 'own', 'three', 'Rope', dataUrl(png(4, 3)), 4, 3])), leaving = give('ed');
+  await waiting(); await making.end(); await leaving;
+  await added(id, 'own', 'four', { name: 'Tar' });
+  assert.deepEqual([await list(id, 'ed'), await read(id, 'ed', theirs), await add(id, 'ed', 'five'), await correct(id, 'ed', theirs, 0, { label: 'x', credit: '', alt: '' })], [{ mayAdd: false, pictures: [] }, null, 'denied', { status: 'denied' }]);
+  assert.equal(await one("SELECT count(*)::int FROM link_grants WHERE site = $1 AND actor = 'ed'", id), 0);
+  assert.deepEqual(await names('rea'), ['Harbour', 'Kiln', 'Rope', 'Sea', 'Tar']);
+  // And back again they have all of it.
+  await give('ed', 'reviewer'); assert.equal((await names('ed')).length, 5);
+});
+
 test('a database from before pictures could be added goes on unchanged after the next start', async () => {
   const id = await site('before');
   await save(id, 'tides', 'own', 'pick', { title: 'Tides', cover: { asset: 'sea', alt: 'x' } });
