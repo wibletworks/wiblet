@@ -6,6 +6,7 @@ import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } fr
 import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
 import { entryName, valueName } from '../release-status.ts';
+import { same } from '../json.ts';
 import { showValue } from '../values.ts';
 
 export interface ReviewChangesProps {
@@ -120,6 +121,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
         return setPicks(again.picks);
       }
       if (first && !initial.current) return setPicks(ownWork(given, recordId));
+      if (!first) outs.current = next.differences.map(keyOf); // Nothing is ticked for them now, so nothing is on a later visit either.
       return setPicks(Object.fromEntries((first ? initial.current! : []).flatMap(i => {
         const d = next.differences.find(x => keyOf(x) === keyOf(i));
         return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
@@ -220,6 +222,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
     void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
   for (const x of problems) if (x.key) asking.current.add(comparison.differences.find(d => keyOf(d) === x.key)!.recordId);
+  // A value that isn’t the draft’s, as from a copy being started again, is never folded away: the row alone wouldn’t show it.
+  const apart = (d: Difference) => !!picks[keyOf(d)] && !same(picks[keyOf(d)]!.value, d.draft);
+  for (const d of comparison.differences) if (apart(d)) asking.current.add(d.recordId);
   const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks);
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
   /** This person may take it all the way. The server decides again at each step. */
@@ -245,6 +250,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
               const open = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]) || (opened[id] ?? asking.current.has(id)), list = `${noteId}-${id}`;
               return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={busy || !!lost} onAll={on => setAll(rows, on)}>
                 {!open && stuck.length > 0 && <p className="wb-small">Look at {few(stuck.map(d => label(d.fieldId)))} first.</p>}
+                {rows.some(apart) && <p className="wb-small">Not as in the draft: {few(rows.filter(apart).map(d => label(d.fieldId)))}.</p>}
                 {first.kind && first.live !== null && <p className="wb-small">Every page that shows this name changes with it.</p>}
                 <button type="button" className="wb-plain" aria-expanded={open} aria-controls={list} onClick={() => setOpened(o => ({ ...o, [id]: !open }))}>{open ? 'Hide changes' : 'Show changes'}<span className="wb-vh"> in {name}</span></button>
                 <ul id={list} className="wb-changes" hidden={!open}>{rows.map(d => <Row key={keyOf(d)} d={d} schema={schema} place={place} pick={picks[keyOf(d)] ?? null} set={x => set(keyOf(d), x)} disabled={busy || !!lost}
@@ -271,7 +277,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
             {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}
           </section>
-          <section><h2>Going to {place}</h2>{changes.length || redesign ? <ul>{redesign && <li><strong>Page design</strong> new</li>}{going.length > 3 ? records.filter(id => going.some(d => d.recordId === id)).map(id => { const rows = going.filter(d => d.recordId === id); return <li key={id}><strong>{entryName(rows[0]!)}</strong> {changesOf(rows.length)}</li>; }) : changes.map(c => {
+          <section><h2>Going to {place}</h2>{changes.length || redesign ? <ul>{redesign && <li><strong>Page design</strong> new</li>}{going.length > 3 ? records.filter(id => going.some(d => d.recordId === id)).map(id => { const rows = going.filter(d => d.recordId === id); return <li key={id}><strong>{entryName(rows[0]!)}</strong> {changesOf(rows.length)}{rows.some(apart) && `, ${few(rows.filter(apart).map(d => label(d.fieldId)))} not as in the draft`}</li>; }) : changes.map(c => {
             const f = schema.fields.find(x => x.id === c.fieldId)!, d = comparison.differences.find(x => keyOf(x) === keyOf(c))!;
             return <li key={keyOf(c)}><strong>{nameOf(d)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
           })}</ul> : <p>Nothing yet.</p>}</section>
