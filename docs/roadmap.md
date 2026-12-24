@@ -67,6 +67,17 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 **After G1, before each feature ships:** prove personal merged-text undo, then field threads and scoped assignment changesets. Gate visual pins on reliable preview mapping. G3 plugin editor checks include thread continuity and host recovery. Test cross-process races before admitting multiple management writers. These are not prerequisites for the first single-writer exercise.
 
+### Before G2 · A site someone can run
+
+**Added by the owner, 24/12/2026,** after trying an installation with a site of their own. It comes before G2 and doesn’t change G1: neither slice of G1 is accepted, and [the sessions with people](g1a-handoff.md#what-to-do-next) are still owed.
+
+1. **See and edit the whole site.** Pages, menus, site details and design settings, pictures, people and settings, from one sidebar. [The design and its order of work](architecture/01b-site-parts.md).
+2. **Bring in existing content, and change a site’s template without losing what is in it.**
+
+Templates stay in code, with no page builder. Everything goes through the same review and fixed copies, on the same local test site, with invented content.
+
+**Shown when** an owner, without a developer, edits a page the project brought, adds one from a template, puts it in the menu, changes the phone number once for every page, and publishes all of it. An installation made with an earlier version keeps its content and its releases.
+
 ### G2–G5 · Earn the next capability
 
 - **G2:** exercise [paired approvals](architecture/08-publishing.md), revoke Production permission after Test, and recheck phone selection and return after resize.
