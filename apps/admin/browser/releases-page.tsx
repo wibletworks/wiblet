@@ -14,7 +14,7 @@ const world = {
   answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
   operation: { status: 'applied', candidateId: 'c-9' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   sent: [] as unknown[], went: '',
-  /** Holds back the next list, once for each number of milliseconds. */
+  /** Holds back the next list, once for each number of milliseconds. Below zero, it fails after them. */
   slow: [] as number[],
   copy: { id: 'c-7', digest: 'sha256:0', destination, base: { releaseId: 't-2', generation: 2 }, serving: { releaseId: 't-3', generation: 3 }, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1',
     included: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', before: '2027-02-05', after: '2027-02-12', differsFromDraft: false }], leftOut: [], pages: [], removes: [], design: { before: 'd1', after: 'd2' },
@@ -25,7 +25,7 @@ Object.assign(window, { world, past });
 const reply = async (r: unknown): Promise<FreezeResult> => { world.sent.push(structuredClone(r)); if (world.answer === 'lost') throw new Error('lost'); return world.answer; };
 const compare = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], differences: [], records: { tides: served.tides! }, ...(world.design ? { design: { live: 'd1', next: world.design } } : {}) });
 const gateway = { compare, freeze: reply, restore: reply, operation: async () => { world.asked++; return world.operation; }, candidate: async () => ({ status: 'ok', candidate: structuredClone(world.copy) }),
-  releases: async () => { const said = world.releases, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, wait)); return said; }, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];
+  releases: async () => { const said = world.releases, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, Math.abs(wait))); if (wait && wait < 0) throw new Error('no answer'); return said; }, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];
 const went = (id: string) => { world.went = id; };
 
 const copy = new ReleaseSession({ candidateId: 'c-7', gateway, recovery: { load: () => world.kept, store: (_k, v) => { world.kept = v; }, clear: () => { world.kept = null; } } });

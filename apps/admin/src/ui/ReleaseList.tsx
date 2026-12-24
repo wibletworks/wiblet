@@ -41,7 +41,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     const [next, copies] = await Promise.all([gateway.releases(destination.id), gateway.waiting(destination.id)]).catch(() => [undefined, null] as const);
     // A slow answer still counts, unless a newer one is already shown.
     if (turn < shown.current || !here.current) return;
-    if (next === undefined) return setUnread(turn === asked.current);
+    if (next === undefined) return setUnread(true); // Also when others have been asked since: they may be slow for the same reason.
     shown.current = turn; setUnread(false);
     setList(next); setWaiting(copies ?? []);
     // The choice was about what is served now. If that moved on, it has to be looked at again.
