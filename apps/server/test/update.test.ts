@@ -301,6 +301,102 @@ test('a save that is under way and an update wait for each other, and one held u
   } finally { await saver.query('ROLLBACK').catch(() => {}); saver.release(); }
 });
 
+const LENDER = { id: 'lender', label: 'Lender', type: 'text' }, lending = (t: string) => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'lender') ? part('p', 'lender', id, body, 'lender', 'No lender yet') : ''}${dates('page', id, body)}");
+const main = async () => (await on.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: any) => c.main);
+
+test('a field the pages were ready for can become the project’s and go back, and every release can still come back', async () => {
+  if ((await update(quarry)).status !== 'already') await bring(quarry);
+  const waits = version({ manifest: m => { m.schema.ready.push({ ...LENDER, sample: 'The Example Trust' }); }, template: lending });
+  assert.match(await bring(waits), /An owner can add Lender under Structure, and the pages show it\./);
+  const latest = async () => { const { serving, design } = await ask(owner, 'compare', { recordId: 'any', destinationId: 'test' }); return { serving, next: design?.next }; };
+  const { next } = await latest(), drafted = (await read(owner, rain)).body.summary;
+  await save(owner, rain, { summary: `${drafted} Bring a coat.` });
+  const c = await publish(await freeze(owner, [[rain, 'summary', `${drafted} Bring a coat.`]], next));
+
+  const listed = (type: string) => version({ manifest: m => { m.schema.fields.push({ ...LENDER, type }); }, fixtures: f => each(f, body => { body.lender = type === 'date' ? '2027-01-01' : 'The Example Trust'; }), template: lending });
+  await assert.rejects(update(listed('date')), /earlier version’s pages were ready for lender as one line of text, and here it would be a date\. Nobody could go back to a release made with them\./);
+  await assert.rejects(update(version({ manifest: m => { m.schema.ready.push({ ...LENDER, type: 'date', sample: '2027-01-01' }); }, template: lending })), /ready for lender as a date, and an earlier version’s was as one line of text/);
+  assert.match(await bring(listed('text')), /New: Lender, one line of text\./);
+  await save(owner, slow, { lender: 'The Example Trust' });
+  await publish(await freeze(owner, [[slow, 'lender', 'The Example Trust']], (await latest()).next));
+  assert.match((await visit(`/exhibitions/${slow}`)).text, /The Example Trust/);
+  const restore = async (part: 'all' | 'design') => ask(owner, 'restore', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: (await latest()).serving.generation, releaseId: releaseOf, part, removes: [], note: '' });
+  const releaseOf = ((await ask(owner, 'history', { destinationId: 'test' })).releases as { generation: number; releaseId: string }[]).find(r => r.generation === c.base.generation + 1)!.releaseId;
+  await publish(await restore('all'));
+  assert.doesNotMatch((await visit(`/exhibitions/${slow}`)).text, /The Example Trust/);
+
+  // Back to the version that was only ready for it. No owner could add it now, so it stays the project’s, and people can still change it.
+  const back = await bring(waits);
+  assert.match(back, /Lender stays in the form, because the pages are still ready for it\./); assert.doesNotMatch(back, /Gone from the form/);
+  assert.ok((await fieldsOf(owner)).includes('lender')); assert.ok(!(await main()).ready?.some((r: any) => r.id === 'lender'));
+  await save(theirs, slow, { lender: 'Another Example Trust' });
+  assert.match(await bring(quarry), /Gone from the form: Lender\. 1 exhibition has something in it/);
+  assert.ok(!(await fieldsOf(owner)).includes('lender'));
+  assert.match(await bring(waits), /Back again: Lender, with what 1 exhibition had in it\./);
+  assert.equal((await read(theirs, slow)).body.lender, 'Another Example Trust');
+
+  // An owner’s own field never gets an ID that an earlier version was ready for.
+  await bring(version({ manifest: m => { m.schema.ready.push({ id: 'patron', label: 'Patron', type: 'text', sample: 'Someone' }); }, template: t => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'patron') ? part('p', 'patron', id, body, 'patron', 'No patron yet') : ''}${dates('page', id, body)}") }));
+  await bring(quarry);
+  assert.match((await structure({ make: 'field', collection: 'exhibition', base: (await main()).revision, label: 'Patron', type: 'date', shared: true })).field, /^patron-/);
+});
+
+test('the code stands for the pages it showed too, and dates in the wrong order are named', async () => {
+  await save(owner, slow, { opens: '2027-08-01' }); // Closes is 9 July, which this version allows while someone is writing.
+  const loose = version({ manifest: m => { delete field(m, 'closes').notBefore; } });
+  await bring(loose);
+  const next = version({ template: t => t.replace('const own = shown', "if (shown.some(([, b]) => b.summary === 'Say more')) title = 'More';\n  const own = shown").replace("title = 'Quarry Steps'", "title = title === 'More' ? title : 'Quarry Steps'").replace("let title = 'Page not found', main", "main").replace('const shown =', "let title = 'Page not found', main = '';\n  const shown =").replace("  main = '<h1>Page not found</h1>';", "  main = '<h1>Page not found</h1>';") });
+  const first = shown(await update(next));
+  assert.match(first.text, /Closes can’t come before Opens any more\./);
+  assert.match(first.text, /Closes comes before Opens in 1 exhibition: Slower granite\. Nothing is changed there, but it has to be put right before it can go out\./);
+  assert.match(first.text, /Every page looks the same as before\./);
+  await save(owner, slow, { summary: 'Say more' });
+  const again = shown(await update(next, first.mark));
+  assert.equal(again.status, 'moved'); assert.match(again.text, /Different, with the same content: \//); assert.notEqual(again.mark, first.mark);
+  assert.equal((await update(next, again.mark)).status, 'done');
+});
+
+test('a right that ends while an update waits ends for what is new too', async () => {
+  const { rows: [{ id: cy }] } = await on.admin.query('SELECT id FROM identity."user" WHERE email = $1', ['cy@example.test']), ends = await on.admin.connect();
+  await on.admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $1 FROM drafts.link_targets ON CONFLICT (site, kind, id, actor) DO UPDATE SET expires_at = NULL', [cy]);
+  const next = version({ manifest: m => { m.pictures.push({ id: 'night-steps', label: 'The steps at night', file: 'pictures/cut-stone.svg' }); } }), { mark } = shown(await update(next));
+  try {
+    await ends.query('BEGIN'); await ends.query("DELETE FROM drafts.link_grants WHERE actor = $1 AND id = 'cut-stone'", [cy]);
+    const done = update(next, mark);
+    assert.equal(await Promise.race([done, new Promise(ok => setTimeout(ok, 700, 'waits'))]), 'waits');
+    await ends.query('COMMIT');
+    assert.equal((await done).status, 'done');
+  } finally { ends.release(); }
+  const { rows } = await on.admin.query("SELECT actor FROM drafts.link_grants WHERE id = 'night-steps'");
+  assert.ok(rows.length && !rows.some(r => r.actor === cy));
+});
+
+test('what people wrote can’t steer the operator’s terminal', async () => {
+  await save(owner, slow, { title: `$& \u009b2J\u202e${'long '.repeat(40)}` });
+  const { text } = shown(await update(version({ template: t => t.replace('mind the last one', 'mind the first one').replace('No description yet', 'No words yet').replace('class="words"', 'class="words more"') })));
+  assert.doesNotMatch(text.replaceAll('\n', ''), /[\p{C}\p{Zl}\p{Zp}]/u);
+  assert.match(text, /\/exhibitions\/<\$& 2J long long [a-z ]+…>/);
+  assert.ok(text.split('\n').every(l => l.length < 500));
+  assert.doesNotMatch(planned({ refused: [], says: [{ about: 'Agents', lines: ['A\u001b[2Jb\nc'] }] }).slice(7), /[\u001b]|\n/);
+  await save(owner, slow, { title: 'Slow granite' });
+});
+
+test('the first pictures a site gets go to whoever makes entries, and to who approves them', async () => {
+  const own = await bare(), here = await run(own, entry, { publishing: installedPublishing(folders) });
+  try {
+    assert.equal((await here.http('POST', '/api/claim', { body: { code: await newClaimCode(own.database), ...ada } })).status, 201);
+    const plain = version({ manifest: m => { delete m.pictures; m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'cover'); }, fixtures: f => each(f, body => { delete body.cover; }), template: t => t.replace("${part('div', 'cover', id, body, 'cover', 'No cover yet', picture, ' class=\"cover\"')}", '') });
+    await importSite(own.database, plain);
+    const accounts = identityPool(own.database); let reviewer: string;
+    try { reviewer = await addPerson(accounts, own.secret, kit); } finally { await accounts.end(); }
+    await openPublishing(own.database, { delivery: join(work, 'delivery-2'), builds: folders.builds }, site.origin, 'team', async () => reviewer);
+    const looked = shown(await updateSite(own.database, quarry, { builds: folders.builds }));
+    assert.match(looked.text, /New pictures: .*Whoever can make exhibitions, or approve or publish here, can use them\./);
+    assert.equal((await updateSite(own.database, quarry, { agreed: looked.mark, builds: folders.builds })).status, 'done');
+    assert.deepEqual((await here.admin.query('SELECT count(*)::int AS n FROM drafts.link_grants GROUP BY actor')).rows, [{ n: 2 }, { n: 2 }]);
+  } finally { await here.stop(); }
+});
+
 test('nobody can do this over HTTP or with the server’s own logins, and a restart keeps it', async () => {
   for (const path of ['/api/update', '/api/import']) assert.equal((await on.http('POST', path, { cookie: owner, body: { project: 'projects/quarry-steps' } })).status, 404);
   for (const statement of ["SELECT update_project('quarry-steps', '{}', '{}')", "UPDATE installation.sites SET name = 'x'", 'SELECT * FROM installation.site_versions']) await assert.rejects(pool.query(statement), /permission denied/);

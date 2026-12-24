@@ -6,6 +6,7 @@ import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { ReadyField, RecordSchema } from '../../admin/src/contracts.ts';
 import { embedded } from './embedded.ts';
 import { Stop } from './installation.ts';
+import { marked } from './releases/design.ts';
 
 /** Something wrong in a project, and what to do about it. */
 export interface Problem { file: string; line?: number | undefined; column?: number | undefined; source?: string | undefined; says: string; fix: string }
@@ -312,7 +313,7 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     if (!made) return;
     if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
     if (/<(script|iframe|object|embed|base)[\s>]/i.test(made.html)) wrong(path, 'has a script, a frame or a <base>.', 'remove it. The preview drops these, so an editor would see another page than visitors.');
-    if (purpose === 'public' && made.html.includes('data-wb-')) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
+    if (purpose === 'public' && marked(made.html)) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
   };
   /** Every page of a site whose owner has added these. Gives each as visitors get it. */

@@ -373,9 +373,11 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 3. **Try.** `check` draws every page again, with the entries that are really here and the fields an owner added. The version that is here now is drawn as well, to say which pages differ.
 4. **Store.** With the code that step 2 gave, it builds the design for publishing, takes the turn for structure changes, holds the drafts, and looks and compares once more. If the code would now be another, it stops. Otherwise everything is stored in one transaction. Drawing pages comes before it, so nobody’s save waits for that. A save waits for the rest, and an update gives up after five seconds behind one.
 
-- **The code** is the start of a SHA-256 of both digests, the newest revision and every line it showed about names, fields and lists. So it stands for what was read, and a new entry changes it. It is no secret.
+- **The code** is the start of a SHA-256 of both digests, the newest revision and every line it showed. So it stands for what was read, and a new entry changes it. It is no secret. Under the lock everything but the pages is compared again, because drawing them would hold up every save.
+- **An ID keeps its meaning through every version,** also one that was only in `"ready"`. `planUpdate` compares with every version in `installation.site_versions`, because a release made with any of them can come back.
+- **What people wrote is printed without control characters,** and long titles are cut. It goes to the operator’s terminal.
 - **`installation.site_versions`** keeps every version that was here, and `GET /workbench/site/<digest>.js` answers for each. A page that is still open then never gets half of one and half of another. A trigger writes it, and refuses another site’s ID in `installation.sites`.
-- **A new picture or list entry** goes to the owners, and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one.
+- **A new picture or list entry** goes to the owners, and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one. If there were none, it goes to whoever can make entries, approve or publish.
 - **`installedPublishing`** asks for the digest with each request about publishing, and builds the design again when it is another. The Workbench asks every four seconds.
 - **Not kept:** a picture’s old label or file can’t be replaced under the same ID, and nothing here removes one.
 
