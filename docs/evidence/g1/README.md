@@ -19,9 +19,9 @@ The server’s checks are in `apps/server/test`, on a real PostgreSQL. The journ
 | Whoever only reads an artist can link it and not change it, three ways | ✓ | The same test |
 | After that access ends, open pages stop showing it | ◐ | `an artist someone can’t see leaves no trace…` for what the server gives. The Workbench’s reading again is checked in `choice-lists.test.ts` and `draft-session.test.ts`, not with an artist in a browser |
 | A reviewer who can’t read the artist can’t open, approve or publish the copy, nor bring back a release where only the name differs. Nobody approves a name they wrote | ✓ | `release-linked-access.test.ts` |
-| Lose the answer to an edit and to a structure change, then repeat | ✓ | `the same request gets the same answer…`. The journey loses the answer to making Artist |
+| Lose the answer to an edit and to a structure change, then repeat | ✓ | `the same request gets the same answer…` for the structure and a new entry. `authority.test.ts` for an edit, three ways. The journey loses the answer to making Artist |
 | Add a field, or take away the artist or the right to change the structure, while a save or a change waits | ✓ | `two changes at once, and a save or an end of access beside one…`, `choosing an artist and taking it away wait for each other` |
-| What was typed then is still there | ✓ | Journey, third test: a second person types in an open entry after a rename and a new field. `draft-merge.test.ts` and `draft-session.test.ts` for a save that comes back `stale` |
+| What was typed then is still there | ◐ | `draft-session.test.ts` for a save that comes back `stale`, and `draft-merge.test.ts` for a field added to an open draft. In the journey a second person types in an open entry after a rename and a new field. No one check has unsaved words, then a change to the structure, then the save |
 | An optional field added later: older entries read as empty, older edits are the same, and lost saves can be repeated | ✓ | `structure.test.ts`: `a field added later is empty in older entries…` |
 | It opens no exhibition to anyone, and access that ends on Friday still does | ✓ | `a new field starts closed, with the same ends, and nobody gains an entry` |
 | Someone who can’t see the Artist field learns nothing from the artist’s page | ✓ | End of `an artist someone can’t see leaves no trace…` |
@@ -44,7 +44,7 @@ The server’s checks are in `apps/server/test`, on a real PostgreSQL. The journ
 
 ## Review
 
-Two reviewers who hadn’t written it read `c4ba54b` separately, one the storage, permissions and server, the other the screens, releases and guides. They found no way to lose or leak content through a release. What they found was fixed before merging: access that could stay behind when it ended beside a new entry, a date that named a field out of sight, three mistakes in the browser checks, and in **Structure** two buttons with one name, a lost keyboard position, a page’s only place offered to the wrong field and a form too wide for a phone.
+Reviewers who hadn’t written it read it: two read `c4ba54b`, one the storage, permissions and server, the other the screens, releases and guides, and a third read what came after. They found no way to lose or leak content through a release. What they found was fixed before merging: access that could stay behind when it ended beside a new entry, a date that named a field out of sight, three mistakes in the browser checks, an artist’s **Used in** line that stayed when someone went to another entry, a stop to someone’s access that could deadlock with a new field, and in **Structure** two buttons with one name, a lost keyboard position, a confirmation half under **Menu** on a tablet, a page’s only place offered to the wrong field and a form too wide for a phone.
 
 ## Not covered
 

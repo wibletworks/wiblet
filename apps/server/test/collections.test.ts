@@ -221,12 +221,13 @@ test('a field the page design is ready for gets exactly that ID, once', async ()
 test('two changes at once, and a save or an end of access beside one, leave nothing half done', async () => {
   const id = await site('races');
   // One request sent twice, and two people with one name.
-  const [a, b, c] = await Promise.all([change(id, 'own', 'artist', ARTIST), change(id, 'own', 'artist', ARTIST), change(id, 'own', 'other', ARTIST)]);
+  await admin.query("INSERT INTO site_owners VALUES ('races', 'ann')");
+  const [a, b, c] = await Promise.all([change(id, 'own', 'artist', ARTIST), change(id, 'own', 'artist', ARTIST), change(id, 'ann', 'other', ARTIST)]);
   const won = [a, b, c].filter(r => r.status === 'saved');
   assert.ok(won.length && won.length < 3 && [a, b, c].every(r => r.status === 'saved' || r.issues?.label));
   assert.deepEqual(a, b);
   assert.equal(await one("SELECT count(*)::int FROM collections WHERE site = 'races'"), 2);
-  const both = await Promise.all(['One', 'Two'].map(label => change(id, 'own', label, { make: 'field', collection: 'exhibition', base: 1, label, type: 'text', shared: true })));
+  const both = await Promise.all(['One', 'Two'].map((label, n) => change(id, ['own', 'ann'][n]!, label, { make: 'field', collection: 'exhibition', base: 1, label, type: 'text', shared: true })));
   assert.deepEqual(both.map(r => r.status).sort(), ['saved', 'stale']);
 
   // A save under way ends first. One that waits for a new field finds its page is old.
@@ -270,7 +271,7 @@ test('two changes at once, and a save or an end of access beside one, leave noth
 
   // The right to change it ends while a change waits.
   const turn = await holding(t => t.query("DELETE FROM site_owners WHERE site = 'races'"));
-  const none = change(id, 'own', 'six', { ...four, base: 5, label: 'Six' });
+  const none = change(id, 'own', 'six', { ...four, base: 6, label: 'Six' });
   await waiting(); await turn.end();
   assert.deepEqual(await none, { status: 'denied' });
 });

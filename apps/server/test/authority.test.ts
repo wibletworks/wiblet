@@ -274,13 +274,15 @@ test('fields and artists that the owner made in the admin are decided the same t
     const answers = [await w.save('a', 1, 'credit', 42), await w.save('b', 1, by, oona), await w.save('c', 1, by, 'nobody'), await w.save('d', 1, 'credit', 'Photo: Ash'),
       await w.save('d', 1, 'credit', 'Photo: Ash'), await w.save('d', 1, 'credit', 'Other')];
     const { rows: [now] } = await admin.query('SELECT d.revision, d.body FROM site_drafts m, read_draft(m.draft) d WHERE m.name = $1', [w.draft]);
-    ends.push({ answers, body: now.body, renaming: (await w.save('e', 1, 'name', 'Mine', { to: iris })).status });
+    // The one they may only read can be chosen, and not renamed.
+    const picked = await (await arrive(route, `picks-${route}`, false, ['title', by], { [by]: [iris] })).save('f', 1, by, iris);
+    ends.push({ answers, picked, body: now.body, renaming: (await w.save('e', 1, 'name', 'Mine', { to: iris })).status });
     assert.ok(!/Oona|Iris/.test(JSON.stringify(answers)) && !JSON.stringify(answers).includes(oona), 'no answer names one');
     const { rows } = await admin.query('SELECT actor, operation FROM edits e JOIN site_drafts m USING (draft) WHERE m.name = $1 AND operation = $2', [w.draft, 'd']);
     assert.deepEqual(rows, [{ actor: w.id, operation: 'd' }], 'one edit, by whoever it was');
   }
   const refused = { status: 'invalid', issues: { [by]: 'This isn’t available to you. Choose another.' } }, saved = { status: 'saved', revision: 2 };
-  assert.deepEqual(ends[0], { answers: [{ status: 'invalid', issues: { credit: 'This has to be text.' } }, refused, refused, saved, saved, { status: 'mismatch' }],
+  assert.deepEqual(ends[0], { answers: [{ status: 'invalid', issues: { credit: 'This has to be text.' } }, refused, refused, saved, saved, { status: 'mismatch' }], picked: saved,
     body: { title: 'Tides', opens: null, closes: null, artist: null, cover: null, summary: 'Private words', credit: 'Photo: Ash', [by]: null }, renaming: 'denied' });
   assert.deepEqual([ends[1], ends[2]], [ends[0], ends[0]]);
 });
