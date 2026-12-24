@@ -62,7 +62,7 @@ test('an installation publishes nothing until its operator says who may, and the
   assert.deepEqual(await ask(owner, 'destinations'), []);
   assert.equal((await visit('/')).status, 503);
   await open('solo');
-  assert.deepEqual(await ask(owner, 'destinations'), [{ id: 'test', label: 'Test site', url: site.origin, may: ['prepare', 'approve', 'publish'] }]);
+  assert.deepEqual(await ask(owner, 'destinations'), [{ id: 'test', label: 'Test site', url: site.origin, may: ['prepare', 'approve', 'publish'], alone: true }]);
   assert.equal((await visit('/')).status, 200, 'the site’s own pages, with nothing in them yet');
   assert.doesNotMatch((await visit('/exhibitions')).text, /<li/);
 });
@@ -72,6 +72,8 @@ test('its owner publishes an exhibition, and visitors get the site’s own page 
   const body = fixtures['paper-weather'];
   first = await exhibition(owner, body);
   assert.equal((await visit(`/exhibitions/${first}`)).status, 404);
+  const seen = await ask(owner, 'compare', { recordId: first, destinationId: 'test' });
+  assert.equal(seen.alone, true); assert.ok(seen.differences.length > 5 && seen.differences.every((d: { mine?: true }) => d.mine), 'all of a new exhibition is its maker’s, the title it was made with too');
   const c = await prepare(owner, first, body);
   assert.deepEqual(c.pages.map(p => p.label).sort(), ['Exhibitions', 'Paper weather', 'Visit'], 'each record’s page goes by its title');
   assert.deepEqual(c.names, { artist: { 'iris-calloway': 'Iris Calloway' }, cover: { 'kite-field': 'Kite over a field' } });
@@ -94,7 +96,8 @@ test('its owner publishes an exhibition, and visitors get the site’s own page 
 test('with a second person nobody approves their own work, and only an exhibition with a title goes out', async () => {
   await open('team');
   const second = await exhibition(owner, fixtures['second-hand-light']);
-  const { serving } = await ask(owner, 'compare', { recordId: second, destinationId: 'test' });
+  const { serving, alone } = await ask(owner, 'compare', { recordId: second, destinationId: 'test' });
+  assert.deepEqual([alone, (await ask(owner, 'destinations'))[0].alone], [undefined, undefined], 'and nobody is told they may do it alone');
   const untitled = await ask(owner, 'freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', changes: [{ recordId: second, fieldId: 'opens', value: '2027-05-29' }] });
   assert.equal(untitled.status, 'changed'); assert.match(untitled.message, /Title/);
   const c = await prepare(owner, second, fixtures['second-hand-light']);

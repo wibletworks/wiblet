@@ -18,17 +18,18 @@ export function draftWarning(field: Field, body: Body, schema: RecordSchema): st
   return isDate(a) && isDate(b) && b < a ? `This is before ${schema.fields.find(f => f.id === field.notBefore)?.label ?? 'the start'}, ${formatDate(a)}.` : null;
 }
 
-/** What the person has done with a field: they are in it now, or haven’t been back since someone else’s words were put into their text. */
-export interface Visit { inside?: boolean; unread?: boolean }
+/** What the person has done with a field: they are in it now, or haven’t been back since someone else’s words were put into their text. `warn` is what the host knows of its value from the rest of the site. */
+export interface Visit { inside?: boolean; unread?: boolean; warn?: string | null }
 
 /** One sign a field, the worst first. Null when there is nothing to say. */
-export function fieldNote(field: Field, state: SessionState, schema: RecordSchema, list: ChoiceList | undefined, { inside, unread }: Visit = {}): FieldNote | null {
+export function fieldNote(field: Field, state: SessionState, schema: RecordSchema, list: ChoiceList | undefined, { inside, unread, warn }: Visit = {}): FieldNote | null {
   const id = field.id, access = accessOf(state, id), locked = access === 'read', issue = state.issues[id], conflict = state.conflicts[id];
   if (access === 'none') return { tone: 'help', text: 'You can’t see this field, or it has no value yet.' };
   if (issue) return { tone: 'stop', text: `Not saved. ${issue}` };
   if (locked && state.unsaved.includes(id)) return { tone: 'stop', text: 'You can’t change this now, so what you wrote here isn’t saved.' };
   if (conflict) return { tone: 'stop', text: `${conflict.undo ? `${conflict.by ?? 'Someone else'} changed this after you.` : `You and ${conflict.by ?? 'someone else'} both changed this.`} Choose which one stays.` };
   // Half a date is the person’s own to finish, so it says nothing while they are at it. It can also have come back from an earlier visit.
+  if (state.typed[id] !== undefined && !inside && field.type === 'menu') return { tone: 'stop', text: 'Not saved. One of its items isn’t finished, so the draft keeps the last menu that was right.' };
   if (state.typed[id] !== undefined && !inside) return { tone: 'stop', text: `Not saved. This was never finished${state.typed[id]!.trim() && `: “${state.typed[id]}”`}.` };
   // A save is out most of the time while someone types. That isn’t news until its answer fails to come.
   const unsure = state.phase === 'saving' && !asking(state) ? null : unsureOf(state, id);
@@ -36,7 +37,7 @@ export function fieldNote(field: Field, state: SessionState, schema: RecordSchem
   if (state.unsaved.includes(id) && (state.phase === 'held' || state.phase === 'rejected')) return { tone: 'caution', waits: true, text: 'Not saved yet.' };
   const about = list && choiceNote(list, namedBy(field, state.body[id]), locked);
   if (about) return { tone: list.phase === 'reading' || list.phase === 'unlisted' ? 'help' : 'caution', text: about.text, ...(list.phase === 'ready' && list.choices.length && !locked ? {} : { waits: true as const }) };
-  const warning = locked ? null : draftWarning(field, state.body, schema); // Only whoever can change it can put it right.
+  const warning = locked ? null : draftWarning(field, state.body, schema) ?? warn; // Only whoever can change it can put it right.
   if (warning) return { tone: 'caution', text: warning, ...(field.type === 'image' ? { alt: true as const } : {}) };
   const arrival = locked ? undefined : state.arrivals[id];
   const who = arrival?.by ?? 'Someone else', joined = `${who} also changed this. Both edits were put together here.`;

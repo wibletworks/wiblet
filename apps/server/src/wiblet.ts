@@ -1,24 +1,38 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
+import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool, forServing, identityPool } from './database.ts';
 import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
-import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
+import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
-import { DESTINATION, installedPublishing, openPublishing, type Folders } from './releases/installed.ts';
+import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
+import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
+import { a, lower } from '../../admin/connected/words.ts';
+import type { RecordSchema } from '../../admin/src/contracts.ts';
+import { addContent, describeContent, differs } from './content.ts';
+import { planned, updateSite } from './update.ts';
+import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
+/** `main` refuses one that can’t be a port. */
+const wrong: string[] = [];
+const port = (name: string, usual: number) => { const said = process.env[name]; if (!said) return usual; const n = /^\d{1,5}$/.test(said) ? Number(said) : NaN; if (!(n >= 1 && n <= 65535)) wrong.push(name); return n; };
+const PORT = port('PORT', PORTS.installation), PREVIEW_PORT = port('PREVIEW_PORT', 4321), SITE_PORT = port('SITE_PORT', 4322);
+/** Each stage is a site at a port of its own. */
+const STAGE_PORTS: { [stage in StageId]: number } = { dev: port('DEV_PORT', 4323), test: SITE_PORT, production: port('PRODUCTION_PORT', 4324) };
+/** Whole copies, for a limited time. Not `PREVIEW_PORT`, which is a developer’s preview of a project folder. */
+const COPIES_PORT = port('COPIES_PORT', PORTS.copies);
+const addressOf = (stage: StageId) => `http://127.0.0.1:${STAGE_PORTS[stage]}`;
 /** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
 const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
@@ -27,7 +41,10 @@ const listening = (port: number, inside: number) => CONTAINED ? { port: inside, 
 /** This checkout’s own, beside the example and never sharing its database. The browser check keeps another beside that. */
 const checkout = () => fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'setup-check' : 'installation'}/`, import.meta.url));
 /** In the container what is published has a volume of its own, so the test site never holds the private files. */
-const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs') });
+const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs'),
+  ...(process.env.WIBLET_STAGES ? { apart: Object.fromEntries((['dev', 'production'] as const).map(id => [id, join(process.env.WIBLET_STAGES!, id)])) } : {}) });
+/** In a container each stage is another one, which this finds by name. */
+const reach: Reach = { test: process.env.WIBLET_SITE_REACH, dev: process.env.WIBLET_DEV_REACH, production: process.env.WIBLET_PRODUCTION_REACH };
 
 async function here(): Promise<Here> {
   if (CONTAINED) {
@@ -51,13 +68,42 @@ async function ready(): Promise<Here> {
   return found;
 }
 
+/** What the site calls one of its entries, and several, inside a sentence. */
+const called = ({ label, plural = `${label}s` }: Pick<RecordSchema, 'label' | 'plural'>) => ({ one: lower(label), several: lower(plural), a: a(label) });
+const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
+/** For a command to copy. */
+const quoted = (at: string) => /^[\w@%+=:,./-]+$/.test(at) ? at : `'${at.replaceAll("'", `'\\''`)}'`;
 const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
+
+const kitIn = async (dir: string, state: Installation) => {
+  const accounts = identityPool(state.database);
+  try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
+};
+const listed = (all: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(all);
+const warn = ({ open, elsewhere }: Ajar) => (open.length ? `\n${listed(open)} still ${open.length === 1 ? 'shows its' : 'show their'} pages to anyone, because ${open.length === 1 ? 'it was' : 'they were'} started before this. Restart ${open.length === 1 ? 'it' : 'them'}. Nothing can be published there until then.` : '')
+  + (elsewhere.length ? `\nWhat answers at the address of ${listed(elsewhere)} was started for another one. Start ${elsewhere.length === 1 ? 'it' : 'them'} again with the same ports. Nothing can be published there until then.` : '');
+/** What `wiblet stage` can set, one at a time. */
+const SETTINGS: { [word: string]: { change: Partial<Terms>; says: string } } = {
+  open: { change: { access: 'open' }, says: 'is open to anyone on this computer' }, private: { change: { access: 'private' }, says: 'is private' },
+  'after-test': { change: { after: 'test' }, says: 'takes only pages that Test site serves at that moment and that were checked there' }, 'any-time': { change: { after: null }, says: 'takes a copy at any time, whatever Test site has' },
+  together: { change: { together: null }, says: 'can be approved in one act with the same pages for Test site' }, apart: { change: { together: false }, says: 'needs an approval of its own' },
+  search: { change: { search: true }, says: 'lets search engines list its pages' }, 'no-search': { change: { search: false }, says: 'asks search engines to stay away' },
+  'needs-nothing': { change: { needs: null }, says: 'waits for no report' },
+  'no-fronts': { change: { fronts: null }, says: 'is checked at its own address only' },
+};
+/** An address on this computer, without anything after it. */
+const frontAt = (address: string): string => {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (CONTAINED) throw new Stop('Wiblet in Docker can’t ask another address on this computer. Nothing was changed.');
+  if (url?.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || address.replace(/\/$/, '') !== url.origin) throw new Stop('Give an address on this computer, like http://127.0.0.1:4400. Nothing was changed.');
+  return url.origin;
+};
 
 /** Each takes the words after its name, exactly as many as `needs` allows. */
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') } });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -67,39 +113,96 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   claim: { needs: [0, 0], how: 'claim', async run() {
     const { state } = await ready();
-    const code = await newClaimCode(state.database);
-    console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`);
+    const code = await newClaimCode(state.database, `Installation ${nameOf(state)}`);
+    console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`
+      // The container can’t see what this computer’s port leads to, so a person has to compare.
+      + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
     const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);
+    const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
-      : `${p.name} is imported: ${p.schema.fields.length} fields, ${p.targets.filter(t => t.kind !== 'asset').length} records to choose from and ${p.targets.filter(t => t.kind === 'asset').length} pictures.`
-        + `\nThe owner can create its first exhibition at http://127.0.0.1:${PORT}/workbench/. Fixtures aren’t imported.`);
+      : `${p.name} is imported: ${counted(p.schema.fields.length, 'field')}, ${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}.`
+        + `\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
   } },
+  update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
+    const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project;
+    if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
+      : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);
+    if (said.status === 'moved') console.log('That code isn’t for what this would do now. The project or the site has changed since, or it was mistyped. Nothing was changed.\n');
+    console.log(`What this would do to ${name}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} update ${quoted(at!)} ${said.mark}`);
+    if (said.status === 'moved') process.exitCode = 1;
+  } },
+  'add-content': { needs: [1, 2], how: 'add-content <folder with content.json> [the code it gave you]', async run(at, agreed) {
+    const { state } = await ready(), said = await addContent(state.database, at!, agreed);
+    if (said.status === 'already') return console.log(`Everything in it is in ${said.site} already, from an earlier run.${said.other.length ? ` ${differs(said.other)}` : ''} Nothing was changed.`);
+    if (said.status === 'done') return console.log(`${said.counts.map(c => `${c.n} ${lower(c.n === 1 ? c.label : c.plural)}`).join(' and ')} ${said.counts.length === 1 && said.counts[0]!.n === 1 ? 'is' : 'are'} in ${said.site} now, as ${said.counts.length === 1 && said.counts[0]!.n === 1 ? 'a draft' : 'drafts'} by ${said.author}${said.pictures ? `, with ${said.pictures} new picture${said.pictures === 1 ? '' : 's'}` : ''}. Nothing is published.`);
+    if (said.status === 'moved') console.log('That code isn’t for what this would do now. The content or the site has changed since, or it was mistyped. Nothing was changed.\n');
+    console.log(`What this would bring into ${said.site}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} add-content ${quoted(at!)} ${said.mark}`);
+    if (said.status === 'moved') process.exitCode = 1;
+  } },
+  fields: { needs: [0, 0], how: 'fields', async run() { console.log(await describeContent((await ready()).state.database)); } },
   'add-colleague': { needs: [0, 0], how: 'add-colleague', async run() {
     const { dir, state } = await ready(), admin = adminPool(state.database);
-    let site: string | undefined;
-    try { site = (await admin.query('SELECT id FROM installation.sites')).rows[0]?.id; } finally { await admin.end(); }
+    let site: { id: string; schema: RecordSchema } | undefined;
+    try { site = (await admin.query('SELECT id, schema FROM installation.sites')).rows[0]; } finally { await admin.end(); }
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
-    const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
+    const n = await addColleague(state.database, state.secret, site.id, colleagueLogin(dir));
     const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
-    console.log(`Kit Example, an invented second person, can create exhibitions. ${now}.\n${signIn(dir)}`);
+    console.log(`Kit Example, an invented second person, can create ${called(site.schema).several}. ${now}.\n${signIn(dir)}`);
   } },
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    await openPublishing(state.database, folders(dir), url, mode, async () => {
-      const accounts = identityPool(state.database);
-      try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
-    });
+    const { a: any, several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
-      + (CONTAINED ? `It is at ${url}/, with no exhibition until one is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no exhibition until one is published.`));
+      + (CONTAINED ? `It is at ${url}/, with no ${several} until ${any} is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no ${several} until ${any} is published.`));
+  } },
+  stages: { needs: [0, 1], how: 'stages [solo or team]', async run(mode) {
+    if (mode !== undefined && mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
+    if (new Set([PORT, COPIES_PORT, ...Object.values(STAGE_PORTS)]).size < 5) throw new Stop('PORT, COPIES_PORT, DEV_PORT, SITE_PORT and PRODUCTION_PORT have to differ. Nothing was changed.');
+    const { dir, state } = await ready();
+    const { mode: now, added, moved, arranged, empty, ajar } = await openStages(state.database, folders(dir), { dev: addressOf('dev'), test: addressOf('test'), production: addressOf('production') }, mode, () => kitIn(dir, state), reach);
+    const where = arranged.length === Object.keys(STAGES).length ? 'all three' : listed(arranged);
+    console.log([
+      added.length ? `Added ${listed(added)}.` : 'All three stages are here already.',
+      ...(moved.length ? [`${listed(moved)} ${moved.length === 1 ? 'has' : 'have'} another address now. A copy made for the old one has to be made again.`] : []),
+      arranged.length ? now === 'solo' ? `The owner prepares, approves and publishes on ${where}.` : now === 'jobs' ? `On ${where}, everyone does what the job an owner gave them says, and nobody approves what they worked on.` : `The owner prepares, and Kit Example, an invented second person, approves and publishes on ${where}. ${signIn(dir)}` : 'Who may do what there stays as it was.',
+      ...(empty.length ? [`Nobody takes part in ${listed(empty)}. Run this again with solo or team, or use the allow command.`] : []),
+      ...(Object.keys(STAGES) as StageId[]).map(id => `  ${STAGES[id].label}: ${addressOf(id)}/`),
+      `A private one opens for whoever is signed in and takes part, at http://127.0.0.1:${PORT}/open/dev and http://127.0.0.1:${PORT}/open/test`,
+      CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
+    ].join('\n') + warn(ajar));
+  } },
+  stage: { needs: [2, 4], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}, front and an address, or needs with a check and its version>`, async run(id, setting, address, version) {
+    const known = Object.hasOwn(SETTINGS, setting!) && address === undefined ? SETTINGS[setting!]! : setting === 'needs' && address && version ? { change: { need: { [address]: version } }, says: `takes only a copy that version ${version} of the check ${address} has passed` } : undefined;
+    if (!known && (setting !== 'front' || !address || version)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}, front and an address, or needs with a check and its version. Nothing was changed.`);
+    const { change, says } = known ?? { change: { front: frontAt(address!) }, says: `is checked at ${address} too` };
+    const { dir, state } = await ready(), { label, changed, ajar } = await setStage(state.database, folders(dir), id!, change, reach);
+    console.log(changed ? `${label} ${says}. What was approved there and hasn’t gone out needs approval again.${warn(ajar)}` : `${label} ${says} already. Nothing was changed.${warn(ajar)}`);
+  } },
+  runner: { needs: [1, 2], how: 'runner <name of its check> [remove]', async run(name, remove) {
+    if (remove !== undefined && remove !== 'remove') throw new Stop('Say remove after the name, or nothing. Nothing was changed.');
+    const { state } = await ready(), token = await setRunner(state.database, name!, !!remove);
+    console.log(token ? `${token}\n\nThis is the token of ${name}. It isn’t shown again, so give it to that program now. It reads only copies that wait for its report. tools/phone-controls/README.md has an example.`
+      : `${name} is removed. Its token opens nothing any more. What it said stays on record and no longer counts, so a copy that needs it has to wait for a new one.`);
+  } },
+  allow: { needs: [3, 5], how: 'allow <email> <stage> <prepare, approve, publish or nothing>', async run(email, id, ...rights) {
+    if (rights.join() !== 'nothing' && !rights.every((r): r is Right => ['prepare', 'approve', 'publish'].includes(r))) throw new Stop('Say prepare, approve and publish, as many as you want, or nothing. Nothing was changed.');
+    const { dir, state } = await ready(), may = [...new Set(rights.filter((r): r is Right => r !== 'nothing'))], { name, label } = await allowOn(state.database, folders(dir), email!, id!, may);
+    console.log(may.length ? `${name} may ${listed(may)} on ${label}, and nothing else there.` : `${name} takes no part in ${label} any more.`);
   } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
-  site: { needs: [0, 0], how: 'site', async run() {
-    if (CONTAINED) throw new Stop(`It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
-    const { origin } = await serveSite(join(folders(checkout()).delivery, DESTINATION), SITE_PORT);
-    console.log(`Test site: ${origin}/\nIt keeps serving when Wiblet stops. Stop it with Ctrl+C.`);
+  site: { needs: [0, 1], how: 'site [stage, copies or all]', async run(which = DESTINATION) {
+    if (CONTAINED) throw new Stop(which === 'copies' ? 'Wiblet in Docker shows no whole copies yet. Look at one in the Workbench.' : `It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
+    if (which !== 'all' && which !== 'copies' && !isStage(which)) throw new Stop(`Say one of ${Object.keys(STAGES).join(', ')}, copies, or all.`);
+    const at = (id: string) => folderOf(folders(checkout()), id);
+    for (const id of which === 'copies' ? [] : which === 'all' ? Object.keys(STAGES) as StageId[] : [which as StageId]) {
+      const { origin } = await serveSite(at(id), STAGE_PORTS[id]);
+      console.log(`${STAGES[id].label}: ${origin}/`);
+    }
+    if (which === 'all' || which === 'copies') console.log(`Whole copies, opened from Wiblet: ${(await serveCopies(Object.fromEntries(Object.keys(STAGES).map(id => [id, at(id)])), COPIES_PORT)).origin}/`);
+    console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
     const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);
@@ -130,6 +233,7 @@ const [name = '', ...rest] = process.argv.slice(2);
 async function main() {
   const command = Object.hasOwn(commands, name) ? commands[name]! : undefined;
   if (!command || rest.length < command.needs[0] || rest.length > command.needs[1]) throw new Stop(`Use one of:\n${Object.values(commands).map(c => `  wiblet ${c.how}`).join('\n')}`);
+  if (wrong.length) throw new Stop(`${listed(wrong)} ${wrong.length === 1 ? 'isn’t a port' : 'aren’t ports'}. Use a number from 1 to 65535. Nothing was changed.`);
   await command.run(...rest);
 }
 main().catch(error => {

@@ -15,7 +15,7 @@ function wire(answers: { [route: string]: (call: Call) => unknown }) {
     calls.push(call);
     assert.equal(init.credentials, 'same-origin');
     const a = await (answers[`${call.method} ${path}`] ?? (() => 404))(call);
-    return typeof a === 'number' ? new Response('no', { status: a }) : Response.json(a);
+    return a instanceof Response ? a : typeof a === 'number' ? new Response('no', { status: a }) : Response.json(a);
   }) as typeof fetch;
   return { send, calls };
 }
@@ -400,4 +400,39 @@ test('a file goes as it is, any status comes back, and nothing is sent or shown 
   who = { ...jo, id: 'u-kit' };
   await assert.rejects(link.exchange('/api/pictures', { file })); assert.deepEqual([sent.length, ended], [3, ['changed']]);
   await assert.rejects(link.exchange('/api/pictures')); assert.equal(sent.length, 3);
+});
+
+test('the whole site is the server’s answer, or nothing new, and anything odd is no answer', async () => {
+  const site = { mark: 'm', entries: { visit: { collection: 'page', revision: 2, body: { page_title: 'Visit' } } }, names: { cover: { dune: 'A dune' } } };
+  const ask = (a: unknown, mark?: string) => linked({ [`GET /api/site${mark ? `?mark=${mark}` : ''}`]: () => a }).whole.site(mark);
+  assert.deepEqual(await ask({ ...site, more: 1 }), site);
+  assert.equal(await ask({ mark: 'm' }, 'm'), 'same');
+  assert.deepEqual(await ask({ ...site, mark: 'n' }, 'm'), { ...site, mark: 'n' });
+  assert.equal(await ask(404), null);
+  for (const odd of [503, {}, { mark: 'm' }, { ...site, entries: { '../x': site.entries.visit } }, { ...site, entries: { visit: { body: {} } } }, { ...site, names: { cover: { dune: 1 } } }]) await assert.rejects(ask(odd));
+});
+
+test('a picture is asked for once, and its bytes are in the answer', async () => {
+  const dune = { id: 'dune', label: 'A dune', src: 'data:image/svg+xml,x' }, w = linked({ 'GET /api/pictures/dune': () => dune, 'GET /api/pictures/far': () => ({ ...dune, id: 'far', src: 'https://away.example/x.png' }) });
+  assert.deepEqual(await w.whole.picture('dune'), { label: 'A dune', src: dune.src });
+  await w.whole.picture('dune');
+  assert.equal(w.calls.filter(c => c.path === '/api/pictures/dune').length, 1);
+  assert.equal(await w.whole.picture('gone'), null);
+  await assert.rejects(w.whole.picture('far'), 'an address would make this browser fetch from anywhere');
+});
+
+test('something new can begin with more than a title, and a refusal says what about', async () => {
+  const values = { page_path: '/shop', page_template: 'words' };
+  const w = linked({ 'POST /api/collections/page/entries': ({ body }) => body.values?.page_path === '/shop' ? { id: 'p-1', title: body.title } : Response.json({ error: 'address' }, { status: 422 }) });
+  assert.deepEqual(await w.whole.create('Shop', 'op', 'page', values), { status: 'created', entry: { id: 'p-1', title: 'Shop' } });
+  assert.deepEqual(w.calls.find(c => c.method === 'POST')?.body, { title: 'Shop', operationId: 'op', values });
+  assert.deepEqual(await w.whole.create('Shop', 'op-2', 'page', { page_path: '/visit' }), { status: 'refused', about: 'address' });
+  assert.deepEqual(await linked({ 'POST /api/exhibitions': () => Response.json({ error: 'title' }, { status: 422 }) }).whole.create('', 'op'), { status: 'refused' });
+});
+
+test('the structure says which collection holds the pages, and what a page can be', async () => {
+  const pages = { id: 'page', label: 'Page', plural: 'Pages', part: 'pages', templates: [{ id: 'words', label: 'Words', fields: ['lead'] }], mayAdd: true, fields: [{ id: 'page_template', label: 'Template', type: 'option', of: [{ value: 'words', label: 'Words' }] }] };
+  const ask = (c: object) => linked({ 'GET /api/schema': () => ({ mayChange: false, mark: 'm', collections: [c] }) }).whole.structure();
+  assert.deepEqual((await ask(pages))!.collections, [pages]);
+  for (const odd of [{ ...pages, templates: undefined }, { ...pages, part: 'footer' }, { ...pages, fields: [{ id: 'x', label: 'X', type: 'option' }] }]) await assert.rejects(ask(odd));
 });

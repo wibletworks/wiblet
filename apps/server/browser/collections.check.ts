@@ -13,6 +13,8 @@ import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
+import { moved } from '../../admin/browser/still.ts';
+import { saved } from './editor.ts';
 
 // The whole journey in Chromium, on an imported site that has no artists: its owner makes them while everything runs. The
 // real server, a new database and the test site as it is served. Nothing is a double but one lost answer.
@@ -48,13 +50,17 @@ const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'A
 const heading = (page: any, name: string, level = 1) => page.getByRole('heading', { name, level, exact: true }).waitFor();
 const press = (page: any, name: string) => page.getByRole('button', { name, exact: true }).click();
 const status = (page: any, words: string | RegExp) => page.getByRole('status').filter({ hasText: words }).first().waitFor();
-const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
 const visit = async (path: string) => (await fetch(new URL(path, site.origin))).text();
+/** To a place in the site’s own list. The settings have another list, with the way back. */
+const to = async (page: any, name: string) => { const back = nav(page, 'Back to the site'); if (await back.count()) await back.click(); await nav(page, name).click(); };
 const added = async (page: any, kind: string, first: string, title: string) => {
-  await nav(page, `All ${kind}s`).click(); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
+  await to(page, `${kind[0]!.toUpperCase()}${kind.slice(1)}s`); await press(page, `New ${kind}`); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
   return new URL(page.url()).hash.split('/').at(-1)!;
 };
-const pick = async (page: any, exhibition: string, label: string) => { await nav(page, exhibition).click(); await heading(page, exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
+/** Opens an entry through its list. */
+const open = async (page: any, list: string, title: string) => { await to(page, list); await page.locator('.wb-entries').getByRole('link', { name: title }).click(); await heading(page, title); };
+const structure = async (page: any) => { await to(page, 'Settings'); await nav(page, 'Collections and fields').click(); await heading(page, 'Collections and fields'); };
+const pick = async (page: any, exhibition: string, label: string) => { await open(page, 'Exhibitions', exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
 let slow = '', rain = '', iris = '';
 
 test('the owner makes Artist, links it, adds one and picks them in two exhibitions, with nothing restarted', async () => {
@@ -68,7 +74,13 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   }
   await addColleague(state.database, state.secret, 'quarry-steps', kit);
 
-  await nav(owner, 'Structure').click(); await heading(owner, 'Structure');
+  await structure(owner);
+  await press(owner, 'New collection');
+  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Make the collection'); await owner.locator('.wb-dialog .wb-said').getByText(/\w/).waitFor(); }), [], 'a refusal has its own room');
+  await owner.getByLabel('What its first field is called').fill('Full name'); await owner.getByLabel('Who can add and correct them').selectOption('owners');
+  await press(owner, 'Cancel'); await press(owner, 'New collection');
+  assert.deepEqual([await owner.getByLabel('What its first field is called').inputValue(), await owner.getByLabel('Who can add and correct them').inputValue()], ['Full name', 'owners'], 'closing the window keeps every choice');
+  await owner.getByLabel('What its first field is called').fill('Name'); await owner.getByLabel('Who can add and correct them').selectOption('creators');
   await owner.getByLabel('What one is called').fill('Artist');
   assert.equal(await owner.getByLabel('What several are called').inputValue(), 'Artists');
   // The answer is lost on its way. Trying again can't make a second one.
@@ -78,12 +90,17 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
     lose--; assert.equal((await route.fetch()).status(), 200); await route.abort('connectionreset');
   });
   await press(owner, 'Make the collection');
-  await owner.getByRole('alert').filter({ hasText: 'may or may not have been done' }).getByRole('button', { name: 'Try again' }).click();
-  await status(owner, 'Artists is on the left now'); await owner.unroute('**/api/schema');
+  // Closing the window doesn’t hide that nobody knows.
+  await owner.getByRole('dialog').getByRole('alert').getByText('may or may not have been done').waitFor(); await press(owner, 'Cancel');
+  await owner.locator('.wb-notice').filter({ hasText: '“New collection” may or may not have been done' }).getByRole('button', { name: 'Open it again' }).click();
+  await press(owner, 'Cancel'); assert.equal(await owner.evaluate('document.activeElement.textContent'), 'New collection', 'the keyboard has somewhere to be');
+  await owner.getByRole('button', { name: 'Open it again' }).click();
+  await owner.getByRole('dialog').getByRole('alert').filter({ hasText: 'may or may not have been done' }).getByRole('button', { name: 'Try again' }).click();
+  await status(owner, 'Artists is under Content now, back at the site.'); await owner.unroute('**/api/schema');
   assert.equal(await owner.getByRole('main').getByRole('heading', { name: 'Artists', level: 2, exact: true }).count(), 1);
 
-  await owner.getByText('Add a field to exhibitions', { exact: true }).click();
-  const form = owner.getByRole('region', { name: 'Exhibitions' });
+  await press(owner, 'Add a field to exhibitions');
+  const form = owner.getByRole('dialog', { name: 'Add a field to exhibitions' });
   // The page's one place for an artist isn't given to just any link.
   const place = form.getByLabel('Where the page shows it'), shows = () => place.evaluate((s: any) => s.selectedOptions[0].text);
   await form.getByLabel('Name of the field').fill('Venue'); await form.getByLabel('What it holds').selectOption({ label: 'A link to artists' }); assert.equal(await shows(), 'Nowhere yet');
@@ -95,58 +112,64 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await owner.getByText('Nothing you can see uses this yet.').waitFor();
   assert.equal(await owner.locator('iframe').count(), 0, 'an artist has no page of its own');
   for (const exhibition of ['Slow granite', 'A ladder for rain']) { await pick(owner, exhibition, 'Iris Calloway'); await owner.frameLocator('iframe').getByText('Iris Calloway', { exact: true }).waitFor(); }
-  await nav(owner, 'Iris Calloway').click();
+  await open(owner, 'Artists', 'Iris Calloway');
   const used = owner.getByRole('region', { name: 'Where this artist is used' });
   await used.getByRole('link', { name: 'Slow granite' }).waitFor(); await used.getByRole('link', { name: 'A ladder for rain' }).waitFor(); await shot(owner, 'artist');
+  // More than fit on its line wait behind a button. The titles are invented here, and two are alike.
+  await owner.route('**/uses', async (route: any) => { const said = await (await route.fetch()).json(); await route.fulfill({ json: { ...said, uses: ['Slow granite', 'A ladder for rain', 'Salt paper', 'Twins', 'Twins'].map((title, n) => ({ ...said.uses[0], id: `use-${n}`, title })) } }); });
+  await used.getByRole('button', { name: '2 more' }).click(); assert.equal(await used.getByRole('group').getByRole('button', { name: 'Twins' }).count(), 2);
+  await owner.keyboard.press('Escape'); await owner.unroute('**/uses'); await used.getByRole('button', { name: '2 more' }).waitFor({ state: 'detached' });
   await used.getByRole('link', { name: 'Slow granite' }).click(); await heading(owner, 'Slow granite'); assert.equal(await owner.locator('.wb-uses').count(), 0, 'that was about the artist');
   await added(owner, 'artist', 'Name', 'Oona Blyth'); await owner.getByText('Nothing you can see uses this yet.').waitFor();
-  await nav(owner, 'Iris Calloway').click(); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
+  await open(owner, 'Artists', 'Iris Calloway'); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
   assert.deepEqual(problems, []);
 });
 
 test('both pages go out with the artist, a corrected name waits for its own release, and an earlier one brings the old name back', async () => {
   const send = async (exhibition: string, ticks: 'all' | string[]) => {
-    await nav(owner, exhibition).click(); await owner.getByRole('link', { name: 'Review changes' }).click(); await heading(owner, 'Review changes');
+    await open(owner, 'Exhibitions', exhibition); await owner.getByRole('link', { name: 'Review and publish' }).click(); await heading(owner, 'Review changes');
     const boxes = owner.getByRole('checkbox'); await boxes.first().waitFor();
     for (const box of await boxes.all()) { const name = await box.evaluate((b: any) => b.closest('label')?.innerText ?? b.getAttribute('aria-label') ?? ''); if (ticks === 'all' ? true : ticks.some(t => name.includes(t))) await box.check(); }
-    await owner.getByRole('button', { name: /^Send \d+ changes? for approval$/ }).click();
-    await publish();
+    await owner.getByRole('button', { name: /^Publish \d+ changes? to Test site$/ }).click(); await published();
   };
-  const publish = async () => { await press(owner, 'Approve this copy for Test site'); await press(owner, 'Publish to Test site'); await owner.getByText('Published and checked').first().waitFor({ timeout: 20_000 }); };
+  const publish = async () => { await press(owner, 'Approve this copy for Test site'); await press(owner, 'Publish to Test site'); await published(); };
+  const published = () => owner.getByText('Published and checked').first().waitFor({ timeout: 20_000 });
   await send('Slow granite', 'all');
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);
 
-  await nav(owner, 'Iris Calloway').click(); await owner.getByRole('textbox', { name: 'Name', exact: true }).fill('Iris Galloway'); await saved(owner);
+  await open(owner, 'Artists', 'Iris Calloway'); await owner.getByRole('textbox', { name: 'Name', exact: true }).fill('Iris Galloway'); await saved(owner);
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/, 'visitors keep the name that was approved');
   await send('A ladder for rain', 'all');
   for (const path of ['/', `/exhibitions/${slow}`, `/exhibitions/${rain}`]) assert.match(await visit(path), /Iris Galloway/, path);
 
-  await nav(owner, 'Releases of Test site').click(); await press(owner, 'Bring back t-1'); await press(owner, 'Make a fixed copy for approval'); await publish();
+  await to(owner, 'Releases'); await press(owner, 'Bring back t-1'); await press(owner, 'Make a fixed copy for approval'); await publish();
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);
-  await nav(owner, 'Iris Galloway').click(); await heading(owner, 'Iris Galloway'); // The draft keeps the correction.
+  await open(owner, 'Artists', 'Iris Galloway'); // The draft keeps the correction.
   assert.deepEqual(problems, []);
 });
 
 test('a second person has the same collections, sees a rename and a new field while they work, and can’t change either', async () => {
   const page = await enter(kit, 390);
-  await page.getByRole('button', { name: 'Menu' }).click(); await page.getByRole('link', { name: 'All artists' }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Structure' }).count(), 0);
-  await page.getByRole('link', { name: 'Iris Galloway', exact: true }).click(); await heading(page, 'Iris Galloway');
+  await page.getByRole('button', { name: 'Menu' }).click(); await nav(page, 'Artists').waitFor();
+  await nav(page, 'Settings').click(); await heading(page, 'Your account'); await page.getByRole('button', { name: 'Menu' }).click(); assert.equal(await nav(page, 'Collections and fields').count(), 0, 'only an owner has that');
+  await nav(page, 'Back to the site').click(); await page.getByRole('button', { name: 'Menu' }).click(); await open(page, 'Artists', 'Iris Galloway');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone');
-  const [words, button] = await Promise.all([page.locator('.wb-uses p'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
+  const [words, button] = await Promise.all([page.locator('.wb-uses>div'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
   assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');
 
-  await nav(owner, 'Structure').click(); await press(owner, 'Rename the field Artist of exhibitions');
+  await structure(owner); await press(owner, 'Rename the field Artist of exhibitions');
   await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
-  await owner.getByText('Add a field to artists', { exact: true }).click();
-  const form = owner.getByRole('region', { name: 'Artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');
-  // On a tablet the confirmation stays in sight while the list scrolls, below Menu and not over the middle of the list.
-  await owner.setViewportSize({ width: 760, height: 900 }); await owner.locator('.wb-list').evaluate((l: any) => { l.scrollTop = 300; });
-  const [line, menu] = await Promise.all([owner.getByRole('status').filter({ hasText: 'Born in is now' }), owner.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
-  assert.ok(line.y >= menu.y + menu.height && line.y < 90, `at ${line.y}, under a button that ends at ${menu.y + menu.height}`);
+  await press(owner, 'Add a field to artists');
+  const form = owner.getByRole('dialog', { name: 'Add a field to artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');
+  // On a tablet the confirmation stays in sight at the foot of the sheet while the list scrolls, until it is closed.
+  await owner.setViewportSize({ width: 760, height: 900 }); await owner.locator('.wb-body').evaluate((l: any) => { l.scrollTop = 300; });
+  const [line, sheet] = await Promise.all([owner.getByRole('status').filter({ hasText: 'Born in is now' }), owner.getByRole('main')].map(at => at.boundingBox()));
+  assert.ok(line.y > sheet.y + sheet.height - 90 && line.y + line.height <= sheet.y + sheet.height, `at ${line.y}, in a sheet that ends at ${sheet.y + sheet.height}`);
+  await press(owner, 'Close'); await owner.getByRole('status').filter({ hasText: 'Born in is now' }).waitFor({ state: 'detached' });
   await page.getByRole('textbox', { name: 'Born in', exact: true }).fill('Hull'); await saved(page);
-  await owner.setViewportSize({ width: 390, height: 900 }); await owner.getByText('Add a field to exhibitions', { exact: true }).click();
-  assert.ok(await owner.evaluate('(l => l.scrollWidth <= l.clientWidth)(document.querySelector(".wb-list"))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
+  for (const width of [390, 320]) { await owner.setViewportSize({ width, height: 900 }); assert.ok(await owner.getByRole('heading', { name: 'Collections and fields', level: 1 }).evaluate((h: any) => h.scrollWidth <= h.clientWidth), `the whole title at ${width}`); }
+  await owner.setViewportSize({ width: 390, height: 900 }); await press(owner, 'Add a field to exhibitions');
+  assert.ok(await owner.evaluate('[".wb-body", ".wb-dialog"].every(s => (l => l.scrollWidth <= l.clientWidth)(document.querySelector(s)))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
   assert.deepEqual(problems, []);
 });
 

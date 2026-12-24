@@ -1,24 +1,52 @@
-# Test site
+# A stage’s site
 
-What visitors get. A small server for the one local destination in [G1B](../../docs/roadmap.md). It reads the [delivery folder](../../internal/publishing/README.md#the-delivery-folder) and nothing else, so it keeps answering when the Workbench and its database have stopped.
+What visitors get. A small server for one [stage](../../docs/architecture/08a-stages.md) on this computer: the test site of [G1B](../../docs/roadmap.md), or one of the three in G2. It reads the [delivery folder](../../internal/publishing/README.md#the-delivery-folder) and nothing else, so it keeps answering when the Workbench and its database have stopped.
 
 ```sh
 node apps/site/src/serve.ts                      # http://127.0.0.1:4321/, from .wiblet-local/delivery/test
 SITE_PORT=4400 node apps/site/src/serve.ts /path/to/delivery
-pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation
+pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation. `site all` serves its three stages and whole copies
+pnpm wiblet site copies                          # http://127.0.0.1:4328/, whole copies alone
 node --test apps/site/test/*.test.ts   # `pnpm test` runs it too
 ```
 
 Run it in its own terminal. It needs no login, password or database, and stops with Ctrl+C.
 
-- **Every request asks again what is live,** and gets all of its answer from that one release. Pages are never cached. Pictures are named by their contents, so browsers may keep them.
+- **Every request asks again what is live,** and gets all of its answer from that one release. `x-wiblet-release` on a page says which.
 - **Only what the live release lists has an address.** Anything else gets that release’s own **Page not found**. Copies waiting for approval are never in the folder.
 - **The bytes are checked on each request.** If a file was changed, the answer is `500`, not an older page.
-- **It is a test site:** every answer asks search engines to stay away. It listens on this computer only and refuses any other name. In [the root `compose.yaml`](../../compose.yaml) it has a container of its own, where `WIBLET_SITE_LISTEN` opens it to the published port.
+- **It listens on this computer only** and refuses any other name. In [the root `compose.yaml`](../../compose.yaml) it has a container of its own, where `WIBLET_SITE_LISTEN` opens it to the published port.
+
+## A copy, for a limited time
+
+`serveCopies` shows [whole copies](../../internal/publishing/README.md#a-copy-for-a-limited-time) from the folders of all stages, at one address used for nothing else. Every answer is `private, no-store` and asks search engines to stay away. Its log says that a page couldn’t be shown, never which one or of what.
 
 | You see | It means |
 | --- | --- |
+| **This copy isn’t open, or not any more. Open it from Wiblet.** (`401`) | It ended, your 15 minutes are over, the link was used, or there never was one. It doesn’t say which. Open it from Wiblet again |
+| **Show another copy?** | This browser has another copy open. Choose within a minute, or open the copy from Wiblet again |
+
+## Who may look
+
+The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-may-look), and each request reads it again. Without that file it is a test site from before stages: open, never cached and never listed.
+
+| | Private | Open |
+| --- | --- | --- |
+| Without a visit | `401` and the same words for every address, picture and wrong address | – |
+| Pages | `private, no-store` | A browser may keep one but asks each time, and gets `304` if it still counts. The mark names the stage, so two stages with the same bytes don’t mix |
+| Pictures | `private, no-store` | Named by their contents, so kept for good |
+| Search engines | Always asked to stay away | The same, unless the stage says they may list it |
+
+- **A link from Wiblet lets someone in once, within a minute.** `/-/enter` swaps it for a cookie that lasts 15 minutes at most and only for that release. No database or management is asked, so it works while they are down.
+- **If the file is damaged or lost, every address gives `500`,** also on an open stage. `has-stage` beside it says that there was one. [The server puts it right](../../internal/publishing/README.md#several-stages) when it starts, or at the next `wiblet stage` for that stage.
+- **What follows a `?` is left out of its log,** because it can be such a link.
+
+| You see | It means |
+| --- | --- |
+| **This site is private. Open it from Wiblet.** (`401`) | You haven’t been let in, or something newer went live, 15 minutes passed or someone’s rights changed. [Open it again](../../docs/setup.md#three-stages) |
 | **Nothing has been published here yet** (`503`) | There is no release in that folder. Check that both programs use the same one |
 | **This page can’t be shown just now** (`500`) | The folder can’t be read or a file is damaged. The terminal names it |
 
-One test follows every import from `serve.ts` and fails if it reaches a package, a database or the rest of Wiblet. Keep it that way. This is not production hosting: there is no HTTPS, caching, compression or load test.
+`showPages` holds what any program here does with a request: one address, only reading, no older page after an error. `serveSite` adds what one stage answers, and [`copies.ts`](src/copies.ts) what someone gets of a copy that isn’t published.
+
+One test follows every import from both and fails if it reaches a package, a database or the rest of Wiblet. Keep it that way. This is not production hosting: there is no HTTPS, caching, compression or load test.

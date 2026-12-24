@@ -56,3 +56,29 @@ test('a renamed field goes by its new name, in a copy made before too', async ()
   assert.equal(now.digest, c.digest);
   assert.equal(now.fields!.find(f => f.id === 'credit')!.label, 'Picture credit');
 });
+
+test('a field the project no longer has stays in releases, so a copy or a release from before still works', async () => {
+  const waiting = await w.made(await w.freeze([w.change('slow-granite', 'title', 'Slowest granite')]));
+  const { schema, links } = w.project, given = { ...schema, fields: schema.fields.filter(f => f.id !== 'closes').map(f => f.id === 'title' ? f : f.type === 'long-text' ? { ...f, type: 'text' } : f) };
+  await w.edit('ana', 'slow-granite', { closes: '2027-07-01' });
+  await w.one('SELECT update_project($1, $2::jsonb, $3::jsonb)', w.SITE, JSON.stringify(given), JSON.stringify(Object.fromEntries(links.map(l => [l.field, l.kind]))));
+
+  const seen = await w.compare();
+  assert.ok(!seen.differences.some(d => d.fieldId === 'closes'), 'nobody sees it in the form, so it isn’t offered');
+  // Taken from the draft or made up, it is refused like one that isn’t there. Otherwise nobody would count who wrote it.
+  for (const value of ['2027-07-01', '2027-07-02']) assert.deepEqual(await w.freeze([w.change('slow-granite', 'closes', value)]), { status: 'denied' });
+  assert.deepEqual((await w.copy(waiting.id)).blockers, []);
+  await w.publish(waiting);
+  const page = (await w.visit('/exhibitions/slow-granite')).text;
+  assert.match(page, /<h1>Slowest granite<\/h1>/); assert.match(page, /Until 12 June 2027/);
+  const served = (await w.as('jo').served('slow-granite'))[0]!.body, draft = await w.editor('jo').read('slow-granite');
+  assert.deepEqual(Object.keys(served).sort(), draft.status === 'ok' && Object.keys(draft.draft.body).filter(f => f !== 'closes').sort(), 'the editor can’t show or send it, so it isn’t counted as different');
+
+  const first = await w.one('SELECT release FROM releases.activations WHERE site = $1 AND generation = 1', w.SITE) as string;
+  assert.match((await w.publish(await w.made(await w.restore(first)))).pages.map(p => p.path).join(), /slow-granite/);
+  assert.match((await w.visit('/exhibitions/slow-granite')).text, /<h1>Slow granite<\/h1>/);
+  // A record made since has nothing for that field, and the design still gets it, empty.
+  await w.exhibition('new-steps', { title: 'New steps' });
+  await w.publish(await w.made(await w.freeze([w.change('new-steps', 'title', 'New steps')])));
+  assert.deepEqual(await w.one("SELECT c.body::json -> 'records' -> 'new-steps' FROM releases.contents c JOIN releases.candidates k ON k.content = c.hash ORDER BY k.n DESC LIMIT 1"), { title: 'New steps', opens: null, closes: null, cover: null, summary: null });
+});

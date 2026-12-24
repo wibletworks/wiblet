@@ -20,6 +20,8 @@ export function showValue(field: Field, value: Json | undefined): string {
     const framed = crop ? `, framed ${crop.x}% across and ${crop.y}% down at ${crop.zoom}% zoom` : v.crop === undefined ? '' : ', framed in a way we can’t show';
     return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}${framed}`;
   }
+  if (field.type === 'option') return field.of.find(o => o.value === value)?.label ?? 'A choice we can’t show';
+  if (field.type === 'menu') return Array.isArray(value) && value.length ? value.map(i => String(Object(i).label)).join(', ') : 'Empty';
   return String(value);
 }
 

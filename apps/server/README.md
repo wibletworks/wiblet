@@ -9,10 +9,10 @@ You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image nam
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm local:fixture   # once: an invented person and one empty exhibition
-pnpm local           # then open http://127.0.0.1:4320/workbench/
+pnpm local           # then open http://127.0.0.1:4340/workbench/
 ```
 
-The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
+The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. It has a port of its own, so it can run beside [an installation](../../docs/setup.md), which has 4320. Until 24 December 2026 both had 4320. On a Mac with OrbStack, a container started second said it was healthy while the browser still reached the example. Set `PORT` to use another port.
 
 `pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. In a collection that the owner made, Kit gets what its two choices give someone who isn’t an owner. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
 
@@ -40,7 +40,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
+| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong or that password was changed or taken away in the same moment, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
 | `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
 | `POST /api/auth/sign-out` | `200` once the session is gone |
 | `GET /api/exhibitions` | `{entries: [{id, title}]}`, the ones this person may open |
@@ -49,13 +49,19 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
+| `POST /api/collections/<collection>/entries` with `values` | The same, with [the first values of other fields](#a-new-page) beside the title |
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
+| `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
+| `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
+| `POST /api/runner/<name>` | [What a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own) about copies that wait for its check, with a token of its own. `401` without one |
+| `GET /open/copy/<id>` | `303` to [a whole copy](../../internal/publishing/README.md#a-copy-for-a-limited-time) for an hour, by a link that works once. Otherwise as `/open/<stage>` |
+| `GET /open/<stage>` | `303` to [a stage](../../docs/setup.md#three-stages), for whoever is signed in, takes part and can see all of it. A private one gets [a link that works once](../../internal/publishing/README.md#who-may-look). `303` to the Workbench when signed out, and `404` otherwise. A link on another site gets `403` |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -99,6 +105,31 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 
 `src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
 
+### The whole site at once
+
+```json
+{ "mark": "3451b5f8…",
+  "entries": { "about": { "collection": "site_pages", "revision": 4, "body": { "page_title": "About", "page_path": "/about", "…": null } } },
+  "names": { "cover": { "lamp": "Lamp" } } }
+```
+
+- **`entries`** has the newest draft of every entry this person can open, of every collection. A field they can’t see is left out, as in a draft of its own, and so is one that the project no longer has.
+- **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
+- **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
+- **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
+
+`src/site.ts` has it. The database decides about each entry and field, in the function that every other read asks.
+
+### A new page
+
+[A site’s own pages](../../docs/architecture/01b-site-parts.md) are the collection `site_pages`. One is made with its template and address at once:
+
+```json
+{ "title": "Find us", "operationId": "0d7e…", "values": { "page_template": "words", "page_path": "/find-us" } }
+```
+
+`values` can have any other field of the collection, for an entry of any kind. With the title they are its first edit. **If one of them isn’t accepted, nothing is made:** `422` with `address` when another page has that address, and with `values` for anything else. Repeating the request gives its first answer, also after the page has moved. With another value it is `409` `mismatch`.
+
 #### Creating one, once
 
 ```json
@@ -116,13 +147,15 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 
 ### Choosing a cover and an artist
 
-`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now. `/choices/artist` is the same without `src`:
+`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now, and `/choices/artist` does the same:
 
 ```json
-{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] }
+{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg" } ] }
 ```
 
-- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
+`GET /api/pictures/tide-lines` gives one picture, `{ "id", "label", "src" }`, with `src` as a `data:` URL. It is `404` for one they may not use and for none. The bytes of an ID never change, so ask once.
+
+- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. A picture’s bytes aren’t in the list, because a site can have hundreds.
 - **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture. It has its own framing too, if you add `"crop": { "x": 30, "y": 0, "zoom": 150 }`. All three are whole numbers: `x` and `y` from 0 to 100, `zoom` from 100 to 400. Without `crop`, the page shows the whole picture its own way.
 - **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
 - **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src` or a crop with no `zoom`, is `invalid` without `issues`.
@@ -141,15 +174,41 @@ Draft and choice results are always `200`, including `denied`. See [what each me
 
 An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
 
+### Pictures
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/pictures` | `{mayAdd, pictures}`, every picture this person may use, without the files |
+| `GET /api/pictures/<id>` | `{id, label, src}`, with `src` a `data:` URL. `404` for one they may not use, hidden or absent |
+| `POST /api/pictures?name=<name>&operationId=<id>` with the file as the body | `201` and `{id, label}`, also when repeated. `403` `denied`, `409` `mismatch`, or `413` or `422` with a reason |
+| `POST /api/pictures/<id>` with `{base, label, credit, alt}` | `{status: "saved", revision}`, `stale`, `denied`, or `invalid` with `issues`. Always `200`, like a save |
+
+```json
+{ "mayAdd": true, "pictures": [ { "id": "7c0e…", "label": "Harbour", "revision": 1, "credit": "Iris Calloway", "alt": "Two boats at low tide.",
+  "type": "image/webp", "width": 2400, "height": 1600, "bytes": 412380, "at": "2026-12-24T10:15:00Z", "by": "Jo Example",
+  "uses": [ { "id": "tides", "collection": "exhibition", "field": "cover", "title": "Low water" } ] } ] }
+```
+
+- **[Storage decides](../../internal/persistence/README.md#adding-pictures-and-correcting-their-words)** who may add, who gets a new picture and what each person sees. Owners and people who may create can add and correct. An agent can do neither, and no address here takes its token.
+- **`uses` is where drafts use it now,** as far as this person can read. Nothing says that there are others. An empty `title` is one that isn’t set or that they may not see.
+- **`width`, `height`, `bytes`, `at` and `by` are left out** for a picture that came with the site’s project or from a file.
+- **The file is checked by its own bytes,** never by its name or `Content-Type`. It has to be a whole PNG, JPEG or WebP of at most 1,000,000 bytes and 50 million pixels. A refusal has `error` and, for a person, `message`: `kind`, `svg`, `damaged`, `pixels`, `too-large` or `name`. `operation` has no words, because no person can cause it.
+- **An SVG is refused** because it can hold a program. A site’s project can still bring one, because its operator trusts that code already. That is also why one picture comes as JSON: an SVG opened as a page here could run its program as whoever is signed in.
+- **`operationId`** is the sender’s own ID for this one picture, as [for an exhibition](#creating-one-once). The same person, ID, name and file get the same picture. After no answer or a `503`, repeat the request exactly.
+- **The file is kept as it came.** The Workbench makes a new, smaller file first, and that leaves out the camera’s details, such as the place. Another program has to take those out itself, because a published picture has the same bytes.
+- **`base`** is the `revision` that the words were read at. `stale` means someone corrected them since, and nothing changed. A corrected name shows in every list. A copy or release that has the picture keeps the old one.
+
+`src/pictures.ts` has all of this but one picture’s bytes, which `picture` in the [gateway](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor) gives. `test/pictures.test.ts` tries it over HTTP.
+
 ### Claiming an installation and seeing what is in it
 
 Only an installation answers these. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
+| `GET /api/setup` | `{claimed: true, installation}`, or `{claimed: false, command, installation}` with what the operator types to get a code. `installation` is the first eight characters of its ID, for [telling two apart](../../docs/setup.md#if-another-page-answers). Nothing is allowed because of it. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
+| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, `tool` is what the operator types before a command, and `contained` is there, and `true`, when it runs in Docker. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but an owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.
 
@@ -162,15 +221,80 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 `serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
 
+### Who has access
+
+Only an installation answers these. An owner uses them under [**People**](../../docs/user-guide.md#people) and [**Settings**](../../docs/user-guide.md#settings) in the Workbench. The local example has no such address.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/people` | `{status: "ok", people, invitations}` for an owner, otherwise `{status: "denied"}` |
+| `GET /api/people/events` | `{status: "ok", more, events}`, what was done about people, newest first, in fifties. `?before=<the last id>` gives those before it. `denied` for anyone else |
+| `GET /api/settings` | `{status: "ok", destinations}` for an owner, otherwise `{status: "denied"}`. A private stage is there only for an owner with a part in it. Each destination has `id`, `label`, `url`, `private`, the `version` of its rules, `independent`, and `others`, the names of those who may approve beside the asker |
+| `POST /api/people` with `{operationId, change}` | One change. Always `200`, as for a save |
+| `POST /api/join/read` with `{code}` | What a link is for: `{kind, name, email, jobs, by, site, endsAt}`. `kind` is `invitation`, or `link` for a new way in. `403` `code` for any that doesn’t work. No session needed |
+| `POST /api/join` with `{code, password}` | `201` with `{status: "joined"}`. Then sign in as usual. `403` `code`, or `422` `password`, which doesn’t spend it |
+
+```json
+{ "operationId": "…", "change": { "do": "invite", "name": "Bo Example", "email": "bo@example.test", "jobs": ["editor", "reviewer"] } }
+{ "status": "saved", "link": { "code": "…", "endsAt": "2026-12-31T10:15:00Z" } }
+```
+
+| `do` | With | Does |
+| --- | --- | --- |
+| `invite` | `name`, `email`, `jobs` | Makes a link that works once, for 7 days |
+| `take-back` | `invitation`, its ID | Ends an open one |
+| `change` | `person`, `jobs`, and `was`, the jobs the asker saw | Gives exactly what [those jobs open](../../internal/persistence/README.md#giving-people-a-job), and at each destination what they may do there |
+| `remove` | `person` | Ends all of it, with their sessions, their password, the agents they let in, the invitations they made and any that waits for their address |
+| `link` | `person` | Makes a new way in, for someone who lost their password. An earlier one stops |
+| `approval` | `destination`, `version`, the rules the asker saw, and `independent` | Says whether [nobody may approve what they worked on](../../internal/publishing/README.md#who-may-do-what). Approvals that wait end. `true` is `invalid` while nobody else may approve. `false` lets every owner approve and publish |
+
+| `status` | Means |
+| --- | --- |
+| `saved` | Done, or done already by this same request |
+| `repeated` | This request made a link already. It can’t be shown again, so take it back and make another |
+| `stale` | It isn’t as the asker saw it. Read again |
+| `denied` | They aren’t an owner. With `why`: `self` for one’s own access, `first` for whoever claimed the installation. Neither can be changed here |
+| `invalid`, sometimes with `issues` | Correct the part named there |
+| `mismatch` | The operation ID was used for something else |
+
+- **`people` has everyone who can do anything on the site,** with `jobs`, `lastSignIn`, `agents` and `acts`, what they may do about releases. Someone who got their access from [a command](#run-it), or before this existed, has no `jobs`. `has` then counts what they can open. They get nothing new by themselves until an owner gives them a job.
+- **A link is `<address>/workbench/#/join/<code>`,** which the Workbench makes. What follows `#` is never sent to a server. The code has 256 random bits, is in that one answer and in the body of the two `join` requests, and is stored as its SHA-256.
+- **A link stops** when it is used, taken back or 7 days old, and when whoever made it no longer owns the site. Two people who use one at once make one account.
+- **The account, its access and the spent link are stored together** or not at all. Someone who had access before is the same person again, with their name on what they wrote.
+- **After no answer or a `503`,** repeat a change exactly. For a link, look in the list first.
+- **Every change is on record,** with who, what, when and about whom. Every refusal is in `refused_saves`, as for the [structure](../../internal/persistence/README.md#changing-the-structure). Neither has a code or a password.
+- **Someone let in with a password that is changed or taken away in the same moment isn’t in.** Signing in looks again, in the same turn as those changes, and gives no cookie.
+- **The rule about approving guards against mistakes, not against an owner.** An owner can change it, and can make a new way in for whoever approves. Both are on record.
+- **`src/people.sql` decides** all of it, and says in which order it locks things. In short: one change about people at a time, then the other person’s sessions, so that what they have under way ends first and what they send next is refused.
+- **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
+
+`test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
+
+### Your own account
+
+For anyone signed in, also in the local example, and before there is a site. Nothing in a request can name someone else.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was |
+| `POST /api/account/name` with `{name}` | `200` with `{status: "saved", name}`, or `422` `name` |
+| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes |
+| `POST /api/account/sign-out-others` with `{}` | `200` with `{status: "saved", ended}` |
+
+- **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
+- **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
+- **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access). An open [new way in](#who-has-access) ends too, because it would undo the change.
+- **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
 - **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **The operator can end every session one person has,** in all their browsers, with `pnpm wiblet end-sessions <email>` or, in Docker, `docker compose exec wiblet wiblet end-sessions <email>`. A save already under way finishes first, and is stored. The next request from any of those sessions gets `401`, so an open Workbench asks for sign-in and clears work it hadn’t saved. Repeating it changes nothing. If something holds a session for more than 8 seconds, none is ended and it says so.
-- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. [End those](#issue-list-and-end) separately. It works on an installation; the local example has no such command.
-- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
-- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP. Claiming makes the first person, once.
+- **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. An owner takes someone’s access away, with all of that, [under **People**](#who-has-access). It works on an installation; the local example has no such command.
+- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Each copy of Wiblet has a name of its own for it, so that one browser can be signed in to two: a browser ignores the port when it sends a cookie. For the same reason other programs you run on `127.0.0.1` can receive it.
+- **Nobody can sign up.** Claiming makes the first person, once. After that an account comes only from [an owner’s link](#who-has-access), or from the operator’s commands.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands and the set-up at each start use the administrator's password. What answers requests is given the other two. This limits what a mistake in a query can do, not what someone who runs code in the server can: it is the same program, and can read the private file.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `personDrafts` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
@@ -245,7 +369,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 - **The caller chooses the operation ID** before the first try, one for each intended change.
 - **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The address answers `503` for both and prints only the error's kind, because the error itself can quote the draft.
 - **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
-- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does. Suspending people is [not built](#not-done). When it is, it must end what they lent.
+- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does, and so does [taking their access away](#who-has-access).
 - **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.
 - **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
 
@@ -284,7 +408,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 ### Who signed in and out
 
-`GET /api/sign-ins` answers the owner with `{status: "ok", more, signIns}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. In an installation the owner is the person who claimed it, also before there is a site. In the local example it is an owner of the site. Anyone else signed in gets `{status: "denied"}`.
+`GET /api/sign-ins` answers an owner with `{status: "ok", more, signIns}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. In an installation that is whoever claimed it, also before there is a site, and anyone who [has been made one](#who-has-access). In the local example it is an owner of the site. Anyone else signed in gets `{status: "denied"}`.
 
 ```json
 { "id": 12, "at": "2026-12-24T10:15:00Z", "what": "ended", "person": { "id": "…", "name": "Jo Example" } }
@@ -293,8 +417,8 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | `what` | Means |
 | --- | --- |
 | `signed-in` | A session of theirs began |
-| `signed-out` | They signed out |
-| `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided). Each session has its own entry |
+| `signed-out` | They signed out, there or [everywhere else](#your-own-account) |
+| `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided), or an owner by [taking their access away](#who-has-access), or their new way in did. Each session has its own entry |
 | `removed` | Someone took it out of the database, or brought its end forward there, some other way |
 
 - **The database writes it,** in the transaction that begins or ends the session. A sign-in that can’t be recorded doesn’t happen.
@@ -346,7 +470,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 - **`prepare` runs first at every `up`,** with no network. `src/prepare.ts` makes the private files once, marks the database volume with the installation’s ID, and refuses a pair that doesn’t match. That has to happen before PostgreSQL starts, because its own entrypoint would fill an empty volume.
 - **`docker/database.sh`** goes before PostgreSQL’s entrypoint. A database without `wiblet-ready`, which is written when its setup is complete, is set aside and made again.
-- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` and `src/releases/local.ts` are the example. The same image runs [the test site](../site/README.md), in a container that can read what is published and nothing else.
+- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` and `src/releases/local.ts` are the example. The same image runs [each stage’s site](../site/README.md), in a container that can read what is published there and nothing else.
 - **`pull_policy: never`** makes Compose build a missing image rather than ask a registry for one with that name. `dns: 127.0.0.1` stops Docker passing unknown names to the computer’s own resolver, which it does even for a network with no way out.
 - **Behind a proxy that re-signs HTTPS,** give the build your certificates in a second Compose file that you don’t commit: `build.args.HTTPS_PROXY`, and a build secret called `ca`. Neither stays in the image.
 
@@ -357,10 +481,35 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`src/project.ts`** reads the manifest and fixtures, and bundles the template with `esbuild` from the project’s own files alone. The result is one JavaScript module and a digest of the name, fields, pictures, records and template. Fixtures aren’t in it. Neither is the folder’s path, so the digest is the same anywhere.
 - **`schema.plural`** says what several entries are called. Without it that is the label and an s. It is in the stored schema and the digest only when the manifest has it, so a project without one keeps the digest it was imported under and can still be imported again unchanged. Anything else optional has to be added the same way.
 - **`schema.ready`** lists the fields the page design could show once an owner adds them, as [Quarry Steps](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) explains. It is stored whole, like `plural`, and `change_structure` offers exactly those IDs. `check` draws each page without them, with each alone and with all. A ready ID can’t be one that is used on the site already, because the database would never give it to the field.
+- **`parts`** in the manifest are [the pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) that people will edit. `src/parts.ts` reads them, and `src/shapes.ts` has the rules for a value that these share with the fixtures. They are stored as `schema.parts`, and are in the digest only when the manifest has them. An import calls [`put_parts`](../../internal/persistence/README.md#pages-menus-and-settings), so the owner’s first edits hold what the project starts them with.
+- **With `parts`, `check` draws the site as people will have it.** Every page comes from `wholeSite`, the same function that the admin and a release use, with a page for each template that none starts with. It draws them again with everything filled in, with everything empty, with every value hidden from whoever is looking, and with no pages, menus or settings at all. A field that a template lists and never draws is refused, but for an option it is enough that one of its values makes a difference. A mark whose `entry` isn’t there is refused too.
+- **`src/embedded.ts`** finds pictures and fonts that a page has written into itself. The admin’s and the preview’s policies have to allow `data:`, because their pictures come that way, and the published site’s doesn’t. So `check` refuses them for visitors, except the pictures it gave itself, and `assemble` refuses them in a release. `browser/as-published.check.ts` tries the usual ways in Chromium under the three real policies. Change a policy, that file and this one together. [What is wrong with a copy’s pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages) is read by the same `asks`.
 - **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
-- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports: `installation.sites` holds one row, for good.
+- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports. `installation.sites` holds one row, for the one site there is.
+- **`src/update.ts`** puts a newer version of that same project in its place, as [Update a site](../../docs/setup.md#update-a-site) describes for whoever runs it. [More below](#updating-a-site).
+- **`src/content.ts`** brings [many entries from a file](../../docs/import.md) into that site. It checks the whole folder against what is here, and then stores everything in one transaction: pictures, entries, and one first edit each by the installation’s owner, through `save_draft` like any other. It holds the turn for structure changes, which a save doesn’t need, so nobody’s work waits. `drafts.brought_entries` keeps where each came from. No address does this either.
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check.
+
+### Updating a site
+
+`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything.
+
+1. **Look.** One query reads the site’s fields, lists, entries, waiting copies and agents. It holds nothing.
+2. **Compare.** `planUpdate` is a plain function of what is here and the project. It gives the lines the operator sees, and each reason to refuse. The rules about fields are [in storage](../../internal/persistence/README.md#a-newer-version-of-the-project) too, so a mistake here can’t break them.
+3. **Try.** `check` draws every page again, with the entries that are really here and the fields an owner added. The version that is here now is drawn as well, to say which pages differ.
+4. **Store.** With the code that step 2 gave, it builds the design for publishing, takes the turn for structure changes, holds the drafts, and looks and compares once more. If the code would now be another, it stops. Otherwise everything is stored in one transaction. Drawing pages comes before it, so nobody’s save waits for that. A save waits for the rest, and an update gives up after five seconds behind one.
+
+- **The code** is the start of a SHA-256 of both digests, the newest revision and every line it showed. So it stands for what was read, and a new entry changes it. It is no secret. Under the lock what it says about names, fields, lists and agents is compared again. The pages aren’t, because drawing them would hold up every save. So a save in the second between can still bring something the new pages can’t draw. Visitors don’t get such a page, because publishing draws every page first.
+- **An ID keeps its meaning through every version,** also one that was only in `"ready"`. `planUpdate` compares with every version in `installation.site_versions`, because a release made with any of them can come back.
+- **The site’s own pages, menus and settings** are compared by `src/update-parts.ts`, and stored by `put_parts` in the same transaction, as edits of whoever claimed the installation. The code covers them too: a page that is made, moved or given another template changes it. A site without them has the code it always had.
+- **What people wrote is printed without control characters,** and long titles are cut. It goes to the operator’s terminal.
+- **`installation.site_versions`** keeps every version that was here, and `GET /workbench/site/<digest>.js` answers for each. A page that is still open then never gets half of one and half of another. A trigger writes it, and refuses another site’s ID in `installation.sites`.
+- **A new picture or list entry** goes to the owners, to everyone with [a job](../../internal/persistence/README.md#giving-people-a-job), and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one. If there were none, it goes to whoever can make entries, approve or publish.
+- **`installedPublishing`** asks for the digest with each request about publishing, and builds the design again when it is another. The Workbench asks every four seconds.
+- **Not kept:** a picture’s old label or file can’t be replaced under the same ID, and nothing here removes one.
+
+`test/update.test.ts` runs it on an installation with two people, artists an owner added, drafts, an agent, a release and a copy that waits. It stops it half-way, sends it twice at once, saves beside it, publishes afterwards, and goes back.
 
 ## Libraries
 
@@ -369,7 +518,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | Library | Licence | Why, and how to replace it |
 | --- | --- | --- |
 | `better-auth` 1.7.31 | MIT | Password hashing, sessions and rate limits. Only `src/identity.ts` knows it. A replacement provides `Identity`, and the database function `identity.hold_session(session, actor)`. Telemetry is off and no outside provider is configured. |
-| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. |
+| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. Its connections ask PostgreSQL not to compile queries (`jit=off`): it took half a second to compile one that then ran for a millisecond. |
 | `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and a site project’s template. |
 | `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
 
@@ -388,7 +537,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey # also runs setup.check.ts, below
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser) and `guide.check.ts`, which follows [the user guide](../../docs/user-guide.md) in its own copy. Every word that guide prints in bold must have been on a screen on the way, or be named there with the check that shows it. So change a label and the guide together. `journey.check.ts` has four journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser) and `guide.check.ts`, which follows [the user guide](../../docs/user-guide.md) in its own copy. Every word that guide prints in bold must have been on a screen on the way, or be named there with the check that shows it. So change a label and the guide together. After Escape leads back to the page, wait for the part to have the keyboard before the next step: the page in the frame is told in a message. `journey.check.ts` has four journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**. The warning says the description **may not be saved**, because the save was sent and got no answer.
@@ -416,15 +565,15 @@ In the third, two people choose covers for one exhibition by keyboard, each at t
 
 | What happens | What is stored | What the person sees |
 | --- | --- | --- |
-| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Two values, choose one**, with the keyboard on the two values |
-| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved to draft** |
+| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Cover image has two values**, with the keyboard still in the field |
+| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved** |
 | Killed after the commit, page left open | One edit. The repeat gets that edit's revision and adds nothing | The same |
 | Killed before the commit, the person leaves the page, and the other one chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
 | Killed after the commit, the person leaves the page, and the other one replaces the cover | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover. **Nothing says that theirs was stored first and then replaced** |
 
 **Leaving means going to another address in the same tab and coming back.** Unsent work is kept in the tab, so closing the tab loses it, and this check doesn't cover that. After a kill following the commit, the edit is stored even then.
 
-Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+Each repeat has the same operation ID, base revision and body, and stops at the first answer. The word beside the title and every message are watched throughout, and never say **Saved** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
 
 In the fourth, one tab is shared. A person’s artist choice and new description are refused, so only that tab has them. They cancel signing out, which loses nothing, then sign out:
 
@@ -442,11 +591,11 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 | --- | --- | --- |
 | Both write in different places at the same moment, then both add at one place | One edit each. The second save is refused as out of date, and goes again with both people’s words | The same text on both pages, with the caret where that person was typing |
 | The server and PostgreSQL stop before either save lands, and both go on writing | One edit each, after the restart | **No answer from the server**, then the same text |
-| The server is killed after a commit and before its answer, PostgreSQL stops, and both write more | The committed edit once, then one each. The repeat is the same request | Nothing says **Saved to draft** before an answer. No word is doubled |
-| Both change the same word | Only the first. Keeping it sends nothing | **Two values, choose one**, settled by keyboard |
+| The server is killed after a commit and before its answer, PostgreSQL stops, and both write more | The committed edit once, then one each. The repeat is the same request | Nothing says **Saved** before an answer. No word is doubled |
+| Both change the same word | Only the first. Keeping it sends nothing | **Description has two values**, settled by keyboard |
 | Everything restarts, and a browser that never knew any of it opens the exhibition | Nothing new. Every stored edit is one operation that a page sent | The same text in all three |
 | The right to save ends while a save is on its way | Nothing. The words are in no answer the server gives the other person | The refused words, to copy, beside what the draft has. When the right to read ends too, nothing of the draft or of those words is left in the page, its frames or the tab’s storage, and opening it again brings none back |
-| One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Two values, choose one**, by keyboard, saying that nothing was undone |
+| One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Opens has two values**, by keyboard, saying that nothing was undone |
 
 One save is kept back in the browser until the right to save has gone, then passed on as it was. Nothing else is arranged there. It doesn’t cover typing seen letter by letter, which G1 doesn’t have, more than two writers, other browsers, or a person using a screen reader.
 ### One picture, framed in one exhibition
@@ -464,6 +613,8 @@ It doesn't publish, because this server has no releases yet. Restarting means st
 
 `browser/agents.check.ts` runs with it. An owner lets an agent in from the Workbench, and the real MCP program, started from the settings on that screen, saves with that token. A page that was open all along shows the change without a reload. The owner ends the agent, its next call is refused and nothing is stored, and **Who did what** lists all four steps. Someone who doesn’t own the site is offered none of it. It keeps its own copy in `.wiblet-local/agents/`, so it can run beside the journeys.
 
+`browser/phone-controls.check.ts` tries [the example runner](../../tools/phone-controls/README.md) on made-up pages. It needs no server.
+
 The journeys keep theirs in `.wiblet-local/journey/`. Neither touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
@@ -474,20 +625,24 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
-`pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
+`pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, starts three stages and looks at each as a stranger and as the owner, cuts a first start short, and takes away or swaps each volume. It also updates the site to a newer version of its project while an entry is open. At that width an entry opens on its page, so it brings the fields up first. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
-`browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
+`browser/pictures.check.ts` adds pictures from files on an imported site: a wide one that has to be made smaller, a photograph on its side with a place in its details, an SVG and a program with a picture’s name, with one answer lost on its way. It corrects the words, chooses the picture in two exhibitions by keyboard, replaces it in one of them, and has a colleague add one from inside an exhibition at phone width. It uses the tests’ own copy too.
+
+`browser/pages.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md) and changes the site itself. Its owner corrects the front page, makes a page, changes its template and puts it in the menu, changes the phone number and a colour once, publishes it all and reads every page as a visitor. Then they take the page away again, which a menu that still leads there stops, and bring the release with it back. A second person may only read. Last it looks at the pages of [Ninefold Yard](../../projects/gallery/README.md), which are in its code.
+
+`browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. Last, the owner’s own name, a refused password and their other sessions, from a phone. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after. It gives the preview time to pass a press on, as a loaded computer needs.
 
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of refused sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, recovery for whoever claimed the installation, suspending someone for a while, a record of refused sign-ins, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account. Asking who is signed in isn't counted, because every open Workbench asks every few seconds.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
-- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
-- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the test site](../site/README.md) on this computer.
+- **The example starts with three drawings and two artists,** kept in the database. [Pictures can be added](#pictures), up to 1 MB each, and not removed. They have no revisions, and nothing limits how many someone adds. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
+- **One site.** There is no way to share a single exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the stages](../site/README.md) on this computer.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

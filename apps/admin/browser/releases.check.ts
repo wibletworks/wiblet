@@ -51,6 +51,27 @@ test('a new page design is offered unticked, can go out by itself, and a still n
   await s.close();
 });
 
+test('a copy that takes a page away is made only once someone agrees to exactly that page', async () => {
+  const s = await open('?review'), send = s.button('Send 1 change for approval'), dialog = s.page.getByRole('dialog', { name: 'Take this page off Test site?' });
+  await s.page.getByRole('checkbox', { name: 'Use the new page design' }).check();
+  await s.set('world.answer = { status: "changed", message: "This takes /about off Test site. Look again and agree to that first.", removes: [{ path: "/about", label: "About" }] }');
+  assert.deepEqual(await moved(s.page, async () => { await send.press('Enter'); await dialog.getByText('/about').waitFor(); }), []);
+  assert.equal(await s.focus(), 'Cancel', 'pressing again by mistake takes nothing away');
+  await s.page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' }); assert.match(await s.focus(), /Send 1$/, 'where it was opened from');
+  assert.deepEqual(await s.get('world.sent.map(r => "removes" in r)'), [false]); assert.equal(await s.page.getByRole('alert').count(), 0);
+  await send.click(); await s.set('world.answer = { status: "frozen", candidateId: "c-9" }');
+  await dialog.getByRole('button', { name: 'Send without it' }).click(); await s.page.waitForFunction('world.went === "c-9"');
+  const [, before, agreed] = await s.get('world.sent') as { removes?: string[]; operationId: string }[]; assert.deepEqual(agreed!.removes, ['/about']); assert.notEqual(agreed!.operationId, before!.operationId, 'it is another request');
+  await s.close();
+  const one = await open('?review-alone'), both = one.page.getByRole('dialog', { name: 'Take 2 pages off Test site?' });
+  await one.page.getByRole('checkbox', { name: 'Use the new page design' }).check();
+  await one.set('world.answer = { status: "changed", message: "", removes: [{ path: "/about", label: "About" }, { path: "/visit", label: "Visit" }] }');
+  await one.button('Publish 1 change to Test site').click(); await both.getByRole('button', { name: 'Publish without them' }).click(); await both.waitFor(); // The same answer again asks again.
+  await one.set('world.answer.removes.pop()'); await both.getByRole('button', { name: 'Publish without them' }).click();
+  await one.page.getByRole('dialog', { name: 'Take this page off Test site?' }).getByRole('button', { name: 'Publish without it' }).waitFor();
+  await one.close();
+});
+
 test('a link to someone who isn’t out yet asks for the name too, in the site’s own words', async () => {
   const s = await open('?linked'), maker = s.page.getByRole('region', { name: 'Maker: Iris Calloway' });
   assert.equal(await s.page.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Made by' }).isChecked(), true, 'a field the screen’s own schema doesn’t have');

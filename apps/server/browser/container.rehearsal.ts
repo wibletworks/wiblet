@@ -1,12 +1,17 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../src/checkout.ts';
+import { saved } from './editor.ts';
 
 /**
  * The container path in docs/setup.md, from nothing, with images built beforehand and no pull allowed. It uses two
@@ -23,11 +28,13 @@ const run = (command: string, args: string[], env: object = {}) => new Promise<S
 });
 const docker = (...args: string[]) => run('docker', args);
 async function project(name: string) {
-  const PORT = String(await freePort()), SITE_PORT = String(await freePort());
-  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], { PORT, SITE_PORT });
+  const [PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT] = [String(await freePort()), String(await freePort()), String(await freePort()), String(await freePort())];
+  // `stages` is what the line in `.env` does.
+  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '' };
+  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], ports);
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {
-    name, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, compose, good,
+    name, stages: () => { ports.COMPOSE_PROFILES = 'stages'; }, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, dev: `http://127.0.0.1:${DEV_PORT}`, production: `http://127.0.0.1:${PRODUCTION_PORT}`, compose, good,
     up: () => compose('up', '-d', '--pull', 'never'),
     wiblet: (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args),
     inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
@@ -36,7 +43,7 @@ async function project(name: string) {
       assert.fail(`never healthy: ${(await compose('logs')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
-    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`); },
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`); },
   };
 }
 const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
@@ -52,6 +59,9 @@ test('one command starts it offline, and only this computer can reach it', { tim
   // Straight after, as someone pasting the guide's lines does, while the server is still setting up its database.
   for (const claim of await Promise.all([main.wiblet('claim'), main.wiblet('claim')])) assert.equal(claim.code, 0, claim.text);
   await main.healthy();
+  // What docs/setup.md has someone compare when another program may have the port: asked from this computer, not from inside.
+  const [, which] = /installation ([0-9a-f]{8})/.exec((await main.wiblet('claim')).text)!;
+  assert.equal((await (await fetch(new URL('/api/setup', main.url))).json() as { installation: string }).installation, which);
   const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
   console.log(ps);
   assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /site\s+running\s+127\.0\.0\.1:\d+->4322\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
@@ -89,24 +99,25 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   page.setDefaultTimeout(15_000);
   await page.goto(main.url);
   await page.getByText('docker compose exec wiblet wiblet claim', { exact: true }).waitFor();
-  const code = /^\S+/.exec((await main.wiblet('claim')).text)![0];
+  const claiming = (await main.wiblet('claim')).text, code = /^\S+/.exec(claiming)![0];
+  await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
   await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
-  await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
-  const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+  await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
+  const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
 
   await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");
   const broken = await main.wiblet('import', '/tmp/broken');
   console.log(broken.text.trim());
   assert.equal(broken.code, 1); assert.match(broken.text, /site\.ts:1:23: There is no \.\/components\/covr\.ts/);
-  await page.reload(); await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
+  await page.reload(); await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory())[1], 'None yet');
 
   const said = await main.wiblet('import', 'projects/gallery');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text);
-  await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await heading();
@@ -114,7 +125,8 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await main.good('down'); // The volumes stay.
   assert.equal((await main.up()).code, 0); await main.healthy();
   await page.reload(); await heading();
-  assert.match((await main.wiblet('claim')).text, /has an owner already/);
+  const owned = (await main.wiblet('claim')).text, name = (await page.evaluate("fetch('/api/setup').then(r => r.json())")).installation;
+  assert.ok(owned.startsWith(`Installation ${name} has an owner already`), owned);
   const logs = await main.good('logs');
   assert.ok(!logs.includes(code) && !logs.includes(ada.password));
 });
@@ -127,11 +139,10 @@ test('the owner publishes to the test site, which has nothing private and stays 
   assert.equal(said.code, 0, said.text); assert.ok(said.text.includes(`${main.site}/`));
   assert.equal((await visit('/exhibitions/salt-paper')).status, 404);
 
-  const page = browser.contexts()[0].pages()[0], press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const page = browser.contexts()[0].pages()[0];
   await page.reload();
-  await page.getByRole('link', { name: 'Review changes' }).click();
-  await page.getByRole('checkbox', { name: 'Title' }).check();
-  await press('Send 1 change for approval'); await press('Approve this copy for Test site'); await press('Publish to Test site');
+  await page.getByRole('link', { name: 'Review and publish' }).click();
+  await page.getByRole('button', { name: /^Publish \d+ changes? to Test site$/ }).click();
   await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); // Read back from one container by the other.
 
   // It can read the pages, change none of them, and find neither the private files nor the database.
@@ -147,6 +158,90 @@ test('the owner publishes to the test site, which has nothing private and stays 
   const [path] = /\/exhibitions\/[\w-]+/.exec(list.text.split('<ul')[1]!)!;
   assert.match((await visit(path)).text, /<h1[^>]*>Salt paper<\/h1>/);
   assert.equal((await main.up()).code, 0); await main.healthy();
+});
+
+test('an agent connects from this computer with the settings on the screen, and hears when Wiblet stops', { timeout: 100_000 }, async t => {
+  const page = browser.contexts()[0].pages()[0], opened = (name: string) => page.getByRole('dialog', { name });
+  await page.goto(`${main.url}#/agents`); await page.getByRole('button', { name: 'Let an agent in', exact: true }).click();
+  const form = opened('Let an agent in');
+  await form.getByLabel('Name of the agent').fill('Example agent'); await form.getByLabel('Exhibition').selectOption({ label: 'Salt paper' });
+  await form.getByLabel('Description', { exact: true }).check(); await form.getByRole('button', { name: 'Make its token' }).click();
+  const shown = opened('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue(), draftId: string = await shown.locator('code').innerText();
+  const { command, args, env } = JSON.parse(await shown.locator('pre').last().innerText()).mcpServers.wiblet;
+  assert.deepEqual([command, args, env], ['sh', ['/path/to/wiblet/apps/server/docker/agent.sh'], undefined]);
+
+  const dir = mkdtempSync(join(tmpdir(), 'wiblet-agent-')), file = join(dir, 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  // From another folder, as a client does. The project’s name is only this check’s own.
+  const child = spawn(command, [args[0].replace('/path/to/wiblet/', root)], { stdio: 'pipe', cwd: dir, env: { ...process.env, COMPOSE_PROJECT_NAME: main.name, WIBLET_AGENT_TOKEN_FILE: file } });
+  t.after(() => { child.kill(); rmSync(dir, { recursive: true }); });
+  let err = ''; child.stderr.on('data', d => { err += d; });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator](); let next = 0;
+  const ask = async (method: string, params: object) => { child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++next, method, params })}\n`); const { value } = await lines.next(); assert.ok(value, err); return JSON.parse(value).result; };
+  const tool = async (name: string, given: object) => (await ask('tools/call', { name, arguments: { draftId, ...given } })).structuredContent;
+  assert.equal((await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } })).serverInfo.name, 'wiblet');
+  assert.deepEqual((await tool('core_schema_read_v1', {})).fields.map((f: any) => f.id), ['summary']);
+  const { draft } = JSON.parse(await page.evaluate(`fetch('/api/exhibitions/${draftId}/draft').then(r => r.text())`));
+  assert.deepEqual(await tool('core_entry_set_field_v1', { operationId: 'first', baseRevision: draft.revision, field: 'summary', value: 'Set by an agent.' }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
+
+  const seen = (await docker('inspect', `${main.name}-wiblet-1`)).text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
+  assert.ok(seen.includes('stdio.ts') && !seen.includes(token), 'the token is only in the input');
+  const gone = once(child, 'exit');
+  await main.good('stop', 'wiblet'); await gone; assert.match(err, /container isn’t running, or has stopped/);
+  assert.equal((await main.up()).code, 0); await main.healthy();
+});
+
+test('a newer version of the project keeps what is there, and an open page takes it up', { timeout: 200_000 }, async () => {
+  const page = browser.contexts()[0].pages()[0], visit = async (path: string) => (await fetch(main.site + path)).text();
+  await page.setViewportSize({ width: 1280, height: 900 }); // On a phone the fields wait behind a button.
+  await page.goto(`${main.url}#/exhibitions`);
+  await page.getByRole('main').getByRole('link', { name: /Salt paper/ }).click();
+  await page.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
+  await page.waitForTimeout(700); await saved(page);
+  const before = await visit('/visit');
+  await main.inside('sh', '-c', `cp -r projects/gallery /tmp/next; sed -i 's/"label": "Room"/"label": "Space"/' /tmp/next/wiblet.json; sed -i 's/one kettle/two kettles/' /tmp/next/template/site.ts`);
+  assert.match((await main.wiblet('import', '/tmp/next')).text, /run wiblet update \/tmp\/next/);
+  const shown = await main.wiblet('update', '/tmp/next');
+  console.log(shown.text.trim());
+  assert.equal(shown.code, 0, shown.text); assert.match(shown.text, /Room is now called Space\./);
+  const code = /wiblet update \/tmp\/next ([0-9a-f]{8})/.exec(shown.text)![1]!;
+  assert.equal((await main.wiblet('update', '/tmp/next', '00000000')).code, 1);
+  assert.equal(await page.getByRole('textbox', { name: 'Room', exact: true }).inputValue(), 'Upper loft', 'nothing has changed yet');
+  const done = await main.wiblet('update', '/tmp/next', code);
+  assert.equal(done.code, 0, done.text); assert.match(done.text, /everything people made here is kept/);
+  assert.equal(await page.getByRole('textbox', { name: 'Space', exact: true }).inputValue(), 'Upper loft', 'without a reload');
+  assert.match((await main.wiblet('update', '/tmp/next', code)).text, /from these same files/);
+  assert.equal(await visit('/visit'), before, 'visitors see it once it is published');
+});
+
+test('three stages, two of them private, each in a container that has only its own pages', { timeout: 200_000 }, async () => {
+  const page = browser.contexts()[0].pages()[0], other = await browser.contexts()[0].newPage(), stranger = async (origin: string, path: string) => { const r = await fetch(origin + path); return [r.status, await r.text()] as const; };
+  const list = (await stranger(main.site, '/exhibitions'))[1], [path] = /\/exhibitions\/[\w-]+/.exec(list.split('<ul')[1]!)!;
+  const said = await main.wiblet('stages');
+  console.log(said.text.trim());
+  assert.equal(said.code, 0, said.text); assert.doesNotMatch(said.text, /still shows/, 'the site that is running already asks its folder each time');
+  main.stages(); assert.equal((await main.up()).code, 0); await main.healthy();
+  for (let i = 0; i < 60 && await stranger(main.production, '/').then(() => false, () => true); i++) await delay(250);
+  // Test keeps what it had, and shows it to nobody who hasn’t come from Wiblet.
+  for (const origin of [main.site, main.dev]) for (const at of [path!, '/', '/nothing']) { const [status, text] = await stranger(origin, at); assert.equal(status, 401); assert.match(text, /This site is private/); }
+  assert.deepEqual([(await stranger(main.production, '/'))[0], (await stranger(main.production, path!))[0]], [200, 404]);
+  // An ordinary link in the browser that is signed in, through both servers, and the cookie comes along.
+  await other.goto(new URL('/open/test', main.url).href);
+  assert.equal(new URL(other.url()).origin, main.site); assert.doesNotMatch(other.url(), /-\/|\?/);
+  await other.goto(main.site + path); await other.getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
+  await other.goto(new URL('/open/production', main.url).href); assert.equal(other.url(), `${main.production}/`);
+
+  // Each has one folder, which it can’t change, and no way to the others’.
+  for (const [service, folder] of [['site', 'published/test'], ['site-dev', 'stages/dev/dev'], ['site-production', 'stages/production/production']] as const) {
+    const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /database /var/lib/wiblet-published /var/lib/wiblet-stages -name pointer.json; touch /var/lib/wiblet-${folder}/x`);
+    assert.match(has.text, new RegExp(`^/var/lib/wiblet-${folder}/pointer\\.json\n.*Read-only file system`)); assert.equal(has.text.split('pointer.json').length, 2);
+  }
+  // Without management, and after a start of its own, the one who was let in still is and a stranger still isn’t.
+  await main.good('stop', 'wiblet', 'db'); await main.good('restart', 'site');
+  for (let i = 0; i < 60 && await stranger(main.site, '/').then(() => false, () => true); i++) await delay(250);
+  await other.goto(main.site + path); await other.getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
+  assert.equal((await stranger(main.site, path!))[0], 401);
+  await other.close();
+  assert.equal((await main.up()).code, 0); await main.healthy(); await page.reload();
 });
 
 test('a first start cut short carries on', { timeout: 200_000 }, async () => {

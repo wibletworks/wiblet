@@ -1,6 +1,6 @@
 # G1A · What has been shown, and what hasn’t
 
-Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check that shows it. **G1A isn’t accepted yet:** nobody new to Wiblet has tried it, and nobody has used it with a screen reader. It passes [together with G1B](../g1b/README.md#together-with-g1a). Everything here ran on Linux with invented content.
+Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check that shows it. **G1A isn’t accepted yet:** nobody new to Wiblet has tried it, and nobody has used it with a screen reader. It passes [together with G1B](../g1b/README.md#together-with-g1a). Everything here ran on Linux with invented content, except [the owner’s run on a Mac](#the-owners-run-on-a-mac).
 
 | Mark | Means |
 | --- | --- |
@@ -14,7 +14,7 @@ Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check t
 
 | Asked for | | Shown by |
 | --- | --- | --- |
-| Start with one Compose command on a prepared offline host | ◐ | `container` starts from built images with every pull refused, on x86-64 and ARM. The containers can’t reach the internet. The computer itself wasn’t unplugged, and Docker Desktop on a Mac wasn’t tried |
+| Start with one Compose command on a prepared offline host | ◐ | `container` starts from built images with every pull refused, on x86-64 and ARM. The containers can’t reach the internet. The computer itself wasn’t unplugged. On a Mac it was [run once, with OrbStack](#the-owners-run-on-a-mac), and Docker Desktop wasn’t tried |
 | Claim ownership locally | ✓ | `container`, with two claims straight after the start. `claim.test.ts`: a code, one use, five tries, 15 minutes, and two at once make one owner |
 | Empty site and plugin lists | ✓ | `setup` and `container` on screen, `inventory.test.ts` against the database |
 | Import the separate example | ✓ | `setup`, `container`, `import.test.ts`: all or nothing, once |
@@ -94,6 +94,22 @@ None was skipped. Three checks failed once each on the way:
 
 [GitHub repeats them](../../../.github/workflows/checks.yml) on every pull request, with the Docker path on ARM too. Earlier commits quote the counts of the moment they were made, some from before the parts were joined. This table is the joined result.
 
+## The owner’s run on a Mac
+
+24/12/2026, on `7abb5c9`: macOS (Darwin 27.3) on Apple silicon, Docker 29.8.2 through OrbStack, Node 26.11.1. The owner used the browser, and a coding agent typed the commands and wrote the report. **It isn’t one of the sessions below:** the owner knows Wiblet, and had help. Nothing here was measured or repeated by a check.
+
+| They did | It went |
+| --- | --- |
+| Build, start and claim, by [the setup guide](../../setup.md) | Yes, but not at first: the local example had the same port, and [the browser reached that one](../../setup.md#if-another-page-answers). It has its own port now |
+| Import Quarry Steps, then a site project of their own in a new installation | Yes |
+| Create entries and publish them to the test site | Yes, as the owner reports it |
+| Show [the guides as a site](../../../tools/docs-site/README.md), with Node 26 | Yes. pnpm warns that it wants Node 24 |
+| Connect an AI agent to the Docker installation | No, and nobody saw which step failed. The guide then only had a way with Node. [There is one for Docker now](../../../apps/server/src/mcp/README.md#with-docker), not yet tried on a Mac |
+
+They called it rough, but working. Bringing in existing content, changing a site after its import, and how many steps editing and publishing take were the hardest parts.
+
+**Not covered by it:** Docker Desktop, an unplugged Mac, Node 24 on a Mac, Safari, a screen reader, and the fixes made since.
+
 ## Needs people
 
 The steps of the three G1A scripts were tried by a program: the editor’s and the screen-reader user’s on a new Docker installation, and the developer’s with Node. That shows the steps work, not that anyone understands them.
@@ -106,7 +122,7 @@ The steps of the three G1A scripts were tried by a program: the editor’s and t
 ## Not covered
 
 - **Collections made in the admin** came after both slices. [What has been shown](../g1/README.md) is on its own page.
-- **An agent can change a field it was lent, but can’t read a draft’s words,** over HTTP or MCP. It can read [what the draft holds and may be given](../../../apps/server/src/mcp/README.md). No published MCP client was tried, only the protocol.
+- **An agent can change a field it was lent, but can’t read a draft’s words,** over HTTP or MCP. It can read [what the draft holds and may be given](../../../apps/server/src/mcp/README.md). The checks only speak the protocol. [Two published clients](../../../apps/server/src/mcp/README.md#not-done) were tried by hand.
 - **An exhibition a colleague creates is theirs alone.** The site’s owner can’t open it or read its record.
 - [Timing](../g1b/README.md#timing) for G1 is on G1B’s page.
 - Firefox, Safari, a real phone, power loss, a full disk, more than two writers.

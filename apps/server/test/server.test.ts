@@ -82,7 +82,7 @@ test('signing in gives a private cookie and nothing a script could reuse', async
   const r = await signIn(login);
   assert.equal(r.status, 200);
   assert.equal(r.headers['set-cookie'].length, 1);
-  assert.match(r.headers['set-cookie'][0], /^wiblet\.session_token=[^;]+;.*HttpOnly.*SameSite=Strict/i);
+  assert.match(r.headers['set-cookie'][0], /^wiblet-[0-9a-f]{8}\.session_token=[^;]+;.*HttpOnly.*SameSite=Strict/i);
   const token = decodeURIComponent(r.headers['set-cookie'][0].split(/[=;]/)[1]).split('.')[0]!;
   const cookie = r.headers['set-cookie'][0].split(';')[0];
   const who = await http('GET', '/api/auth/get-session', { cookie });
@@ -114,7 +114,7 @@ test('only the three sign-in routes exist, and nobody can create an account', as
 
 test('without a session there is no draft and no save', async () => {
   const good = await cookieFor(login);
-  for (const cookie of [undefined, 'wiblet.session_token=made.up', good.slice(0, -6) + 'AAAAAA', `better-auth.session_token=${good.split('=')[1]}`]) {
+  for (const cookie of [undefined, `${good.split('=')[0]}=made.up`, good.slice(0, -6) + 'AAAAAA', `better-auth.session_token=${good.split('=')[1]}`]) {
     for (const r of [await read(cookie), await save(cookie, 'x', 0, blank)]) assert.deepEqual([r.status, r.json], [401, { error: 'signed-out' }]);
   }
   assert.equal((await edits()).length, 0);
@@ -217,7 +217,7 @@ test('signing out ends the session for good, even against a save in progress', {
     assert.deepEqual((await saving).json, { status: 'saved', revision: revision + 1 });
     const left = await leaving;
     assert.equal(left.status, 200);
-    assert.match(left.headers['set-cookie'].join(), /wiblet\.session_token=;.*Max-Age=0/i);
+    assert.match(left.headers['set-cookie'].join(), /wiblet-[0-9a-f]{8}\.session_token=;.*Max-Age=0/i);
     assert.equal((await read(cookie)).status, 401, 'a kept copy of the cookie is useless');
     assert.equal((await save(cookie, 'after', revision + 1, body)).status, 401);
 
@@ -237,7 +237,7 @@ test('the running server’s database login cannot reach accounts, grants or his
   try {
     for (const sql of ['SELECT * FROM identity.account', 'SELECT token FROM identity.session', "INSERT INTO draft_grants VALUES ('a','b','c','read','d')", 'DELETE FROM draft_grants',
       "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', 'SELECT * FROM create_requests', 'DELETE FROM create_requests', "INSERT INTO create_requests VALUES ('a','b','c','d')", "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')",
-      "INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ('a','b','c',now())", 'UPDATE delegations SET expires_at = now()', 'DELETE FROM delegations', 'SELECT * FROM delegated_saves', 'DELETE FROM delegated_saves', "UPDATE delegated_saves SET outcome = '1'", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
+      "INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ('a','b','c',now())", 'UPDATE delegations SET expires_at = now()', 'DELETE FROM delegations', 'SELECT * FROM delegated_saves', 'DELETE FROM delegated_saves', 'SELECT * FROM pictures', "INSERT INTO picture_words VALUES ('a','asset','b',1,'c','','','d')", "SELECT share_target('a','asset','b')", "UPDATE delegated_saves SET outcome = '1'", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
       await assert.rejects(drafts.query(sql), { code: '42501' }, sql);
     }
   } finally { await drafts.end(); }
@@ -426,7 +426,10 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
   const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
   const offered = await pick(cookie, a);
   assert.deepEqual([offered.status, offered.json.status], [200, 'ok']);
-  assert.deepEqual(byValue(offered.json.choices), byValue(options('cover')), 'exactly the shape the editor’s own field uses');
+  const all = options('cover') as { value: string; label: string; src?: string }[];
+  assert.deepEqual(byValue(offered.json.choices), byValue(all.map(({ value, label }) => ({ value, label }))), 'the names without the bytes');
+  for (const { value, label, src } of all) assert.deepEqual((await http('GET', `/api/pictures/${value}`, { cookie })).json, { id: value, label, src });
+  for (const id of ['private', 'theirs', 'nowhere']) assert.deepEqual([(await http('GET', `/api/pictures/${id}`, { cookie })).status, (await http('GET', `/api/pictures/${all[0]!.value}`)).status], [404, 401]);
   const [red, green] = [{ asset: 'tide-lines-red', alt: 'Two dark lines above a red sea.' }, { asset: 'river-banks', alt: 'Two dark lines above a green bank.' }];
   const [one, two] = [{ ...blank, title: 'Tides', cover: red }, { ...blank, title: 'Banks', cover: green }];
   assert.deepEqual((await store(cookie, a, 'cover', 1, one)).json, { status: 'saved', revision: 2 });

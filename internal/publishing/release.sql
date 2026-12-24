@@ -28,6 +28,16 @@ DO $setup$ BEGIN
     PRIMARY KEY (site, destination, version),
     FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
   );
+  -- What a stage is set to, from one version of its rules on. The newest up to the version that counts. Only a test site may have none, and
+  -- then it is as it was before there were stages. Written with a version of the rules, so a change ends approvals as theirs does.
+  CREATE TABLE IF NOT EXISTS releases.terms (
+    site text NOT NULL,
+    destination text NOT NULL,
+    version bigint NOT NULL,
+    body jsonb NOT NULL CHECK (jsonb_typeof(body) = 'object' AND body ->> 'access' IN ('open', 'private') AND jsonb_typeof(body -> 'search') = 'boolean'),
+    PRIMARY KEY (site, destination, version),
+    FOREIGN KEY (site, destination, version) REFERENCES releases.policies(site, destination, version)
+  );
   -- One row, one act. Editing a draft or owning the site includes none of these.
   CREATE TABLE IF NOT EXISTS releases.grants (
     site text NOT NULL,
@@ -75,6 +85,50 @@ DO $setup$ BEGIN
     name text NOT NULL,
     at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
+  -- Two copies with the same pages, one for each of two stages, that were approved in one act. Each also has an approval of its own.
+  CREATE TABLE IF NOT EXISTS releases.pairs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    site text NOT NULL,
+    one text NOT NULL REFERENCES releases.candidates(id),
+    two text NOT NULL REFERENCES releases.candidates(id),
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+  -- A copy shown for a limited time: which, who opened it and until when. The delivery folder decides whether it is open.
+  CREATE TABLE IF NOT EXISTS releases.previews (
+    id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
+    site text NOT NULL,
+    destination text NOT NULL,
+    candidate text NOT NULL REFERENCES releases.candidates(id),
+    actor text NOT NULL,
+    name text NOT NULL,
+    at timestamptz NOT NULL,
+    until timestamptz NOT NULL CHECK (until <= at + interval '24 hours'),
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
+  -- A program of the operator's own that reports on copies. Its name is the one check it may answer for. Never its token, only the SHA-256 of it.
+  CREATE TABLE IF NOT EXISTS releases.runners (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    site text NOT NULL,
+    name text NOT NULL CHECK (name ~ '^[a-z][a-z0-9-]{0,40}$'),
+    hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    until timestamptz NOT NULL DEFAULT 'infinity' -- when it was removed. What it said counts only until then
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS one_runner ON releases.runners (site, name) WHERE until = 'infinity';
+  -- One report on one copy by one version of one check, under one version of the stage's terms. The same one twice is one.
+  CREATE TABLE IF NOT EXISTS releases.evidence (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    candidate text NOT NULL REFERENCES releases.candidates(id),
+    runner bigint NOT NULL REFERENCES releases.runners(id),
+    digest text NOT NULL,
+    terms bigint NOT NULL,
+    version text NOT NULL,
+    answer text NOT NULL, -- the SHA-256 of what it said
+    passed boolean NOT NULL,
+    found jsonb NOT NULL CHECK (jsonb_typeof(found) = 'array' AND passed = (found = '[]')), -- what is wrong and on which page
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (candidate, runner, digest, terms, version, answer)
+  );
   -- An operation ID means one request for good. 'refused' is a promise that it can never take effect.
   CREATE TABLE IF NOT EXISTS releases.operations (
     site text NOT NULL,
@@ -110,6 +164,19 @@ DO $setup$ BEGIN
     RAISE EXCEPTION 'what was released cannot change';
   END;
   $fn$;
+  -- Not part of keep(), because an older version that is started again puts its own back.
+  CREATE OR REPLACE FUNCTION releases.only_sooner() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  BEGIN
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.until <= OLD.until AND to_jsonb(NEW) - 'until' = to_jsonb(OLD) - 'until' THEN RETURN NEW; END IF;
+    END IF;
+    RAISE EXCEPTION '%', CASE TG_TABLE_NAME WHEN 'previews' THEN 'a copy that is shown can only end sooner' ELSE 'a runner can only be removed' END;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER only_sooner BEFORE UPDATE OR DELETE ON releases.previews FOR EACH ROW EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner_all BEFORE TRUNCATE ON releases.previews FOR EACH STATEMENT EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner BEFORE UPDATE OR DELETE ON releases.runners FOR EACH ROW EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner_all BEFORE TRUNCATE ON releases.runners FOR EACH STATEMENT EXECUTE FUNCTION releases.only_sooner();
   -- Changing who may, or the rules, waits for a switch under way. Once it commits, no later switch can rely on the old ones.
   CREATE OR REPLACE FUNCTION releases.take_turn() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
   DECLARE it record;
@@ -139,12 +206,29 @@ DO $setup$ BEGIN
   END;
   $fn$;
   CREATE OR REPLACE TRIGGER note_owner AFTER UPDATE OR DELETE ON drafts.site_owners FOR EACH ROW EXECUTE FUNCTION releases.note_owner();
+  -- A program doesn't ask about terms it doesn't know, so it makes and approves nothing on a site that has one of those.
+  -- It has a name of its own because an older version, started again on this database, puts its own know_terms back.
+  DROP FUNCTION IF EXISTS releases.know_terms() CASCADE;
+  CREATE OR REPLACE FUNCTION releases.heed_terms() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  DECLARE
+    here text;
+    -- Each program says which terms it heeds. The first that did said '1'.
+    heeds text[] := CASE coalesce(current_setting('wiblet.terms', true), '') WHEN '' THEN '{}' WHEN '1' THEN '{access,search}' ELSE string_to_array(current_setting('wiblet.terms', true), ' ') END;
+  BEGIN
+    IF TG_TABLE_NAME = 'candidates' THEN here := NEW.site; ELSE SELECT c.site INTO here FROM releases.candidates c WHERE c.id = NEW.candidate; END IF;
+    IF EXISTS (SELECT FROM (SELECT DISTINCT ON (t.destination) t.body FROM releases.terms t WHERE t.site = here ORDER BY t.destination, t.version DESC) now, jsonb_object_keys(now.body) term WHERE term <> ALL (heeds))
+      THEN RAISE EXCEPTION 'this site has stages set to something that this version of Wiblet doesn’t know'; END IF;
+    RETURN NEW;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER heed_terms BEFORE INSERT ON releases.candidates FOR EACH ROW EXECUTE FUNCTION releases.heed_terms();
+  CREATE OR REPLACE TRIGGER heed_terms BEFORE INSERT ON releases.approvals FOR EACH ROW EXECUTE FUNCTION releases.heed_terms();
   CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
   CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,ended,files,contents,bundles,candidates,approvals,operations,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,pairs,evidence,operations,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;
@@ -188,3 +272,21 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
   SELECT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
 $fn$;
 REVOKE ALL ON FUNCTION releases.owns FROM PUBLIC;
+
+-- What a job given under People lets someone do at one destination of the site, or at each without `dest`. An editor sends copies
+-- for approval, and a reviewer approves and publishes them. True if a right ended.
+CREATE OR REPLACE FUNCTION releases.give_acts(place text, person text, jobs text[], dest text DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  acts text[] := CASE WHEN 'owner' = ANY (jobs) THEN '{prepare,approve,publish}'::text[] ELSE CASE WHEN 'editor' = ANY (jobs) THEN '{prepare}'::text[] ELSE '{}' END || CASE WHEN 'reviewer' = ANY (jobs) THEN '{approve,publish}'::text[] ELSE '{}' END END;
+  lost boolean;
+BEGIN
+  -- Only what they shouldn't have. A right that ends takes its approvals with it, so one that stays isn't touched.
+  DELETE FROM releases.grants g WHERE g.site = place AND g.actor = person AND g.action <> ALL (acts) AND (dest IS NULL OR g.destination = dest);
+  lost := FOUND;
+  INSERT INTO releases.grants (site, destination, actor, action) SELECT d.site, d.id, person, a FROM releases.destinations d, unnest(acts) a WHERE d.site = place AND (dest IS NULL OR d.id = dest)
+    ON CONFLICT (site, destination, actor, action) DO UPDATE SET expires_at = NULL WHERE grants.expires_at IS NOT NULL;
+  RETURN lost;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION releases.give_acts FROM PUBLIC;

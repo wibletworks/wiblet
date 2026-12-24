@@ -4,14 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { ownAccount, signingIn } from './account.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
+import { peopleOf, readLink, useLink } from './people.ts';
+import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
+import { askRunner } from './releases/reports.ts';
+import { readSite } from './site.ts';
 
 export interface ServerSettings {
   port: number;
@@ -27,10 +33,16 @@ export interface ServerSettings {
   listen?: string;
   /** The port people use, where a container's own is published under another number. */
   publicPort?: number;
+  /** What this installation is called on the pages for someone who isn’t in yet, and by `wiblet claim`. */
+  installation?: string;
+  /** It runs in a container, so a program on this computer is connected in another way. */
+  contained?: boolean;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
-  publishing?: Publishing | ((pool: Pool) => Promise<Publishing | undefined>) | undefined;
+  publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
+  /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
+  intake?: Intake;
 }
 
 const LIMIT = 200_000;
@@ -45,10 +57,11 @@ class Refused extends Error { status: number; constructor(status: number, reason
 
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
   const { tool = 'pnpm wiblet' } = settings;
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
+  const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
   const server = createServer((req, res) => {
@@ -91,21 +104,47 @@ export async function serve(settings: ServerSettings) {
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
+    const running = req.method === 'POST' && /^\/api\/runner\/([a-z]+)$/.exec(path)?.[1];
+    if (running) {
+      // For the operator’s own program, as for an agent. What it may do has nothing to do with drafts, people or publishing.
+      if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
+      const site = await siteNow(), all = site ? await publishing() : undefined;
+      if (!site || !all) throw new Refused(401, 'invalid-proof');
+      const { status, answer } = await askRunner(pool, site, [all].flat(), req.headers.authorization, running, async () => { jsonOnly(req); return parse(await body(req)); });
+      return reply(answer, status);
+    }
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
     if (!settings.site) switch (route) {
-      case 'GET /api/setup': return reply(await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` });
+      case 'GET /api/setup': return reply({ ...await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` }, installation: settings.installation });
       case 'POST /api/claim': {
         jsonOnly(req);
         const said = await claim(accounts, settings.secret, parse(await body(req)));
         if (said !== 'claimed') throw new Refused(said === 'closed' ? 409 : said === 'code' ? 403 : 422, said);
         return reply({ status: said }, 201);
       }
+      // A link that works once. Its code is only ever in a body, so it is in no address and no log.
+      case 'POST /api/join/read': case 'POST /api/join': {
+        jsonOnly(req);
+        const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given) : await readLink(accounts, given) ?? 'code';
+        if (said === 'code' || said === 'password') throw new Refused(said === 'code' ? 403 : 422, said);
+        return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
+      }
+      case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        const site = await siteNow();
+        if (!site) throw new Refused(404, 'no-site');
+        const people = peopleOf(pool, session, site);
+        if (req.method === 'POST') { jsonOnly(req); return reply(await people.change(await sentOrNothing(req))); }
+        const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
+        return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
+      }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool });
+        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool, ...(settings.contained ? { contained: true } : {}) });
       }
     }
     switch (route) {
@@ -118,7 +157,10 @@ export async function serve(settings: ServerSettings) {
       }
       case 'POST /api/auth/sign-in/email': {
         const { email, password } = Object(parse(await body(req)));
-        return pass(req, reply, JSON.stringify({ email, password }));
+        const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })));
+        const { token } = r.ok ? Object(await r.clone().json()) as { token?: unknown } : {};
+        if (r.ok && !(typeof token === 'string' && await still(token))) throw new Refused(401, 'password');
+        return pass(req, reply, undefined, r);
       }
       case 'GET /api/auth/get-session': return pass(req, reply);
       case 'POST /api/auth/sign-out': {
@@ -128,23 +170,28 @@ export async function serve(settings: ServerSettings) {
         if (await identity.current(request(req).headers)) throw new Error('still signed in');
         return pass(req, reply, undefined, answered);
       }
+      case 'GET /api/account': case 'POST /api/account/name': case 'POST /api/account/password': case 'POST /api/account/sign-out-others': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        if (req.method === 'GET') return reply({ sessions: await own.sessions(session) });
+        jsonOnly(req);
+        const given = parse(await body(req)), said = path.endsWith('/name') ? await own.rename(session, given) : path.endsWith('/password') ? await own.changePassword(session, given) : await own.signOutOthers(session);
+        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, wait: 429 }[said], said);
+        return reply({ status: 'saved', ...said });
+      }
       case 'GET /api/sign-ins': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        const before = new URL(req.url!, origin).searchParams.get('before');
-        if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
-        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, before) ?? { status: 'denied' });
+        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, beforeIn(req)) ?? { status: 'denied' });
       }
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': return create();
       case 'GET /api/schema': return reply(await (await signedIn(req)).schema());
+      case 'GET /api/site': return reply(await (await signedIn(req)).whole(new URL(req.url!, origin).searchParams.get('mark')));
       case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
-        // Like a save: the client repeats what got no answer, so what can never be done needs a final one.
-        let input: unknown;
-        try { input = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
-        return reply(await here.change(input));
+        return reply(await here.change(await sentOrNothing(req)));
       }
     }
     async function create(collection?: string): Promise<void> {
@@ -152,9 +199,9 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let text: string;
       try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
-      const { title, operationId } = Object(parse(text));
-      const made = await here.create(title, operationId, collection);
-      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422 }[made], made);
+      const { title, operationId, values } = Object(parse(text));
+      const made = await here.create(title, operationId, collection, values);
+      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422, address: 422, values: 422 }[made], made);
       return reply(made, 201);
     }
     const inside = /^\/api\/collections\/([\w-]{1,100})\/entries$/.exec(path)?.[1];
@@ -194,11 +241,34 @@ export async function serve(settings: ServerSettings) {
       if (said === 'invalid') throw new Refused(400, 'invalid');
       return reply(said.answer);
     }
+    const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
+    if (opened) {
+      const [, copy, name] = opened;
+      // An ordinary link, so a stage or a whole copy opens in a tab of its own. The address it leads to works once, so no page elsewhere may send someone here.
+      if (from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
+      if (!await identity.current(request(req).headers)) return send(303, 'text/plain', '', { location: '/workbench/' });
+      const people = await (await signedIn(req)).people(), url = copy ? (await people?.preview({ candidateId: name! }))?.url : await people?.visit(name!);
+      return url ? send(303, 'text/plain', '', { location: url })
+        : send(404, 'text/plain; charset=utf-8', copy ? `There is no copy here that you can open. You need a part in its stage, and to be able to see everything in it.${settings.contained ? ' Wiblet in Docker shows no whole copies yet.' : ''}`
+          : 'There is nothing here that you can open. You need a part in this stage, and to be able to see everything it shows. Ask a site administrator.');
+    }
     const choosing = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
       if (said.status === 'unlisted') throw new Refused(404, 'not-found');
       return reply(said);
+    }
+    const pictured = req.method === 'GET' && /^\/api\/pictures\/([\w-]{1,100})$/.exec(path);
+    if (pictured) {
+      const picture = await (await signedIn(req)).drafts.picture(pictured[1]!);
+      if (!picture) throw new Refused(404, 'not-found');
+      return reply(picture);
+    }
+    if (path === PICTURES || path.startsWith(`${PICTURES}/`)) {
+      const { pictures } = await signedIn(req);
+      const said = await askPictures(pictures, { method: req.method, path, query: new URL(req.url!, origin).searchParams, bytes: limit => bytes(req, limit), json: async () => { jsonOnly(req); return parse(await body(req)); } });
+      if (!said) throw new Refused(404, 'not-found');
+      return reply(said.answer, said.status);
     }
     const used = req.method === 'GET' && /^\/api\/entries\/([\w-]{1,100})\/uses$/.exec(path);
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
@@ -241,35 +311,55 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...entriesOf(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
-      people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
+      people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
 
   server.requestTimeout = 15_000;
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
   origin = `http://127.0.0.1:${settings.publicPort ?? (server.address() as { port: number }).port}`;
   identity = betterAuthIdentity(accounts, origin, settings.secret);
+  // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
+  if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
+  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake);
   return {
     origin, workbench: Boolean(workbench),
     async stop() {
+      const fetched = intake?.stop();
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
+      await fetched;
       await Promise.all([accounts.end(), pool.end()]);
     },
   };
 }
 
 const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
+/** For a list that comes in parts: the number of the last one someone has. */
+function beforeIn(req: IncomingMessage): string | null {
+  const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
+  if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+  return before;
+}
+/** Like a save: the client repeats what got no answer, so what can never be done needs a final one. */
+async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
+  try { return parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
+}
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {
+  const all = await bytes(req, LIMIT);
+  if (!all) throw new Refused(413, 'too-large');
+  return all.toString('utf8');
+}
+/** Null if there is more than that. */
+async function bytes(req: IncomingMessage, limit: number): Promise<Buffer | null> {
   const chunks: Buffer[] = []; let size = 0;
   // Read to the end but keep nothing past the limit. Stopping early breaks the connection, and the client would
   // take a final refusal for an unknown outcome. The request timeout bounds how long this can go on.
-  for await (const chunk of req) if ((size += chunk.length) <= LIMIT) chunks.push(chunk);
-  if (size > LIMIT) throw new Refused(413, 'too-large');
-  return Buffer.concat(chunks).toString('utf8');
+  for await (const chunk of req) if ((size += chunk.length) <= limit) chunks.push(chunk);
+  return size > limit ? null : Buffer.concat(chunks);
 }
 
 async function bundle(entry: string): Promise<{ js: Uint8Array; css: Uint8Array | undefined } | null> {

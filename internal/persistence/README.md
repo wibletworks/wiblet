@@ -77,8 +77,10 @@ A **collection** is a kind of entry, such as Exhibition. A site's project brings
 | `entry_collections` | Which collection a draft is in |
 | `edit_schemas` | Which revision each edit was checked against |
 | `entry_links` | Which entries each edit links to, once a field can link to an entry |
+| `menu_links` | The same for a menu, which goes to several |
+| `site_parts` | Which collections hold [the site's own pages, menus and settings](#pages-menus-and-settings) |
 
-All of them are only added to. The server's login can read them and write none. The last two are written by a trigger on `edits`, so no way of saving leaves them out.
+All of them are only added to. The server's login can read them and write none. `edit_schemas` and the two tables of links are written by a trigger on `edits`, so no way of saving leaves them out.
 
 ```sql
 SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [{"id": "title", "label": "Title", "type": "text"}]}');
@@ -98,7 +100,7 @@ A draft on a site with no collection stays exactly as it was. Storage tests use 
 
 ### Changing the structure
 
-`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. Nothing else writes these tables after the import.
+`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
 
 ```sql
 SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
@@ -124,24 +126,109 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
 - **A refusal is on record** in `refused_saves`, without what was asked.
 
-**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts).
+**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts). Once an owner has given someone [a job](#giving-people-a-job), the team gets every new entry as well.
 
 **End someone's access with `end_access`, not a `DELETE`,** as soon as a site has an owner who can add fields:
 
 ```sql
 SELECT end_access('north', 'ed', '{home}'); -- leave out the list for every entry on the site
 
-BEGIN; -- everything there, and the right to make entries
+BEGIN; -- everything there, the right to make entries, and the pictures
 SELECT end_access('north', 'ed');
+DELETE FROM link_grants WHERE site = 'north' AND actor = 'ed';
 DELETE FROM draft_creators WHERE site = 'north' AND actor = 'ed';
 COMMIT;
 ```
 
 It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row after it in the same transaction. The other way round can deadlock with a change to the structure, and apart from each other they leave a gap.
 
+### Giving people a job
+
+[`members.sql`](members.sql) keeps who an owner gave access to a site, as one or two jobs, and gives exactly what follows. It runs after `draft.sql` and before `structure.sql`.
+
+| Job | In every entry, now and later, whoever makes it |
+| --- | --- |
+| `editor` | Reads every shared field and saves it, and creates. In a collection that only owners add to, reads |
+| `reviewer` | Reads every shared field |
+| `owner` | Reads and saves everything, and owns the site. It covers the other two |
+
+A field with `shared = false` and a collection with `seen_by` `owners` are in nobody else's job. `due` has this rule, once.
+
+- **`give_jobs(site, person, jobs, boss)`** sets them, and works out every grant again: field grants, the right to create, and the right to use each imported picture and record. An empty list ends their access, with `end_access`, and ends the agents they let in, with `boss` on record. What they wrote keeps their name.
+- **`members` has a row for each person given a job here.** The row stays without jobs when access ends. An owner has none in it, because `site_owners` says who owns the site, and nothing else does.
+- **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
+- **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either. It takes away one without a job, so that new things reach that person again, and gives the owners theirs first if anyone here ever had a job.
+- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as [a new picture](#adding-pictures-and-correcting-their-words). Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries, or can open one and use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
+- **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
+- **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
+
+`apps/server/test/members.test.ts` checks these, with entries, pictures and saves made at the same moment.
+
 **Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
 
 `apps/server/test/collections.test.ts` checks these, with changes, saves and ends of access that wait for each other.
+
+### A newer version of the project
+
+`update_project` puts the project’s fields as they are now in place of the ones it brought before. It is for [the operator’s command](../../docs/setup.md#update-a-site), as the administrator. The server’s own login can’t call it.
+
+```sql
+SELECT update_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [
+  {"id": "title", "label": "Title", "type": "text"}, {"id": "room", "label": "Room", "type": "text"}]}', '{}');
+```
+
+The second value says what each choice and picture field links to, as in `{"cover": "asset"}`. The answer is the collection’s newest revision. The same again adds none. **It changes no entry.**
+
+| The project’s version now | What happens |
+| --- | --- |
+| Has a field with an ID it had before | It carries on, with its values, grants and links. Its label, help and place can differ. `text` can become `long-text` and the other way round, because both hold text |
+| Has a new ID | The field is added empty. Whoever has the entry’s name gets it: the same right, with the same end. That includes the right to make entries. An agent gets nothing |
+| Leaves one out | The field is **retired**. It goes from the definition’s `fields` to its `retired`, so no form shows it. Every value, grant and edit stays. A later version that has it brings it back with what was in it |
+| Gives an ID another type or target, names entries by another field, or uses an ID that an owner’s field has | It stops with an error and changes nothing. The command finds these first and says why |
+
+- **What an owner added stays,** after the project’s own fields, in the order it had.
+- **Someone with [a job](#giving-people-a-job) gets a new field and a new picture as their job says,** because `open_field` goes by who has the entry’s name and the job gave them that. Whoever lost their access has no name left, so nothing reaches them.
+- **A [picture that someone added](#adding-pictures-and-correcting-their-words) isn’t the project’s.** The command doesn’t compare it, name it or take it away.
+- **No new field gets the ID of one that any version was `ready` for,** because a release made with that version can come back.
+- **`read_schema` leaves a retired field out,** and a collection of which someone could only read such fields.
+- **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.
+- **An agent can’t read or write one,** because nobody would see what it wrote. It can again once the field is back.
+- **It waits for saves, and they wait for it.** `hold_entries` takes the locks for this and for `change_structure`, in one order. `open_field` says who gets a new field, for both.
+
+`apps/server/test/structure.test.ts` checks this, and `apps/server/test/update.test.ts` checks the whole command.
+
+### Entries that came from a file
+
+`brought_entries` says which entries [came from a file](../../docs/import.md) and what they were called there. One `source` makes one entry on a site, for good, so the same file again makes nothing twice. `sum` is of what the file said then. The table says nothing about access, and the server’s own login can’t read it. An entry from a file is made by `create_entry`, so [everyone with a job](#giving-people-a-job) has it. Rows are only added.
+
+### Pages, menus and settings
+
+A project can declare [the pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) that people edit. `put_parts` in [`parts.sql`](parts.sql) puts them on a site. An import calls it, and so does an update. The server's own login can't.
+
+```sql
+SELECT put_parts('north', 'ana', '{"menus": [{"id": "main", "label": "Main menu", "start": [{"label": "Home", "href": "/"}]}]}', '{}');
+```
+
+`given` is `parts` in the project's schema. The last value says what each picture and choice links to, as for `update_project`. `ana` has to own the site already, and be able to use the pictures, because what the project starts with is stored as her own first edits.
+
+| Part | Collection | Entries | Who gets a new one |
+| --- | --- | --- | --- |
+| `pages` | `site_pages` | The project's IDs, and random ones for pages made later | Owners, everyone who can create drafts, and to read, everyone who can read a name in the project's collection |
+| `menus` | `site_menus` | `menu_<id>` | The same |
+| `details` | `site_details` | `site_details` | Owners. To read, everyone who can create drafts or read a name in the project's collection |
+| `design` | `site_design` | `site_design` | The same as the details |
+
+- **Each is an ordinary collection,** so everything else here holds for it: grants, saves, history, links and lending it to an agent. What a menu holds can’t be lent: `issue_agent` answers `invalid`, because the agent would see nothing of a menu that goes to a page it wasn’t lent.
+- **Everyone with [a job](#giving-people-a-job) gets each one as well,** whether the project brings it or someone makes it. An editor saves pages and menus, and reads the details and the design. A reviewer reads all four. Whoever lost their access gets none.
+- **Its locks come in the usual order:** the site's turn, the entries there are by ID, then the grants. The turn for addresses is always the last.
+- **Repeating it changes nothing.** With a newer project it makes what is missing. It never changes a value, and never takes an entry or a collection away. A setting that is new gets what the project starts it with, as one more edit. A field that is gone is retired, as [above](#a-newer-version-of-the-project).
+- **A page that the project adds later goes without its address** if someone's page is there already.
+- **Only a page can be made after that.** `may_add` refuses another menu, or a second set of details.
+- **`change_structure` leaves them alone.** It adds no field there and renames none, because the page design would have no place for it. No field can link to one.
+- **`read_schema` marks them** with `part`, and gives the pages' `templates`, with only the fields this person can see. Lists of what people keep leave them out by that mark: **Collections and fields**, the sidebar and [a file of content](../../docs/import.md).
+- **The details and the design go by what they are** where something says where it is used, because no field in them is a name.
+
+`apps/server/test/parts.test.ts` checks this through the gateway and the server's login.
 
 ## Who may read and save
 
@@ -248,7 +335,7 @@ INSERT INTO link_targets (site, kind, id, label, src) VALUES
   ('north', 'asset', 'tide', 'tide.svg', 'data:image/svg+xml,...'), ('north', 'artist', 'alex', 'Alex Lee', NULL);
 INSERT INTO link_grants (site, kind, id, actor) VALUES ('north', 'asset', 'tide', 'ed');
 SELECT choices FROM link_choices('north', 'home', 'ed');
--- {"cover": [{"src": "data:image/svg+xml,...", "label": "tide.svg", "value": "tide"}], "artist": []}
+-- {"cover": [{"label": "tide.svg", "value": "tide"}], "artist": []}
 ```
 
 | Kind | The field holds |
@@ -272,8 +359,8 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
 - **A `kind` can be a collection.** Then the targets are its entries, and the right to use one is a `read` grant on its name, with no row in `link_grants`. Its label is its name now, or **No name yet**. The same person may be unable to change it. `may_link` answers for both sorts, and every other function asks it.
-- **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
-- **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
+- **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID. [What is said about a picture](#adding-pictures-and-correcting-their-words) can be corrected.
+- **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere. A list gives only their names, because hundreds of pictures in one answer are more than a browser, or PostgreSQL’s `jsonb`, can take. The gateway’s `picture` gives the bytes of one, to someone who may use it.
 
 `link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
 
@@ -281,9 +368,37 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
+Not built: image revisions, a separate crop for small screens, and changing or archiving a target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
-Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+Not built: custom roles, a job for only some collections or for a limited time, explicit restrictions, and a way for someone other than an owner to lend access. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+
+### Adding pictures and correcting their words
+
+[`pictures.sql`](pictures.sql) runs after `structure.sql` and the identity tables. A picture is a row in `link_targets` of kind `asset`, whoever brought it, so every rule above holds for it.
+
+```sql
+SELECT add_picture('north', 'jo', 'op-1', 'Harbour', 'data:image/webp;base64,...', 1600, 1200);  -- 'new 0b1f6a52-…'
+SELECT correct_picture('north', 'jo', '0b1f6a52-…', 0, '{"label": "Port", "credit": "Iris Calloway", "alt": "Two boats at low tide."}');
+```
+
+| Call | Gives |
+| --- | --- |
+| `add_picture(site, person, operation, name, src, width, height)` | `new` or `again` and the ID. `mismatch` if this person used that operation ID for another name or other bytes. `invalid` or `denied` |
+| `list_pictures(site, person)` | `{mayAdd, pictures}`, without the bytes. Each has its words, its `uses`, and for an added one its size, when, and `by` whom |
+| `correct_picture(site, person, id, base, {label, credit, alt})` | `{status, revision}`. `stale` if `base` isn't the newest revision of the words. `denied` is one answer for no right, hidden and absent. `issues` names a part that is wrong |
+
+- **A picture never changes.** Another picture has another ID, and replacing one is an edit in each draft that uses it.
+- **Owners and people who may make entries** can add pictures and correct words. `may_add_pictures` decides that. An agent can't, whatever rows name it. Adding and correcting hold the row that lets someone, so taking that right away waits its turn.
+- **[`share_target`](#giving-people-a-job) decides who gets a new picture:** everyone with a job, and whoever used the site's pictures before there were jobs and can still open something. Pictures that come with a project or [from a file](#entries-that-came-from-a-file) go through `addTargets` in `apps/server/src/update.ts`. They reach everyone with a job as well, and anyone else only if they could use every one before.
+- **Taking a job away takes the pictures too.** `give_jobs` holds the site's turn, so a picture being added at that moment is theirs for as long as they have the job, or never. `end_access` by itself doesn't cover pictures: for someone without a job, delete their rows from `link_grants` as well, after taking `pg_advisory_xact_lock(structure_turn(site))` in the same transaction.
+- **An update neither changes nor reads** a picture that was added here, however many there are.
+- **`pictures` holds what is known of one that was added here:** who, when, the operation ID, width, height, bytes and SHA-256. The database works out the last two itself. A picture that came with the project or from a file has no row.
+- **`picture_words` holds the name, the credit and a suggested description,** a new row for each correction, with who and when. The newest counts. `link_targets` keeps the first name.
+- **Ask `target_label` for a name,** never `link_targets` alone. `link_choices` does, and so does a new copy for a release. A copy or release that has the picture already keeps [the name it was made with](../publishing/README.md).
+- **Both tables are only added to,** and the server's login writes neither.
+- **The caller checks the bytes.** The database accepts base64 PNG, JPEG and WebP of at most 1,000,000 bytes, and believes the width and height it is given, up to 50 million pixels together. [The server](../../apps/server/README.md#pictures) reads both from the file.
+
+`apps/server/test/picture-storage.test.ts` checks this, with setup on a database that lacks all of it. `apps/server/test/release-pictures.test.ts` checks what a copy and a release keep.
 
 ## Storage contract
 
@@ -319,7 +434,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft, or can't see that link field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice matches `Choice` in the admin's `contracts.ts` at `a0d9cb5`, without the optional `archived`. It is advice, like `readOnly`.
+`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft, or can't see that link field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice is `{ value, label }`, as `Choice` in the admin's `contracts.ts`. It is advice, like `readOnly`. `picture` gives `{ id, label, src }` for one image, or `null`, the same for one that isn’t theirs and one that isn’t there.
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 
@@ -353,6 +468,16 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 | `text`, `long-text` | `null` or text |
 | `date` | `null`, empty text, or a real date such as `2027-03-06` |
 | `choice`, `image` | What [a link or an image](#linking-an-image-or-a-record) takes |
+| `address` | `null`, or a path such as `/about`: letters, digits, `-`, `_` and `/`, at most 200 characters |
+| `option` | `null`, or a value that the field's newest definition lists in `of`. `listed` checks it |
+| `colour` | `null`, or `#` and six hexadecimal digits |
+| `menu` | `null`, or at most 50 items, each with a `label` of one line and either an `entry` or an `href` |
+
+**An `href`** starts with `https://`, `http://`, `mailto:`, `tel:` or one `/`, or is empty while someone is still writing. Anything else is refused, so a menu can't hold a script.
+
+**An `entry` in a menu** is a page, or an entry of the project's own collection, and this actor has to see its name. If they can't, the answer is `link menu_items`, as for [any link](#linking-an-image-or-a-record). A menu that goes to something an actor can't see is out of their sight whole.
+
+**Two pages can't have one address.** The answer is `taken page_path`, which the gateway turns into an issue for that field. It doesn't say whose the other page is. Everyone who gives a page an address takes a turn that lasts until their transaction ends, after every other wait, so it can't hold up anything else. The draft counts, not what is published.
 
 Anything else is `invalid`, with an issue that names the field, and stores nothing. The site's owner reads only `invalid`. **A value already stored stays** until someone changes that field, and repeating a stored save gets its first answer. A draft in no [collection](#a-sites-structure) isn't checked, because nothing says what its fields hold. `save_edit` checks nothing.
 
@@ -443,7 +568,9 @@ The functions name their schema on every table. A caller's own `search_path` or 
 
 If the schema is renamed or restored under another name, reads and saves fail with `does not exist` until you run setup there. Nothing is saved or acknowledged meanwhile, and existing drafts are kept.
 
-This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
+**One thing is changed in place:** the list of types that `collection_fields` accepts, on a database from before it had the newest ones. The list only grows, so every row fits it, and an earlier Wiblet can still read the database. A repeat finds it done.
+
+Otherwise this is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
 
 ## Two writers on one draft
 

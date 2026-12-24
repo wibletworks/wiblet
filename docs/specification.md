@@ -20,6 +20,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | --- | --- |
 | [01 · Core, storage and runtime schemas](architecture/01-core.md) | Keep field identity stable through schema changes. |
 | [01a · Collections made in the admin](architecture/01a-collections.md) | Let an owner add linked records without code. Release a shared name only on review. |
+| [01b · Pages, menus and site settings](architecture/01b-site-parts.md) | Let people edit the whole site without a page builder. Keep one owner for each address. |
 | [02 · Plugins and the developer kit](architecture/02-plugins.md) | Give extensions public contracts, not ambient authority. |
 | [03 · Plugins extending plugins](architecture/03-composition.md) | Resolve contributions and conflicts explicitly. |
 | [04 · Site design and shell templates](architecture/04-site-design.md) | Own layout and shared shells in site code. |
@@ -27,6 +28,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [06 · Frontends and live pages](architecture/06-rendering.md) | Render one reviewed projection; hydrate only where needed. |
 | [07 · Bridge and automatic placement](architecture/07-bridge.md) | Expose narrow public actions only when required. |
 | [08 · Publishing, version history and stages](architecture/08-publishing.md) | Freeze before approval and reconcile uncertain activation. |
+| [08a · Stages](architecture/08a-stages.md) | Give each stage its own release. Keep a live correction when tested work moves on. |
 | [09 · Workspaces](architecture/09-workspaces.md) | Share Main by default; isolate optional histories. |
 | [10 · Collaboration and assigned comments](architecture/10-collaboration.md) | Merge text without silently overwriting structured conflicts. |
 | [11 · Media and asset management](architecture/11-media.md) | Version originals and control each placement independently. |
@@ -45,6 +47,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
 | [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
+| [24a · Editing on the page](architecture/24a-editing-on-the-page.md) | Type where the words are printed. Only the draft session writes. |
 | [25 · Wiblet technology stack](architecture/25-technology-stack.md) | React/TypeScript first, HTML supported, renderer open. |
 | [26 · Repository structure and packages](architecture/26-repository.md) | Keep only necessary packages and services on the default path. |
 | [27 · Data architecture and migrations](architecture/27-data.md) | Roll back public output without rewinding business records. |
@@ -122,7 +125,7 @@ Open pages in Preview and collection records in Fields. Follow the [admin contra
 The editor should always be able to answer: **Where am I? Is my work saved? Who can see it? What will this action change?**
 
 - Start on recent work, review requests and problems that require action. Offer Pages, Collections, Media and Navigation as everyday destinations. Keep release controls, integrations, users and developer settings available by role. Plugins contribute contextual actions before adding more navigation.
-- Keep the site, stage and draft/published status visible. Use text as well as colour. Distinguish “Saved to draft”, “Waiting to sync” and “Live”. Label a release action with its actual destination. Never imply that autosave publishes.
+- Keep the site, stage and draft/published status visible. Use text as well as colour. Distinguish work saved in the draft (“Saved”), “Waiting to sync” and “Live”. Label a release action with its actual destination. Never imply that autosave publishes.
 - Give editors the generated form and an accurate preview of the real template. Remember selection, filters, scroll and unsent edits across interruptions. Make search, keyboard shortcuts and a command palette optional accelerators, never the only path.
 - Use shared tokens and components for typography, spacing, contrast, focus, tables, dialogs, pickers and motion. Cover compact screens, keyboard-only use, reduced motion and screen readers. Target WCAG 2.2 AA for first-party surfaces. Support light and dark appearance without weakening state cues.
 - Design loading, empty, denied, offline, conflict and failed states alongside the happy path. Error copy names the affected object, what stayed safe and how to recover. Example: “Exhibition is still a draft. Add a cover image before publishing.” Link to the field and the appropriate guide.

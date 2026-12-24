@@ -2,57 +2,94 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
+
+One word beside the title says how the draft stands. Anything about one field is in a small sign beside its name: point at it, tap it or reach it with Tab. What can’t wait lies over the foot of the screen, and moves nothing.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
-| **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
+| **Saving**, **Saved** or **Not saved** beside the title | Whether everything on this screen is in the draft. A field with two values isn’t. Nor is a half-typed or impossible date, which is kept in this tab if you leave | At **Not saved**, look for a sign beside a field, or a message at the foot of the screen |
+| **… to fix** at the top | How many fields have something you can put right | Choose it to go to the first |
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
-| **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
-| **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
-| **Undo my change** under a field | Your last visit to this field changed it, and that is saved. The value it puts back is beside the button. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you get **Two values, choose one**, with theirs in the draft until you choose. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
-| **Not saved** | The server refused a value | Read the reason beside the field and change it |
+| **The server hasn’t said whether this reached the draft** beside a field | That save changed this field and got no answer. If you have changed it again since, it says that what is here now isn’t sent yet | Nothing. It settles when the server answers. What you see on this screen is kept |
+| A field **has two values** | You and someone else changed the same field. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. You can go on working first: nothing is chosen until you do, and what you type in the field changes yours. By keyboard, **Choose between the two values** in the field’s three dots takes you there, and afterwards you are back in the field. If theirs changes again while you compare, that is announced, and a value that arrives after you choose asks again instead of being replaced. Several such fields are asked about one after another, or go to the one you want from its three dots |
+| **Undo my change** in a field’s three dots | Your last visit to this field changed it, and that is saved. Above it is the value it puts back. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you choose between the two values, with theirs in the draft until then. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
+| **This was never finished** beside a date | It was half typed when you left, or typed and not entered | Go to it and finish it, or press **Escape** in it to put back the last date |
+| **Not saved**, with a reason | The server refused a value | Read the reason beside the field and change it |
+| **Another page has this address. Choose another.** | Two pages can’t be in one place, whether or not either is published. It may be a page you can’t see | Choose another address, or change the other page’s first |
+| **This has to be an address on this site, such as /about.** | A page’s address starts with `/` and has only letters without accents, digits, `-`, `_` and `/` | Write it like that. Leave it empty to keep the page off the site |
+| **Each item needs a name, and a page or an address …** | Something in a menu goes nowhere a link can go | Choose a page, or write an address that starts as it says |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
-| **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
+| **Locked** beside a field | You can read it but not change it. If you had an unsent edit, a message shows both values | Copy what you need, or **Discard my change** |
 | **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
 | **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
 | **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
 | **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
+| **This site no longer has …** | A newer version of the site came in without that field while you had something open in it | Choose **OK**. It says whether what you wrote goes to the draft |
 | **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
 
 ## Writing a description together
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the status line’s job | Read it through, because two edits can contradict each other |
-| **… changed this. The text here was updated.** | Someone saved a change, and you had nothing unsaved in it | Nothing |
-| **Undo is off here…** | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
-| **Two values, choose one** | You both changed the same words | As for [any field](#editing) |
+| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the word beside the title | Read it through, because two edits can contradict each other. The sign beside it stands out until you do |
+| **… changed this while you had it open** in the sign beside it | Someone saved a change, and you had nothing unsaved in it. A screen reader says so too if you are in the text | Nothing |
+| **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
+| **Description has two values** | You both changed the same words | As for [any field](#editing) |
+
+## Pages
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it |
+| **Off the site** | The page has no address, so visitors can’t reach it and menus leave it out | Give it an address when it should be there |
+| **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
+| **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
+| **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
+| **… has the address … already**, or **Another page has this address already** | Each page needs its own. Nothing was saved | Write another |
+| **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
+| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
+| **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
+| **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
+| **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
+| **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |
+| **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
+| **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
+| **… goes to a page that is off the site. The menu can’t be published like this** | A menu has an item whose page has no address | Give the page an address, or take the item out |
+| A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign, tap it or go to it with Tab to read what is missing. It comes once you have left the item |
+| **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
+| **Can’t read the pages**, **the menus**, **the site** or **this page** | The server didn’t answer. What you see may be out of date | **Try again** |
+| **Can’t list the pages** or **show this page** | The site’s design stopped with an error | Tell whoever works on it. What you wrote is safe |
 
 ## The list, and signing in
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
+| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |
 | **No name yet** in a list of choices | Someone’s artist or venue has an empty name now | Open it from the left and fill in its name |
+| **Give it a title first** | It needs one to be found again | Type one. You can change it later |
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
-| **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
+| **Not saved. This isn’t available to you** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **Reading the picture…** | It is on its way. A picture can be large | Wait. It is asked for again by itself |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
-| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
+| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Read the list again** in the field’s three dots. The page also asks by itself |
 | **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
-| **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
-| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
+| **Can’t show either of these**, or **one of these**, with two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
+| **Can’t read the list of exhibitions** | The server didn’t answer. If a list is showing, it may be out of date | **Try again** |
 | **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
+| **This is installation …, which has an owner**, under the sign-in form | Which copy of Wiblet this is. A computer can have several | Nothing. If you were given a code to claim one, [it isn’t this one](setup.md#if-another-page-answers) |
+| **This is the local example, with invented people and content. It can’t be claimed.** | You are at [the example](../apps/server/README.md#run-it), not an installation | Sign in as its invented person. For an installation, go to its own address |
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
@@ -62,31 +99,56 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
-| **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page |
-| **… isn’t on … yet. Tick that name too**, or **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Tick its name as well, under its own title in the list, or take the link out |
-| **Every page that shows this name changes with it** | This line is the name of something exhibitions link to, such as an artist. It is written once and shown on many pages | Nothing, unless you want those pages to stay as they are. Then leave it unticked |
+| **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page. If it says that the new page design does show it, tick **Use the new page design** as well |
+| **The page design wrote a picture into … that visitors wouldn’t see**, or a font | The site’s own code has something in it that only the editor can show. No copy was made | What is published stays. Tell whoever works on the site’s design, because [only they can correct it](../projects/gallery/README.md#pictures-and-fonts). They then [update the site](setup.md#update-a-site), and everything in it stays |
+| **Search engines may list … now, and this copy would ask them to stay away** | The page design would hide those pages from searches, perhaps by accident. Nobody can let that through here | Tell whoever works on the site’s design. When it is corrected, make a new copy |
+| **On …, a picture or file is missing: …** | A page asks for something that this copy doesn’t have, so visitors would see a gap | The same |
+| **The report “…” is missing** | Whoever runs Wiblet has this stage wait for a check, and nothing has come for this copy yet. It says nothing about your pages | Wait a moment and look again. If it stays, tell whoever runs Wiblet |
+| **The check “…” failed**, with a page and what is wrong there | That check found something on a page of this copy | Correct it, or tell whoever works on the site’s design. Then make a new copy |
+| **The check “…” failed on this copy and passed another time** | It said both, so it can’t be relied on. Both are kept | Look at the page that is named. If it is right, make a new copy |
+| **This includes work by …** | Someone else had a part in a change you ticked. The change is named | Ask if they’ve finished. If not, take its tick off: press the arrow at the end of the exhibition’s row |
+| **Publish 1** in place of **Send 1**, with the number of changes | This site lets one person do every part, and that is you. One press makes the fixed copy, records your approval and publishes that copy | Nothing, or **Look at the copy before publishing** to compare whole pages first |
+| **Left out: …** in an exhibition’s row | These changes aren’t ticked, so they stay in the draft. A row’s own tick never includes one that is blocked, not saved yet, or older than a correction visitors have | Nothing, or press the arrow at the end of the row and tick them |
+| **Not as in the draft: …** | What is ticked goes out with another value than the draft has, because you chose one or started an older copy again | Compare **Going out** with the draft’s value there. Take the tick off and put it back to use the draft’s |
+| **Look at … first** | Something you ticked in that exhibition needs an answer before anything can go | Press the arrow at the end of the row. Why is written under the heading |
+| **… isn’t on … yet. Tick that name too**, or **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Choose **Include … too**, or take the link out |
+| **Every page that shows this name changes with it** | This is the new name of something exhibitions link to, such as an artist, that visitors already have. It is written once and shown on many pages | Nothing, unless you want those pages to stay as they are. Then leave it unticked |
 | **… links to has no … yet**, or **… needs … before it can go out** | The page would have a gap there. The first is about something your change links to | Fill it in and wait until it is saved. Then tick it too, or leave the link out |
+| **…: … goes to …, which wouldn’t be on …** | A menu has an item for a page that visitors wouldn’t find: it isn’t published, or this change takes it away | Tick that page too, or take the item out of the menu |
+| **Two pages have the address …** | The page you are sending has the address of another one, such as an exhibition’s own | Give one of them another address, wait until it is saved, and send again |
+| **… uses a template that the page design of this copy doesn’t have** | The page uses a design that visitors’ version of the site doesn’t know yet | Tick the new page design too, or leave the page out |
+| **Every item needs a name, and a page or an address to go to** | An item in the menu isn’t finished | Finish it or take it out |
+| **… can’t go out like this. Choose it again** | The value isn’t one that this field can have any more | Choose another and wait until it is saved |
+| **Take this page off …?**, or **Take 2 pages off …?** | Visitors have a page at each address named, and with what is ticked they would get “Page not found” there. There are no redirects yet. Nothing has been made or published yet | Choose **Publish without it**, or **Send without it**, if that is meant. Otherwise choose **Cancel** and take the tick off the page’s **Address** |
+| **Move this page on …?** | Visitors have the page at its old address, and with what is ticked it goes out at the new one. The old address stops working, and nothing sends visitors on | Choose **Publish the move**, or **Send the move**. To keep the old address, choose **Cancel** and take the tick off the page’s **Address** |
+| **Let 2 addresses stop working on …?** | Some of the pages named move, and some go off the site | Read what happens to each. Then choose **Publish it like this**, or **Cancel** |
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
+| **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |
+| **… is meant to be private, but it shows its pages to anyone** | That stage’s own program was started before it was made private. Nothing was published | Ask whoever runs Wiblet to [restart it](setup.md#three-stages), then publish again |
+| **Nobody can tell who may look at …**, or **What answers at …’s address was started for another one** | That stage’s folder or its own program isn’t as it should be. Nothing was published | Ask whoever runs Wiblet to [put it right](setup.md#three-stages), then publish again |
+| **This site is private. Open it from Wiblet.**, on a stage’s own pages | You haven’t been let in, 15 minutes have passed, or something newer went live there | [Open it from Wiblet](setup.md#three-stages) again, in the browser you signed in with |
 | **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many tries in a row got no answer. While one is out, **Asked … times** counts every press. Afterwards an overtaken try isn’t counted, because its answer was ignored. Your ticks and note stay |
 | **You can’t compare with this destination** | You no longer have access. The list is removed. This stays until a new list arrives: a try that gets no answer says so, but doesn’t undo it | Ask a site administrator, then **Try again**. Your note stays. Every tick and any different date you chose is cleared, because values may have changed meanwhile. Look again and tick what should go. If a copy was refused, the reason goes too, because it can quote the draft. **The copy wasn’t made** stays |
-| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
-| **… has a change that isn’t saved to the draft yet** | Something you typed hasn’t been stored, so it may be missing here | Go **Back to the draft** and wait for **Saved to draft** |
+| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. It also counts if you were on another screen, unless the change was wholly your own. Each is named until you tick it again or choose **OK**. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
+| **You have work that isn’t saved to the draft yet in …** | You came to **Changes**, and what you wrote there is still in this tab only. The draft may have an older version, so its values aren’t ticked for you there, and any you had ticked were taken off. A date you chose to send instead stays | Open it and wait until it is saved. Then come back |
+| **… has a change that isn’t saved to the draft yet** | Something you typed hasn’t been stored, so it may be missing here | Go **Back to the draft** and wait for **Saved** |
 | **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value. The notice goes, and the field is listed without a tick, if it differs again |
 | **A copy was being made when access ended** | You had already chosen **Send**. Losing access doesn’t take that back, and the answer hasn’t come | Wait. If a copy was made its address opens, and says **No access** if you can’t see it. If the reply is lost, **Find out** appears |
 | **Reading the list again before anything else is sent…** | The draft changed, a request was refused, or a lookup showed no copy was made. The list may be old | Wait. **Send** works again when the list has been read. If it takes too long, **Compare again** |
 | **Comparing with what is served now…** | The first list hasn’t arrived | Wait, or **Try again** if it takes too long |
 | **You don’t have permission to prepare a release** | You can’t send now. The list is read again at once, and goes if you can’t see it any more | Ask a site administrator. Your ticks and note stay while you can still see the list |
 | **The copy wasn’t made** | No copy exists and that request can’t make one later. Either we looked it up after a lost reply, or it was refused and your access ended before you could be shown why | Send again when you’re ready. If it is refused again, you’ll see the reason |
-| **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered |
+| **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered. If you had chosen **Publish**, a copy found this way waits for you to approve and publish it |
 | **Don’t know if it was published** | The reply was lost | Wait, or **Find out**. In the connected Workbench it also asks by itself every few seconds. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
 | **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
 | **No access** (on a copy) | You can’t see this copy now, or there is none at this address. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
-| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
-| **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
-| **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check again**. Publishing again won’t help |
+| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check** later. Publishing again won’t help |
+| **Published, but a page is still the earlier one** | The switch happened, and two seconds later something in front of the site still gave the page of an earlier release, named there | **Check** in a moment. If it stays, look at what stands in front of the site. Publishing again won’t help |
+| **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check**. Publishing again won’t help |
+| **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check**. Publishing again won’t help |
 | **Published, with no page to check** | The switch happened, and this copy changes no page | Nothing. No further check is offered, because it couldn’t find out more |
-| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
+| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check**. Publishing again isn’t offered |
 | **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
 
 ## Earlier releases
@@ -95,9 +157,41 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | --- | --- |
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
+| **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
-## Structure
+## Pictures
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Adding 2 of 5. Keep this tab open.** | The files go one after another | Wait. You can look at other screens |
+| **… of … added. The rest say why.** | Some files weren’t added, or nobody knows | Read what it says under each |
+| **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
+| **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
+| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind | Save it as a PNG or JPEG, or use another browser |
+| **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
+| **This isn’t a PNG, JPEG or WebP picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
+| **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
+| **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
+| **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
+| **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. They are lost if you reload or close the tab, or your session ends |
+| **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
+| **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
+| **Can’t read the pictures** | The server didn’t answer | **Try again** |
+| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
+| **… has two values, choose one** | A colleague corrected the same words while you were writing. Nothing you typed here is saved until you choose | Choose **Use yours**, or **Keep what a colleague wrote** |
+| **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
+| **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
+| **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
+| **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
+| **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
+| **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
+| **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
+| **That is the same picture** | You chose the picture you want to replace | Close it, and choose another |
+| **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
+
+## Collections and fields
 
 Only owners of a site have this screen.
 
@@ -107,7 +201,7 @@ Only owners of a site have this screen.
 | **This came with the site’s project, so it can only be renamed there** | A developer’s project owns it | Ask a developer |
 | **The page design has no place for this** | The field will work here. Visitors won’t see it | Go on if that’s fine, or ask a developer to add it to the page |
 | **Someone changed this meanwhile, so nothing was done** | The collection isn’t what your screen had. It has been read again | Look at it again, then repeat what you wanted |
-| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice. If you left the screen, look whether it is there |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. If you closed the window, choose **Open it again** at the foot first. It can’t do it twice. If you left the screen, look whether it is there |
 | **You can’t change this now** | You don’t own this site any more | Ask another owner |
 
 ## Agents
@@ -116,6 +210,69 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
 | **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
+| **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+
+## People
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Other access**, or **Got access outside this screen** | They have it from a command, or from before this screen. Entries that others add don’t reach them | Nothing, or give them a job here |
+| **… claimed this installation, so this can’t be changed** | The first owner keeps their access | Nothing |
+| **There is nobody with access at that address** | It was taken away, or the address is wrong | Choose someone in the list |
+| **Choose at least one** | Nothing is ticked | Tick a job. To give someone nothing, take their access away |
+| **Someone with this address has access already** | One person has one account | Look for them in the list, and change what they may do |
+| **There is an open invitation for this address** | The link you made earlier still works | Take it back first, then make another |
+| **That isn’t an email address someone can sign in with** | It has a mistake in it, or a form that Wiblet doesn’t take | Correct it |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **A link was made, but its answer was lost** | Only its creation is known. The link can’t be shown again | Make another. For an invitation, take that one back first |
+| **This changed meanwhile, so nothing was done** | Someone else changed their access. It has been read again | Look at it again, then repeat what you wanted |
+| **… has no access now** | You took it away, or another owner did while you were looking | Nothing |
+| **Can’t read who has access**, or **what was changed** | The server didn’t answer | **Try again** |
+| **You don’t own this site now** | Another owner changed what you may do | Ask them |
+
+## A link you were given
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **This link doesn’t work** | It has been used, taken back or is over 7 days old. The page doesn’t say which | If you chose a password with it, sign in. Otherwise ask whoever sent it for a new one |
+| **This browser is signed in as …** | Someone else, or you, is signed in here. Carrying on signs them out | Use another browser if that isn’t what you want |
+| **Use 16 to 128 characters for the password** | It was too short or too long. The link still works | Choose another |
+| **No clear answer, so this may be done** | Your password may be stored | Try again with the same password |
+| **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
+| **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
+
+## General
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Nothing can be published yet** | There is no place to publish to | Ask whoever runs the computer to run the command shown there |
+| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out if someone else had to | Under **People**, make someone a Reviewer or an Owner |
+| **Nobody but you may approve now** | The rule asks for someone else, and there is nobody left | The same, or choose **The owner alone** |
+| **Approvals that haven’t been published yet end** | Choosing **Change who approves** does that | Approve those copies again afterwards |
+| **Saved. From now on …** | The new rule holds | Nothing |
+| **This changed meanwhile, so nothing was done** | Another owner changed the rule first | Look at it again, then repeat what you wanted |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
+| **You can’t see these settings now** | You don’t own this site now | Ask another owner |
+
+## Your account
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Saved**, beside **Your account** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Your name may not be saved** | The server gave no clear answer | **Try again**. It is safe |
+| **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
+| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again, or ask an owner for a new sign-in link |
+| **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |
+| **Too many wrong tries** | Five were wrong. This holds wherever you are signed in | Wait 5 minutes |
+| **Your password is changed**, or **You are signed out everywhere else** | It is done. Another browser notices at its next request | Nothing |
+| **… this may or may not have been done** | The server gave no clear answer | Do it again. If it then says that your current password is wrong, the new one is yours already |
+| **Can’t read where you are signed in** | The server didn’t answer | **Try again** |

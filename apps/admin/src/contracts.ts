@@ -83,7 +83,18 @@ export type Field =
   | (FieldBase & { type: 'date'; notBefore?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
   /** Value is `{ asset, alt?, crop?: { x, y, zoom } }`. This use owns its alt text and crop; the asset is shared. The numbers are whole percentages. Without `crop`, the template shows the whole picture its own way. */
-  | (FieldBase & { type: 'image'; options: Choice[] });
+  | (FieldBase & { type: 'image'; options: Choice[] })
+  /** Where a page is on the site: null, or a path such as `/about`. */
+  | (FieldBase & { type: 'address' })
+  /** One of the values the site’s project lists. Nothing is linked, so there is no list to ask the server for. */
+  | (FieldBase & { type: 'option'; of: Option[] })
+  /** `#` and six hexadecimal digits. */
+  | (FieldBase & { type: 'colour' })
+  /** A list of `MenuItem`. */
+  | (FieldBase & { type: 'menu' });
+export interface Option { value: string; label: string; help?: string }
+/** Goes to an entry of this site, wherever its page is, or to an address: `https:`, `http:`, `mailto:`, `tel:` or a path. */
+export type MenuItem = { label: string; entry: string } | { label: string; href: string };
 
 /** A field the site’s page design can show once an owner has added it, under exactly this ID. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
 export interface ReadyField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice'; sample: string }
@@ -95,6 +106,17 @@ export interface RecordSchema {
   titleField: string;
   fields: Field[];
   ready?: ReadyField[];
+  parts?: SiteParts;
+}
+
+/** One design a page can have, and which of the pages’ fields it shows. */
+export interface PageTemplate { id: string; label: string; help?: string; fields: string[] }
+/** The pages, menus and settings of a site that people edit, as its project declares them. `start` is what an import writes, once. */
+export interface SiteParts {
+  pages?: { fields: Field[]; templates: PageTemplate[]; start: { id: string; path: string; title: string; template: string; values: Body }[] };
+  menus?: { id: string; label: string; start: MenuItem[] }[];
+  details?: { fields: Field[]; start: Body };
+  design?: { fields: Field[]; start: Body };
 }
 
 /**
@@ -102,12 +124,20 @@ export interface RecordSchema {
  * `id` is used once on the page and stays the same from one drawing to the next, so build it from the slot and record, not a position.
  * `fieldIds` are this record’s fields that the area may open. List only what the person may see and edit.
  */
-export interface Occurrence { id: string; fieldIds: string[] }
+export interface Occurrence {
+  id: string; fieldIds: string[];
+  /** The entry whose fields these are, where the end of `id` doesn’t say. A template that draws the whole site can give it. */
+  entry?: string;
+  /** For the editor: this area is another entry’s, so choosing it changes nothing and offers to open that. `says` names it, as in “Title of Slow granite”. */
+  other?: { says: string; href: string };
+}
 export interface RenderedPage {
   /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`.
    * A mark that isn’t in `occurrences`, or a part whose field isn’t in its area’s `fieldIds`, is removed before drawing and can’t be chosen. */
   html: string;
   occurrences: Occurrence[];
+  /** The bytes of its pictures, by what stands for each in the HTML. The frame gets each once, so that drawing a page with hundreds again is quick. A stand-in is made by `Pictures`. */
+  pictures?: { [standIn: string]: string };
 }
 export interface PageLink { path: string; label: string }
 /** A key missing from a draft’s `body` is withheld or has no value yet. Don’t render it as empty, and don’t fill it from anywhere else. */
@@ -118,6 +148,8 @@ export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; de
 export interface PreviewAdapter {
   /** Pages this record can appear on. The first is its own page. Empty when it has none. */
   pages(recordId: string): PageLink[];
+  /** Another page of the site that a link on one leads to. Leave it out if only the pages above can be drawn. */
+  reach?(path: string): PageLink | undefined;
   render(request: { recordId: string; path: string; source: PreviewSource }): Promise<RenderedPage>;
   /** Pages that actually show this field in the given draft. */
   showing(request: { recordId: string; fieldId: string; body: Body }): Promise<PageLink[]>;

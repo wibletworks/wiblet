@@ -10,11 +10,36 @@ The screens for sending changes out, approving them and going back. They work th
 
 **[Use Wiblet](../../docs/user-guide.md) has the steps** for [sending](../../docs/user-guide.md#send-a-change-for-approval), [approving and publishing](../../docs/user-guide.md#approve-and-publish) and [going back](../../docs/user-guide.md#go-back-to-an-earlier-release), and the rights each needs. This page has what they rely on.
 
-Leaving **Review changes** before sending drops its ticks and the note, without a warning.
+**Ticks and the note wait** when someone leaves **Review changes** to look at something else. They are kept in the page’s memory for each entry, end with the session, a reload or sending, and are never written to the browser’s store, because they hold values from the draft. Coming back, `recall` puts a tick back if the draft still has the value they saw, or if only they have changed it since. A colleague’s newer value has to be ticked again, and the screen says so. A tick they took off stays off. If access to the comparison ends, only the note is kept. **Review just this change** always starts with just that field.
+
+## One row for each entry
+
+An entry is one `TickRow`. Its arrow, **Show changes**, opens a `Both` table: each field with its own tick, what visitors have and what the draft has. The row says how many go out and names what is left out, and whose work that is, so nobody has to open it to know. With more than one entry, **Everything listed** ticks all of them.
+
+[`src/selection.ts`](src/selection.ts) decides what one tick may include. **It leaves out whatever needs a look of its own:** a blocked change, one that isn’t saved or has two values, and one older than a correction visitors have. Those can still be ticked one by one, and then say what they need. An entry opens by itself when a tick in it needs an answer, or sends something other than the draft’s value, and stays open afterwards, so the keyboard never loses its place.
+
+**What is ticked on arrival** is the person’s own work: in the entry they came from, with the names it needs that are theirs too, or in every entry if they came to **Changes** from the sidebar. From there, an entry with unsent work in this tab is left out, because the draft may be older than what they wrote, and a new name goes only with something of theirs that links to it. A change a colleague or an agent had a part in is never ticked for anyone, nor is one in another entry than they came for: it may not be finished, and this person may not have looked. `ownWork` holds that rule. Someone who came from **Review just this change** finds only that field ticked, and **Start again** brings the values of the old copy. After access has been lost and restored, nothing is ticked for anyone until they open the review afresh.
+
+**Work someone else had a part in is always named** in a notice over the foot of the sheet, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
+
+## When a page would go
+
+If visitors have a page that the ticked changes take away, the server refuses with `changed` and names it in `removes`. The screen then asks **Take this page off Test site?** in a dialog, because it is a question and not a mistake. Nobody has made a copy yet. **Publish without it**, or **Send without it**, sends the same choice again with exactly those paths, and **Cancel** leaves everything as it was. [What stops a copy](../../internal/publishing/README.md#pages-menus-and-settings) has the rule. It is the same for one entry, for all of someone’s changes, and for the one press that publishes. `browser/releases.check.ts` shows both answers, and `test/release-connection.test.ts` what is sent.
+
+## One person, one press
+
+When the comparison says `alone`, this person may do every part here, so the main button says **Publish 3 changes to Test site** and the note is optional. The press makes the fixed copy and passes `publish: true` to `onFrozen`. The host opens the copy and calls `publishNow()` on its `ReleaseSession`, once. That sends an ordinary approval and then an ordinary publish, each for the digest of the copy just made. Neither ever reads the draft.
+
+- **Anything unexpected stops it where it got to.** A refusal, or an answer nobody can find, leaves the copy on screen with its usual state and buttons.
+- **Only the press itself carries on.** A copy found after a reload, or with **Find out**, waits for the person. A reload of the copy never publishes it.
+- **Leaving early stops whatever hasn’t been sent yet.** A copy that didn’t get further waits under **Waiting to go out**.
+- **Look at the copy before publishing** makes the same copy and stops there.
+
+Without `alone`, or for anyone else on the same site, the screen sends for approval as before. The server doesn’t take the screen’s word for any of it.
 
 ## A new page design
 
-When the site’s code has a newer design than the one served, **Review changes** shows **Page design**. It is never ticked for anyone, because it can change every page. It counts as one change, and can go out by itself. The copy says **This also uses the new page design**, and lists every page that changes.
+When the site’s code has a newer design than the one served, **Review changes** shows **Page design**. It is never ticked for anyone, because it can change every page. **Everything listed** doesn’t tick it either. It counts as one change, and can go out by itself. The copy says **This also uses the new page design**, and lists every page that changes.
 
 If an even newer design arrives before you send, the tick comes off. **Start again** on an outdated copy ticks it for you, unless the design has changed since. Left out, the copy keeps the design visitors have now.
 
@@ -28,17 +53,25 @@ An owner can add a field while someone has these screens open. `fields` in a com
 
 An artist an owner’s own collection has goes out as a name, and has a line of its own in every list. `kind` on that line is what the site calls such an entry, so the screen says **Artist: Iris Calloway** without knowing what an artist is. A line without `kind` is an entry with pages, and goes by its title.
 
-A link to one that isn’t out yet asks for its name before anything is sent. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
+A link to one that isn’t out yet asks for its name before anything is sent, and a button in a notice includes it. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
+
+## A copy, and what has been served
+
+`ReleaseScreen` is one column: how far the copy is, what goes out, the pages that change, what is left out, and the pages themselves to compare. **Each step has its button in its own row**, at the right. **Approve** and **Publish** never share a place, because a second press meant for the first would publish. A destination is one row, so that there is room for more of them. What only sometimes has to be decided lies over the foot of the sheet: **Find out**, **Look again** and **Start again**.
+
+What reading a page back found is in that page’s own row, which is there from the start, so no answer moves anything. The heading and the words under it have room for a result about one page, which can take two lines and four on a phone. While something is being sent, its button can’t be pressed and keeps its words. The heading says what is going on.
+
+In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered. If no copy was made, the window is back with the note in it. After a reload only the question is left, because the note is never stored.
 
 ## Copies that wait
 
-**Waiting to go out** lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.
+**Waiting to go out** is there also when nothing waits. It lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.
 
 ## An earlier release
 
 Bringing one back only makes a fixed copy. Approved and published, it becomes a new release, and the drafts stay as they are. If pages would go, they are named, and **Take these pages off Test site** has to be ticked. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
-By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading.
+By keyboard, opening a screen puts you at its start, **Bring back** moves you into its window, and **Cancel** back to the button that opened it. From a window that came back after a lost reply, it moves you to the heading.
 
 ## Run the checks
 
@@ -48,3 +81,5 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-intern
 ```
 
 `releases.check.ts` draws the real screens with answers kept in the page. It covers a new page design, the keyboard, a phone width, a lost answer, lost access and a release that changes underneath. It does not cover a screen reader or whether someone new understands the words. The [publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser) uses the same screens on the real server.
+
+Where a check there depends on which of two answers comes first, leave seconds between them. The machines on GitHub can be some hundred milliseconds late.

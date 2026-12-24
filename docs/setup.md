@@ -2,7 +2,7 @@
 
 **A private prototype for [G1A](roadmap.md), for one computer and invented content.** It publishes only to a test site on the same computer. It has no hosting, HTTPS, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
 
-An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database.
+An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database, and have addresses of their own.
 
 ## Start it with Docker
 
@@ -31,10 +31,10 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself |
+| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated**, another program has 4320, or 4322, where the test site is. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. [Two more stages](#three-stages) use 4323 and 4324, and [whole copies](#a-whole-copy-before-it-is-published) 4328. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -49,22 +49,43 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ## Claim it
 
-1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`.
+1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
-3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
+3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds until there is a site. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+**This installation**, there, lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is what to do next, and who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only an owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
 
 | It says | Do this |
 | --- | --- |
-| **That code isn’t right, or it has ended** | Check it. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
+| **Sign in to Wiblet**, and an email and password, though you haven’t claimed it | [Another Wiblet has this address](#if-another-page-answers) |
+| **That code isn’t right, or it has ended** | Check it, and that the page and the command name the same installation. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
 | **This installation has an owner now** | Someone claimed it. If that’s you, sign in. Claiming never opens again |
 | **The server didn’t give a clear answer** | Try again. If the first try worked, you are asked to sign in |
-| `This installation has an owner already` | The same, from the command |
+| `Installation … has an owner already` | The same, from the command. Its name is on the sign-in page too |
 | `This installation’s database is missing or empty` | Its Docker volume has gone. Put it back. Wiblet won’t start an empty one in its place |
 | `This database belongs to another installation` | The private files and the volume are from different copies. Bring back the pair |
 
-**There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
+### If another page answers
+
+Two copies of Wiblet can run on one computer, and one port leads to only one of them. Each says which it is. `wiblet claim` says **installation 3f9a2c1d**, or whatever yours is called, and the page to claim it or sign in has the same name. The [local example](../apps/server/README.md#run-it) says that it is the example.
+
+Docker can’t tell you this. `docker compose ps` says **healthy** when Wiblet answers inside its container, and nothing in there can see where your computer’s port leads. Ask from the computer itself, in a terminal:
+
+```sh
+curl http://127.0.0.1:4320/api/setup
+```
+
+| It answers | Do this |
+| --- | --- |
+| `"installation":"3f9a2c1d"`, with the name `wiblet claim` gave | This is the right one. Reload the page |
+| Something else, such as another name or `{"error":"not-found"}` | Another program has the port. The example, or a Wiblet started with Node, stops with Ctrl+C in its own terminal. Then ask again. Or leave it running and [use another port](#start-it-with-docker) |
+| Nothing: `Couldn’t connect to server` or `Connection refused` | Your computer’s port leads nowhere, even if Docker says **healthy**. This also happens after you stop the other program. Run `docker compose up -d --force-recreate --no-deps wiblet`. With Node, run `pnpm wiblet start` again |
+
+If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setup`, and `PORT=4400` before `docker compose up`.
+
+Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
+
+**Nobody can reset your password.** You claimed Wiblet, so keep yours somewhere safe. For anyone else, an owner [makes a new sign-in link](user-guide.md#change-it-or-end-it). If you lose yours, and there is nothing in the installation you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 
 ## Import a site
 
@@ -76,28 +97,89 @@ wiblet import projects/gallery
 
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
-- **There are no exhibitions yet.** The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
+- **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
 - **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
-- **One site for each installation, once.** Repeating the import of the same files changes nothing. This version can’t update, replace or remove a site. To try a changed project, use a new installation.
+- **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
-Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **Create exhibition**, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
 
 | It says | Do this |
 | --- | --- |
 | A file, a line and **To fix it** | The project didn’t pass its check. Correct it and repeat. Nothing was stored |
 | `Nobody owns this installation yet` | Claim it first |
-| `… is here already, from other files than these` | The project has changed since. It can’t be updated yet |
+| `… is here already, from other files than these` | The project has changed since. [Update it](#update-a-site) |
 | `This installation already has a site` | That one stays |
+
+**Have content already?** [Bring it in from a file](import.md), many entries and their pictures at once, as drafts.
+
+## Update a site
+
+Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. Then:
+
+```sh
+wiblet update projects/gallery
+```
+
+**This changes nothing yet.** It runs the project’s `check`, tries every page with the content that is really here, and says what would happen:
+
+```text
+What this would do to Quarry Steps. Nothing has changed yet.
+
+Fields
+  New: Room, one line of text. It is empty in 2 exhibitions.
+  Gone from the form: Closes. 2 exhibitions have something in it: A ladder for rain and Slow granite. That stays in their drafts, and comes back if a later version has “closes” again.
+  Kept as it is: Artist, which an owner added.
+Pictures and lists
+  New picture: Rope along the steps. Whoever could use every one there was can use it.
+Pages
+  Different, with the same content: /exhibitions/<A ladder for rain>, /exhibitions/<Slow granite> and /.
+Not touched
+  Every exhibition, its history, everyone’s access and what an owner made here stay as they are.
+  Visitors see no change until someone publishes one.
+
+To do it, run:
+  docker compose exec wiblet wiblet update projects/quarry-steps 24ae4fa4
+```
+
+Run the last line to do exactly that. If the project or what it would do has changed by then, it does nothing and shows you again. The server can keep running, and people can keep working. An open page has the new version within a few seconds, and what someone is typing stays.
+
+- **A field is known by its ID,** the `"id"` in `wiblet.json`. Keep the ID and you can change the label, the help, the order, and `text` to `long-text`. What people wrote stays in it.
+- **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
+- **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it. It takes its label from there. Take it out of both to have it leave the form.
+- **What an owner made in the admin stays:** their collections, fields, names and everything in them.
+- **Pages, menus, site details and design settings belong to the site once they are there.** What `"start"` says is brought in only for what is new. A page you add goes in without its address if someone’s page has it. Your template can go on linking to an address that is in `"start"`, also after someone moved that page. The plan then says which links lead to an address where your site has no page now. You can’t take away a template that a page uses, an option that is chosen, or all of the pages at once.
+- **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
+- **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
+- **If anything goes wrong, the site goes on with the version it had.** It is done whole or not at all, also when the command or the computer stops half-way. Run it again.
+- **To go back,** update from the earlier files. Wiblet doesn’t keep the project’s folder for you, so keep it in version control.
+
+A site can be updated on an installation made with an earlier copy of Wiblet. [Take the newer copy first](#start-it-with-docker): `docker compose build`, then `docker compose up -d`.
+
+| It says | Do this |
+| --- | --- |
+| A file, a line and **To fix it** | Correct it and repeat. Nothing was changed |
+| **With what is on this site:** … | The pages work with the fixtures, but not with something real here. The line says where the template stops |
+| `… was a date, and would become one line of text` | A field can’t change into another kind, because what is in it would mean something else. Give the new field an ID of its own. The old one is kept as above |
+| `An earlier version’s pages were ready for … as …` | A release made with those pages could never come back if that ID meant something else now. Give the field another ID |
+| `The template … is gone, and … use it` | Pages would have no design. Keep it, or have someone give those pages another template first |
+| **With what is on this site:** `Two pages have the address …` | People gave a page the address of another. It is nothing in your files. Have someone move one of the two under **Pages** |
+| `… is …, and this version has no such option` | Keep the option, or have someone choose another first |
+| `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Structure** |
+| `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
+| `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
+| `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
+| `Someone’s work held this up for too long` | Nothing was changed. Run it again |
+| `this is another project` | The `"id"` in `wiblet.json` is not this site’s. It never changes for a site |
 
 ## Try it with two people
 
-`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation: to let in someone of your own, use [**People**](user-guide.md#people) in the browser.
 
 1. Create at least one exhibition, then run the command.
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
 3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
 
-Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone, and the owner can’t open it. To share everything from then on, and what Kit made before, choose Kit under [**People**](user-guide.md#change-it-or-end-it) and tick a job.
 
 ## Publish to a test site
 
@@ -108,7 +190,7 @@ wiblet publishing        # the owner prepares, approves and publishes alone
 wiblet publishing team   # the owner prepares, and Kit approves and publishes
 ```
 
-Go back to the browser. **Releases of Test site** is on the left, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
+Go back to the browser. **Changes** and **Releases** are on the left now, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
 
 - **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
 - **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.
@@ -120,12 +202,96 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 | --- | --- |
 | `There is no site yet` | [Import one](#import-a-site) first |
 | **Nothing has been published here yet**, in the browser | Run `wiblet publishing`. With Node, check that the test site is from the same checkout |
-| **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check again** |
-| `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
+| **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check** |
+| `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node. It names another stage if it is that one’s |
+
+## Three stages
+
+Development, a test site and Production, each with its own release. The drafts are shared. All of it is on this computer: “Production” is a stage that behaves like one, and nothing is put on the web.
+
+```sh
+wiblet stages        # adds the ones that are missing, with the parts people have on the test site
+wiblet stages team   # or: the owner prepares, and Kit approves and publishes on all three
+```
+
+Then start their sites. With Node, stop `pnpm wiblet site` if it is running, and run `pnpm wiblet site all` in its place. With Docker, tell it once that there are three. This adds a line to `.env`, a file of your own beside `compose.yaml` that Git ignores:
+
+```sh
+printf '\nCOMPOSE_PROFILES=stages\n' >> .env
+docker compose up -d
+```
+
+| Stage | Address | Who may look |
+| --- | --- | --- |
+| Development | <http://127.0.0.1:4320/open/dev>, which leads to port 4323 | Whoever is signed in, takes part there and can see all of it |
+| Test site | <http://127.0.0.1:4320/open/test>, which leads to port 4322 | The same |
+| Production | <http://127.0.0.1:4324/> | Anyone on this computer |
+| A copy that isn’t published, with Node only | `http://127.0.0.1:4320/open/copy/` and its ID, which leads to port 4328 | [Whoever may open that copy](#a-whole-copy-before-it-is-published) |
+
+- **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
+- **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
+- **People an owner gave a job have it on every stage,** and no command ends that. If an owner chose that nobody approves their own work, a new stage has that rule too, and no invented reviewer.
+- **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three come later in [G2](architecture/08a-stages.md#order-of-work). The server can already [move work from one to another](../internal/publishing/README.md#from-one-stage-to-another).
+- **You are let in for one release and at most 15 minutes.** After that, or when something newer goes live, open the link again. It works without a new sign-in while your session lasts.
+- **Taking a right away with these commands closes that stage’s open pages at once.** Any other change to someone’s access, and `end-sessions`, can leave a page open until its 15 minutes are over.
+- **Leave that line in `.env`.** Without it Docker passes over the two new sites: `up` and an update leave them as they are, and `stop` and `down` don’t stop them. If that has happened, put the line back and run the command again.
+
+| To | Run |
+| --- | --- |
+| Let anyone on this computer see a stage, or keep it to those who take part | `wiblet stage <stage> open`, or `private` |
+| Say whether search engines may list it | `wiblet stage <stage> search`, or `no-search`. This changes what the pages say. No search engine can reach them here |
+| Have Test site and Production approved separately, also when both would get the same pages | `wiblet stage production apart`, or `together` |
+| Also check another address that gives Production’s pages, such as a cache in front of it. It has to answer on this computer, and Wiblet has to run with Node | `wiblet stage production front http://127.0.0.1:4400`, or `no-fronts` |
+| Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
+| Let Production take only copies that a check of your own has passed | `wiblet stage production needs phone-controls 1`, which is the check and the version that counts, or `needs-nothing`. A copy then waits until a program you run has reported on it, such as [the one for phones](../tools/phone-controls/README.md). Without that program nothing can go out there, urgent corrections included |
+| Make the token of such a program, or end it | `wiblet runner phone-controls`, or `wiblet runner phone-controls remove`. It is shown once. Whoever has it can read copies that wait for this check |
+| Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing`. It lasts until an owner gives them another job, which counts on all three |
+| Use other ports | Set `DEV_PORT`, `SITE_PORT`, `PRODUCTION_PORT` and, for whole copies, `COPIES_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
+
+`<stage>` is `dev`, `test` or `production`. Each change to a stage ends the approvals there that haven’t gone out. With two people, use `kit`’s address from the sign-in details.
+
+### A whole copy, before it is published
+
+The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
+
+1. Open the copy in Wiblet. Its ID, such as `c-7`, is at the end of that address. No screen has a button for the whole copy yet.
+2. Signed in to Wiblet, open `http://127.0.0.1:4320/open/copy/c-7` in the same browser.
+
+- **It is there for an hour,** and you are let in for 15 minutes at a time. Open the same link to go on. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day, or end it.
+- **It ends at once** when something goes live on that stage, or when `wiblet allow` takes a right there from anyone. Whoever still may can open it again.
+- **A browser shows one copy at a time,** and asks before a second one takes its place.
+
+**If you put back an older copy of a stage’s folder,** run `wiblet stages` before you start its site. A folder from before stages doesn’t say that it is private. What had ended there since can be open again for as long as it had left, a visit up to 15 minutes and a whole copy up to a day. Take a right there from someone and give it back, and both end. An older version of Wiblet that takes a right away on Production ends no whole copy there either.
+
+**To go back to a copy of this repository from before stages,** know that its site program shows the test site to anyone on this computer, because it doesn’t know that a stage can be private. It can’t make or approve a copy once there are stages. Your content isn’t changed by either.
+
+| It says | Do this |
+| --- | --- |
+| `There is no site yet` | [Import one](#import-a-site) first |
+| `Test site still shows its pages to anyone, because it was started before this` | Restart it. With Docker, `docker compose up -d --force-recreate site`. With Node, stop `wiblet site` and start it again |
+| `What answers at the address of … was started for another one` | That stage’s program has another port than the command. Set the same ports for both, and start it again. With Docker, `docker compose up -d` does |
+| **This page can’t be shown just now**, on every page of a stage | Its folder has lost or damaged the file that says who may look. Run `wiblet stage <stage> private`, or `open`, whichever it was |
+| `DEV_PORT isn’t a port`, or `… have to differ` | Use a number from 1 to 65535, and another one for each |
+| `Nobody takes part in …` | Adding the stages was cut short, or every right there was taken away. Run `wiblet stages solo` or `team`, or give rights with `wiblet allow` |
+| `The report “…” is missing`, on every copy | The program that reports isn’t running, has another version than the stage needs, or its token was removed. Start it, or run `wiblet stage production needs-nothing` |
+| `There is a runner called … already` | Its token can’t be shown again. Remove the runner and make a new one. Copies then wait for a new report |
+| `This site has stages`, from `wiblet publishing` | Use `wiblet stages`, `stage` and `allow`. They cover the test site too |
+| **This site is private. Open it from Wiblet.**, in the browser | Use the `/open/` link in the first table, in the browser you signed in with |
+| `There is no copy here that you can open` | You take no part in its stage, or something in it isn’t yours to see. Or there are no stages, or Wiblet runs in Docker, which shows no whole copies yet |
+| **This copy isn’t open, or not any more**, in the browser | It ended or your 15 minutes are over. Use the link to the copy again |
+| A whole copy’s link leads to a page that doesn’t answer | Start `pnpm wiblet site copies`, or `site all` |
+| `There is nothing here that you can open` | You take no part in that stage, which `wiblet allow` changes. Or it shows something you can’t see |
+| **Nothing has been published here yet**, on every page | Run `wiblet stages`. With Node, check that the sites are from the same checkout |
+
+**To see submissions survive an outage,** start [a small program that keeps receipts](../apps/intake/README.md#try-it). It is for made-up ones, works with Node only, and is off unless you start it.
+
+## Let an AI agent change a draft
+
+An owner [lets it in on the **Agents** screen](user-guide.md#let-a-program-change-a-draft), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
 
 ## If a volume is missing
 
-With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows. Nothing stops without it, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
 
 | `docker compose logs prepare` says | What happened |
 | --- | --- |
@@ -134,20 +300,20 @@ With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_data
 | `… belongs to another installation than the private files` | The two come from different copies |
 | `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
 
-Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes all three. **There is no backup command yet,** and nothing here has been tested as one.
+Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes them all. **There is no backup command yet,** and nothing here has been tested as one.
 
 A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
 
 ## What is kept, and who can read it
 
-`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start and never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree.
+`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start. The passwords and the secret are never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree. Its first eight characters are [the installation’s name](#if-another-page-answers), which anyone on this computer can see. Knowing it opens nothing.
 
 - **With Node** it is in `.wiblet-local/installation/`. Only your account can read it, and Git ignores it.
 - **With Docker** it is on the `private` volume, readable by the container’s own user. PostgreSQL reads its password from a file on its own volume. Anyone who can use Docker on this computer can read both.
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The test site’s container gets one volume, which it can only read, and no secrets. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the test site and the database can reach the same programs on this computer.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites and the database can reach the same programs on this computer.
 
 ## What was tried, and what wasn’t
 
@@ -164,8 +330,8 @@ From inside: a public address, no answer. A public name, EAI_AGAIN. A program on
 /tmp/broken/template/site.ts:1:23: There is no ./components/covr.ts beside template/site.ts.
     import { cover } from './components/covr.ts';
   To fix it: correct the import, or create /tmp/broken/template/components/covr.ts. The closest file there is cover.ts.
-Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures.
-The owner can create its first exhibition at http://127.0.0.1:35101/workbench/. Fixtures aren’t imported.
+Ninefold Yard is imported: 7 fields, 3 pictures and what its fields can choose from: artists (3).
+It has no exhibitions yet, because fixtures aren’t imported. The owner can create the first exhibition at http://127.0.0.1:35101/workbench/.
 ✔ claim, empty inventory, broken import, import, first exhibition, and a restart
 ✔ a first start cut short carries on
 prepare-1  | This installation has been used, but its database volume is missing or empty.
@@ -178,8 +344,12 @@ prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a v
 ✔ the project tools work in the container with no database
 ```
 
+Since then it also connects an agent with the settings on the **Agents** screen, and stops Wiblet under it.
+
 On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
-- **Not tried:** Docker Desktop, a Mac, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **It also updates the site** while a page is open: a new label arrives without a reload, and what was typed stays. By hand, an installation made with an earlier copy of Wiblet took the newer one and then an update, on Linux. An update killed half-way there changed nothing.
+- **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
+- **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

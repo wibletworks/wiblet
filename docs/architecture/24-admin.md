@@ -2,6 +2,10 @@
 
 **G0 product direction.** Pages open in Preview. Collection records open in Fields. Both edit the same draft. A reviewer should be able to tell what is saved, what visitors see and what would change without leaving the task. These are requirements, not a working editor.
 
+## Look and behave as one app
+
+The owner approved one design for every screen on 25/12/2026. The sidebar lies on a desk and all work happens on one sheet beside it, with one row of title, state and actions across its top. Lists of plain rows replace boxes. State stays one word in one place. A small sign beside a field marks what needs attention, and its words open in a tip and are read out with the field. **Nothing on screen shifts by itself:** what may appear later has its place kept, or lies above the page. The site stays the loudest thing on screen. Screens are being rebuilt to this one by one. [How the admin looks and behaves](../../apps/admin/ui-guide.md) is the working rule for it, and governs where an earlier screen differs.
+
 ## Find the right field
 
 Use a single-site workbench. Home starts with work needing attention. Keep workspace and destination distinct. Give navigation text labels, one clear primary action, and status in words in Day and Ink. The site retains its own theme. Use semantic controls and visible keyboard focus. Show read-only, saving, pending, rejected and disconnected states without relying on colour.
@@ -14,7 +18,7 @@ Start in **Edit**. Selecting a mapped link reveals its fields; **Browse** follow
 
 Use the [site renderer](06-rendering.md) with the same pinned template and projection for review and delivery. Instrument only a separate authenticated preview origin behind the gateway. A preview map relates occurrences to stable record and field IDs, slot, placement, revision, locale and render generation. A date range may have two fields; one field may occur on several pages. Neither text matching nor element order establishes identity. Leave undeclared markup fixed.
 
-The frame may report selection and geometry, never authorise a write. Bind to the expected origin, frame, short-lived session and generation. Check the server map and current permissions. Drop stale messages, detach missing highlights and offer Fields rather than guessing. Keep management credentials, real submissions, payments and analytics out of the frame. Ship no mapping or admin scripts to visitors.
+The frame may report selection, geometry and [what someone types](24a-editing-on-the-page.md), never authorise a write. Bind to the expected origin, frame, short-lived session and generation. Check the server map and current permissions. Drop stale messages, detach missing highlights and offer Fields rather than guessing. Keep management credentials, real submissions, payments and analytics out of the frame. Ship no mapping or admin scripts to visitors.
 
 ## Resume the task
 

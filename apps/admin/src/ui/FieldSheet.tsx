@@ -1,15 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Body, Field, Json, PageLink, PreviewAdapter, RecordSchema, Served } from '../contracts.ts';
 import { choiceNote, namedBy, type ChoiceState } from '../choice-lists.ts';
 import { isDate } from '../dates.ts';
 import { accessOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import type { FieldNotes } from '../field-note.ts';
 import { same } from '../json.ts';
+import { MENU } from '../site.ts';
 import { showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
 import { ImageValue, type LeftPictures } from './ImageValue.tsx';
 import { LongText } from './LongText.tsx';
+import { FieldToolsContext } from './field-tools.ts';
 import { Caution, More, type MoreItem } from './parts.tsx';
+import { hasSiteValue, SiteValue } from './SiteValue.tsx';
 
 export interface FieldSheetProps {
   recordId: string;
@@ -39,7 +42,7 @@ export interface FieldSheetProps {
   onCurrent(fieldId: string): void;
   /** The field that has the keyboard, or null once it has gone elsewhere. */
   onInside(fieldId: string | null): void;
-  /** Why what was typed in a date can’t be used, or null. */
+  /** Why what was typed in a date, an address or a colour can’t be used, or null. */
   onWrong(fieldId: string, why: string | null): void;
   /** An undo in this field was refused, because the text may hold someone else’s words. */
   onRefuse(fieldId: string): void;
@@ -59,7 +62,7 @@ export function FieldSheet(p: FieldSheetProps) {
 
 function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden: boolean }) {
   const { session, state } = p;
-  const labelId = useId(), noteId = useId();
+  const labelId = useId(), noteId = useId(), tools = useContext(FieldToolsContext);
   const value = state.body[field.id];
   const access = accessOf(state, field.id);
   const locked = access === 'read', list = p.lists[field.id], note = p.notes[field.id];
@@ -97,9 +100,11 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
     <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} data-current={p.current === field.id ? '' : undefined} data-locked={locked ? '' : undefined} aria-hidden={away || undefined}
       aria-labelledby={labelId} {...watch}>
       <header {...(locked ? { tabIndex: -1, 'data-lock': '', 'aria-describedby': noteId } : {})}><span id={labelId}>{field.label}</span>{sign}</header>
-      {field.type === 'date' ? (
+      {hasSiteValue(field, tools) ? (
+        <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} finish={v => session.finish(field.id, v)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
+      ) : field.type === 'date' ? (
         <DateField key={p.dropped[field.id] ?? 0} follows={away} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
-          readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
+          readOnly={locked} onCommit={v => session.finish(field.id, v)} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'choice' ? (
         <select {...common} disabled={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)}>
           {!field.options.some(o => o.value === value) && <option value={String(value ?? '')}>{value ? missing : 'Choose'}</option>}
@@ -110,7 +115,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       ) : field.type === 'long-text' ? (
         <LongText fieldId={field.id} value={value} locked={locked} session={session} arrival={state.arrivals[field.id]} onRefuse={() => p.onRefuse(field.id)} common={common} />
       ) : (
-        <input {...common} type="text" className={field.display === 'title' ? 'wb-title' : undefined} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
+        <input {...common} type="text" className={'display' in field && field.display === 'title' ? 'wb-title' : undefined} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
       )}
       <Rest {...p} field={field} near={p.current === field.id || over} />
     </section>
@@ -135,7 +140,8 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
     p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body }).then(r => { if (live) { setPages(r); setFailed(false); } }, () => { if (live) { setPages(null); setFailed(true); } });
     return () => { live = false; };
   }, [near, p.preview, p.recordId, id, state.body]);
-  const first = p.served?.[0], conflict = state.conflicts[id], who = state.changedBy[id]?.name;
+  // What a menu is called here never goes out, so visitors have nothing to compare it with.
+  const first = id === MENU.name ? undefined : p.served?.[0], conflict = state.conflicts[id], who = state.changedBy[id]?.name;
   const different = !!first && !same(first.body[id], state.body[id]), undo = field.type === 'long-text' ? undefined : state.undo[id];
   const list = conflict ? undefined : p.lists[id], retry = !!list && !!choiceNote(list, namedBy(field, state.body[id]), !may)?.retry;
   const items: MoreItem[] = [
@@ -143,7 +149,7 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
     ...(undo ? [{ label: 'Undo my change', onSelect: () => { session.undo(id); if (undo.changed) p.onChoose(id); else p.onReturn(id); } }] : []),
     ...(different && !conflict && state.phase !== 'read-only' ? [
       ...(p.onReview ? [{ label: 'Review just this change', disabled: state.unsaved.includes(id), onSelect: () => p.onReview!(id) }] : []),
-      ...(may ? [{ label: `Put back what ${first.destination.label} serves`, onSelect: () => { session.edit(id, first.body[id] ?? null); p.onReturn(id); } }] : []),
+      ...(may ? [{ label: `Put back what ${first.destination.label} serves`, onSelect: () => { if (field.type !== 'date') session.hold(id, null); session.edit(id, first.body[id] ?? null); p.onReturn(id); } }] : []),
     ] : []),
     ...(retry ? [{ label: 'Read the list again', onSelect: () => { void p.onReadList(id); p.onReturn(id); } }] : []),
     ...(pages ?? []).filter(l => l.path !== p.path).map(l => ({ label: `Show it on ${l.label}`, onSelect: () => p.onPage(l.path, id) })),

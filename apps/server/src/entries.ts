@@ -1,4 +1,4 @@
-import { draftGateway, type Host } from '../../../internal/persistence/gateway.ts';
+import { draftGateway, TAKEN, type Body, type Host } from '../../../internal/persistence/gateway.ts';
 import { usable } from './agents.ts';
 
 export interface Entry { id: string; title: string }
@@ -16,8 +16,10 @@ export function entriesOf(host: Host, actor: string, site: string) {
     /** Those this person may open at an address here. A title they may not see is empty, like one that is not set. A collection they can't see has none. */
     entries: (collection = ''): Promise<Entry[]> => host.transact(async value => JSON.parse((await value(`
       SELECT coalesce(json_agg(json_build_object('id', name, 'title', title) ORDER BY lower(title), name), '[]') FROM (
-        SELECT m.name, CASE jsonb_typeof(d.body -> m.field) WHEN 'string' THEN d.body ->> m.field ELSE '' END AS title
-        FROM (SELECT DISTINCT g.name, coalesce(c.name_field, $3) AS field FROM draft_grants g LEFT JOIN entry_collections e ON e.site = g.site AND e.name = g.name
+        SELECT m.name, coalesce(m.whole, CASE jsonb_typeof(d.body -> m.field) WHEN 'string' THEN d.body ->> m.field ELSE '' END) AS title
+        FROM (SELECT DISTINCT g.name, coalesce(c.name_field, $3) AS field,
+          -- There is one of these, so it goes by what it is.
+          (SELECT n.definition ->> 'label' FROM site_parts p, newest(p.site, p.collection) n WHERE p.site = c.site AND p.collection = c.id AND p.part IN ('details', 'design')) AS whole FROM draft_grants g LEFT JOIN entry_collections e ON e.site = g.site AND e.name = g.name
           LEFT JOIN collections c ON c.site = e.site AND c.id = e.collection
           WHERE g.site = $1 AND g.actor = $2 AND g.action = 'read' AND g.name ~ '^[A-Za-z0-9_-]{1,100}$'
             AND CASE $4 WHEN '' THEN coalesce(c.owner = 'project', true) ELSE c.id = $4 END) m, load_draft($1, m.name, $2) d) e`, [site, actor, TITLE, collection]))!)),
@@ -40,40 +42,50 @@ export function entriesOf(host: Host, actor: string, site: string) {
     uses: (id: string): Promise<object[] | null> => host.transact(async value => JSON.parse(await value('SELECT entry_uses($1, $2, $3)', [site, id, actor]) ?? 'null')),
 
     /**
-     * Creates it with its title, or changes nothing. The title is the creator's own first edit. The same request again
-     * gets the same answer, and creates nothing.
+     * Creates it with its title, and with the first values of other fields if there are any, or changes nothing. They are the
+     * creator's own first edit. The same request again gets the same answer, and creates nothing. `address` is for a page
+     * whose address another one has, and `values` for anything else that isn't accepted in one of them.
      */
-    async create(given: unknown, operationId: unknown, collection?: string): Promise<Entry | 'denied' | 'title' | 'operation' | 'mismatch'> {
+    async create(given: unknown, operationId: unknown, collection?: string, values: unknown = {}): Promise<Entry | 'denied' | 'title' | 'operation' | 'mismatch' | 'address' | 'values'> {
       const title = typeof given === 'string' ? given.trim() : '';
       if ([...title].length > 200 || !readable(title)) return 'title';
       if (!usable(operationId)) return 'operation';
+      if (typeof values !== 'object' || !values || Array.isArray(values) || hasUnstorable(values, 0, 60)) return 'values';
       return host.transact(async value => {
         await value("SELECT set_config('transaction_timeout', '5s', true)", []);
         const [how, id] = (await value("SELECT create_once($1, $2, $3, nullif($4, ''))", [site, actor, operationId as string, collection ?? '']))?.split(' ') ?? [];
         if (how === 'mismatch') return how; // That request made something of another kind.
-        if (!id) throw new Denied();
+        if (!id) throw new Unmade('denied');
         const name = await value('SELECT c.name_field FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection WHERE e.site = $1 AND e.name = $2', [site, id]) ?? TITLE;
         const draft = draftGateway({ transact: run => run(value) }, actor, site); // in this same transaction
-        const first = { draftId: id, operationId: 'create', baseRevision: 0 };
-        // A repeat is a repeat of that first edit, so its receipt decides: another title, or access gone since.
+        const first = { draftId: id, operationId: 'create', baseRevision: 0 }, filled = { ...values as Body, [name]: title };
+        // Throwing undoes the draft and the request too, so nothing half made is left.
+        if (Object.hasOwn(values, name)) throw new Unmade('values');
+        // A repeat is a repeat of that first edit, so its receipt decides: another title or value, or access gone since. It
+        // sends the fields there were then.
         if (how === 'again') {
-          const { status } = await draft.setField({ ...first, field: name, value: title });
+          const sent = JSON.parse(await value(`SELECT to_json(q.fields) FROM site_drafts m JOIN edits e ON e.draft = m.draft JOIN edit_requests q ON q.draft = e.draft AND q.revision = e.revision
+            WHERE m.site = $1 AND m.name = $2 AND e.actor = $3 AND e.operation = 'create'`, [site, id, actor]) ?? 'null') as string[] | null;
+          if (!sent) throw new Unmade('denied');
+          if (Object.keys(filled).some(f => !sent.includes(f))) return 'mismatch';
+          const { status } = await draft.save({ ...first, body: { ...Object.fromEntries(sent.map(f => [f, null])), ...filled } });
           if (status === 'mismatch') return status;
-          if (status !== 'saved') throw new Denied();
+          if (status !== 'saved') throw new Unmade('denied');
           return { id, title };
         }
         const empty = await draft.read(id);
-        if (empty.status !== 'ok') throw new Denied();
-        const { status } = await draft.save({ ...first, body: { ...empty.draft.body, [name]: title } });
-        // Throwing undoes the draft and the request too, so nothing half made is left.
-        if (status === 'denied') throw new Denied();
-        if (status !== 'saved') throw new Error('a new entry could not take its title');
+        if (empty.status !== 'ok') throw new Unmade('denied');
+        if (Object.keys(values).some(f => !Object.hasOwn(empty.draft.body, f))) throw new Unmade('values');
+        const said = await draft.save({ ...first, body: { ...empty.draft.body, ...filled } });
+        if (said.status === 'denied') throw new Unmade('denied');
+        if (said.status === 'invalid' && Object.keys(values).length) throw new Unmade(said.issues?.page_path === TAKEN ? 'address' : 'values');
+        if (said.status !== 'saved') throw new Error('a new entry could not take its title');
         return { id, title };
-      }).catch(error => { if (error instanceof Denied) return 'denied'; throw error; });
+      }).catch(error => { if (error instanceof Unmade) return error.why; throw error; });
     },
   };
 }
-class Denied extends Error {}
+class Unmade extends Error { why: 'denied' | 'address' | 'values'; constructor(why: Unmade['why']) { super(why); this.why = why; } }
 /** NUL or half a surrogate pair, in any text or name inside it. */
-const hasUnstorable = (value: unknown, depth = 0): boolean => typeof value === 'string' ? /[\0\p{Surrogate}]/u.test(value)
-  : typeof value === 'object' && value !== null && (depth === 10 || Object.entries(value).some(([key, v]) => hasUnstorable(key) || hasUnstorable(v, depth + 1))); // No change is that deep.
+const hasUnstorable = (value: unknown, depth = 0, most = 10): boolean => typeof value === 'string' ? /[\0\p{Surrogate}]/u.test(value)
+  : typeof value === 'object' && value !== null && (depth === most || Object.entries(value).some(([key, v]) => hasUnstorable(key) || hasUnstorable(v, depth + 1, most))); // No change is that deep.

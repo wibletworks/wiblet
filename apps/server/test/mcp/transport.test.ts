@@ -37,6 +37,12 @@ test('it sends the five arguments and the token to the one address, and no more'
   assert.deepEqual(JSON.parse(body), edit);
 });
 
+test('where the server’s own port has another number, it asks for the one people use', async () => {
+  respond = json({ status: 'saved', revision: 5 }); got.length = 0;
+  await httpSetField({ port, publicPort: 4999, token: TOKEN })(edit);
+  assert.equal(got[0]!.headers.host, '127.0.0.1:4999');
+});
+
 test('it passes on each answer of the server, without anything else in it', async () => {
   const set = httpSetField({ port, token: TOKEN });
   for (const said of [{ status: 'saved', revision: 5 }, { status: 'denied' }, { status: 'stale' }, { status: 'mismatch' }, { status: 'missing' }, { status: 'invalid' }, { status: 'invalid', issues: { title: 'Too long' } }]) {

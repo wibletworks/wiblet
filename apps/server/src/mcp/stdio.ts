@@ -1,13 +1,14 @@
 /** One MCP server on standard input and output, for one agent of one Wiblet server on this computer. */
 import { mcpHandler, type ReadSchema, type SetField } from './handler.ts';
-import { httpReadSchema, httpSetField, readToken } from './transport.ts';
+import { httpReadSchema, httpSetField, readToken, tokenIn } from './transport.ts';
+
+/** With `-` it runs beside the server, in its container, and the first line it reads is the token. ../../docker/agent.sh sends that. */
+const contained = process.argv[2] === '-';
 
 /** Neither unless everything is right. The program then still answers, and refuses every call. */
-function connect({ WIBLET_AGENT_PORT: port = '', WIBLET_AGENT_TOKEN_FILE: path }: NodeJS.ProcessEnv): [SetField, ReadSchema] | [] {
+function connect(first: string): [SetField, ReadSchema] | [] {
   try {
-    if (!port || !path) throw new Error('set WIBLET_AGENT_PORT and WIBLET_AGENT_TOKEN_FILE');
-    if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) throw new Error('WIBLET_AGENT_PORT must be a port number');
-    const to = { port: Number(port), token: readToken(path) };
+    const to = contained ? { port: 4320, publicPort: portIn('PORT'), token: tokenIn(first) } : outside();
     return [httpSetField(to), httpReadSchema(to)];
   } catch (error) {
     // For the person setting this up. Never what was in either setting.
@@ -15,9 +16,20 @@ function connect({ WIBLET_AGENT_PORT: port = '', WIBLET_AGENT_TOKEN_FILE: path }
     return [];
   }
 }
+function outside() {
+  const { WIBLET_AGENT_PORT: port, WIBLET_AGENT_TOKEN_FILE: path } = process.env;
+  if (!port || !path) throw new Error('set WIBLET_AGENT_PORT and WIBLET_AGENT_TOKEN_FILE');
+  return { port: portIn('WIBLET_AGENT_PORT'), token: readToken(path) };
+}
+function portIn(setting: string): number {
+  const port = process.env[setting] ?? '';
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) throw new Error(`${setting} must be a port number`);
+  return Number(port);
+}
 
-const handle = mcpHandler(...connect(process.env) as [SetField?, ReadSchema?]);
+let handle = contained ? undefined : mcpHandler(...connect('') as [SetField?, ReadSchema?]);
 async function answer(line: string) {
+  if (!handle) { handle = mcpHandler(...connect(line) as [SetField?, ReadSchema?]); return; }
   const said = await handle(line);
   if (said) process.stdout.write(`${said}\n`);
 }

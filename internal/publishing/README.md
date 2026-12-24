@@ -18,6 +18,8 @@ apps/server/node_modules/.bin/tsc -p apps/site
 | `releases/<digest>.json` | One release: every page and picture with the SHA-256 of its bytes. The digest is its own SHA-256 |
 | `files/<sha256>` | The bytes |
 | `writer.lock` | The process that is switching now |
+| `copies/<name>/` | One [copy that is shown for a limited time](#a-copy-for-a-limited-time): `copy.json` says until when, and its pages lie beside that. No part of what is served |
+| `stage.json`, `has-stage` | [Who may look](#who-may-look), and an empty file that says there has to be one. Neither is there for a test site from before stages |
 
 ```ts
 const site = writeDelivery('/path/to/delivery/test');
@@ -32,7 +34,7 @@ await site.since(4);   // every later switch, oldest first
 - **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
 - **After a lost answer, read `live()` or `since()`** and look for the operation ID. Repeating the switch is refused if the first one worked.
 - **Anything damaged is `Unreadable`,** never treated as nothing published. No switch is made over a state that can’t be read.
-- **Restoring** is another switch to a release that is still here. Nothing is ever removed, so the folder only grows.
+- **Restoring** is another switch to a release that is still here. No release is ever removed, so the folder only grows. Only `copies` is emptied.
 
 **One writer.** The lock belongs to a running process, known by its number and start time. If that process is dead, the next writer takes the lock. If it is only paused, the lock stays, so it can’t wake up and replace something newer. Callers must also take turns through their own lock, because two of them taking over from the same dead process at the same moment is not covered. `NotSwitched` means nothing changed.
 
@@ -42,7 +44,29 @@ await site.since(4);   // every later switch, oldest first
 | `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
+[Receipts](../../apps/intake/README.md#the-folder) are kept in a folder of their own, with the same care. [`receipts.ts`](receipts.ts) and [`receipts.sql`](receipts.sql) are theirs, and nothing about a release depends on them.
+
 **Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `/proc` or `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+
+### Who may look
+
+[`access.ts`](access.ts) keeps it beside what is served: `open` or `private`, whether search engines may list the pages, the name of a cookie and a key. So a stage can let people in and keep them out with no database. Whoever can read the key can read the pages too.
+
+```ts
+const stage = await writeStage(folder, { id: 'test', access: 'private', search: false });   // always with a new key
+ticket(stage, 4)                 // '/-/enter?t=…', for release 4: once, and within a minute
+visit(stage, 4)                  // what the cookie holds: 15 minutes at most
+const here = door();             // one for each running stage
+here.enter(stage, text, live);   // the cookie for a ticket, or null
+here.admits(stage, cookies, live);
+```
+
+- **Everything signed is for one stage, one release and one key.** A new release, a new key or the time ends it.
+- **A ticket never passes for a visit,** so an address that someone copied is worth nothing once used. A stage refuses tickets from before it started, because it can’t know which were used.
+- **Writing the file always takes a new key.** So whatever changes also ends every visit there.
+- **A damaged or lost file is `Unreadable`,** and the stage shows nothing until it is put right.
+
+`node --test apps/site/test/*.test.ts` tries these by the clock, and puts one shared cache in front of three stages.
 
 ## The page design
 
@@ -61,6 +85,7 @@ export default {
 - **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
 - **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap. `ready` is for a field the site may not have yet: nothing is wrong without it, and it is drawn once it is there. If the site has it with another type, that is named as above.
 - **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
+- **A page with a picture or a font written into it is refused,** as a `data:` address the site’s policy wouldn’t load. The editor shows it, so nobody would have known. [What a template can do instead](../../projects/gallery/README.md#pictures-and-fonts).
 - **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
 
 The gallery has a home page only once **Tides** is published, because that page is written around it.
@@ -74,6 +99,10 @@ node --test apps/server/test/release-design.test.ts   # no database
 [`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
 
 - **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty. What the project’s manifest lists as [`ready`](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) is in it as `ready`. A project that lists nothing gets the design it always had, byte for byte.
+- **A project with [pages, menus and settings of its own](#pages-menus-and-settings)** gets [`site-design.ts`](../../apps/server/src/releases/site-design.ts) around its template instead, with the function that draws the admin’s preview. Its contract says so in `parts`. Any other project’s design doesn’t have that file, and a test holds its ID to what it was before.
+- **A field [the project no longer has](../persistence/README.md#a-newer-version-of-the-project) still counts for a design made when it did.** Its values are in the releases and the drafts. So a copy that waits, the page design of an earlier release, or the whole of one can still go out, and a reviewer sees that field’s changes. A draft’s value in it isn’t offered, and one that is sent is refused like a field that isn’t there.
+- **A record made under one design can lack a field that another needs.** A copy then holds it empty, so the design never has to tell absent from empty.
+- **Text and long text are the same to a design,** because both are text.
 - **Records go to it in the order of their IDs,** and fields in the site’s order. A list it doesn’t sort is then the same each time.
 - **A page of one record is listed by that record’s title.** The template may call each of them **Its own page**.
 - **For an address it doesn’t have,** the template is asked for `/not-found`. If it stops or gives no whole page, visitors get a plain one.
@@ -101,9 +130,61 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
-**The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see. `served` gives a field added since the release as empty, and leaves out what never goes out, such as an artist’s other fields.
+**The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see. `served` gives a field added since the release as empty, and leaves out what never goes out, such as an artist’s other fields or one the project no longer has.
+
+**Whose work a difference is.** `mine` on a difference means that everything done to that value, since the draft last matched what is served, was done by the person asking. `others` names everyone else with a part in it, newest first. Typing over a colleague’s words doesn’t make them one’s own, and neither does having lent an agent the right, or putting back what is served and then undoing that. It asks who ever had a part in exactly that value, as a copy does when it is made. Exactly is meant: a colleague’s sentence brought back with one character changed counts as the work of whoever changed it. A difference with neither has no known author.
 
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
+
+### What is wrong with its pages
+
+`candidate.findings` lists it, worked out from the stored pages when someone opens the copy. So a copy from before this has it too. Each finding is compared with the release the copy starts from, which is what is served now for every copy that can still go out: `new`, `there` already, or `fixed`.
+
+| `kind` | Found | Consequence |
+| --- | --- | --- |
+| `hidden` | A page asks search engines to stay away, in a `robots`, `googlebot` or `bingbot` line. Only looked for on an open stage where `search` is on | If they may list that address now, the copy stops. A new page that says so, or one that did already, is only listed |
+| `file` | A page asks for a picture, style, script, font or other file that isn’t in the copy | Stops the copy if it is new, except the first one of a stage |
+| `link` | A link inside the site leads to no page | Only listed |
+
+- **What stops a copy is in `blockers` as well,** so `approve` and `activate` refuse it. Nobody can wave it through: the page has to be corrected.
+- **What visitors have already never holds up a correction,** also a missing file. A missing address counts as old if any page of the release has it. So a fault of the page design doesn’t stop the next exhibition, and is one finding that names its first ten pages and says on how many it is.
+- **The first release of a stage has nothing before it,** so a missing file is listed as new and doesn’t stop it. Otherwise a design that Production already shows with a gap could never reach an empty Test, which Production may be waiting for.
+- **To hide a page from search engines on purpose,** its operator has to run `wiblet stage production no-search` first, publish it, and then run `search`. No one in Wiblet can.
+- **Only the site’s own addresses count,** exactly as the site answers them. `/Tides` and `/tides/` are not `/tides`. What follows `?` or `#`, other sites, `mailto:`, `data:` and Wiblet’s own `/-/` are left alone. A page of another stage is another site.
+- **It reads tags, not words.** Comments, scripts and text are skipped. [`findings.ts`](../../apps/server/src/releases/findings.ts) shares its reader with the one that looks for [pictures written into a page](#the-page-design), so there is one to get right. It is no full HTML parser, and draws nothing: a file in a style sheet’s `@import`, or in markup that a browser would repair in an unusual way, can be missed.
+
+With 300 exhibitions on both sides it took 62 ms the first time, PostgreSQL included, and 8 ms after that, because what a page says is remembered by the SHA-256 of its bytes, for up to 20,000 pages. `findings.test.ts` has the cases without a database, and `release-findings.test.ts` goes through real stages.
+
+### Reports by a program of your own
+
+Some faults show only in a browser. Wiblet brings none. So a stage can wait for a report by a program its operator runs, a **runner**. [One for phones](../../tools/phone-controls/README.md) is here as an example. `terms.needs` names each check with the version that counts now, as in `{ "phone-controls": "1" }`. Without it nothing here asks for one.
+
+| `candidate.reports[].state` | Means | Goes out |
+| --- | --- | --- |
+| `missing` | None that counts has come. The words say that, and not that the site is wrong | No |
+| `failed` | It found something. `message` says what and on which page | No |
+| `unstable` | It failed and passed on this same copy | No. Make a new copy |
+| `passed` | | Yes, if nothing else stops it |
+
+- **A report counts for one copy, one version of the stage’s terms and one version of the check.** So a copy that is made after a live correction starts without one, and any change of the rules, the terms or the address asks for it again. Older ones stay in `said`, with `counts: false`.
+- **`approve`, `activate` and the last look before the switch each ask.** One that fails after that last look is too late, as it would be after publishing. An older version of Wiblet on the same database can’t make or approve a copy here, but it could publish one that failed after its approval. Stop the older one first.
+- **`releases.evidence` is only ever added to.** The same report twice is one row, also at the same moment. Two that differ are both kept, in whatever order they come.
+
+**What a runner can do.** `wiblet runner phone-controls` makes a token and shows it once. `releases.runners` keeps its SHA-256. The name is the one check it may speak for. With `Authorization: Bearer <token>` it has three addresses, each a `POST` with JSON. Any other key in the body is refused, and so is a request from a browser’s page.
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `/api/runner/waiting` | `{}` | `{ check, copies: [{ candidateId, digest, stage, terms, version, failed, pages }] }`, the newest 50. `pages` are the addresses that would change |
+| `/api/runner/file` | `{ candidateId, path }` | `{ type, data }`, a page or picture of that copy in base64 |
+| `/api/runner/report` | `{ candidateId, digest, terms, version, passed, found }` | `{ status: "kept" }`, with `201` or, for a repeat, `200`. `found` has up to 50 of `{ path, what }`, and none if it passed |
+
+- **Only copies that wait for it:** ones that could still go out as things are, on a stage that needs its check, and that it hasn’t passed. One that failed still waits, so it can be looked at again. For any other copy, a stage, a draft or a name nobody has, `file` and `report` say `403` `denied`. A copy it has passed takes a report still, so a failure that comes second isn’t lost, but can’t be read any more.
+- **It hears of no person, note, draft or value,** beyond what is on those pages. It can’t approve or publish. But it reads pages before they are public, so give the token only to a program you trust, and know that a runner that lies can hold up or let through what it is asked about.
+- **`409`:** `changed` if the copy or the rules aren’t the ones named, and `full` after 20 reports on one copy. **`429`** after 1,200 requests in a minute, which the server counts for itself and forgets when it stops. **`401`** for a token that isn’t good, or was removed.
+- **`wiblet runner <name> remove`** ends its token at once. What it said stays on record and stops counting, so a copy that needs it waits again.
+- **Only Production can need a report,** says the command. The code asks whichever stage has the term.
+
+[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. No screen shows `reports` yet. What holds a copy is among `blockers`, which it does show.
 
 ### Entries that exhibitions link to
 
@@ -125,6 +206,29 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **`kind`** on a listed value says what the site calls such an entry, as in **Artist: Iris Calloway**. It is the collection’s label now. No code here knows what an artist is.
 - **An entry is compared once something links to it,** in a draft the person can read or in what is served. Others can’t go out, so they aren’t listed.
 
+### Pages, menus and settings
+
+[A site’s own pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) are entries too. A copy has them in `parts`, by the name each is stored under. It is left out when there are none, so content from before keeps its digest. Every field is a change like any other.
+
+| Situation | What a copy does |
+| --- | --- |
+| A page goes without its title or template, or without an address that its draft has | Stops, and says what is missing |
+| A menu goes to a page or an exhibition that wouldn’t be on the site | Stops, and names both. That covers every menu that is live, not only one in this copy |
+| Two pages would have one address, also one that the template makes itself | Stops, and names both |
+| A page’s template is newer than the page design of this copy | Stops. The newer design has to go with it, or the page stays behind |
+| A page loses its address, or gets another | Asks first. `removes` has to name exactly the paths that go, as for [an earlier release](#going-back) |
+| A colour, a menu or a detail changes | Every page that comes out different is in `pages` |
+
+- **A page’s fields are those that its template shows,** the template in its draft first. A value in any other field stays in the draft and isn’t listed. A menu’s own name isn’t either: only people who edit it see it.
+- **A page that is off the site, here and there,** isn’t listed. Neither is a menu that the project no longer has.
+- **The refusal that asks about pages has them** in `removes`, as `[{path, label}]`, so a screen can name them and send the request again.
+- **`names` has the pages that a menu goes to,** under the menu’s field. Someone who can’t see one of those names can’t open the copy.
+- **To a design, every declared menu and setting is there,** empty if nobody has published it. So the first release can go out without them.
+- **Going [from one stage to another](#from-one-stage-to-another), they go value by value** like a record’s fields. A menu is one value. A copy whose menu would go to a page that isn’t in it is refused, and so are two pages with one address.
+- **An earlier release brings its own.** Only its page design can’t come back if a page now uses a template that it doesn’t have.
+
+`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any.
+
 ### Who may do what
 
 | Right in `releases.grants` | Lets someone |
@@ -134,12 +238,132 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 | `publish` | Make an approved copy live, if they can see every value in it |
 
 - **Editing a draft or owning the site includes none of these.** An external agent has none, whatever rows name it.
-- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed that field’s draft since it last matched what was served, everyone who had a part in the draft each time it got exactly the value going out, counted from what is served and from what each earlier copy with that value started from, everyone in an earlier copy that sent that value out without the draft having it, and the person behind an agent. If a draft goes back to what is served and someone then types a colleague’s words into a new text, nothing can tell. When an earlier release comes back, that includes whoever worked on the values it brings. Without it, an owner of the site may approve their own work.
+- **A [job](../persistence/README.md#giving-people-a-job) gives them** at every destination of the site: an editor may `prepare`, a reviewer `approve` and `publish`, an owner all three. `give_acts` takes away only what the job doesn’t have, because a right that ends takes its approvals with it. `wiblet publishing` and `wiblet stages` give people with a job what it has where they set who does what, at that destination alone, and never end that. Everyone else’s rights are the commands’ to set. `wiblet allow` can make an exception for one person on one stage, which lasts until their job changes.
+- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed that field’s draft since it last matched what was served, everyone who had a part in the draft each time it got exactly the value going out, counted from what is served and from what each earlier copy with that value started from, everyone in an earlier copy that sent that value out without the draft having it, and the person behind an agent. If a draft goes back to what is served and someone then types a colleague’s words into a new text, nothing can tell. When an earlier release comes back, that includes whoever worked on the values it brings. Without it, an owner of the site may approve their own work. In an installation, [an owner changes this under **Settings**](../../apps/server/README.md#who-has-access), which adds a row, waits for a switch under way and refuses `independent` while nobody else may approve.
 - **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve or stops owning the site, and giving the right back doesn’t revive it. It doesn’t count while the approver can’t see every value. All of this is asked again just before the switch, and so is whether the publisher may publish and can see every value.
 - **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. The answer is `denied`, as for a copy that isn’t there. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
 
+**One person, one act.** `alone` in a comparison and in `destinations` says that this person has all three rights, owns the site, and the rules let them approve their own work. A screen may then offer it as one act. It is advice: the act is still a `freeze`, an `approve` and an `activate`, each recorded and each checked again here, and the last two name the digest of the copy that was made. No call does all three, so a request can’t skip one.
+
 `waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
+
+### Several stages
+
+A site can have up to three [stages](../../docs/architecture/08a-stages.md), each a destination of its own: `dev`, `test` and `production`. Each has its own folder, releases, rights, rules and approvals. The drafts are shared. [`stages.ts`](../../apps/server/src/releases/stages.ts) names them, and what each is set to when it is made.
+
+| `releases.terms` | Says |
+| --- | --- |
+| `access` | `private`: only for people with a part there who can see all of it. `open`: anyone at the address |
+| `search` | Whether search engines may list its pages |
+| `after` | [A stage that has to serve the same pages first](#from-one-stage-to-another). Left out when there is none |
+| `together` | `false` if [one approval can’t cover it and Test](#two-stages-one-approval). Left out when it can |
+| `needs` | [Reports that must have passed](#reports-by-a-program-of-your-own), as the version that counts now by check. Left out when there are none |
+| `fronts` | Other addresses that have to give the same release, as one of a cache in front of it. `check` asks each. Left out when there are none |
+
+```ts
+const people = releases(host, session, site, [test, dev, production]);   // the first is what a screen that knows one stage shows
+await people.visit('test');                                              // an address that lets this person in once, or null
+```
+
+- **Terms share the version of the rules.** Changing either ends the approvals that haven’t gone out on that stage, and on no other. Another address does the same, and a copy made for the old one can’t go out.
+- **On a private stage, someone without a part in it, or who can’t see one value it shows, is told nothing at all:** not that it exists, which release it has, its history, its copies or its pages. A value counts as seen if an open stage serves it as well, drawn with the same page design. Under another design an open stage can hold a value that none of its pages show.
+- **That covers copies too.** Someone who could open a copy can’t while something newer is live that they may not see.
+- **A stage whose folder can’t be read** takes nothing from the others: `served` and `destinations` give what they have. They fail only if nobody has anything to say.
+- **A private stage has to be one.** Each switch asks its address first as a stranger, and stops if it gets a page, or if the program there was started for another address. No answer is fine, because then nobody else gets one either.
+- **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts, and so do `wiblet stages` and `wiblet stage`. The one it can’t is a test site from before whose first closing was cut short: it stays closed until `wiblet stages` is run again.
+- **Taking a right away makes a new key,** also on an open stage, so every open visit and every copy that is shown there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
+- **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
+- **A test site without terms** is one from before there were stages. It goes on as it was. Each program says which terms it heeds. Once a site has one that a program doesn’t name, that program can read, but can’t make or approve a copy: the trigger `heed_terms` refuses it, also after that older version has been started on the database. A newer server that ran on through that has to be started again.
+- **`operation(id)`** names no stage, so every stage has to say that nothing of it can still come.
+
+`release-stages.test.ts` has these, with three real folders and site programs.
+
+### A copy, for a limited time
+
+`preview` shows a whole copy in a window of its own, before anyone publishes it. It takes the right to open that copy here.
+
+```ts
+await people.preview({ candidateId: 'c-7' });             // { url, until }: a link that works once, within a minute. Null if they can’t
+await people.preview({ candidateId: 'c-7', hours: 8 });   // 1 without a word, and 24 at most
+await people.endPreview({ candidateId: 'c-7' });          // what this person opened of it, in every window
+```
+
+[`copies.ts`](copies.ts) keeps each in the folder of its stage. [One program](../../apps/site/README.md#a-copy-for-a-limited-time) shows them all, and asks these files on every request:
+
+| It ends | Because |
+| --- | --- |
+| With its time | `copy.json` says until when |
+| By hand | `copy.json` is gone |
+| When something goes live on that stage | It names the generation it was opened on, and the pointer has another |
+| When someone loses a right there, or who may look there changes | Its key is made from the stage’s, which is new then |
+
+So no command has to remember it, and it ends the same with management and the database stopped. Publishing on another stage changes nothing here.
+
+- **A visit lasts 15 minutes at most,** as on a private stage, and no longer than a right that ends by itself. `preview` opens the same one again, asks about the person’s rights each time, and doesn’t move its end. For a longer one, end it first.
+- **Each person has their own.** Ending it leaves a colleague’s open. Taking a right away ends everyone’s on that stage, and whoever still may can open it again.
+- **One browser shows one at a time.** A second one asks first, on a page under `/-/`, also if the visit to the first has run out. A yes counts only for the copy it was asked about.
+- **Ended, unknown and never made give one `401`.**
+- **`copy.json` is written last,** and nobody gets a link before the database has kept the row. So a server that stops half-way leaves files that nobody can open.
+- **What is over is removed** when someone next opens a copy on that stage. An installation’s server looks too when it starts, and at most once a minute while someone uses its addresses about releases. It doesn’t wait for a stage that is busy.
+- **`releases.previews` keeps who opened which copy and until when.** Its end can only be moved to sooner. One that a release or a lost right ended gets its time when it is removed, which is later than it really ended.
+- **Not for** an external agent, a test site from before stages, which has no key, or a server without `copies`, the address of that program. [An installation](../../docs/setup.md#a-whole-copy-before-it-is-published) with Node has one. `pnpm local` and Docker don’t yet.
+
+Making one writes all its pages in the stage’s turn, so a publish there waits meanwhile. With two exhibitions it took 40 ms, 49 at the 95th. By hand, with 300 pages of 15 KB it took 0.2 s, and with 3,000 2.2 s. `release-previews.test.ts` has these rules, each ending again with the old cookie, a used and an unused link, pages and pictures, and PostgreSQL stopped. It moves the clock instead of waiting. A stop half-way is a refused commit and a folder without its last file, not a killed server. No real browser was used.
+
+### From one stage to another
+
+`between` shows what would go, and `bring` makes the copy. It is approved and published like any other. Nothing is read from the drafts.
+
+```ts
+const b = await people.between({ from: 'test', to: 'production' });
+await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to: 'production', expectedGeneration: b.to.generation,
+  choices: [{ recordId: 'tides', fieldId: 'opens', take: 'target' }], drops: [], removes: [], note: '' });
+```
+
+| In `between` | Holds |
+| --- | --- |
+| `base` | The nearest releases that both sides come from. Empty when they have nothing in common yet |
+| `goes` | What only the source changed since |
+| `kept` | What only the target changed since, as a live correction does, and in which release |
+| `choose` | What both changed. `bring` refuses until `choices` says which |
+| `design` | The same about the page design |
+| `drops`, `removes` | Fields that aren’t empty and would stop showing, and pages that would go. The request has to name exactly those |
+| `wrong` | Why no copy can be made of this as it stands |
+
+[`merge.ts`](../../apps/server/src/releases/merge.ts) decides, from the releases alone. It knows no people and no database.
+
+- **A value is one field of one entry,** with what it links to. New bytes under a picture’s old ID are a change. Missing, `null` and empty are the same.
+- **`fieldId: null`** is a whole entry that only one side has. Taking one away that the other side has edited needs a choice.
+- **Any line can be turned round** in `choices`, also one that is kept. One that names nothing that differs is refused, because the person saw something else.
+- **Names of entries that are only linked to come second,** once it is clear what links to them.
+- **A copy where everything is the source’s is the source’s own bundle,** byte for byte. `brings.exact` says so.
+- **Whether a field would stop showing is tried,** by drawing entries that have it with both designs, with the value and without, until three were found that show it now or fifty were tried. A loss only beyond those isn’t found.
+- **It takes `prepare` on the target, a part in the source, and seeing everything on both.** Everyone else gets `null` or `denied`. For someone who can’t see all that the stage serves now, or a value there that was left behind, a copy from there says only `brings: { elsewhere: true, drops }`: what stops showing here is for everyone who may approve it. A `base` on a third stage is `null` for someone with no part in that one.
+- **Whoever worked on a value for one stage worked on it for the next.** An independent reviewer has to be someone else there too.
+- **A draft that went on after the source got a value stays newer.** `heads` keeps how far it had got for each field that was brought.
+
+`terms.after` names a stage that has to serve the very same bundle, checked, when a copy is approved and again just before it goes live. A combined result is a new bundle, so it goes there first. It is off unless [`wiblet stage production after-test`](../../docs/setup.md#three-stages) turns it on, because it holds up urgent corrections too.
+
+`merge.test.ts` has the cases without a database. `release-bring*.test.ts` go through real stages, among them a site’s update that drops a field while Production still shows it.
+
+### Two stages, one approval
+
+If a copy for Test and one for Production have the very same pages, one person can approve both in one act.
+
+```ts
+const { candidate: c } = await people.candidate('c-7');                          // for Test; `c.together` is the one for Production, if there is one
+await people.approve({ ...intentFor(c), also: intentFor(c.together) });          // both, or neither. Each has an operation ID of its own
+```
+
+- **The pages have to be byte for byte the same,** so whoever approves has seen both. Otherwise each is reviewed by itself.
+- **`together` says what is different there:** the release it starts from, its note, how many values change, another page design, whether it goes back a release, and what would go or stop showing. It is left out unless this person could approve that copy now.
+- **Each stage asks its own questions,** of its own rules and this person’s rights there. A no from one leaves both without an approval.
+- **Publishing stays one act for each stage.** What happens to Test’s copy afterwards doesn’t touch Production’s approval. A change of Production’s rules or address, a newer release there, or the approver losing that right ends it.
+- **Only Production with Test,** and not if `wiblet stage production apart` says so, or if Production comes [`after-test`](../../docs/setup.md#three-stages).
+- **Once both are live they count as one release** when stages are compared. A value that went to both and was put back on Test since is then Test’s change, not Production’s.
+
+`release-pairs.test.ts` has these.
 
 ### When an answer is lost
 
@@ -154,6 +378,10 @@ Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even af
 A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
 
 **Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
+
+**A switch is one thing, and visitors having it is another.** So `check` asks as a visitor would, and whatever stands in between may answer with what it kept. For each path it says `matched`, `earlier` with the release it came from, `different`, or `unreachable`. A page is `earlier` only if every byte is what that release had there. One that isn’t right yet is asked again for up to two seconds first, and at least once if it answered. Each address has its own time, 24 pages are asked for at once, and one where nobody answers isn’t asked for all of them. With `fronts`, each address has results of its own, and `after` counts them all.
+
+`release-late.test.ts` has a front that lets go in time, one that doesn’t, one that lies about its release, one shared cache in front of all three stages, and every stage started afresh with the database stopped. `release-races.test.ts` uses real server processes: two that publish at the same moment, and one killed at each step while another stage publishes.
 
 ### Going back
 
@@ -170,7 +398,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 
@@ -194,11 +422,11 @@ Repeating it with the other argument switches between the two, which ends earlie
 
 ### In an installation
 
-[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
+[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs, and [`wiblet stages`](../../docs/setup.md#three-stages) makes the three. `test/release-stages-installed.test.ts` does it to an installation with a history and a template that was updated between releases. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
 
 ### Set it up and test it
 
-`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
+`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`, `d-0` or `p-0`, with the terms it is given. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules, give rights or make a runner.
 
 ```sh
 node --test --test-concurrency=1 apps/server/test/release*.test.ts
@@ -220,10 +448,10 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
 5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
 6. On a phone, a new exhibition’s **Review changes** opens with the keyboard at its start. A field taken away while the review is open leaves the screen within seconds. Kit can’t prepare a copy, even at the right address.
-7. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+7. With the rules for one person, Jo publishes a correction with two presses on a 390 pixel screen. The approval is recorded all the same.
 
 It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
 
 [What G1B has shown and what it hasn’t](../../docs/evidence/g1b/README.md) lists each criterion, the timings and a session for someone new.
 
-**Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.
+**Not built:** scheduling, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.

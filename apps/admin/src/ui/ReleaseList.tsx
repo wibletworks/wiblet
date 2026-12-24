@@ -129,7 +129,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     {asking && now && <Dialog title={choice.part === 'all' ? `Bring back ${choice.release.releaseId}` : `Use the page design of ${choice.release.releaseId}`} busy={busy} onClose={() => pick(null)}
       detail={choice.part === 'all' ? `Every page goes back to how it was in ${choice.release.releaseId}. The copy shows you exactly what that changes.` : `The content stays as ${place} has it now. Only the design of the pages goes back.`}>
       <div className="wb-create">
-        {removes.length > 0 && <><p>These pages didn’t exist then, so visitors would get “Page not found”:</p><ul className="wb-plainlist">{removes.map(r => <li key={r.path}>{r.label} <code>{r.path}</code></li>)}</ul>
+        {removes.length > 0 && <><p>Nothing was at these addresses then, so visitors would get “Page not found” there:</p><ul className="wb-plainlist">{removes.map(r => <li key={r.path}>{r.label} <code>{r.path}</code></li>)}</ul>
           <p><input id={agreeId} type="checkbox" checked={agreed} onChange={e => setAgreed(e.currentTarget.checked)} /> <label htmlFor={agreeId}>Take {removes.length === 1 ? 'this page' : 'these pages'} off {place}</label></p></>}
         <div className="wb-control"><label htmlFor={noteId}>Note for the reviewer (optional)</label><textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} /></div>
         <Said>{trouble}</Said>

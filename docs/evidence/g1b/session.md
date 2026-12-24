@@ -13,7 +13,7 @@ pnpm local:site    # leave running
 pnpm local         # in another terminal
 ```
 
-1. Open `http://127.0.0.1:4320/workbench/` in two browser profiles. Sign in to one with `.wiblet-local/fixture-login.json` (Jo) and the other with `.wiblet-local/colleague-login.json` (Kit). They don’t see the passwords.
+1. Open `http://127.0.0.1:4340/workbench/` in two browser profiles. Sign in to one with `.wiblet-local/fixture-login.json` (Jo) and the other with `.wiblet-local/colleague-login.json` (Kit). They don’t see the passwords.
 2. Open `http://127.0.0.1:4321/exhibitions` in a third window, called **the public site**.
 3. Have [the user guide](../../user-guide.md) open for them to use whenever they like.
 4. Ask if you may take notes, and record the screen if they agree. Use no real names in the notes. Keep recordings out of Git.
@@ -24,7 +24,7 @@ pnpm local         # in another terminal
 
 | | Say | Write down |
 | --- | --- | --- |
-| 1 | “Tides opens on the wrong date. It should be 12 February 2027. Change it.” | Time to **Saved to draft**. Ask: “What do visitors see now?” |
+| 1 | “Tides opens on the wrong date. It should be 12 February 2027. Change it.” | Time to **Saved**. Ask: “What do visitors see now?” |
 | 2 | “Someone else is still working on Tides. Get only the date to Kit for approval.” | Did anything else get ticked? Ask: “What will change, and what won’t?” |
 | 3 | “Now be Kit, in the other window. Decide if it’s right, and put it on the public site.” | Did they find the copy without help? Did they compare before approving? Time from opening the copy to **Published and checked** |
 | 4 | “Is it public? How do you know?” | Where they look first |
@@ -45,7 +45,7 @@ Steps 3 and 7 need both windows. They do both parts themselves, so you see wheth
 One row for each step: done alone, done with help or not done, the time, and their words where they were wrong or unsure. Then:
 
 - the commit, the date, the computer and the browser
-- the releases they made, from **Releases of Test site**, and the number at the end of each copy’s address
+- the releases they made, from **Releases**, and the number at the end of each copy’s address
 - anything you had to repair by hand, which [stops the gate](../../roadmap.md#g1b--review-publication-and-recovery)
 
 **It passes** if they do 1 to 7 with the guide alone, answer steps 2 and 5 and the first closing question correctly, and nothing goes public that they didn’t mean to publish. Otherwise write down what misled them and fix that before the next person. One person is not enough to call it easy.

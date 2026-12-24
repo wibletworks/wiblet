@@ -64,12 +64,14 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   await editing.evaluate(() => { (globalThis as any).sameDocument = true; });
 
   const owner = await visit(context, ''), region = (name: string | RegExp) => owner.getByRole('region', { name });
-  await owner.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Agents' }).click();
-  const form = region('Let an agent in');
+  const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
+  await nav(owner, 'Settings').click(); await nav(owner, 'Agents').click();
+  await owner.getByRole('button', { name: 'Let an agent in', exact: true }).click();
+  const form = owner.getByRole('dialog', { name: 'Let an agent in' });
   await form.getByLabel('Name of the agent').fill('Label writer'); await form.getByLabel('Exhibition').selectOption(DRAFT);
   await form.getByRole('checkbox', { name: 'Title' }).check(); await form.getByLabel('For how long').selectOption('1');
   await form.getByRole('button', { name: 'Make its token' }).click();
-  const shown = region('The token for Label writer'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
+  const shown = owner.getByRole('dialog', { name: 'The token for Label writer' }), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
   assert.match(token, /^wiblet_agent_[\w-]{43}$/);
   const file = join(mkdtempSync(join(tmpdir(), 'wiblet-agents-')), 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
   const agent = connect(await shown.locator('pre').last().innerText(), file); await agent.start();
@@ -82,9 +84,9 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   await editing.frameLocator('iframe').getByRole('heading', { name: 'Set by an agent' }).waitFor();
   assert.equal(await editing.evaluate(() => (globalThis as any).sameDocument), true, 'without a reload');
 
-  owner.once('dialog', (d: any) => d.accept());
   const now = region('Agents with access'); await now.getByRole('button', { name: 'End Label writer' }).click();
-  await now.getByText('Label writer has ended. Nothing it sends from now on is saved.').waitFor(); await now.getByText('No agent has access now.').waitFor();
+  await owner.getByRole('dialog', { name: 'End Label writer?' }).getByRole('button', { name: 'End it' }).click();
+  await owner.getByText('Label writer has ended. Nothing it sends from now on is saved.').waitFor(); await now.getByText('No agent has access now.').waitFor();
   assert.deepEqual(await agent.set('second', 1, 'After the end'), { status: 'invalid-proof', operationId: 'second' });
   assert.deepEqual((await admin.query('SELECT revision::int, body ->> $1 AS title FROM edits', ['title'])).rows, [{ revision: 1, title: 'Set by an agent' }]);
 
@@ -93,16 +95,17 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   assert.deepEqual((await did.allTextContents()), ['Label writer, an agent let in by Jo Example, wasn’t allowed to save that second', 'Jo Example ended Label writer', 'Label writer, an agent let in by Jo Example, saved revision 1 first', 'Jo Example let in Label writer']);
   await shot(owner, 'agents-real');
   assert.equal(await title.inputValue(), 'Set by an agent');
-  // The way to this screen waits for unsaved work, like the way to another exhibition.
+  // The way to the settings waits for unsaved work, like the way to another exhibition.
   await editing.bringToFront(); await editing.getByRole('textbox', { name: 'Opens', exact: true }).fill('half a date');
-  const link = editing.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Agents' }), agents = editing.getByRole('heading', { name: 'Agents', exact: true });
-  await link.click(); await editing.getByRole('button', { name: 'Stay here' }).click(); assert.equal(await agents.count(), 0);
-  await link.click(); await editing.getByRole('button', { name: 'Leave anyway' }).click(); await agents.waitFor();
+  const link = nav(editing, 'Settings'), account = editing.getByRole('heading', { name: 'Your account', level: 1 });
+  await link.click(); await editing.getByRole('button', { name: 'Stay here' }).click(); assert.equal(await account.count(), 0);
+  await link.click(); await editing.getByRole('button', { name: 'Leave anyway' }).click(); await account.waitFor(); await nav(editing, 'Agents').click(); await editing.getByRole('heading', { name: 'Agents', level: 1 }).waitFor();
   await context.close();
 
   // Someone else who signs in is offered none of it.
   const other = await visit(await browser.newContext(), '#/agents'); await signIn(other, sam);
-  await other.getByText('Only an owner of this site can let an agent in or see who did what.').waitFor();
+  await nav(other, 'Settings').click(); await other.getByRole('heading', { name: 'Your account', level: 1 }).waitFor();
+  assert.deepEqual([await nav(other, 'Agents').count(), await nav(other, 'Collections and fields').count()], [0, 0]);
   assert.equal(await other.getByText('Label writer').count(), 0);
   assert.deepEqual(problems, []);
 });

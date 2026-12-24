@@ -38,7 +38,8 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
   const parsed = text === null ? null : text.trim() === '' && value === '' ? null : parseDate(text, { near, order });
 
   const type = (next: string | null) => { setText(next); onHold(next === formatDate(value) ? null : next); };
-  const commit = (iso: string) => { type(null); if (iso !== value) onCommit(iso); };
+  /** The value first: whoever keeps it has to know that it comes from what was typed. */
+  const commit = (iso: string) => { if (iso !== value) onCommit(iso); type(null); };
   const finish = () => {
     if (text === null || readOnly) return;
     if (text === formatDate(value)) type(null);

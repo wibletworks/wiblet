@@ -15,6 +15,10 @@ export async function addColleague(s: DatabaseSettings, secret: string, site: st
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock_shared(structure_turn($1))', [site]); // No field is added meanwhile.
+      // Someone whose access an owner took away has a row without a job, which keeps new things from them. This gives it back.
+      // The owners get a row first if there are any: without one, new entries would stop reaching them.
+      await client.query("INSERT INTO members (site, actor, jobs) SELECT o.site, o.actor, '{}' FROM site_owners o WHERE o.site = $1 AND EXISTS (SELECT FROM members m WHERE m.site = o.site) ON CONFLICT DO NOTHING", [site]);
+      await client.query("DELETE FROM members m WHERE m.site = $1 AND m.actor = $2 AND m.jobs = '{}' AND NOT EXISTS (SELECT FROM site_owners o WHERE o.site = m.site AND o.actor = m.actor)", [site, actor]);
       await client.query('SELECT let_create($1, $2)', [site, actor]); // Before the drafts that the grants lock, as everywhere.
       await client.query(`INSERT INTO draft_grants (site, name, actor, action, field)
         SELECT e.site, e.name, $2, action, f.id FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection

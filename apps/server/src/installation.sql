@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS installation.claim_code (
   wrong int NOT NULL DEFAULT 0
 );
 
--- The one site it has, put there whole by a local import. Its fields and its template don't change.
+-- The one site it has, put there whole by a local import. A local update puts a newer version of the same project in its place.
 CREATE TABLE IF NOT EXISTS installation.sites (
   single boolean PRIMARY KEY DEFAULT true CHECK (single),
   id text NOT NULL CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'),
@@ -44,8 +44,38 @@ BEGIN
   RAISE EXCEPTION 'an imported site cannot be replaced or removed';
 END;
 $fn$;
-CREATE OR REPLACE TRIGGER keep_site BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.sites
+CREATE OR REPLACE TRIGGER keep_site BEFORE DELETE OR TRUNCATE ON installation.sites
   FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site();
+-- Every version that was ever here, in order. A page that is still open can ask for the template it was opened with.
+CREATE TABLE IF NOT EXISTS installation.site_versions (
+  n bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  digest text NOT NULL,
+  name text NOT NULL,
+  schema jsonb NOT NULL,
+  template text NOT NULL,
+  at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE OR REPLACE FUNCTION installation.keep_site_versions() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'the versions a site had cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_site_versions BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.site_versions
+  FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site_versions();
+-- An import from before versions were kept.
+INSERT INTO installation.site_versions (digest, name, schema, template, at)
+  SELECT digest, name, schema, template, imported_at FROM installation.sites WHERE NOT EXISTS (SELECT FROM installation.site_versions);
+CREATE OR REPLACE FUNCTION installation.change_site() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.id <> OLD.id OR NEW.imported_at <> OLD.imported_at OR NEW.digest = OLD.digest) THEN
+    RAISE EXCEPTION 'an imported site cannot be replaced by another, or changed under the same digest';
+  END IF;
+  INSERT INTO installation.site_versions (digest, name, schema, template) VALUES (NEW.digest, NEW.name, NEW.schema, NEW.template);
+  RETURN NEW;
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER change_site BEFORE INSERT OR UPDATE ON installation.sites
+  FOR EACH ROW EXECUTE FUNCTION installation.change_site();
 -- What an installer will record. There isn't one yet, so nothing in Wiblet writes here.
 CREATE TABLE IF NOT EXISTS installation.plugins (
   id text PRIMARY KEY CHECK (id <> ''),
@@ -92,38 +122,49 @@ BEGIN
   DELETE FROM installation.claim_code;
 END;
 $fn$;
+-- Whether someone is an owner here: whoever claimed it, and whoever owns its site.
+CREATE OR REPLACE FUNCTION installation.owned_by(who text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) OR EXISTS (SELECT FROM installation.sites s JOIN drafts.site_owners o ON o.site = s.id WHERE o.actor = who);
+$fn$;
 -- What is here. Everyone signed in needs the site's name and its code. Its fields are drafts.read_schema's to give, to each
--- person their own. Only the owner gets the counts and the plugins.
+-- person their own. Only an owner gets the counts and the plugins.
 CREATE OR REPLACE FUNCTION installation.inventory(who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT json_strip_nulls(json_build_object('owner', i.owner IS NOT DISTINCT FROM who,
-    'collections', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
+  SELECT json_strip_nulls(json_build_object('owner', installation.owned_by(who),
+    'collections', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
         'entries', (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = c.site AND e.collection = c.id)) ORDER BY c.owner, lower(n.definition ->> 'label'), c.id), '[]')
-      FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id) END,
-    'plugins', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
+      FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id -- There is always one of each of these.
+        AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = c.site AND p.collection = c.id AND p.part IN ('details', 'design'))) END,
+    'plugins', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
     || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
+$fn$;
+-- Which version of it is here now: {id, digest}, or null. Asked with every request about publishing, so it reads one row.
+CREATE OR REPLACE FUNCTION installation.version()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_build_object('id', id, 'digest', digest) FROM installation.sites;
 $fn$;
 CREATE OR REPLACE FUNCTION installation.site()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT id FROM installation.sites;
 $fn$;
--- Who signed in and out, for the owner. Null for anyone else.
+-- Who signed in and out, for an owner. Null for anyone else.
 CREATE OR REPLACE FUNCTION installation.read_sign_ins(who text, before bigint)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT CASE WHEN EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) THEN drafts.sign_in_page(before) END;
+  SELECT CASE WHEN installation.owned_by(who) THEN drafts.sign_in_page(before) END;
 $fn$;
--- The site's own code. Asked for by its digest, so an open page never mixes two.
+-- The site's own code. Asked for by its digest, so an open page never mixes two. An earlier version stays there for a page that is still open.
 CREATE OR REPLACE FUNCTION installation.template(sum text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT template FROM installation.sites WHERE digest = sum;
+  SELECT template FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
 -- The fields the project brought, which its page design was built for. For the server itself. A person's own are in read_schema.
 CREATE OR REPLACE FUNCTION installation.imported_schema(sum text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT schema::jsonb FROM installation.sites WHERE digest = sum;
+  SELECT schema FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
-REVOKE ALL ON FUNCTION installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+REVOKE ALL ON FUNCTION installation.version, installation.owned_by, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.version, installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

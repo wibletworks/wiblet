@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, localState } from '../src/local.ts';
 import { adminPool } from '../src/database.ts';
+import { justThis, saved } from './editor.ts';
 
 // No doubles: the documented commands, the real server, PostgreSQL, the Workbench, and the test site as a program of its own.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -65,30 +66,36 @@ async function person(who: { email: string; password: string }, size = { width: 
   return page;
 }
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+/** Opens every entry of a review, so each change has its own tick on screen. */
+const unfold = async (page: any) => { const shut = page.getByRole('button', { name: /^Show changes/, expanded: false }); await button(page, /^Show changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 const headline = (page: any, name: string) => page.getByRole('heading', { level: 2, name, exact: true }).waitFor();
 const go = (page: any, hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
 const visit = async (path: string) => { const r = await fetch(siteUrl + path); return { status: r.status, text: await r.text() }; };
 async function type(page: any, field: string, date: string) {
   const box = page.getByRole('textbox', { name: field, exact: true });
   await box.fill(date); await box.press('Enter');
-  await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
-}
-/** Sends the field that is open for approval. */
-async function send(page: any) {
-  await button(page, 'Review just this change').click();
-  await button(page, 'Send 1 change for approval').click();
-  await headline(page, 'Waiting for approval');
+  await saved(page);
 }
 
 test('correct a date, have someone else approve it, lose the answer to the publish, and go back again', { timeout: 120_000 }, async () => {
   const jo = await person(fixtureLogin(dir)), before = await visit('/exhibitions/tides');
   assert.match(before.text, /5 February/);
-  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Tides', exact: true }).click();
+  await jo.locator('.wb-entries').getByRole('link', { name: 'Tides' }).click();
   await jo.locator('.wb-status').getByText('Test site serves t-1').waitFor();
   await type(jo, 'Opens', '12 feb 2027');
   await shot(jo, 'publish-editor');
-  await button(jo, 'Review just this change').click();
-  assert.match(await jo.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image[\s\S]*Description/);
+  // All of Jo's changes, without having come from one of them.
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Changes ?\d+$/ }).click(); await jo.getByRole('heading', { name: 'Changes', level: 1 }).waitFor(); await unfold(jo);
+  assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), true);
+  // A correction that can't be saved. The draft still has the older date, so that one mustn't go out for them.
+  await go(jo, '#/exhibitions/tides'); await jo.route('**/draft', (r: any) => r.request().method() === 'POST' ? r.abort() : r.continue());
+  await jo.getByRole('textbox', { name: 'Opens', exact: true }).fill('13 feb 2027'); await jo.keyboard.press('Enter');
+  await go(jo, '#/changes'); await button(jo, 'Leave anyway').click(); await jo.getByText('You have work that isn’t saved to the draft yet in Tides.').waitFor(); await unfold(jo);
+  assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), false);
+  await jo.unroute('**/draft'); await jo.locator('.wb-release').getByRole('link', { name: 'Tides', exact: true }).click(); await jo.getByRole('textbox', { name: 'Opens', exact: true }).waitFor();
+  await type(jo, 'Opens', '12 feb 2027');
+  await justThis(jo, 'Opens');
+  await jo.getByRole('region', { name: 'Tides' }).getByText(/^Left out: Cover image.*Description/).waitFor();
   await shot(jo, 'publish-review');
   await button(jo, 'Send 1 change for approval').click();
   await headline(jo, 'Waiting for approval');
@@ -97,9 +104,9 @@ test('correct a date, have someone else approve it, lose the answer to the publi
 
   // Kit has their own sign-in and browser. The page they compare is the stored one.
   const kit = await person(colleagueLogin(dir));
-  await kit.getByRole('link', { name: 'Releases of Test site' }).click();
+  await kit.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await shot(kit, 'publish-waiting');
-  await kit.getByRole('link', { name: 'Copy c-2' }).click(); // Nobody has to pass the address on.
+  await kit.getByRole('link', { name: 'Open copy c-2' }).click(); // Nobody has to pass the address on.
   await headline(kit, 'Waiting for approval');
   await kit.frameLocator('iframe').getByText('12 February').waitFor();
   assert.match(await kit.frameLocator('iframe').locator('.text').innerText(), /one for each day/);
@@ -133,7 +140,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await startServer();
 
   await jo.reload();
-  await jo.getByRole('link', { name: 'Releases of Test site' }).click();
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await headline(jo, 'Test site serves t-2');
   await button(jo, 'Bring back t-1').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was right before.');
@@ -157,15 +164,19 @@ test('the screens follow what someone may see and do, and keep the keyboard', { 
   const jo = await person(fixtureLogin(dir), { width: 390, height: 844 }), kit = await person(colleagueLogin(dir));
   try {
     // A new exhibition has nothing served yet, so this link is the only way to its review.
-    await jo.getByLabel('Title').fill('Low water'); await button(jo, 'Create exhibition').click();
+    await button(jo, 'New exhibition').click(); await jo.getByLabel('Title of the new exhibition').fill('Low water'); await button(jo, 'Create exhibition').click();
     await jo.getByRole('link', { name: 'Review changes' }).waitFor(); await shot(jo, 'publish-phone-new');
+    // The list says so too, to someone who may prepare a release and to nobody else.
+    const changed = (page: any) => page.locator('.wb-entries li').filter({ hasText: 'Low water' }).getByText('Changed'), mine = new URL(jo.url()).hash;
+    await go(jo, '#/exhibitions'); await changed(jo).waitFor(); await go(jo, mine);
+    await go(kit, '#/exhibitions'); await kit.locator('.wb-entries li').first().waitFor(); assert.equal(await kit.locator('.wb-entries').getByText('Changed').count(), 0);
     await jo.getByRole('link', { name: 'Review changes' }).press('Enter');
     await jo.getByRole('heading', { name: 'Review changes' }).waitFor();
     assert.equal(await at(jo), 'wb-main');
     assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'));
 
     // Taken away while the screen is open. Nothing in the draft changes to say so.
-    await go(jo, '#/review/tides');
+    await go(jo, '#/review/tides'); await jo.getByRole('region', { name: 'Tides' }).waitFor(); await unfold(jo);
     const words = jo.getByText(/still being decided/); await words.first().waitFor();
     const gone = (await admin.query("DELETE FROM drafts.draft_grants WHERE name = 'tides' AND field = 'summary' AND actor = (SELECT id FROM identity.\"user\" WHERE email = $1) RETURNING *", [fixtureLogin(dir).email])).rows;
     assert.equal(gone.length, 2);
@@ -179,7 +190,7 @@ test('the screens follow what someone may see and do, and keep the keyboard', { 
     await headline(jo, 'Waiting for approval');
     assert.equal(await at(jo), 'wb-main');
     await go(kit, '#/review/tides');
-    await kit.getByText('You can’t prepare a release for Test site.').waitFor();
+    await kit.getByRole('heading', { name: 'You can’t prepare a release for Test site' }).waitFor();
     await go(kit, '#/releases/c-999');
     await kit.getByText('or there is none at this address').waitFor();
     assert.deepEqual(problems, []);
@@ -194,10 +205,11 @@ test('one person alone, on a phone, corrects, approves and publishes when the si
   await go(jo, '#/exhibitions/banks');
   await jo.getByRole('button', { name: 'Show fields' }).click();
   await type(jo, 'Closes', '20 mar 2027');
-  await send(jo);
-  await button(jo, 'Approve this copy for Test site').click();
-  await button(jo, 'Publish to Test site').click();
+  await jo.getByRole('link', { name: 'Review and publish' }).click(); // Two presses from the draft to visitors having it.
+  await jo.getByText('1 change goes out').waitFor(); await shot(jo, 'publish-phone-alone');
+  await button(jo, 'Publish 1 change to Test site').click();
   await headline(jo, 'Published and checked');
+  await jo.getByText(/approved this exact copy for Test site/).waitFor(); // Recorded, though nobody was asked twice.
   await shot(jo, 'publish-phone');
   assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'nothing runs off the side');
   assert.match((await visit('/exhibitions/banks')).text, /20 March/);

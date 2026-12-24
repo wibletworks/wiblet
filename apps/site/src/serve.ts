@@ -1,46 +1,74 @@
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { door, ENTER, readStage } from '../../../internal/publishing/access.ts';
 import { readDelivery } from '../../../internal/publishing/delivery.ts';
 
-// What visitors get from the local test site. It only reads the delivery folder: no database, no management, no drafts.
+// What visitors get from one stage on this computer. It only reads the delivery folder: no database, no management, no drafts.
 
-const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow' };
-const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
-// Its name is its contents, so it can be kept for good. An SVG opened by itself runs nothing.
-const MEDIA = { ...BASE, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+// An SVG opened by itself runs nothing.
+export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+export const HIDDEN = { 'x-robots-tag': 'noindex, nofollow' }, NEVER = { 'cache-control': 'private, no-store' };
+export const refuse = { ...PAGE, ...HIDDEN, ...NEVER };
+// One answer for every address of a private stage, so it says neither what is there nor which release this is.
+const CLOSED = 'This site is private. Open it from Wiblet.';
 
-/** `listen` and `publicPort` are for a container, whose port is published on this computer under another number. */
-export async function serveSite(folder: string, port: number, { listen = '127.0.0.1', publicPort }: { listen?: string | undefined; publicPort?: number | undefined } = {}) {
-  const site = readDelivery(folder);
+/** For a container, whose port is published on this computer under another number. */
+export interface Listening { listen?: string | undefined; publicPort?: number | undefined }
+export type Send = (status: number, headers: Record<string, string>, body: string | Buffer) => void;
+
+/** A program that only shows pages, at one address on this computer. `tell` says what goes in its log when a page can’t be shown. */
+export async function showPages(port: number, { listen = '127.0.0.1', publicPort }: Listening, tell: (path: string, error: Error) => string, answer: (req: IncomingMessage, path: string, send: Send, origin: string) => Promise<void>) {
   let origin = '';
   const server = createServer((req, res) => {
-    const send = (status: number, headers: Record<string, string>, body: string | Buffer) => { res.writeHead(status, { ...headers, 'content-length': String(Buffer.byteLength(body)) }).end(req.method === 'HEAD' ? undefined : body); };
-    answer(req.method, req.headers.host, req.url!.split('?', 1)[0]!, send).catch(error => {
+    const path = req.url!.split('?', 1)[0]!;
+    // A `304` has no length of its own: one would be taken for the page’s.
+    const send: Send = (status, headers, body) => { res.writeHead(status, { ...headers, ...(status === 304 ? {} : { 'content-length': String(Buffer.byteLength(body)) }) }).end(req.method === 'HEAD' ? undefined : body); };
+    (async () => {
+      if (`http://${req.headers.host}` !== origin) return send(403, refuse, note('Wrong address.'));
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { ...refuse, allow: 'GET, HEAD' }, note('This site only shows pages.'));
+      await answer(req, path, send, origin);
+    })().catch(error => {
       // Say it can't be served. Never fall back to another release or to part of this one.
-      console.error(`${req.url!.slice(0, 200)}: ${error.message}`);
-      fail(res, send);
+      console.error(tell(path, error));
+      if (res.headersSent) res.destroy(); else send(500, refuse, note('This page can’t be shown just now.'));
     });
   });
-  const fail = (res: ServerResponse, send: (status: number, headers: Record<string, string>, body: string) => void) => { if (res.headersSent) res.destroy(); else send(500, PAGE, note('This page can’t be shown just now.')); };
-
-  async function answer(method: string | undefined, host: string | undefined, path: string, send: (status: number, headers: Record<string, string>, body: string | Buffer) => void): Promise<void> {
-    if (`http://${host}` !== origin) return send(403, PAGE, note('Wrong address.'));
-    if (method !== 'GET' && method !== 'HEAD') return send(405, { ...PAGE, allow: 'GET, HEAD' }, note('This site only shows pages.'));
-    const live = await site.live();
-    if (!live) return send(503, PAGE, note('Nothing has been published here yet.'));
-    const { pages, media, missing } = await site.manifest(live.bundle);
-    const page = pages.find(p => p.path === path), file = page ? undefined : media.find(m => m.path === path);
-    if (file) return send(200, { ...MEDIA, 'content-type': file.type }, await site.file(file.file));
-    send(page ? 200 : 404, PAGE, await site.file(page ? page.file : missing));
-  }
-
   server.requestTimeout = 10_000;
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, listen, ok); });
   origin = `http://127.0.0.1:${publicPort ?? (server.address() as { port: number }).port}`;
   return { origin, stop: () => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }) };
 }
 
-const note = (words: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${words}</title><p>${words}</p></html>`;
+/** The folder says whether the stage is private. */
+export async function serveSite(folder: string, port: number, how: Listening = {}) {
+  const site = readDelivery(folder), entrance = door();
+  // What follows a “?” can be a ticket.
+  return showPages(port, how, (path, error) => `${path.slice(0, 200)}: ${error.message}`, async ({ method, headers, url }, path, send, origin) => {
+    const stage = await readStage(folder), live = await site.live(), shut = stage?.access === 'private';
+    if (stage && shut) {
+      if (!live) return send(401, refuse, note(CLOSED));
+      const let_in = path === ENTER && method === 'GET' ? entrance.enter(stage, new URL(url!, origin).searchParams.get('t') ?? '', live.generation) : null;
+      if (let_in) return send(303, { ...refuse, location: '/', 'set-cookie': `${stage.cookie}=${let_in.value}; Path=/; Max-Age=${let_in.seconds}; HttpOnly; SameSite=Strict` }, '');
+      if (!entrance.admits(stage, headers.cookie, live.generation)) return send(401, refuse, note(CLOSED));
+    }
+    if (!live) return send(503, refuse, note('Nothing has been published here yet.'));
+    const { pages, media, missing } = await site.manifest(live.bundle);
+    const found = pages.find(p => p.path === path), picture = found ? undefined : media.find(m => m.path === path);
+    const listed = stage?.search && !shut ? {} : HIDDEN;
+    // Its name is its contents, so anyone may keep it for good, unless not everyone may see it.
+    if (picture) return send(200, { ...MEDIA, ...HIDDEN, 'content-type': picture.type, ...(shut ? NEVER : { 'cache-control': 'public, max-age=31536000, immutable' }) }, await site.file(picture.file));
+    const from = { ...PAGE, ...listed, 'x-wiblet-release': live.releaseId };
+    if (!found || shut || !stage) return send(found ? 200 : 404, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, await site.file(found ? found.file : missing));
+    // A browser may keep it, and has to ask each time. The mark names the stage as well, so what one gave is never taken for another’s.
+    const mark = `"${stage.id}-${found.file}"`, body = await site.file(found.file), kept = { ...from, 'cache-control': 'no-cache', etag: mark };
+    if (headers['if-none-match']?.split(',').some(m => m.trim().replace(/^W\//, '') === mark)) return send(304, kept, '');
+    send(200, kept, body);
+  });
+}
+
+export const note = (words: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${words}</title><p>${words}</p></html>`;
 
 if (import.meta.main) {
   // The same copy as the server's `localCopy`, which this program must not import.
@@ -48,5 +76,5 @@ if (import.meta.main) {
   const folder = process.argv[2] ?? fileURLToPath(new URL(`../../../.wiblet-local/${copy ? `${copy === '1' ? 'journey' : copy}/` : ''}delivery/test/`, import.meta.url));
   const contained = process.env.WIBLET_SITE_LISTEN, port = Number(process.env.SITE_PORT ?? 4321);
   const { origin } = await (contained ? serveSite(folder, 4322, { listen: contained, publicPort: port }) : serveSite(folder, port));
-  console.log(`Test site: ${origin}/\nIt keeps serving when the Workbench stops. Stop it with Ctrl+C.`);
+  console.log(`${process.env.WIBLET_SITE_NAME ?? 'Test site'}: ${origin}/\nIt keeps serving when the Workbench stops. Stop it with Ctrl+C.`);
 }

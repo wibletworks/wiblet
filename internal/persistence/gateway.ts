@@ -16,8 +16,10 @@ export interface Draft {
 export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
-/** One thing a link field can hold, as in the admin's contracts.ts at a0d9cb5. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
-export interface Choice { value: string; label: string; src?: string }
+/** One thing a link field can hold, as in the admin's contracts.ts. `value` goes in the draft, as `asset` for an image. Its bytes are `picture`’s to give. */
+export interface Choice { value: string; label: string }
+/** `src` is a `data:` URL. It never changes under one ID. */
+export interface Picture { id: string; label: string; src: string }
 export type ChoicesResult =
   /** `[]` means there is nothing this actor may use. */
   | { status: 'ok'; choices: Choice[] }
@@ -72,6 +74,13 @@ export function draftGateway(host: Host, actor: string, site: string) {
         return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };
       });
     },
+    /** One picture that this actor may use, or null. One answer for a picture that is not theirs and for none. */
+    async picture(id: string): Promise<Picture | null> {
+      if (!isId(id)) return null;
+      return limited(async value => JSON.parse(await value(`SELECT json_build_object('id', t.id, 'label', target_label(t.site, t.kind, t.id), 'src', t.src) FROM link_targets t
+        WHERE t.site = $1 AND t.kind = 'asset' AND t.id = $2 AND may_link($1, 'asset', $2, $3)
+        AND NOT EXISTS (SELECT FROM delegations d WHERE d.actor = $3 AND d.expires_at <= clock_timestamp())`, [site, id, actor]) ?? 'null'));
+    },
     async save(request: SaveRequest): Promise<SaveResult> {
       // Settle what storage cannot hold before asking it. A database error reaches the client as an
       // unknown outcome, which it must repeat, and this input would fail every time.
@@ -94,13 +103,21 @@ export function draftGateway(host: Host, actor: string, site: string) {
   };
 }
 
+export const TAKEN = 'Another page has this address. Choose another.';
+/** What a value of each type has to be, for someone whose value wasn't. */
+const SHAPES: { [type: string]: string } = {
+  date: 'This has to be a real date, such as 2027-03-06.', address: 'This has to be an address on this site, such as /about.', option: 'This isn’t one of the choices. Choose another.',
+  colour: 'This has to be a colour, such as #1d2526.', menu: 'Each item needs a name, and a page or an address that starts with https://, http://, mailto:, tel: or /.',
+};
 /** What save_draft said, as clients hear it. */
 function settled(reply: string | undefined): SaveResult {
   if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
   // The field is one the actor sent. Say nothing of whether its target exists.
   if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
   const [, type, field] = /^type (\S+) (.+)$/s.exec(reply ?? '') ?? [];
-  if (field) return { status: 'invalid', issues: Object.fromEntries([[field, type === 'date' ? 'This has to be a real date, such as 2027-03-06.' : 'This has to be text.']]) };
+  if (field) return { status: 'invalid', issues: Object.fromEntries([[field, SHAPES[type!] ?? 'This has to be text.']]) };
+  // It says nothing of which page, because this actor may not see it.
+  if (reply?.startsWith('taken ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(6), TAKEN]]) };
   if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
   return { status: 'saved', revision: Number(reply) };
 }

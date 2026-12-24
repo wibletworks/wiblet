@@ -10,6 +10,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { saved, state } from './editor.ts';
 
 const { chromium } = createRequire(join(process.env.WIBLET_PLAYWRIGHT!, 'package.json'))('playwright');
 const root = fileURLToPath(new URL('../../../', import.meta.url)), copy = `timing-${process.pid}`, dir = join(root, `.wiblet-local/${copy}/`);
@@ -31,7 +32,7 @@ let visitors = await program('Test site:', 'apps/site/src/serve.ts');
 const browser = await chromium.launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), button = (name: string | RegExp) => page.getByRole('button', { name });
-  const go = (hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`), saved = () => page.locator('.wb-status').getByText('Saved to draft').waitFor();
+  const go = (hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
   await page.goto(`http://127.0.0.1:${PORT}/workbench/`);
   const login = fixtureLogin(dir);
   await page.getByLabel('Email').fill(login.email); await page.getByLabel('Password').fill(login.password); await button('Sign in').click();
@@ -41,13 +42,13 @@ try {
   for (let i = 0; i < 30; i++) {
     const words = `Banks ${i}`, at = performance.now();
     await title.fill(words);
-    await Promise.all([took('Typing to preview', at, heading.getByText(words, { exact: true }).waitFor()), took('Typing to “Saved to draft”', at, page.locator('.wb-status').getByText(/Saving|Not saved/).waitFor({ timeout: 2000 }).catch(() => {}).then(saved))]);
+    await Promise.all([took('Typing to preview', at, heading.getByText(words, { exact: true }).waitFor()), took('Typing to “Saved”', at, state(page, /Saving|Not saved/, { timeout: 2000 }).catch(() => {}).then(() => saved(page)))]);
   }
   const visible = async (words: string) => { while (!(await (await fetch(`${site}/exhibitions/banks`)).text()).includes(`>${words}<`)) await pause(2); };
   for (let i = 0; i < 10; i++) {
     const words = `Banks again ${i}`;
-    await go('#/exhibitions/banks'); await title.fill(words); await saved(); await go('#/review/banks/title');
-    await button('Send 1 change for approval').click(); await button('Approve this copy for Test site').click();
+    await go('#/exhibitions/banks'); await title.fill(words); await saved(page); await go('#/review/banks/title');
+    await button('Look at the copy before publishing').click(); await button('Approve this copy for Test site').click();
     const publish = button('Publish to Test site'); await publish.waitFor();
     const at = performance.now();
     await Promise.all([publish.click(), took('Pressing Publish to a visitor getting it', at, visible(words)), took('Pressing Publish to “Published and checked”', at, page.getByRole('heading', { level: 2, name: 'Published and checked' }).waitFor())]);

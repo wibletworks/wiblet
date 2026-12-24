@@ -14,24 +14,31 @@ const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'bo
   || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
 const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces));
 const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
-const intent = (v: Input) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion') && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
+const side = (v: unknown) => v === 'source' || v === 'target';
+const choice = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'take') && id(v.recordId) && (v.fieldId === null || id(v.fieldId)) && side(v.take);
+const intent = (v: Input, ...more: string[]) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion', ...more) && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
 
 /** Each address, the only shape it takes, and what it asks. A field nobody expects is refused, so a request can’t name a person or a right. */
 const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: any) => Promise<unknown>] } = {
   destinations: [v => only(v), p => p.destinations()],
-  compare: [v => only(v, 'recordId', 'destinationId') && id(v.recordId) && id(v.destinationId), (p, v) => p.compare(v)],
-  freeze: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'changes', 'note', 'design') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && list(v.changes, change) && text(v.note, 5000) && (v.design === undefined || id(v.design)), (p, v) => p.freeze(v)],
+  compare: [v => only(v, 'recordId', 'destinationId') && (v.recordId === undefined || id(v.recordId)) && id(v.destinationId), (p, v) => p.compare(v)],
+  freeze: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'changes', 'note', 'design', 'removes') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && list(v.changes, change) && text(v.note, 5000) && (v.design === undefined || id(v.design)) && (v.removes === undefined || list(v.removes, id)), (p, v) => p.freeze(v)],
   restore: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'releaseId', 'part', 'removes', 'note') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && id(v.releaseId) && (v.part === 'all' || v.part === 'design') && list(v.removes, id) && text(v.note, 5000), (p, v) => p.restore(v)],
+  between: [v => only(v, 'from', 'to', 'choices', 'design') && id(v.from) && id(v.to) && (v.choices === undefined || list(v.choices, choice)) && (v.design === undefined || side(v.design)), (p, v) => p.between(v)],
+  bring: [v => only(v, 'operationId', 'from', 'releaseId', 'to', 'expectedGeneration', 'choices', 'design', 'drops', 'removes', 'note') && [v.operationId, v.from, v.releaseId, v.to].every(id) && count(v.expectedGeneration) && list(v.choices, choice) && (v.design === undefined || side(v.design)) && list(v.drops, id) && list(v.removes, id) && text(v.note, 5000), (p, v) => p.bring(v)],
   candidate: [v => only(v, 'candidateId') && id(v.candidateId), (p, v) => p.candidate(v.candidateId)],
-  approve: [intent, (p, v) => p.approve(v)],
-  activate: [intent, (p, v) => p.activate(v)],
+  approve: [v => intent(v, 'also') && (v.also === undefined || plain(v.also) && intent(v.also)), (p, v) => p.approve(v)],
+  activate: [v => intent(v), (p, v) => p.activate(v)],
   check: [v => only(v, 'candidateId', 'generation') && id(v.candidateId) && count(v.generation), async (p, v) => { await p.check(v); return {}; }],
   operation: [v => only(v, 'operationId') && id(v.operationId), (p, v) => p.operation(v.operationId)],
   history: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ releases: await p.releases(v.destinationId) })],
   waiting: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ copies: await p.waiting(v.destinationId) })],
   served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
   page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
-  'served-page': [v => only(v, 'path') && id(v.path), async (p, v) => ({ html: await p.servedPage(v.path) })],
+  'served-page': [v => only(v, 'path', 'destinationId') && id(v.path) && (v.destinationId === undefined || id(v.destinationId)), async (p, v) => ({ html: await p.servedPage(v.path, v.destinationId) })],
+  preview: [v => only(v, 'candidateId', 'hours') && id(v.candidateId) && (v.hours === undefined || count(v.hours) && (v.hours as number) >= 1 && (v.hours as number) <= 24), (p, v) => p.preview(v)],
+  'end-preview': [v => only(v, 'candidateId') && id(v.candidateId), async (p, v) => { await p.endPreview(v); return {}; }],
+  visit: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ url: await p.visit(v.destinationId) })],
 };
 
 export const RELEASES = '/api/release/';

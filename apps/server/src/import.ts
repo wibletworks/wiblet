@@ -17,7 +17,7 @@ export async function importSite(s: DatabaseSettings, at: string): Promise<{ pro
       if (!owner) throw new Stop('Nobody owns this installation yet, so nobody could use the site. Claim it first. Nothing was changed.');
       const [here] = (await client.query('SELECT id, name, digest FROM installation.sites')).rows;
       if (here?.digest === p.digest) return { project: p, already: true };
-      if (here?.id === p.id) throw new Stop(`${here.name} is here already, from other files than these. This version of Wiblet can’t update an imported site. Nothing was changed.`);
+      if (here?.id === p.id) throw new Stop(`${here.name} is here already, from other files than these. To bring those in and keep what people made here, run wiblet update ${at}. Nothing was changed.`);
       if (here) throw new Stop(`This installation already has a site, ${here.name} (${here.id}). It can’t be replaced by ${p.name} (${p.id}). Nothing was changed.`);
 
       for (const t of p.targets) {
@@ -28,6 +28,7 @@ export async function importSite(s: DatabaseSettings, at: string): Promise<{ pro
       await client.query('SELECT record_project($1, $2::jsonb)', [p.id, JSON.stringify(p.schema)]);
       await client.query('INSERT INTO site_owners (site, actor) VALUES ($1, $2)', [p.id, owner]);
       await client.query('SELECT let_create($1, $2)', [p.id, owner]);
+      if (p.schema.parts) await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, owner, JSON.stringify(p.schema.parts), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]); // The owner's own first edits, so once they may make them.
       await client.query('INSERT INTO installation.sites (id, name, digest, schema, template) VALUES ($1, $2, $3, $4, $5)', [p.id, p.name, p.digest, JSON.stringify(p.schema), p.code]);
       if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the import did not commit');
       return { project: p, already: false };

@@ -1,6 +1,6 @@
 # G1B · What has been shown, and what hasn’t
 
-Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it. It passes [together with G1A](#together-with-g1a) on the joined work. Everything here ran on one Linux computer with synthetic data.
+Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it. It passes [together with G1A](#together-with-g1a) on the joined work. Everything here ran on one Linux computer with synthetic data. The owner has also [published from an installation on a Mac](../g1a/README.md#the-owners-run-on-a-mac), once.
 
 | Mark | Means |
 | --- | --- |
@@ -65,7 +65,7 @@ Run `WIBLET_PLAYWRIGHT=… node apps/server/browser/timing.ts`. It takes about a
 | Wait | Times | Middle | 95th | Longest |
 | --- | --- | --- | --- | --- |
 | Typing to preview | 30 | 14 ms | 25 ms | 36 ms |
-| Typing to **Saved to draft** | 30 | 792 ms | 799 ms | 802 ms |
+| Typing to **Saved** | 30 | 792 ms | 799 ms | 802 ms |
 | Pressing **Publish** to a visitor getting it | 10 | 84 ms | 103 ms | 103 ms |
 | Pressing **Publish** to **Published and checked** | 10 | 178 ms | 184 ms | 184 ms |
 | First page from a site just started | 10 | 6.5 ms | 19 ms | 19 ms |
@@ -97,13 +97,12 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 | Data loss, or a conflict nobody is told about | None in these checks |
 | A right that doesn’t hold | Review found some, now fixed and tested: approving one’s own words after more typing or after a colleague’s edit, and an approval that came back with a right |
 | Draft leaking | Review found a title and a link ID shown to people without access, now fixed and tested |
-| Different preview and release rendering | None. One function draws both, and a copy’s preview is the stored public page |
+| Different preview and release rendering | One, found after the owner’s run on a Mac by reading the code: a picture or a font written into a template as a `data:` address showed in the editor and in a copy’s preview, and not on the test site. Such a page is refused now, by `check` and by a release, and [a browser check](../../../apps/server/README.md#reading-a-site-project) tries it under the real policies. Otherwise one function draws both, and a copy’s preview is the stored public page |
 | Repairing by hand | Review found one way to need it, now fixed and tested. A damaged pointer still needs a person, by design |
 
 ## Not covered
 
 - **Found in review and not fixed yet.** Nothing wrong goes out in any of them:
-  - Leaving **Review changes** drops its ticks and the note without a warning.
   - **Start again** drops a deliberately different date if the draft’s own date has gone out meanwhile. It is still on the old copy.
   - One failed read of the test site switches the editor’s preview from it to the draft, labelled as the draft.
   - On a phone, opening **Menu** straight after a reload of a release screen can close it once.
