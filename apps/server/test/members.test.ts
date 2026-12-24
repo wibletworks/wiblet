@@ -113,7 +113,7 @@ test('an entry or a picture made beside someone who joins or leaves is theirs or
   const leaves = await holding(t => t.query("SELECT give_jobs($1, 'ed', '{}', 'own')", [id])), after = make(id, 'own', 'after');
   const picture = admin.query("INSERT INTO link_targets VALUES ($1, 'asset', 'late', 'Late', 'data:image/svg+xml,x')", [id]).then(() => admin.query("SELECT share_target($1, 'asset', 'late')", [id]));
   await waiting(2); await leaves.end(); await after; await picture;
-  assert.deepEqual([await holds(id, 'ed'), await rows('SELECT actor FROM link_grants WHERE site = $1 ORDER BY 1', id)], [{}, [['own'], ['rea']]]);
+  assert.deepEqual([await holds(id, 'ed'), await rows('SELECT actor FROM link_grants WHERE site = $1 ORDER BY 1', id)], [{}, [['kit'], ['own'], ['rea']]], 'kit makes entries since before there were jobs');
   // A save under way ends first. One that waits finds that the right is gone.
   const page = await body(id, 'tides', 'kit'), taking = await holding(t => t.query("SELECT give_jobs($1, 'kit', '{reviewer}', 'own')", [id]));
   const typed = as('kit', id).save({ draftId: 'tides', operationId: 'late', baseRevision: page.revision, body: { ...page.body, title: 'Typed' } });

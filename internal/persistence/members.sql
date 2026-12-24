@@ -44,12 +44,22 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
     SELECT place, d.name, t.actor, d.action, d.field FROM drafts.team(place) t CROSS JOIN LATERAL drafts.due(place, t.jobs, label) d ON CONFLICT DO NOTHING;
 $fn$;
 -- The same for something that fields can link to, such as a picture added after the import. Call it in the transaction that
--- adds the row in link_targets. Every owner gets it, on any site.
-CREATE OR REPLACE FUNCTION drafts.share_target(place text, kind text, id text)
+-- adds the row in link_targets. The team and every owner get it, on any site. Someone with access from before there were jobs
+-- has no row in members. They go on as they were: whoever makes entries, or uses another of this kind, gets this one too, with
+-- the same end. Otherwise they would lose sight of a field once a colleague puts it there. Someone whose access was taken away
+-- has a row, so nothing reaches them, and neither does it reach an agent, which has only what it was lent.
+CREATE OR REPLACE FUNCTION drafts.share_target(place text, what text, target text)
 RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT pg_advisory_xact_lock_shared(drafts.structure_turn(place));
-  INSERT INTO drafts.link_grants (site, kind, id, actor)
-    SELECT place, $2, $3, t.actor FROM (SELECT x.actor FROM drafts.team(place) x UNION SELECT o.actor FROM drafts.site_owners o WHERE o.site = place) t ON CONFLICT DO NOTHING;
+  INSERT INTO drafts.link_grants (site, kind, id, actor, expires_at)
+    SELECT place, what, target, p.actor, CASE WHEN bool_and(p.ends IS NOT NULL) THEN max(p.ends) END FROM (
+      SELECT t.actor, NULL::timestamptz AS ends FROM drafts.team(place) t
+      UNION ALL SELECT o.actor, NULL FROM drafts.site_owners o WHERE o.site = place
+      UNION ALL SELECT b.actor, b.expires_at FROM (SELECT c.actor, c.expires_at FROM drafts.draft_creators c WHERE c.site = place
+        UNION ALL SELECT g.actor, g.expires_at FROM drafts.link_grants g WHERE g.site = place AND g.kind = what) b
+        WHERE NOT EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = b.actor)
+    ) p WHERE (p.ends IS NULL OR p.ends > clock_timestamp()) AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = p.actor)
+    GROUP BY p.actor ON CONFLICT DO NOTHING;
 $fn$;
 
 -- Makes these someone's jobs, and gives and takes exactly what follows, in every entry there is. '{}' ends their access:
