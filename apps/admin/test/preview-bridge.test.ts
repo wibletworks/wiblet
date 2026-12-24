@@ -11,6 +11,16 @@ test('accepts only well-formed messages for this session', () => {
   }
 });
 
+test('what is typed has to be whole, with a caret inside it', () => {
+  const ok = { session: 's1', generation: 3, type: 'write', n: 1, occurrence: 'title:1', part: null, drawn: 'Tides', text: 'Tide', from: 1, to: 4, composing: false };
+  assert.deepEqual(readFrameMessage(ok, 's1'), ok); assert.ok(readFrameMessage({ ...ok, part: 'title', text: '', from: 0, to: 0 }, 's1'));
+  for (const bad of [{ n: -1 }, { n: 1.5 }, { n: '1' }, { occurrence: null }, { part: 3 }, { drawn: null }, { text: ['Tide'] }, { text: { toString: 'x' } }, { from: 5, to: 5 }, { from: 3, to: 2 }, { from: NaN }, { composing: 'no' }]) {
+    assert.equal(readFrameMessage({ ...ok, ...bad }, 's1'), null, JSON.stringify(bad));
+  }
+  assert.ok(readFrameMessage({ session: 's1', generation: 3, type: 'mode', mode: 'browse' }, 's1')); assert.equal(readFrameMessage({ session: 's1', generation: 3, type: 'mode', mode: 'all' }, 's1'), null);
+  assert.ok(readFrameMessage({ session: 's1', generation: 3, type: 'done', n: 1 }, 's1')); assert.equal(readFrameMessage({ session: 's1', generation: 3, type: 'done' }, 's1'), null);
+});
+
 test('the frame allows one script, no network and no form posts', () => {
   const html = frameDocument('abc-123');
   assert.match(html, /default-src 'none'/);
