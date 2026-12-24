@@ -77,11 +77,19 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 ## Wording a value
 
-[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture. It never changes the shared picture, and it must keep any part of the value it doesn’t know.
+[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
 
 ## Framing one use of a picture
 
 A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
+
+**In the editor**, choose the picture on the page or in the fields. Under **Framing here**:
+
+1. **Zoom** goes from 100% to 400%. Start with it.
+2. **Horizontal** and **Vertical** choose the point to look at, from the left and from the top.
+3. **Reset framing** gives the page’s own framing back. It changes nothing else.
+
+The small picture and the page follow at once, and the draft is saved half a second after the last movement, like typing. Every control is an ordinary slider, so the arrow keys, Page Up, Page Down, Home and End work, and Escape goes back to the page. Someone who may only read the cover sees the numbers and can’t move them. Choosing another picture starts without framing, because the numbers belong to the picture they were made for. Choose the first one again before leaving the exhibition, and its description and framing come back.
 
 **What a template does with it.** Without a crop, it shows the whole picture its own way. With one, it draws a frame of its own shape that hides what sticks out, and a picture that fills it:
 
@@ -102,6 +110,8 @@ A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` a
 At 100% zoom, a picture of the frame’s own shape already fits, so `x` and `y` change nothing until it is larger. A picture of another shape moves along its longer side.
 
 Not built: a separate crop for phones or for each place on the site, dragging, and a warning when the subject is cut off or the picture is too small for its zoom. The visitor’s browser does the framing: the whole picture is still sent, so a crop hides nothing private.
+
+`browser/crop.check.ts` does this by keyboard at 1440 and 390 pixels against the stand-in, compares two covers that differ only in framing, and publishes one to the test site. The small picture in the editor is always 4 by 5, so for a template with another shape, trust the page beside it.
 
 ## Previewing the site
 
