@@ -280,6 +280,12 @@ test('what a field may point at is asked for by exhibition and field, and checke
   const gone = ask(401); await assert.rejects(gone.said); assert.deepEqual(gone.ended, [['expired', 'none']]);
 });
 
+test('a picture is asked for by its ID, and checked before it is used', async () => {
+  const src = 'data:image/svg+xml,x', ask = (answer: unknown) => linked({ 'GET /api/pictures/sea': () => answer }).whole.open('e-1', 'e-1').choices.picture!('sea');
+  assert.equal(await ask({ id: 'sea', label: 'sea.svg', src }), src); assert.equal(await ask(404), null);
+  for (const odd of [503, null, {}, { id: 'other', src }, { id: 'sea' }, { id: 'sea', src: 'https://elsewhere.test/a.svg' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
 test('a list meant for someone else is never returned, and one draft alone has none to ask for', async () => {
   const { whole, ended } = linked({ 'GET /api/auth/get-session': () => ({ user: { ...jo, id: 'u-kit' } }), 'GET /api/exhibitions/e-1/choices/cover': () => ({ status: 'ok', choices: [] }) });
   await assert.rejects(whole.open('e-1', 'e-1').choices.read('cover')); assert.deepEqual(ended, [['changed', 'none']]);

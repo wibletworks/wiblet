@@ -89,7 +89,7 @@ test('the owner creates an exhibition with the site’s own fields and choices',
   const at = `/api/exhibitions/${made.json.id}`, { draft } = (await on.http('GET', `${at}/draft`, { cookie: owner })).json;
   assert.deepEqual(draft.body, { title: 'Salt paper', artist: null, opens: null, closes: null, room: null, cover: null, summary: null });
   assert.deepEqual((await on.http('GET', `${at}/choices/artist`, { cookie: owner })).json.choices.map((c: any) => c.value), ['iris-calloway', 'oona-blyth', 'tomas-reve']);
-  assert.match((await on.http('GET', `${at}/choices/cover`, { cookie: owner })).json.choices[0].src, /^data:image\/svg\+xml;base64,/);
+  assert.match((await on.http('GET', `/api/pictures/${(await on.http('GET', `${at}/choices/cover`, { cookie: owner })).json.choices[0].value}`, { cookie: owner })).json.src, /^data:image\/svg\+xml;base64,/);
   const save = (operationId: string, body: object) => on.http('POST', `${at}/draft`, { cookie: owner, body: { draftId: made.json.id, operationId, baseRevision: 1, body: { ...draft.body, ...body } } });
   assert.deepEqual((await save('a', { artist: 'alex-lee' })).json, { status: 'invalid', issues: { artist: 'This isn’t available to you. Choose another.' } }, 'an artist of the local example is not one here');
   assert.deepEqual((await save('b', { artist: 'oona-blyth', room: 'Rope room', cover: { asset: 'lamp-window', alt: 'A lit window.' } })).json, { status: 'saved', revision: 2 });

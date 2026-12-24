@@ -60,7 +60,7 @@ export interface RecoveryStore {
 export interface Choice {
   value: string;
   label: string;
-  /** A picture of it, as a `data:image/` URL: the preview frame may not fetch anything. */
+  /** A picture of it, as a `data:image/` URL: the preview frame may not fetch anything. A server can leave it out and give it one at a time, through `picture`. Until then it isn’t known here. */
   src?: string;
 }
 export type ChoicesResult =
@@ -70,7 +70,11 @@ export type ChoicesResult =
   /** This server has no list for this field, so it doesn’t check what is chosen. */
   | { status: 'unlisted' };
 /** One draft’s lists. A rejected promise means we don’t know. Being listed is advice: the server decides again on every save. */
-export interface ChoicesGateway { read(fieldId: string): Promise<ChoicesResult> }
+export interface ChoicesGateway {
+  read(fieldId: string): Promise<ChoicesResult>;
+  /** The bytes of one picture, as a `data:image/` URL, or null if this person may not see it. Without this the lists have them. */
+  picture?(id: string): Promise<string | null>;
+}
 
 interface FieldBase { id: string; label: string; help?: string }
 export type Field =
@@ -79,7 +83,7 @@ export type Field =
   | (FieldBase & { type: 'date'; notBefore?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
   /** Value is `{ asset, alt?, crop?: { x, y, zoom } }`. This use owns its alt text and crop; the asset is shared. The numbers are whole percentages. Without `crop`, the template shows the whole picture its own way. */
-  | (FieldBase & { type: 'image'; options: (Choice & { src: string })[] });
+  | (FieldBase & { type: 'image'; options: Choice[] });
 
 /** A field the site’s page design can show once an owner has added it, under exactly this ID. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
 export interface ReadyField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice'; sample: string }

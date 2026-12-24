@@ -111,6 +111,8 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
   await page.getByRole('button', { name: 'New exhibition' }).or(field(page, 'Title')).first().waitFor();
   const lists = await page.evaluate(() => Promise.all(['cover', 'artist'].map(f => fetch(`/api/exhibitions/tides/choices/${f}`).then(async r => r.ok ? (await r.json()).choices : null))));
   const [covers, artists] = lists;
+  // The list has names. Each picture comes by itself.
+  for (const c of covers ?? []) c.src ??= (await page.evaluate((id: string) => fetch(`/api/pictures/${id}`).then(r => r.json()), c.value)).src;
   if (!covers && !artists) { await context.close(); return t.skip('This server has no lists'); }
   assert.ok(covers?.length > 1 && artists?.length > 1, 'this person needs the example’s covers and artists');
   const stamp = new Date().toISOString(), cover = page.locator('[data-field=cover]'), artist = page.getByRole('combobox', { name: 'Artist', exact: true });

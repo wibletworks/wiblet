@@ -204,6 +204,12 @@ export async function serve(settings: ServerSettings) {
       if (said.status === 'unlisted') throw new Refused(404, 'not-found');
       return reply(said);
     }
+    const pictured = req.method === 'GET' && /^\/api\/pictures\/([\w-]{1,100})$/.exec(path);
+    if (pictured) {
+      const picture = await (await signedIn(req)).drafts.picture(pictured[1]!);
+      if (!picture) throw new Refused(404, 'not-found');
+      return reply(picture);
+    }
     const used = req.method === 'GET' && /^\/api\/entries\/([\w-]{1,100})\/uses$/.exec(path);
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
     const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);

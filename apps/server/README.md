@@ -116,13 +116,15 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 
 ### Choosing a cover and an artist
 
-`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now. `/choices/artist` is the same without `src`:
+`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now, and `/choices/artist` does the same:
 
 ```json
-{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] }
+{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg" } ] }
 ```
 
-- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
+`GET /api/pictures/tide-lines` gives one picture, `{ "id", "label", "src" }`, with `src` as a `data:` URL. It is `404` for one they may not use and for none. The bytes of an ID never change, so ask once.
+
+- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. A picture’s bytes aren’t in the list, because a site can have hundreds.
 - **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture. It has its own framing too, if you add `"crop": { "x": 30, "y": 0, "zoom": 150 }`. All three are whole numbers: `x` and `y` from 0 to 100, `zoom` from 100 to 400. Without `crop`, the page shows the whole picture its own way.
 - **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
 - **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src` or a crop with no `zoom`, is `invalid` without `issues`.
@@ -362,6 +364,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
 - **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports. `installation.sites` holds one row, for the one site there is.
 - **`src/update.ts`** puts a newer version of that same project in its place, as [Update a site](../../docs/setup.md#update-a-site) describes for whoever runs it. [More below](#updating-a-site).
+- **`src/content.ts`** brings [many entries from a file](../../docs/import.md) into that site. It checks the whole folder against what is here, and then stores everything in one transaction: pictures, entries, and one first edit each by the installation’s owner, through `save_draft` like any other. It holds the turn for structure changes, which a save doesn’t need, so nobody’s work waits. `drafts.brought_entries` keeps where each came from. No address does this either.
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check.
 
 ### Updating a site

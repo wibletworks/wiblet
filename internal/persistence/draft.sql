@@ -549,9 +549,9 @@ CREATE OR REPLACE FUNCTION %1$I.link_choices(place text, label text, who text)
 RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
-      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', t.src)) ORDER BY t.label, t.id)
-      FROM (SELECT i.id, i.label, i.src FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
-        UNION ALL SELECT e.name, %1$I.entry_name(place, e.name), NULL FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
+      SELECT jsonb_agg(jsonb_build_object('value', t.id, 'label', t.label) ORDER BY t.label, t.id)
+      FROM (SELECT i.id, i.label FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
+        UNION ALL SELECT e.name, %1$I.entry_name(place, e.name) FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
       WHERE %1$I.may_link(place, l.kind, t.id, who)), '[]'))
     FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
   FROM may WHERE cardinality(may.fields) > 0;

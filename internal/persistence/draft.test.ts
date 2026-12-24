@@ -1099,7 +1099,7 @@ test('choices are only what this actor may use, for fields they can see', { time
   gallery('pick-north');
   gallery('pick-south', []);
   const h = host(t), ed = draftGateway(h, 'ed', 'pick-north');
-  const image = (value: string) => ({ value, label: `${value}.svg`, src: `data:image/svg+xml,${value}` });
+  const image = (value: string) => ({ value, label: `${value}.svg` });
   assert.deepEqual(await ed.choices('home', 'cover'), { status: 'ok', choices: [image('bank'), image('tide')] });
   assert.deepEqual(await ed.choices('home', 'artist'), { status: 'ok', choices: [{ value: 'alex', label: 'Alex Lee' }] });
   assert.deepEqual(await draftGateway(h, 'ed', 'pick-south').choices('home', 'cover'), { status: 'ok', choices: [] });
@@ -1109,6 +1109,10 @@ test('choices are only what this actor may use, for fields they can see', { time
   sql("DELETE FROM draft_grants WHERE site='pick-north' AND field='artist' AND action='read'");
   assert.deepEqual(await ed.choices('home', 'cover'), { status: 'ok', choices: [image('tide')] });
   assert.deepEqual(await ed.choices('home', 'artist'), denied);
+  // The bytes come one picture at a time, to whoever may use it.
+  assert.deepEqual(await ed.picture('tide'), { id: 'tide', label: 'tide.svg', src: 'data:image/svg+xml,tide' });
+  for (const id of ['bank', 'alex', 'nowhere', '', 'a b']) assert.equal(await ed.picture(id), null, id);
+  assert.equal(await draftGateway(h, 'ed', 'pick-south').picture('tide'), null);
   // Access to images alone says nothing about a draft, hidden or absent.
   permit('mo', 'pick-north', 'asset:tide');
   for (const name of ['home', 'absent', '']) for (const field of ['cover', 'title', '']) assert.deepEqual(await draftGateway(h, 'mo', 'pick-north').choices(name, field), denied);
@@ -1269,6 +1273,9 @@ test('an agent links only to what both it and its sponsor may use', { timeout: 6
   permit(agent, 'lend-links', 'asset:tide'); permit(agent, 'lend-links', 'asset:bank');
   const picks = await bot.choices('home', 'cover');
   assert.deepEqual(picks.status === 'ok' && picks.choices.map(c => c.value), ['tide']);
+  assert.equal((await bot.picture('tide'))?.id, 'tide'); assert.equal(await bot.picture('bank'), null);
+  const late = lend('lend-links', 'ed', "now() - interval '1 second'"); permit(late, 'lend-links', 'asset:tide');
+  assert.equal(await draftGateway(host(t), late, 'lend-links').picture('tide'), null, 'nor after its time');
   assert.deepEqual(await bot.save(edit('a', 0, { ...none, cover: { asset: 'bank' } })), refused('cover')); // its own, not its sponsor's
   assert.deepEqual(await bot.save(edit('b', 0, { ...none, artist: 'alex' })), refused('artist')); // its sponsor's, not its own
   assert.deepEqual(await bot.save(edit('c', 0, { ...none, cover: tide })), saved(1));

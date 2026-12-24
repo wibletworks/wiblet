@@ -72,7 +72,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 ## What a template does
 
-`pages(records)` gives every page these records make, each record’s own page before the site’s. `render({ path, records, purpose, look })` gives `{ html, occurrences }`, with one whole HTML page.
+`pages(records)` gives every page these records make, each record’s own page before the site’s. It always gives a list, which may be empty only when there are no records. `render({ path, records, purpose, look })` gives `{ html, occurrences }`, with one whole HTML page.
 
 - **`look(fieldId, value)`** gives what a field names: `{ label, src }`, or words to show an editor when they may not see it.
 - **When a release is made,** the same `render` draws every page for visitors, in Wiblet’s server, with only the content that was approved. For an address you don’t list, `/not-found`, give your own “Page not found”. Without one, visitors get a plain page.

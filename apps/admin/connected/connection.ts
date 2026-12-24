@@ -343,6 +343,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
             hasList.add(fieldId);
             return result;
           },
+          async picture(id) {
+            const { status, said } = await ask(`/api/pictures/${encodeURIComponent(id)}`);
+            await stillUs();
+            if (status === 404) return null;
+            if (!plain(said) || said.id !== id || typeof said.src !== 'string' || !said.src.startsWith('data:image/')) throw new Error('Unexpected picture answer');
+            return said.src;
+          },
         },
         recovery: {
           load: id => stop.signal.aborted || name === null ? null : storage.getItem(key(id)),
