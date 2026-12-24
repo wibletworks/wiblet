@@ -130,6 +130,12 @@ test('a text two people wrote together can be approved by neither', async () => 
   for (const person of ['jo', 'ana']) assert.deepEqual(await w.as(person).approve(w.intent(c)), { status: 'denied' }, person);
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
 
+  // Only for what they had a part in. Splitting a copy leaves whoever worked on the other half free to approve this one.
+  const day = w.change('tides', 'closes', '2027-04-28');
+  await w.edit('jo', 'tides', { closes: day.value as string });
+  await w.frozen([day, w.change('banks', 'summary', `Jo began it. ${live} Ana added this.`)]);
+  assert.deepEqual(await w.as('ana').approve(w.intent(await w.frozen([day]))), { status: 'applied' });
+
   // Not after the draft went back to what is live either: from the draft, from the outdated copy, or a value changed on the way that no draft ever had.
   const joined = `Jo began it. ${live} Ana added this.`, adjusted = `${joined} Jo adjusted it.`, first = await w.frozen([w.change('banks', 'summary', adjusted)]);
   await w.edit('jo', 'banks', { summary: live });

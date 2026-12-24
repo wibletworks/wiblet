@@ -97,6 +97,7 @@ The commits before `Use one invented Kit…` quote the results of the moment the
   - **Start again** drops a deliberately different date if the draft’s own date has gone out meanwhile. It is still on the old copy.
   - One failed read of the test site switches the editor’s preview from it to the draft, labelled as the draft.
   - On a phone, opening **Menu** straight after a reload of a release screen can close it once.
+  - Someone who published, lost the answer and every right, and then reloaded the page isn’t told there whether it worked. The server does know.
   - Many people waiting on one slow publish can delay ordinary saves for a few seconds.
 - A second destination, two computers, power loss, a full disk or a real network.
 - Screen readers, Firefox, Safari and a real phone. Phone widths were a resized window.

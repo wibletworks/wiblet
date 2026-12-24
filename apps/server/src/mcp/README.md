@@ -13,7 +13,7 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
    (umask 077 && cat > ~/wiblet-agent-token)
    ```
 
-3. Give your MCP client the program, the server's port and the path of that file:
+3. Give your MCP client the program, the server's port and the path of that file. **Copy settings** on the screen with the token copies this with the right port, and you change the two paths:
 
    ```json
    { "mcpServers": { "wiblet": {

@@ -191,7 +191,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 - **Beside the draft,** the detail under a field shows what Test site serves now. Visitors still get 5 February.
 - **Page** and **Sheet** are two views of the same draft. **P** never fires while you type. **Browse** changes nothing. **Showing** switches the page between the draft and what a destination serves.
 
-What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the one place for that: change it with the words on the screen.
+What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the full list. Change it with the words on the screen, and the few rows of it at the end of the user guide.
 
 **Releasing only that date.** In the example Jo edits, and Kit (**Be Kit** in the bar at the top) reviews and publishes. The site asks for someone who didn’t work on the change. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
 
@@ -275,7 +275,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 - **A server with only one draft** opens it straight away, and there is nothing to create.
 - **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
 - **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
-- **Review changes** and **Releases of Test site** appear only for someone who may take part in publishing. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
+- **Releases of Test site** appears for anyone who may take part in publishing, and **Review changes** only for someone who may prepare a release. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
 - **Signing out** removes what isn’t saved, so it asks first.
 
 [The messages here](../../docs/user-messages.md#the-list-and-signing-in) are in the list for editors.

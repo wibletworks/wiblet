@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, freePort, localState } from '../src/local.ts';
 
-// Follows docs/user-guide.md in the order it is written, on the real server, PostgreSQL, Workbench and test site.
+// Follows docs/user-guide.md, in nearly the order it is written, on the real server, PostgreSQL, Workbench and test site.
 // Every word the guide prints in bold must have been on a screen on the way, so a renamed button fails here until the guide says it too.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
@@ -17,22 +17,25 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)), copy = `guide-${process.pid}`, dir = join(root, `.wiblet-local/${copy}/`);
 const PORT = String(await freePort()), SITE_PORT = String(await freePort()), env = { ...process.env, WIBLET_LOCAL_COPY: copy, PORT, SITE_PORT };
-const workbench = `http://127.0.0.1:${PORT}/workbench/`, said: string[] = [], problems: string[] = [], seen = new Set<string>();
+const workbench = `http://127.0.0.1:${PORT}/workbench/`, said: string[] = [], problems: string[] = [], asked: string[] = [], seen = new Set<string>();
 let server: ChildProcess | undefined, site: ChildProcess | undefined, browser: any;
 
-/** Bold in the guide, but not met below. Each needs something this walk doesn’t arrange, and is shown by the check named. */
+// It holds the words and the steps. Whether each sentence is true, and clear, still takes a reader.
+/** Bold in the guide, but not met below. Each needs something this walk doesn’t arrange, and is shown by the check named, for another release than t-1. */
 const ELSEWHERE: { [words: string]: string } = {
   'Use the new page design': 'apps/admin/browser/releases.check.ts',
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',
-  'Not available to you': 'journey.check.ts',
+  'Not available to you': 'apps/server/browser/journey.check.ts',
   'Save again': 'apps/admin/browser/editor.check.ts',
   '… may or may not have been created': 'apps/admin/browser/connected.check.ts',
-  'Try again': 'journey.check.ts',
-  'Don’t know if it was published': 'publish.check.ts',
+  'Try again': 'apps/server/browser/journey.check.ts',
+  'Don’t know if it was published': 'apps/server/browser/publish.check.ts',
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
-  'Your session has ended': 'sessions.check.ts',
+  'Your session has ended': 'apps/server/browser/sessions.check.ts',
 };
+/** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
+const PARTS = ['Saved to draft', 'Both edits were put together here.', 'Start again'];
 
 const run = async (file: string, ...args: string[]) => { await promisify(execFile)('node', [join(root, file), ...args], { cwd: root, env }); };
 async function program(ready: RegExp, ...args: string[]): Promise<ChildProcess> {
@@ -74,7 +77,7 @@ async function person(who: { email: string; password: string }, size = { width: 
   const page = await (await browser.newContext({ viewport: size })).newPage();
   page.setDefaultTimeout(10_000);
   page.on('pageerror', (e: Error) => problems.push(e.message));
-  page.on('dialog', (d: any) => d.accept().catch(() => {}));
+  page.on('dialog', (d: any) => { asked.push(d.message()); d.accept().catch(() => {}); });
   await page.goto(workbench);
   await page.getByLabel('Email').fill(who.email);
   await page.getByLabel('Password').fill(who.password).catch(() => { throw new Error('the password could not be typed'); });
@@ -204,14 +207,17 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'End Example agent').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
   await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
-  // Finish
+  // Finish. Something half typed isn’t saved, so it asks.
+  await nav(jo, 'Banks and beds').click(); await opened(jo, 'Banks and beds'); await box(jo, 'Opens').fill('14 au'); await status(jo, 'Not saved yet');
   await button(jo, 'Sign out').click(); await jo.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
+  assert.match(asked.at(-1)!, /aren’t saved yet\. Sign out and lose them/);
   assert.deepEqual(problems, []);
 });
 
 test('every word the guide prints in bold was on a screen', () => {
   const guide = readFileSync(join(root, 'docs/user-guide.md'), 'utf8'), bold = new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map(m => m[1]!)), all = [...seen];
   assert.ok(bold.size > 50);
-  const unseen = [...bold].filter(words => !all.some(text => text.includes(words)));
+  const unseen = [...bold].filter(words => !all.some(text => text === words || (PARTS.includes(words) && text.includes(words))));
   assert.deepEqual(unseen.sort(), Object.keys(ELSEWHERE).sort(), 'correct the guide, or say which other check shows it');
+  for (const [words, file] of Object.entries(ELSEWHERE)) assert.ok(readFileSync(join(root, file), 'utf8').includes(words.replace(/…|t-1$/g, '').trim()), `${file} shows ${words}`);
 });

@@ -4,7 +4,7 @@ For people who look after a site’s words and pictures. You need no technical k
 
 Words in bold are on your screen, spelled the same way. The example is a small gallery with exhibitions, so your own site may have other fields.
 
-> This version is a private prototype. Use invented content only. Publishing works in the [built-in example](../internal/publishing/README.md#try-it-on-this-computer), not yet on a site you import. If you see no **Review changes**, your copy can’t publish, and nothing you do reaches visitors.
+> This version is a private prototype. Use invented content only. Publishing works in the [built-in example](../internal/publishing/README.md#try-it-on-this-computer), not yet on a site you import. If you see no **Releases of Test site** on the left, or in **Menu** on a phone, nothing you do here reaches visitors.
 
 ## Saved isn’t published
 
@@ -30,7 +30,7 @@ You need the right to create one. Only you can open what you create: there is no
 
 Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
-- To take back a change, go to the field and choose **Undo my change**. It is there until you reload or leave the exhibition. **Description** doesn’t have it.
+- To take back a change, go to the field and choose **Undo my change**. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
 - For more room, **Hide fields** leaves only the page. **Sheet** puts the fields first, and **Page** brings the page back.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
@@ -61,10 +61,10 @@ Other people’s changes appear on your screen within a few seconds of being sav
 You need the right to prepare a release. Wait for **Saved to draft** first.
 
 1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
-2. Tick what should go out. Changes in other exhibitions are listed too, under their own titles. Everything under **Staying in the draft** stays behind.
+2. If you came from a field, it is ticked already. Tick anything else that should go out. Changes in other exhibitions are listed too, under their own titles. Everything under **Staying in the draft** stays behind.
 3. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
 
-This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address.
+This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
 - To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
@@ -75,12 +75,12 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.
 
 1. Choose **Releases of Test site**. Under **Waiting to go out**, open the copy.
-2. Compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone.
+2. Compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
 3. Choose **Approve this copy for Test site**. Visitors still see the old page.
 4. Choose **Publish to Test site**. Wait for **Published and checked**.
 5. **Open Test site** shows what visitors get.
 
-**Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. The new copy needs its own approval.
+**Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. A copy that brings back an earlier release has no such button, so make it again as below. The new copy needs its own approval.
 
 ## Go back to an earlier release
 
@@ -88,7 +88,7 @@ You need the right to prepare a release. This changes what visitors see, not you
 
 1. Choose **Releases of Test site**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
 2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
-3. Choose **Make a fixed copy for approval**. Then it is approved and published like any other.
+3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
 If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
 
@@ -107,7 +107,7 @@ Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if
 
 ## Without a mouse
 
-Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar. Arrow keys move the framing sliders. **P** hides or shows the fields, except while you type.
+Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. **P** hides or shows the fields, except while you type.
 
 ## If something looks wrong
 
@@ -117,7 +117,7 @@ Tab moves through the page’s parts, and Enter opens the field. Escape goes bac
 | **Not saved** | Read the reason beside the field. Change it, or choose **Save again** if it is offered |
 | **Locked** or **Not available to you** | You may not change or see that field. Ask whoever runs the site |
 | **… may or may not have been created**, or **Don’t know if it was published** | The answer was lost. Before you reload, choose **Try again** or **Find out**. Neither does it twice |
-| **Published, but …** | Visitors have the new version, but not every page was confirmed. Choose **Check again**. Publishing again won’t help |
-| **Your session has ended** | Sign in again |
+| **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check again**. Publishing again won’t help |
+| **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
 
 [Every message, and what to do](user-messages.md) has the rest. There is no password reset yet, so keep yours somewhere safe.

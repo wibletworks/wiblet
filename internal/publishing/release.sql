@@ -175,9 +175,9 @@ CREATE OR REPLACE FUNCTION releases.writers(place text, label text, field text, 
 RETURNS SETOF text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH h AS (
     SELECT e.revision, e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
-    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label)
-  SELECT DISTINCT who FROM h got JOIN h ON h.revision <= got.revision AND h.v <> h.was
-      AND h.revision > (SELECT coalesce(max(x.revision), 0) FROM h x WHERE x.revision < got.revision AND x.v = coalesce(live, 'null'))
+    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label),
+  s AS (SELECT h.*, coalesce(max(h.revision) FILTER (WHERE h.v = coalesce(live, 'null')) OVER (ORDER BY h.revision ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS since FROM h)
+  SELECT DISTINCT who FROM s got JOIN h ON h.revision <= got.revision AND h.v <> h.was AND h.revision > got.since
     LEFT JOIN drafts.delegations d ON d.actor = h.actor, unnest(ARRAY[h.actor, d.sponsor]) who
   WHERE got.v = val AND got.v <> got.was AND who IS NOT NULL;
 $fn$;

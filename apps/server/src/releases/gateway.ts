@@ -42,11 +42,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return work(value);
   });
   /** A refusal undoes whatever was written on the way to it. */
-  const answered = <T>(work: Promise<T>) => work.catch(async (error: unknown) => {
+  const answered = <T>(work: Promise<T>, operationId?: string) => work.catch(async (error: unknown) => {
     if (error instanceof Stop) return error.answer;
     if (error instanceof Unfit) return changed(error.message).answer;
     // While the folder is in use, that can be this very request, sent before. So say nothing about it: the person’s screen asks later.
-    if (error instanceof NotSwitched && !await busy()) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
+    if (error instanceof NotSwitched && !await busy() && (await p.delivery.live().catch(() => null))?.operationId !== operationId) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
     throw error;
   });
   const json = async <T>(value: Value, statement: string, values: string[]) => { const said = await value(statement, values); return said === undefined ? undefined : JSON.parse(said) as T; };
@@ -284,11 +284,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         records[c.recordId]![c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: titleOf(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever had a part in exactly this value
-        // before, in the draft or in an earlier copy, because the draft can have gone back to what is live in between.
+        // before, because the draft can have gone back to what is live in between. If it was changed on the way out, only that copy knows of it.
         contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]),
           ...await json<string[]>(value, "SELECT coalesce(json_agg(w), '[]') FROM releases.writers($1, $2, $3, $4::jsonb, $5::jsonb) w", [site, c.recordId, c.fieldId, JSON.stringify(before), JSON.stringify(c.value)]) ?? [],
           ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i, unnest(c.contributors) who
-            WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
+            WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb AND (i -> 'differsFromDraft')::boolean`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
       }
       if (!await sees(value, included)) throw denied(); // They would make a copy they can’t open.
       // A new design can need more of every page, not only of those with a change.
@@ -404,7 +404,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       });
       await record(value, switched);
       return { status: 'applied' };
-    }));
+    }), i.operationId);
   }
 
   return {
