@@ -133,7 +133,8 @@ export type Refusal =
  * The actor comes from the authenticated session, not from these arguments.
  */
 export interface ReleaseGateway {
-  compare(request: { recordId: string; destinationId: string }): Promise<Comparison | null>;
+  /** Everything that differs, in every entry this person may see. `recordId` is the one they came from, if any. */
+  compare(request: { recordId?: string; destinationId: string }): Promise<Comparison | null>;
   freeze(request: FreezeRequest): Promise<FreezeResult>;
   candidate(candidateId: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }>;
   approve(intent: Intent): Promise<ActResult>;

@@ -262,6 +262,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: changed.has(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
   /** An entry someone was sent to by its ID alone, such as from a release. */
   const entryAddress = (id: string) => addressOf(idOf(kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)) ?? main ?? kinds[0]!, id));
+  const titleOf = (id: string) => { for (const k of kinds) { const e = listed(k).find(x => x.id === id); if (e) return titled(k, id, e.title); } return undefined; };
   const preview = useMemo(() => paged && schema ? previewOf(project, schema, record, lists, releases) : noPages, [project, schema, paged, record, lists, releases]);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
@@ -274,11 +275,13 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     status={status}
     sections={[...kinds.map(k => ({ label: k.plural, items: [{ label: `All ${lower(k.plural)}`, href: addressOf(idOf(k)), current: shown?.id === idOf(k) && !route },
       ...listed(k).map(e => ({ label: titled(k, e.id, e.title), href: addressOf(idOf(k, e.id)), current: shown?.id === idOf(k, e.id) }))] })),
-      ...(place && main ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
+      ...(place && main ? [{ label: 'Publishing', items: [
+        ...(prepares ? [{ label: 'Changes', href: '#/changes', current: route?.at === 'review' && route.recordId === null }] : []),
+        { label: `Releases of ${place.label}`, href: '#/releases', current: !!route && !(route.at === 'review' && route.recordId === null) }] }] : []),
       ...(screens.length ? [{ label: 'Owner', items: screens.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
-  if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} open={id => link.open(id, id)} frame={frame} />;
+  if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;
   const count = kind && listing ? listed(kind).length : 0;
   return frame(<>
     {leaving && state && kind && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}

@@ -42,6 +42,19 @@ test('someone’s own work is ticked for them, and nobody else’s', () => {
   assert.deepEqual(Object.keys(ownWork({ comparison: about(written), unsettled: {} }, 'tides')), ['tides.title', 'tides.artist']);
 });
 
+test('someone who comes to all of their changes finds their own ticked in every entry', () => {
+  const theirs = { mine: undefined, others: ['Ana'] } as Partial<Difference>;
+  const rows = [of('title', 'Tides'), of('summary', 'Half a sente', theirs), { ...of('title', 'Banks'), recordId: 'banks' }, { ...of('summary', 'Theirs', theirs), recordId: 'banks' }, { ...of('opens', '2027-02-19'), recordId: 'low-water' }];
+  const given = { comparison: about(rows), unsettled: {} };
+  assert.deepEqual(Object.keys(ownWork(given, null)), ['tides.title', 'banks.title', 'low-water.opens']);
+  assert.deepEqual(Object.keys(ownWork(given, 'banks')), ['banks.title'], 'one entry is still only that one');
+  assert.deepEqual(Object.keys(ownWork(given, null, ['banks'])), ['tides.title', 'low-water.opens'], 'nor where the draft may be older than what they wrote');
+  // A new name goes with what links to it. By itself no page would show it, and the server refuses the copy.
+  const linked = (mine: object) => ({ comparison: about([{ ...link, ...mine } as Difference, name, of('title', 'Tides')]), unsettled: {} });
+  assert.deepEqual(Object.keys(ownWork(linked({}), null)).sort(), ['e-1.name', 'tides.artist', 'tides.title']);
+  assert.deepEqual(Object.keys(ownWork(linked(theirs), null)), ['tides.title'], 'a colleague made the link');
+});
+
 test('coming back finds the same ticks, unless a value was changed by someone else meanwhile', () => {
   const theirs = { mine: undefined, others: ['Ana'] } as Partial<Difference>;
   const was = about([of('title', 'Tides'), of('opens', '2027-02-19'), of('closes', '2027-04-04'), of('summary', 'Words.', theirs), of('room', 'Loft'), of('cover', 'x')]);
@@ -52,4 +65,14 @@ test('coming back finds the same ticks, unless a value was changed by someone el
   assert.deepEqual(back.picks, { 'tides.title': { value: 'Tides and banks' }, 'tides.opens': { value: '2027-02-12' }, 'tides.credit': { value: 'Jo' } }, 'a tick taken off stays off, and a date chosen on purpose stays');
   assert.deepEqual(back.untick.map(d => d.fieldId), ['summary', 'cover']);
   assert.deepEqual(recall({ comparison: was, unsettled: {} }, kept, {}).untick, []);
+  // They went to correct something and it isn’t saved, so the draft still has what they were correcting.
+  const stuck = recall(now, kept, ownWork(now, null, ['tides']), ['tides']);
+  assert.deepEqual([stuck.picks, stuck.untick], [{ 'tides.opens': { value: '2027-02-12' } }, []], 'a date chosen on purpose doesn’t come from the draft');
+});
+
+test('a new name doesn’t come back by itself once its link was taken off', () => {
+  const both = { comparison: about([link, name]), unsettled: {} };
+  assert.deepEqual(recall(both, chosen(both.comparison, ownWork(both, null), []), {}, ['tides']).picks, {}, 'or left behind where the draft may be older');
+  const first = { comparison: about([link]), unsettled: {} }, kept = chosen(first.comparison, {}, ['tides.artist']), now = { comparison: about([link, name]), unsettled: {} };
+  assert.deepEqual(recall(now, kept, ownWork(now, null)).picks, {});
 });

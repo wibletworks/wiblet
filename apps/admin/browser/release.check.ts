@@ -1166,6 +1166,22 @@ test('someone finds their own changes ticked, and a colleague’s left out by na
   await close();
 });
 
+test('all of someone’s own changes are ticked when they come to Changes, whichever exhibition they are in', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  await example('example/edit', { actor: 'Jo', draftId: 'banks', fieldId: 'title', value: 'Banks and beds' });
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Changes', exact: true }).click();
+  await page.getByText('Left out: Cover image by Tom and Description by Ana.').waitFor();
+  assert.deepEqual(await Promise.all(['Tides', 'Banks'].map(n => page.getByRole('checkbox', { name: `Everything in ${n}` }).evaluate((e: any) => [e.checked, e.indeterminate]))), [[false, true], [true, false]]);
+  assert.equal(await page.getByText('This includes work by').count(), 0); await shot(page, 'changes-all');
+  await page.getByRole('checkbox', { name: 'Everything in Banks' }).uncheck(); await page.goBack(); await page.goForward();
+  await button(page, 'Send 1 change for approval').waitFor(); // What was taken out stays out.
+  await page.getByRole('checkbox', { name: 'Everything in Banks' }).check();
+  await button(page, 'Send 2 changes for approval').click(); await status(page, 'Waiting for approval');
+  assert.deepEqual((await example('api/release/candidate', { candidateId: 'c-1' })).candidate.included.map((i: any) => `${i.recordId}.${i.fieldId}`).sort(), ['banks.title', 'tides.opens']);
+  await close();
+});
+
 test('ticks and the note are there after a look at the draft, and a correction made meanwhile goes too', async () => {
   const { page, close } = await open();
   await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });

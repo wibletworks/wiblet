@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
@@ -10,18 +10,22 @@ import { same } from '../json.ts';
 import { showValue } from '../values.ts';
 
 export interface ReviewChangesProps {
-  recordId: string;
+  /** The entry they came from, or null for someone who came to all of their changes. */
+  recordId: string | null;
   destinationId: string;
   schema: RecordSchema;
   gateway: ReleaseGateway;
-  /** Changes to tick at the start: one field, or the contents of a copy being rebuilt. Left out, it is everything in this entry that is wholly the person’s own. */
+  /** Changes to tick at the start: one field, or the contents of a copy being rebuilt. Left out, it is everything wholly the person’s own: in this entry, or in every one. */
   initial?: { recordId: string; fieldId: string; value?: Change['value'] }[] | undefined;
   /** The page design of a copy being rebuilt. */
   initialDesign?: string | undefined;
   unsettled: ComposeInput['unsettled'];
   /** Changes whenever the draft is saved, so the comparison is read again. */
   draftRevision: number;
-  back: { label: string; href: string };
+  /** Left out for someone who came to all of their changes. */
+  back?: { label: string; href: string };
+  /** Entries in which something of theirs is still in this browser only, so what is in the draft may be older. Nothing in them is ticked for them. For the entry they came from, `unsettled` names the fields. */
+  kept?: { recordId: string; name: string; /** Left out for one they can’t open. */ href?: string | undefined }[];
   /** `publish` is true when they pressed Publish here and may do every part of it alone. It is never true for a copy found again later. */
   onFrozen(candidateId: string, publish: boolean): void;
   /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
@@ -76,16 +80,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
   const noteId = useId(), problemsId = useId(), designId = useId();
-  const initial = useRef(p.initial), unsettled = useRef(p.unsettled);
+  const initial = useRef(p.initial), away = useRef((p.kept ?? []).map(k => k.recordId)), unsettled = useRef(p.unsettled);
   unsettled.current = p.unsettled;
   const here = useRef(true);
-  const key = `${destinationId}:${recordId}`;
+  const key = `${destinationId}:${recordId ?? ''}`;
   const forget = () => { try { p.recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
 
   const compare = useCallback(async (): Promise<void> => {
     const turn = ++asked.current;
     setWaiting(true);
-    const next = await gateway.compare({ recordId, destinationId }).catch(() => undefined);
+    const next = await gateway.compare({ ...(recordId === null ? {} : { recordId }), destinationId }).catch(() => undefined);
     const latest = turn === asked.current;
     // A later question is out, so this answer is old. A denial still counts, unless a later question has been answered.
     if (!latest && (next !== null || turn < answered.current)) return;
@@ -116,11 +120,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
       const given = { comparison: next, unsettled: unsettled.current }, kept = first && waitingChoice.current;
       if (kept) {
         waitingChoice.current = null;
-        const again = recall(given, kept, initial.current ? {} : ownWork(given, recordId));
+        const again = recall(given, kept, initial.current ? {} : ownWork(given, recordId, away.current), away.current);
         setUnticked(again.untick);
         return setPicks(again.picks);
       }
-      if (first && !initial.current) return setPicks(ownWork(given, recordId));
+      if (first && !initial.current) return setPicks(ownWork(given, recordId, away.current));
       if (!first) outs.current = next.differences.map(keyOf); // Nothing is ticked for them now, so nothing is on a later visit either.
       return setPicks(Object.fromEntries((first ? initial.current! : []).flatMap(i => {
         const d = next.differences.find(x => keyOf(x) === keyOf(i));
@@ -183,7 +187,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     return () => { here.current = false; };
   }, []);
 
-  const heading = <div className="wb-bar"><nav aria-label="Where you are"><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span><h1>Review changes</h1></nav></div>;
+  const heading = <div className="wb-bar"><nav aria-label="Where you are">{p.back && <><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span></>}<h1>{recordId === null ? 'Changes' : 'Review changes'}</h1></nav></div>;
   // Shown wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
   const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.{comparison?.alone && ' Nothing has been published.'}</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
@@ -195,7 +199,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   /** Not in the draft, so nothing else here would mention them. One that is ticked says so itself. */
-  const unsent = Object.keys(p.unsettled[recordId] ?? {}).filter(f => !picks[keyOf({ recordId, fieldId: f })]);
+  const unsent = recordId === null ? [] : Object.keys(p.unsettled[recordId] ?? {}).filter(f => !picks[keyOf({ recordId, fieldId: f })]);
   const given = { comparison, unsettled: p.unsettled };
   /** Ticks everything here that is ready, or takes every tick off. */
   const setAll = (rows: Difference[], on: boolean) => {
@@ -239,8 +243,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
       <div className="wb-columns">
         <div className="wb-main">
           <h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2>
-          <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
+          <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.{recordId === null && ' Work that is wholly yours starts ticked.'}</p>
           {unsent.length > 0 && <p className="wb-alert">{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</p>}
+          {!!p.kept?.length && <p className="wb-alert">You have work that isn’t saved to the draft yet in {p.kept.map((k, n) => <Fragment key={k.recordId}>{n > 0 && ', '}{k.href ? <a href={k.href}>{k.name}</a> : k.name}</Fragment>)}. The draft may be older, so its values aren’t ticked for you there, and any you had ticked were taken off. Open {p.kept.length === 1 ? 'it' : 'each'}, wait until it is saved, then come back.</p>}
           <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => valueName(d, label(d.fieldId))).join(', ')}. Look again and tick what should go.</p>}
             {missing.length > 0 && <p>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
