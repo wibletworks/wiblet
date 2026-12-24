@@ -39,6 +39,11 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Pages has every page
   assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | Published | Front page', 'About the quarry | /about | Published | Words', 'Visit | /visit | Published | Visit']);
   assert.equal((await rows(page, 'Exhibitions')).length, 3);
   await shot(page, `pages${name}`);
+  if (size === PHONE) { // The narrowest screen, which is also 200% zoom on a small window.
+    await page.setViewportSize({ width: 320, height: 640 });
+    assert.equal(await row('Exhibitions').locator('b').evaluate((e: Element) => e.getClientRects().length === 1 && e.getBoundingClientRect().height < 30), true, 'a short name stays in one piece');
+    await page.setViewportSize(size);
+  }
   await row('Slow granite').click(); await page.getByRole('heading', { name: 'Slow granite', level: 1 }).waitFor();
   await close();
 });
@@ -63,8 +68,13 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with it
   await frame.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await frame.locator('img').waitFor();
   await until(() => frame.locator('img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
   assert.deepEqual(await page.locator('.wb-cell > header > span:first-child').allTextContents(), ['Template', 'Title', 'Address', 'Opening words', 'Picture', 'Opening hours', 'Text']);
+  assert.equal(await field('Opening hours').locator('input').evaluate((e: Element) => getComputedStyle(e).textOverflow), 'ellipsis', 'a line that is cut says so');
+  assert.equal(await page.locator('.wb-bar [data-main]').textContent(), 'Review and publish');
   await shot(page, `page${name}`);
-  if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone'); }
+  if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone');
+    const middle = (what: string) => field('Address').locator(what).evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
+    assert.ok(Math.abs(await middle('header > span:first-child') - await middle('.wb-more')) <= 2, 'a field’s name and its button are on one line');
+  }
   await field('Opening hours').locator('input').fill('Every day until dusk');
   await saved(); assert.equal(body('visit').hours, 'Every day until dusk');
   await frame.getByText('Every day until dusk').waitFor({ state: 'attached' });
@@ -97,14 +107,23 @@ test('a list of the site has everything on it, with the open exhibition as it is
 for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its address from its title until someone writes another`, async () => {
   const { page, dialog, row, field, go, close } = await open('#/pages', size), name = size === PHONE ? '-phone' : '';
   await page.getByRole('button', { name: 'New page' }).click();
-  const title = dialog.getByLabel('Title'), address = dialog.getByLabel('Address'), make = dialog.getByRole('button', { name: 'Make the page' });
-  await title.fill('Find us at last'); assert.equal(await address.inputValue(), '/find-us-at-last');
+  const title = dialog.getByRole('textbox', { name: 'Title' }), address = dialog.getByRole('textbox', { name: 'Address' }), make = dialog.getByRole('button', { name: 'Make the page' }), signs = dialog.locator('.wb-sign');
+  /** One sign, beside its field. The field has the keyboard, is read out with why, and has the line round it once it is left. */
+  const refused = async (input: typeof title, about: string, why: string | RegExp) => {
+    await dialog.getByRole('button', { name: `${about} wasn’t accepted` }).waitFor(); assert.equal(await signs.count(), 1);
+    assert.equal(await input.evaluate((e: Element) => e === document.activeElement), true);
+    assert.equal(await input.getAttribute('aria-invalid'), 'true'); assert.equal(await input.getAttribute('data-wrong'), 'stop');
+    assert.match(String(await input.evaluate((e: Element) => document.getElementById(e.getAttribute('aria-describedby')!)!.textContent)), typeof why === 'string' ? new RegExp(`^${why}$`) : why);
+  };
+  assert.deepEqual(await moved(page, async () => { await make.click(); await refused(title, 'Title', /^Give the page a title\./); }), []);
+  await title.fill('Find us at last'); assert.equal(await signs.count(), 0, 'it goes as soon as something is written'); assert.equal(await address.inputValue(), '/find-us-at-last');
   await address.fill('about'); await title.fill('Find us'); await address.blur(); assert.equal(await address.inputValue(), '/about');
-  const still = await moved(page, async () => { await make.click(); await dialog.getByText('About the quarry has the address /about already.').waitFor(); });
+  const still = await moved(page, async () => { await make.click(); await refused(address, 'Address', 'About the quarry has the address /about already.'); });
   assert.deepEqual(still, []);
+  await dialog.getByRole('button', { name: 'Address wasn’t accepted' }).focus(); await dialog.getByText('About the quarry has the address /about already.').waitFor();
   await shot(page, `new-page${name}`);
-  await address.fill('https://example.test/find-us'); await make.click(); await dialog.getByText(/^Use letters, digits and dashes/).waitFor();
-  await address.fill('/find-us'); await dialog.getByRole('radio', { name: /^Visit/ }).check();
+  await address.fill('https://example.test/find-us'); await make.click(); await refused(address, 'Address', /^Use letters, digits and dashes/);
+  await address.fill('/find-us'); assert.equal(await signs.count(), 0); await dialog.getByRole('radio', { name: /^Visit/ }).check();
   quarry.says['POST /api/collections/pages/entries'] = 'done, then lost';
   await make.click(); await dialog.getByText('Trying again can’t make a second one.').waitFor(); quarry.says = {};
   if (size === PHONE) { // Closed instead, it is said where they are now.

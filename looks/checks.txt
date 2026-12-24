@@ -1,1 +1,1 @@
-browser/pages.check.ts
+browser/pages.check.ts browser/editor.check.ts browser/release.check.ts

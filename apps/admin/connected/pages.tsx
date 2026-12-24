@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { accessOf, addressFor, Dialog, Empty, FieldToolsContext, Icon, isAddress, itemsOf, Notice, Notices, PageHead, PreviewFrame, room, Row, Rows, Said, Status, switching, tidyAddress, Waiting, Words, type Body, type ControlProps, type DraftSession, type Field, type FieldTools, type MoreItem, type PageTemplate, type PreviewAdapter, type PreviewSource, type RecordSchema, type SessionState } from '../src/index.ts';
+import { accessOf, addressFor, Caution, Dialog, Empty, FieldToolsContext, Icon, isAddress, itemsOf, Notice, Notices, PageHead, PreviewFrame, room, Row, Rows, Said, Status, switching, tidyAddress, Waiting, Words, type Body, type ControlProps, type DraftSession, type Field, type FieldTools, type MoreItem, type PageTemplate, type PreviewAdapter, type PreviewSource, type RecordSchema, type SessionState } from '../src/index.ts';
 import { MENU, PAGE } from '../src/site.ts';
 import type { Collection, Connection } from './connection.ts';
 import type { Changes } from './release-area.tsx';
@@ -73,37 +73,45 @@ const taken = (all: Everything, path: string, except?: string): string | null =>
 
 function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connection; pages: Collection; all: Everything; /** With the title of one that may or may not have been made. */ onClose(unclear?: string): void; onMade(id: string): void; /** It may have been made, so the list is worth reading again. */ onUnsure(): void }) {
   const templates = pages.templates ?? [], id = useId();
-  const [template, setTemplate] = useState(templates[0]?.id ?? ''), [title, setTitle] = useState(''), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), unclear = useRef<string | undefined>(undefined), close = () => onClose(unclear.current);
+  const [template, setTemplate] = useState(templates[0]?.id ?? ''), [title, setTitle] = useState(''), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [issues, setIssues] = useState<Record<string, string>>({}), unclear = useRef<string | undefined>(undefined), close = () => onClose(unclear.current);
   /** One request for each thing asked, so that asking again after no clear answer can’t make a second page. */
   const asked = useRef(new Map<string, string>()), address = typed ?? addressFor(title);
-  const here = useRef(true);
+  const here = useRef(true), form = useRef<HTMLFormElement>(null), [refused, setRefused] = useState(0);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  useEffect(() => { if (refused) form.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus(); }, [refused]);
+  /** What is wrong with a field goes beside it, and the keyboard goes there. What concerns the whole form goes in its own line. */
+  const refuse = (wrong: Record<string, string>) => { setIssues(wrong); setRefused(n => n + 1); };
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     const path = tidyAddress(address), name = title.trim();
-    const wrong = !name ? 'Give the page a title. You can change it later.' : !path ? 'Give the page an address, such as /find-us.' : !isAddress(path) ? 'Use letters, digits and dashes in the address, as in /find-us.' : null;
-    if (wrong) return setSaid(wrong);
+    setSaid('');
+    if (!name) return refuse({ title: 'Give the page a title. You can change it later.' });
+    if (!isAddress(path)) return refuse({ address: path ? 'Use letters, digits and dashes, as in /find-us.' : 'Give the page an address, such as /find-us.' });
     const key = JSON.stringify([name, path, template]), before = asked.current.get(key), operationId = before ?? crypto.randomUUID();
     // Asked before with no clear answer, it may be this very page that has the address by now.
     const other = before ? null : taken(all, path);
-    if (other) return setSaid(other);
-    asked.current.set(key, operationId); setBusy(true); setSaid('');
+    if (other) return refuse({ address: other });
+    asked.current.set(key, operationId); setBusy(true); setIssues({});
     const now = await link.create(name, operationId, pages.id, { [PAGE.path]: path, [PAGE.template]: template }).catch(() => null);
     if (!now) return; // The session ended, which has its own screen.
     setBusy(false);
     if (!here.current) return onUnsure(); // They have gone elsewhere, so don’t take them anywhere.
     if (now.status === 'created') return onMade(now.entry.id);
     if (now.status === 'unknown') { unclear.current = name; onUnsure(); }
+    if (now.status === 'invalid' && now.about !== 'values') return refuse(now.about === 'address' ? { address: `Another page has the address ${path} already.` } : { title: 'That title wasn’t accepted. Change it.' });
     setSaid(now.status === 'unknown' || (now.status === 'denied' && before) ? 'The server gave no clear answer, so the page may or may not be there. Trying again can’t make a second one.'
-      : now.status === 'denied' ? 'You don’t have permission to make a page.' : now.about === 'address' ? `Another page has the address ${path} already.` : now.about === 'values' ? 'That template isn’t offered any more. Choose another.' : 'That title wasn’t accepted. Change it and try again.');
+      : now.status === 'denied' ? 'You don’t have permission to make a page.' : 'That template isn’t offered any more. Choose another.');
   };
+  const right = (part: string) => setIssues(({ [part]: _, ...rest }) => rest);
+  const wrong = (part: string) => ({ id: `${id}-${part}`, 'aria-invalid': issues[part] ? true as const : undefined, 'aria-describedby': issues[part] && `${id}-${part}-wrong` });
+  const label = (part: string, words: string) => <span><label htmlFor={`${id}-${part}`}>{words}</label> <Caution id={`${id}-${part}-wrong`} about={words} tone="stop">{issues[part]}</Caution></span>;
   return <Dialog title="New page" detail="Only people who work on this site see it until it is published." onClose={close} busy={busy}>
-    <form className="wb-create wb-newpage" onSubmit={e => void make(e)}>
+    <form ref={form} className="wb-create wb-newpage" onSubmit={e => void make(e)}>
       {templates.length > 1 && <fieldset><legend>Template</legend>{templates.map(t => <label key={t.id} className="wb-pick"><input type="radio" name="template" checked={template === t.id} onChange={() => setTemplate(t.id)} /><span><b>{t.label}</b>{t.help && <small>{t.help}</small>}</span></label>)}</fieldset>}
-      <label>Title<input name="title" autoComplete="off" autoFocus value={title} aria-describedby={`${id}-said`} onChange={e => setTitle(e.currentTarget.value)} /></label>
-      <label>Address<input name="address" autoComplete="off" autoCapitalize="none" spellCheck={false} value={address} placeholder="/find-us" aria-describedby={`${id}-said`} onChange={e => setTyped(e.currentTarget.value)} onBlur={() => { if (typed !== null) setTyped(typed.trim() ? tidyAddress(typed) : null); }} /></label>
-      <Said id={`${id}-said`}>{said}</Said>
+      <div className="wb-asked">{label('title', 'Title')}<input name="title" autoComplete="off" autoFocus value={title} {...wrong('title')} onChange={e => { setTitle(e.currentTarget.value); right('title'); if (typed === null) right('address'); }} /></div>
+      <div className="wb-asked">{label('address', 'Address')}<input name="address" autoComplete="off" autoCapitalize="none" spellCheck={false} value={address} placeholder="/find-us" {...wrong('address')} onChange={e => { setTyped(e.currentTarget.value); right('address'); }} onBlur={() => { if (typed !== null) setTyped(typed.trim() ? tidyAddress(typed) : null); }} /></div>
+      <Said>{said}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) close(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make the page', 'Making it…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;
 }
