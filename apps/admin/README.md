@@ -372,8 +372,9 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Focus:** coming back from one picture goes to that picture in the grid, and **Clear this list** gives it to **Add pictures**.
 - **Replacing is an edit of each draft by this person.** `swap` reads the draft, changes that one field and saves with a new operation ID. When it is `stale` it looks again, up to three times, and stops if another picture is there by then. A lost answer is repeated exactly. Places go one after another, because one entry can have the picture twice.
 - **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
+- **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
 
-`test/pictures.test.tsx` covers all of this but the drawing.
+`test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
 ### Check it against the real server
 

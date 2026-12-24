@@ -8,6 +8,7 @@ export { describeRelease } from './release-status.ts';
 export { same } from './json.ts';
 export { RecordEditor } from './ui/RecordEditor.tsx';
 export type { Chosen } from './selection.ts';
+export { PictureLibrary } from './ui/ImageValue.tsx';
 export { ReviewChanges } from './ui/ReviewChanges.tsx';
 export { ReleaseScreen } from './ui/ReleaseScreen.tsx';
 export { ReleaseList } from './ui/ReleaseList.tsx';

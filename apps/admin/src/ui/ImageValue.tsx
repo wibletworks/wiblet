@@ -1,9 +1,12 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
 import type { Field, Json } from '../contracts.ts';
 import { cropOf, type Crop } from '../values.ts';
 
 // Zoom comes first: a picture of the frame’s own shape can’t move until it is larger than the frame.
 const PARTS = [['zoom', 'Zoom', 100, 400], ['x', 'Horizontal', 0, 100], ['y', 'Vertical', 0, 100]] as const;
+
+/** Another way to choose, beside the list: a host with a library of pictures puts its button here. `alt` is a description to begin with, used only where there is none. */
+export const PictureLibrary = createContext<((o: { field: string; chosen: string | undefined; onPick(asset: string, alt?: string): void }) => React.ReactNode) | null>(null);
 
 /** One use of a picture: which one, its description here and how it is framed here. The picture itself is shared. */
 export function ImageValue({ field, value, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: { onKeyDown?: React.KeyboardEventHandler }; set(v: Json): void }) {
@@ -11,11 +14,13 @@ export function ImageValue({ field, value, missing, locked, common, set }: { fie
   const id = useId();
   // A description belongs to one image, or to the first one chosen if it was typed before. So does framing. Arrowing through the list must not carry them over, or lose them.
   const left = useRef<{ [asset: string]: { alt?: string | undefined; crop?: Json | undefined } }>({});
-  const replace = (asset: string) => {
+  const replace = (asset: string, suggested?: string) => {
     if (v.asset) left.current[v.asset] = { alt: v.alt, crop: v.crop };
-    const { alt: _, crop: __, ...rest } = v, { alt = v.asset ? undefined : v.alt, crop } = left.current[asset] ?? {};
+    const { alt: _, crop: __, ...rest } = v, { alt = v.asset ? suggested : v.alt || (suggested ?? v.alt), crop } = left.current[asset] ?? {};
     set({ ...rest, asset, ...(alt === undefined ? {} : { alt }), ...(crop === undefined ? {} : { crop }) });
   };
+  const library = useContext(PictureLibrary), pick = useRef(replace);
+  pick.current = replace; // The value can change while a library is open.
   const chosen = field.options.find(o => o.value === v.asset);
   const crop = cropOf(v.crop), now: Crop = crop ?? { x: 50, y: 50, zoom: 100 };
   const reset = () => { const { crop: _, ...rest } = v; if ('crop' in v) set(rest); };
@@ -30,6 +35,7 @@ export function ImageValue({ field, value, missing, locked, common, set }: { fie
           {!chosen && <option value={v.asset ?? ''}>{v.asset ? missing : 'Choose an image'}</option>}
           {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        {!locked && library?.({ field: field.id, chosen: v.asset, onPick: (asset, alt) => pick.current(asset, alt) })}
         <label htmlFor={`${id}-alt`}>Description for people who can’t see it</label>
         <input id={`${id}-alt`} type="text" readOnly={locked} value={v.alt ?? ''} onChange={e => set({ ...v, alt: e.currentTarget.value })} />
         {v.asset && <div className="wb-framing" role="group" aria-labelledby={`${id}-framing`} aria-describedby={`${id}-only`} onKeyDown={common.onKeyDown}

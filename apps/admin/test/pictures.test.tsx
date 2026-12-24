@@ -8,6 +8,7 @@ import { PicturesScreen } from '../connected/pictures.tsx';
 import { swap } from '../connected/replace.ts';
 import { fit, prepare, Unusable, type Draw } from '../connected/shrink.ts';
 import { nameOf, Uploads } from '../connected/uploads.ts';
+import { ImageValue, PictureLibrary } from '../src/ui/ImageValue.tsx';
 import type { Body, DraftGateway, SaveRequest, SaveResult } from '../src/index.ts';
 
 const settle = () => new Promise(r => setTimeout(r, 5));
@@ -133,7 +134,15 @@ test('each refusal and each lost answer is told apart, and a repeat is the same 
 
 // ---- What is drawn before anything has been read ----
 
-test('the screen draws', () => {
+test('the screen draws, and the field has its list with and without a library', () => {
   const link = { exchange: () => new Promise(() => {}) } as unknown as Connection;
   assert.match(renderToStaticMarkup(<PicturesScreen link={link} at="#/pictures" place={() => ({ href: '#', field: '', kind: '' })} />), /<h1>Pictures<\/h1>.*Reading the pictures…/s);
+  const field = { id: 'cover', label: 'Cover image', type: 'image' as const, options: [{ value: 'sea', label: 'Sea' }] };
+  const drawn = (locked: boolean, library: React.ContextType<typeof PictureLibrary>) => renderToStaticMarkup(<PictureLibrary value={library}><ImageValue field={field} value={{ asset: 'sea' }} missing="Not available" locked={locked} common={{}} set={() => {}} /></PictureLibrary>);
+  assert.match(drawn(false, null), /Reading the picture….*<select/s); assert.doesNotMatch(drawn(false, null), /Choose or add/);
+  assert.match(drawn(false, o => `Choose or add for ${o.field}, now ${o.chosen}`), /<\/select>Choose or add for cover, now sea<label/); assert.doesNotMatch(drawn(true, () => 'Choose or add'), /Choose or add/);
+  // A suggested description begins one that has none, and never replaces what someone wrote.
+  const picked = (value: Body, asset: string, alt?: string) => { let to: unknown; renderToStaticMarkup(<PictureLibrary value={o => { o.onPick(asset, alt); return null; }}><ImageValue field={field} value={value} missing="" locked={false} common={{}} set={v => { to = v; }} /></PictureLibrary>); return to; };
+  assert.deepEqual([picked({}, 'port', 'Boats.'), picked({ alt: 'Mine.' }, 'port', 'Boats.'), picked({ asset: 'sea', alt: 'Mine.', crop: { x: 1, y: 2, zoom: 150 } }, 'port', 'Boats.'), picked({ asset: 'sea', alt: 'Mine.' }, 'port'), picked({ asset: 'sea', alt: 'Mine.' }, 'sea', 'Boats.')],
+    [{ asset: 'port', alt: 'Boats.' }, { asset: 'port', alt: 'Mine.' }, { asset: 'port', alt: 'Boats.' }, { asset: 'port' }, { asset: 'sea', alt: 'Mine.' }]);
 });

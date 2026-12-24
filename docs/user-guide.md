@@ -22,7 +22,7 @@ You need the right to create one. Once an owner has given someone a job under [*
 2. Under **Title of the new exhibition**, type a title. Choose **Create exhibition**. It opens with its page beside its fields.
 3. Choose the **Artist**.
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
-5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
+5. Under **Cover image**, choose a picture, or **Choose or add a picture** to see them all and add your own. Fill in **Description for people who can’t see it**.
 6. Write in **Description**.
 7. Wait for **Saved to draft**. There is no save button.
 

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
 import './pictures.css';
-import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, PictureLibrary, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
@@ -12,6 +12,7 @@ import { codeIn } from './people-access.ts';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
+import { ChoosePicture } from './picture-dialog.tsx';
 import { PICTURES } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { StructureScreen } from './structure.tsx';
@@ -279,6 +280,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** An entry someone was sent to by its ID alone, such as from a release. */
   const entryAddress = (id: string) => addressOf(idOf(kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)) ?? main ?? kinds[0]!, id));
   const preview = useMemo(() => paged && schema ? previewOf(project, schema, record, lists, releases) : noPages, [project, schema, paged, record, lists, releases]);
+  /** The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */
+  const choosing: React.ContextType<typeof PictureLibrary> = ({ field, chosen, onPick }) => <ChoosePicture link={link} chosen={chosen} onPick={async p => { await open.current?.choices.read(field); onPick(p.id, p.alt || undefined); }}>{main?.mayAdd || structure?.mayChange ? 'Choose or add a picture' : 'Choose a picture'}</ChoosePicture>;
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
@@ -300,8 +303,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {leaving && state && kind && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
-      <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
-        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></>
+      <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
+        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></PictureLibrary></>
       : screen && (main || screen.aside) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
         {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>

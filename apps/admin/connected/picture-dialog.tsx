@@ -24,7 +24,7 @@ function PictureDialog({ link, chosen, onPick, onClose }: Omit<Choosing, 'childr
     box.current?.close(); // This tells onClose, and the browser puts the keyboard back.
   };
   // The role is there by itself, but the editor’s shortcuts look for the attribute.
-  return <dialog ref={box} role="dialog" className="wb-dialog" aria-labelledby={title} onClose={onClose}>
+  return <dialog ref={box} role="dialog" className="wb-chooser" aria-labelledby={title} onClose={onClose}>
     <header><h2 id={title}>Choose a picture</h2><button type="button" className="wb-button" onClick={() => box.current?.close()}>Close</button></header>
     <div>
       <p role="status">{taking ? `Using ${taking}…` : library || unread ? '' : 'Reading the pictures…'}</p>
