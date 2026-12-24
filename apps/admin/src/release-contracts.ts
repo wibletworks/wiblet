@@ -60,6 +60,8 @@ export interface FreezeRequest {
   note: string;
   /** Also draw the pages with this newer design. Left out, the copy keeps the design being served. */
   design?: string;
+  /** Exactly the paths the person agreed to take away, as in `RestoreRequest`. Left out, the copy may take none away. */
+  removes?: string[];
 }
 
 export interface PageCheck {
@@ -225,7 +227,7 @@ export type FreezeResult = { status: 'frozen'; candidateId: string } | Refusal;
 export type ActResult = { status: 'applied' } | Refusal;
 export type Refusal =
   /** The destination, policy, approval or blockers changed since the person looked. Nothing was done. */
-  | { status: 'changed'; message: string }
+  | { status: 'changed'; message: string; /** The pages a copy would take away, when the request didn’t agree to exactly these. */ removes?: PageLink[] }
   | { status: 'denied' };
 
 /**
