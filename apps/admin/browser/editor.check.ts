@@ -444,7 +444,7 @@ test('dark appearance and the sheet view', async () => {
   await page.getByRole('button', { name: 'Sheet' }).click();
   await opens(page).click();
   await shot(page, 'sheet-dark');
-  assert.equal(await page.locator('.wb-app').evaluate((e: Element) => getComputedStyle(e).backgroundColor), 'rgb(18, 18, 19)');
+  assert.equal(await page.locator('.wb-app').evaluate((e: Element) => getComputedStyle(e).backgroundColor), 'rgb(12, 12, 13)');
   await close();
 });
 

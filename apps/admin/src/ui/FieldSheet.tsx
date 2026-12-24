@@ -50,14 +50,9 @@ export function FieldSheet(p: FieldSheetProps) {
   const shown = p.schema.fields.filter(f => !p.only || p.only.includes(f.id));
   // Nothing is said about a field this person can’t see, not even what is served.
   const open = shown.find(f => f.id === p.current && accessOf(p.state, f.id) !== 'none');
-  // Two dates share a row, so their detail opens under the pair.
-  const paired = (f: Field, i: number) => f.type === 'date' && shown[i + 1]?.type === 'date';
-  let after = -1;
-  shown.forEach((f, i) => { if (f === open) after = f.type === 'date' && paired(f, i) ? i + 1 : i; });
   for (const f of p.schema.fields) {
-    const i = shown.indexOf(f);
-    cells.push(<Cell key={f.id} {...p} field={f} hidden={i < 0} />);
-    if (open && i === after) cells.push(<Standing key="standing" {...p} field={open} />);
+    cells.push(<Cell key={f.id} {...p} field={f} hidden={!shown.includes(f)} />);
+    if (f === open) cells.push(<Standing key="standing" {...p} field={f} />);
   }
   return <div className="wb-sheet">{cells}</div>;
 }
@@ -79,7 +74,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const list = conflict ? undefined : p.lists[field.id];
   // A refusal already says it isn’t available.
   const about = list && !(state.issues[field.id] && list.phase === 'ready') && choiceNote(list, namedBy(field, value), locked);
-  // In the field, not in the detail below: two dates share that, so the keyboard would reach the second date first.
+  // In the field, not in the detail below, so that the keyboard reaches it before the next field.
   const undo = p.current === field.id && field.type !== 'long-text' ? state.undo[field.id] : undefined, undoId = useId();
   const unsureId = useId(), listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);

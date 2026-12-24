@@ -18,6 +18,17 @@ The [specification index](../specification.md) links the decisions in each chapt
 - **Editorial workflow:** preview-first pages, field-first records. Prove stable mapping on a grouped date, not a general canvas. Correct from live without releasing or losing other work. The delivery pointer, not management’s write generation, records active state.
 - **Scope:** G1A editing and G1B publishing form one acceptance gate. Both require real evidence. No change here starts implementation or approves release.
 
+## Admin design · 25/12/2026
+
+The owner approved one design direction for the whole admin and asked for the existing screens to be rebuilt to it. Leading apps were studied for patterns only; no artwork, wording or brand of theirs is used.
+
+- **Kept:** Day and Ink with one action colour each, status in words, visible keyboard focus, the site’s own theme, and no font, script or service from outside.
+- **Changed:** one work sheet beside the sidebar in place of boxes, one row for title, state and actions, plain rows for lists, quieter controls, and a small sign with a tip beside the field it is about.
+- **Always:** nothing in the admin shifts. The owner asked for this as a general rule. It covers saving, loading, errors, counts and pictures, and a browser check can hold it.
+- **Still open:** whether someone new finds their way. That stays with the G1 sessions in the [roadmap](../roadmap.md). Revisit the direction if they get lost in the same place.
+
+[How the admin looks and behaves](../../apps/admin/ui-guide.md) holds the rules.
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.

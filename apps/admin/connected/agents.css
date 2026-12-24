@@ -1,13 +1,10 @@
-.wb-agents>section{max-width:760px;margin-top:30px;display:grid;gap:12px;justify-items:start}.wb-agents>section>*{max-width:100%}.wb-agents>p{max-width:70ch;color:var(--ink-2)}
-.wb-agents h2{font-size:18px}.wb-agents h2:focus{outline:0}.wb-agents :is(ul,ol,form,details,fieldset,pre){width:100%}.wb-agents summary{min-height:var(--tall);display:list-item;cursor:pointer;line-height:var(--tall)}
-.wb-agents ul>li{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;overflow-wrap:anywhere}.wb-agents li>div{min-width:0}.wb-agents li strong{display:block;font-size:14px}.wb-agents li span{display:block}
-.wb-agents ol{margin:0;padding:0;list-style:none;border:1px solid var(--rule);border-radius:4px}.wb-agents ol li{display:grid;grid-template-columns:190px minmax(0,1fr);gap:2px 14px;padding:8px 14px;overflow-wrap:anywhere}.wb-agents ol time,.wb-agents ol i{color:var(--ink-2);font-style:normal}.wb-agents ol code{font:500 11px/1.5 var(--mono);color:var(--ink-3)}
-.wb-agents form{display:grid;gap:14px;max-width:460px}.wb-agents label:not(.wb-tick){display:grid;gap:4px;color:var(--ink-2)}.wb-agents form .wb-button{justify-self:start;min-height:36px}
-.wb-agents :is(input:not([type=checkbox]),select){width:100%;height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:4px;background:var(--sheet);color:var(--ink)}
-.wb-agents fieldset{margin:0;padding:10px 14px;border:1px solid var(--rule);border-radius:4px;min-width:0}.wb-agents legend{padding:0 4px;color:var(--ink-2)}
-.wb-agents .wb-tick{display:flex;align-items:center;gap:10px;min-height:var(--tall)}.wb-agents .wb-tick input{width:18px;height:18px;flex:none}
-.wb-agents [role=alert]{padding:9px 12px;border-left:3px solid var(--stop);background:var(--wash)}.wb-agents [role=alert]:empty{display:none}
-.wb-token{padding:16px;border:1px solid var(--action);border-radius:4px;background:var(--wash)}.wb-token .wb-copy{display:flex;gap:8px;width:100%}.wb-token .wb-copy input{flex:1;min-width:0;font:500 12px var(--mono)}
-.wb-token strong{font-weight:600}
-.wb-token pre{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;background:var(--sheet);font:500 12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-@media (max-width:700px){.wb-agents :is(input:not([type=checkbox]),select){height:44px;font-size:16px}.wb-agents .wb-tick input{width:24px;height:24px}.wb-agents form .wb-button{min-height:44px}.wb-agents ol li{grid-template-columns:minmax(0,1fr)}.wb-agents ul>li{flex-direction:column;align-items:stretch}}
+.wb-agents>section{margin-top:32px;display:grid;gap:12px;justify-items:start}.wb-agents>section>*{max-width:100%}
+.wb-agents h2:focus{outline:0}.wb-agents :is(ul,ol,form,details,fieldset,pre){width:100%}.wb-agents summary{min-height:var(--tall);display:list-item;cursor:pointer;line-height:var(--tall)}
+.wb-agents ul>li{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;overflow-wrap:anywhere}.wb-agents li>div{min-width:0}.wb-agents li strong{display:block}.wb-agents li span{display:block}
+.wb-agents ol{margin:0;padding:0;list-style:none;border:1px solid var(--rule);border-radius:8px;background:var(--raise);box-shadow:var(--lift)}.wb-agents ol li{display:grid;grid-template-columns:170px minmax(0,1fr);gap:2px 14px;padding:9px 16px;overflow-wrap:anywhere}.wb-agents ol time,.wb-agents ol i{color:var(--ink-3);font-style:normal}.wb-agents ol code{font-size:11px;color:var(--ink-3)}
+.wb-agents form{display:grid;gap:14px;max-width:460px}.wb-agents label:not(.wb-tick){display:grid;gap:4px;color:var(--ink-2)}.wb-agents form .wb-button{justify-self:start;min-height:34px}
+.wb-agents fieldset{margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:8px;min-width:0}.wb-agents legend{padding:0 4px;color:var(--ink-2)}
+.wb-agents .wb-tick{display:flex;align-items:center;gap:10px;min-height:var(--tall)}
+.wb-token{padding:18px;border:1px solid var(--action);border-radius:8px;background:var(--raise);box-shadow:0 0 0 3px var(--glow)}.wb-token .wb-copy{display:flex;gap:8px;width:100%}.wb-token .wb-copy input{flex:1;min-width:0;font:400 12px var(--mono)}
+.wb-token strong{font-weight:600}.wb-token pre{white-space:pre-wrap;overflow-wrap:anywhere;font:400 12px/18px var(--mono)}
+@media (max-width:700px){.wb-agents form .wb-button{min-height:44px}.wb-agents ol li{grid-template-columns:minmax(0,1fr)}.wb-agents ul>li{flex-direction:column;align-items:stretch}}
