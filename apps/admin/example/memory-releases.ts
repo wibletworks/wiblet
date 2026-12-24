@@ -105,6 +105,7 @@ export class MemoryReleases {
       }
     }
     return structuredClone({ destination: this.destination, serving: { releaseId: this.#live.id, generation: this.#generation }, differences, blockers: this.threads,
+      ...(this.reviewers.has(actor) && !this.independent ? { alone: true as const } : {}),
       records: Object.fromEntries(differences.map(d => [d.recordId, this.#live.records[d.recordId]!])) });
   }
 

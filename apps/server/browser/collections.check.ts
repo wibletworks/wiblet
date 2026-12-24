@@ -106,13 +106,13 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
 
 test('both pages go out with the artist, a corrected name waits for its own release, and an earlier one brings the old name back', async () => {
   const send = async (exhibition: string, ticks: 'all' | string[]) => {
-    await nav(owner, exhibition).click(); await owner.getByRole('link', { name: 'Review changes' }).click(); await heading(owner, 'Review changes');
+    await nav(owner, exhibition).click(); await owner.getByRole('link', { name: 'Review and publish' }).click(); await heading(owner, 'Review changes');
     const boxes = owner.getByRole('checkbox'); await boxes.first().waitFor();
     for (const box of await boxes.all()) { const name = await box.evaluate((b: any) => b.closest('label')?.innerText ?? b.getAttribute('aria-label') ?? ''); if (ticks === 'all' ? true : ticks.some(t => name.includes(t))) await box.check(); }
-    await owner.getByRole('button', { name: /^Send \d+ changes? for approval$/ }).click();
-    await publish();
+    await owner.getByRole('button', { name: /^Publish \d+ changes? to Test site$/ }).click(); await published();
   };
-  const publish = async () => { await press(owner, 'Approve this copy for Test site'); await press(owner, 'Publish to Test site'); await owner.getByText('Published and checked').first().waitFor({ timeout: 20_000 }); };
+  const publish = async () => { await press(owner, 'Approve this copy for Test site'); await press(owner, 'Publish to Test site'); await published(); };
+  const published = () => owner.getByText('Published and checked').first().waitFor({ timeout: 20_000 });
   await send('Slow granite', 'all');
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);
 

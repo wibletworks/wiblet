@@ -22,6 +22,17 @@ An entry is one row with one tick. Its changes are folded away under **Show chan
 
 **Work someone else had a part in is always named** beside **Send**, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
 
+## One person, one press
+
+When the comparison says `alone`, this person may do every part here, so the main button says **Publish 3 changes to Test site** and the note is folded away. The press makes the fixed copy and passes `publish: true` to `onFrozen`. The host opens the copy and calls `publishNow()` on its `ReleaseSession`, once. That sends an ordinary approval and then an ordinary publish, each for the digest of the copy just made. Neither ever reads the draft.
+
+- **Anything unexpected stops it where it got to.** A refusal, or an answer nobody can find, leaves the copy on screen with its usual state and buttons.
+- **Only the press itself carries on.** A copy found after a reload, or with **Find out**, waits for the person. A reload of the copy never publishes it.
+- **Leaving early stops whatever hasn’t been sent yet.** A copy that didn’t get further waits under **Waiting to go out**.
+- **Look at the copy before publishing** makes the same copy and stops there.
+
+Without `alone`, or for anyone else on the same site, the screen sends for approval as before. The server doesn’t take the screen’s word for any of it.
+
 ## A new page design
 
 When the site’s code has a newer design than the one served, **Review changes** shows **Page design**. It is never ticked for anyone, because it can change every page. **Everything listed** doesn’t tick it either. It counts as one change, and can go out by itself. The copy says **This also uses the new page design**, and lists every page that changes.

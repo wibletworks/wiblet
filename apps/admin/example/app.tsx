@@ -44,6 +44,8 @@ const useHash = () => useSyncExternalStore(go => { addEventListener('hashchange'
 const reviews = new Map<string, Chosen>();
 /** Values handed from an outdated copy to the next comparison. */
 let rebuild: Change[] | null = null;
+/** The copy someone asked to have published when it was made. */
+let straight: string | null = null;
 
 function App() {
   const [, screen, id = '', field] = useHash().split('/');
@@ -102,14 +104,19 @@ function Reviewing({ id, field }: { id: string; field: string | undefined }) {
   const unsettled = { [id]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return <Frame current="review" status={line}>
     {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} memory={memory} initial={initial} unsettled={unsettled}
-      draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={c => { location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Opening the draft…</p>}
+      draftRevision={state.revision} back={{ label: 'Back to the draft', href: `#/exhibitions/${id}` }} onFrozen={(c, publish) => { straight = publish ? c : null; location.hash = `#/releases/${c}`; }} /> : <p className="wb-loading" role="status">Opening the draft…</p>}
   </Frame>;
 }
 
 function Releasing({ id }: { id: string }) {
   const session = useMemo(() => new ReleaseSession({ candidateId: id, gateway: release, recovery: corner('release') }), [id]);
   const state = useSyncExternalStore(session.subscribe, session.get);
-  useEffect(() => { void session.open(); return () => session.close(); }, [session]);
+  useEffect(() => {
+    const publish = straight === id;
+    straight = null;
+    void session.open().then(() => { if (publish) return session.publishNow(); });
+    return () => session.close();
+  }, [session]);
   const c = state.candidate;
   return <Frame current="review" status={c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>}>
     <ReleaseScreen session={session} schema={schema} preview={preview} back={{ label: 'Back to the draft', href: `#/exhibitions/${c?.included[0]?.recordId ?? 'tides'}` }}

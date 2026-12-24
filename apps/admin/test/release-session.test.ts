@@ -240,6 +240,72 @@ test('a contributor can’t approve their own work when the site asks for someon
   assert.equal((await open(id, 'Jo')).can().approve, true);
 });
 
+test('one act approves and publishes the exact copy, for someone who may do both', async () => {
+  const { site, edit, freeze, open } = await setup();
+  site.independent = false;
+  const gateway = site.as('Kit'), sent: string[] = [];
+  const s = await open(await freeze([date()], 'Kit'), 'Kit', undefined, { ...gateway, approve: i => (sent.push(`approve ${i.digest}`), gateway.approve(i)), activate: i => (sent.push(`publish ${i.digest}`), gateway.activate(i)) });
+  const { digest } = s.get().candidate!;
+  await edit('Ana', 'opens', '2027-02-26');
+  await Promise.all([s.publishNow(), s.publishNow()]);
+  assert.deepEqual(sent, [`approve ${digest}`, `publish ${digest}`], 'each once, for the copy they saw made');
+  const c = s.get().candidate!;
+  assert.equal(c.approval!.by, 'Kit', 'the approval is a record of its own');
+  assert.equal(c.activation!.check.state, 'matched');
+  assert.match(site.visit(page)!, /12 February/);
+});
+
+test('one act stops where the person’s rights do', async () => {
+  const { site, freeze, open } = await setup();
+  const id = await freeze([date()], 'Kit');
+  const own = await open(id); // Kit made it, and the site asks for someone else.
+  await own.publishNow();
+  assert.equal(own.get().candidate!.approval, null);
+  const jo = await open(id, 'Jo');
+  await jo.publishNow();
+  assert.equal(jo.get().candidate!.approval, null);
+  assert.match(site.visit(page)!, /5 February/);
+});
+
+test('one act that is refused at the approval doesn’t go on to publish', async () => {
+  const { site, freeze, open } = await setup();
+  site.independent = false;
+  const gateway = site.as('Kit');
+  let published = 0;
+  const s = await open(await freeze([date()], 'Kit'), 'Kit', undefined, { ...gateway, activate: i => (published++, gateway.activate(i)) });
+  site.policyVersion = 'p2';
+  await s.publishNow();
+  assert.equal(published, 0);
+  assert.ok(s.get().refusal);
+  assert.match(site.visit(page)!, /5 February/);
+});
+
+test('one act survives a lost answer to either half, and sends neither again', async () => {
+  for (const lost of ['approve', 'publish']) {
+    const { site, freeze, open } = await setup();
+    site.independent = false;
+    const gateway = site.as('Kit'), sent: string[] = [];
+    const s = await open(await freeze([date()], 'Kit'), 'Kit', undefined, { ...gateway,
+      approve: i => { sent.push('approve'); if (lost === 'approve') site.failNext('lose-reply'); return gateway.approve(i); },
+      activate: i => { sent.push('publish'); if (lost === 'publish') site.failNext('lose-reply'); return gateway.activate(i); } });
+    await s.publishNow();
+    assert.deepEqual(sent, ['approve', 'publish'], lost);
+    assert.equal(s.get().candidate!.activation!.releaseId, 't-2', lost);
+  }
+});
+
+test('one act waits when nobody can say whether the approval was recorded', async () => {
+  const { site, freeze, open } = await setup();
+  site.independent = false;
+  const gateway = site.as('Kit');
+  let published = 0;
+  const s = await open(await freeze([date()], 'Kit'), 'Kit', undefined, { ...gateway, operation: () => Promise.reject(new Error('No connection')), activate: i => (published++, gateway.activate(i)) });
+  site.failNext('lose-reply');
+  await s.publishNow();
+  assert.equal(s.get().uncertain?.what, 'approve');
+  assert.equal(published, 0);
+});
+
 test('changed review rules end an earlier approval', async () => {
   const { site, freeze, open } = await setup();
   const s = await open(await freeze([date()]));

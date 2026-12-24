@@ -37,7 +37,9 @@ test('a new page design is offered unticked, can go out by itself, and a still n
   const s = await open('?review'), box = s.page.getByRole('checkbox', { name: 'Use the new page design' });
   assert.equal(await box.isChecked(), false);
   assert.equal(await s.button('Send 0 changes for approval').getAttribute('aria-disabled'), 'true');
+  await s.page.getByText('Choose at least one change.', { exact: true }).waitFor();
   await box.focus(); await s.page.keyboard.press('Space');
+  await s.page.getByText('This makes a fixed copy built on t-3. Nothing is published.').waitFor();
   await s.button('Send 1 change for approval').waitFor();
   await s.set('world.design = "d3"; again()');
   await s.button('Send 0 changes for approval').waitFor();
