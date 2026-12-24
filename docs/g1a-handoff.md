@@ -11,7 +11,7 @@
 
 ## Take over without losing work
 
-Check `git status` and fetch before anything else. Start from `main` once this is merged, on a branch of your own. Before that, G1A is `build/g1a-complete`. The older branches `build/g1a-text`, `-crop`, `-setup`, `-authority` and `-records` are in it already, commit by commit: don’t merge or replay them. The same goes for `ba90782` and `d649b7e` from before.
+Check `git status` and fetch before anything else. Start from `main`, on a branch of your own. G1A is merged there. The branches `build/g1a-complete` and the older `build/g1a-text`, `-crop`, `-setup`, `-authority` and `-records` are in it already, commit by commit: don’t merge or replay them. The same goes for `ba90782` and `d649b7e` from before.
 
 Read the [repository rules](../AGENTS.md), the [commit and review rules](../CONTRIBUTING.md), the [decisions](decisions/direction.md) and the [gate](roadmap.md). The [specification](specification.md) is the target, not a list of what exists. Give each file one writer at a time, and shared manifests and integration to one person. Use invented data only. Keep generated logins, state, tokens, pictures and private test output out of Git.
 

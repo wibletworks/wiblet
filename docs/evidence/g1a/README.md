@@ -74,7 +74,7 @@ Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check t
 
 ## Results
 
-On `15efb31`, 24/12/2026, on Linux x86-64 with Node 24.24.0 and Chromium 158. The suites it didn’t touch ran two commits earlier. What changed since is one line of the Agents screen, one check and guides, and GitHub ran everything again.
+On `15efb31`, 24/12/2026, on Linux x86-64 with Node 24.24.0 and Chromium 158. The suites it didn’t touch ran two commits earlier. What changed since is one line of the Agents screen, one check, a comment and guides, and GitHub ran everything again.
 
 | Command | Passed |
 | --- | --- |
