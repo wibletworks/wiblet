@@ -470,12 +470,10 @@ On the review screen a denial counts even if a later comparison is still out, an
 
 [`example/memory-releases.ts`](example/memory-releases.ts) imitates the service in memory with a single live pointer. It shows the admin copes with these answers. It does not prove atomic activation, durable receipts or serving while management is stopped.
 
-**Still missing for G1B.** The [roadmap](../../docs/roadmap.md) and the [admin plan](../../docs/architecture/24-admin.md) also ask for the following. None is shown here:
+**Not on these screens.** The [admin plan](../../docs/architecture/24-admin.md) also asks for the following. [What G1B has shown](../../docs/evidence/g1b/README.md) says what the server and its journeys add.
 
-- failures from a changed template or schema, and comparison of page metadata and media files;
-- restoring an earlier release, and a build-only rollback;
-- comparing whole pages before a copy exists. While something is blocked, **Review changes** still compares the values, but the pages can be compared only once a copy is made;
-- the draft’s own saved state on the copy’s screen, which shows only the copy, its approval, the switch and the check;
-- a new person using it, and how long a correction takes.
+- Comparing whole pages before a copy exists. While something is blocked, **Review changes** still compares the values, but the pages can be compared only once a copy is made.
+- Comparing picture files or a page’s metadata.
+- The draft’s own saved state on the copy’s screen, which shows only the copy, its approval, the switch and the check.
 
 **Keeping the guards honest.** `browser/release.check.ts` holds the reply to a copy request, ends access, and counts requests. A refusal and a lookup that finds no copy each have their own check that the old list can’t be sent, because they reach that guard separately. `test/release-session.test.ts` counts what the admin sends, because the stand-in would refuse a second publish anyway and hide a missing guard. [`test/memory-releases.test.ts`](test/memory-releases.test.ts) checks that the stand-in refuses what a server must: another digest, destination, generation or policy, a missing approval or right, a reused operation ID, and a late arrival after `not-applied`. A real service should pass the same cases.

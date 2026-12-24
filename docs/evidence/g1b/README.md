@@ -1,6 +1,6 @@
 # G1B · What has been shown, and what hasn’t
 
-Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it, and it must pass together with a finished G1A. Everything here ran on one Linux computer with synthetic data.
+Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it. It passes [together with G1A](#together-with-g1a) on the joined work. Everything here ran on one Linux computer with synthetic data.
 
 | Mark | Means |
 | --- | --- |
@@ -53,14 +53,31 @@ Run `WIBLET_PLAYWRIGHT=… node apps/server/browser/timing.ts`. It takes about a
 
 | Wait | Times | Middle | 95th | Longest |
 | --- | --- | --- | --- | --- |
-| Typing to preview | 30 | 29 ms | 47 ms | 80 ms |
-| Typing to **Saved to draft** | 30 | 813 ms | 839 ms | 841 ms |
-| Pressing **Publish** to a visitor getting it | 10 | 120 ms | 148 ms | 148 ms |
-| Pressing **Publish** to **Published and checked** | 10 | 803 ms | 836 ms | 836 ms |
-| First page from a site just started | 10 | 13 ms | 35 ms | 35 ms |
-| The same page again | 100 | 1.9 ms | 4.8 ms | 26 ms |
+| Typing to preview | 30 | 14 ms | 25 ms | 36 ms |
+| Typing to **Saved to draft** | 30 | 792 ms | 799 ms | 802 ms |
+| Pressing **Publish** to a visitor getting it | 10 | 84 ms | 103 ms | 103 ms |
+| Pressing **Publish** to **Published and checked** | 10 | 178 ms | 184 ms | 184 ms |
+| First page from a site just started | 10 | 6.5 ms | 19 ms | 19 ms |
+| The same page again | 100 | 1.0 ms | 1.5 ms | 1.9 ms |
 
-Saving waits for a pause in typing, which is most of its time. With so few tries, the 95th is only a hint. These are observations, not budgets. A phone, a network and a larger site are unknown.
+Saving waits for a pause in typing, which is most of its time. With so few tries, the 95th is only a hint. An earlier run, before the two slices were joined, had the same waits up to twice as long, and **Published and checked** at 803 ms, on the same kind of machine. These are observations, not budgets. A phone, a network and a larger site are unknown.
+
+## Together with G1A
+
+24/12/2026, on the machine above. G1B was moved onto a `main` that has all of G1A, and every suite was run there.
+
+| Suite | Passed |
+| --- | --- |
+| `pnpm typecheck` | Yes. The admin’s screens have no typecheck yet |
+| `pnpm test` · storage, delivery folder, test site | 76 |
+| `pnpm --filter @wiblet-internal/admin test` | 269 |
+| `pnpm test:server` · with MCP and releases | 204 |
+| `pnpm --filter @wiblet-internal/admin test:browser` | 205 |
+| `pnpm test:journey` | 21 |
+
+None was skipped. One check failed once: a cover’s description was read 800 ms after typing, before it was saved, while seven browser suites shared the machine. It passed three times of three by itself and in the run counted here. The Docker path runs on the pull request.
+
+The commits before `Use one invented Kit…` quote the results of the moment they were first made, before the slices were joined. This table is the joined result.
 
 ## The stop conditions
 
@@ -74,6 +91,7 @@ Saving waits for a pause in typing, which is most of its time. With so few tries
 
 ## Not covered
 
+- **A site imported into an installation can’t be published yet.** Only the local example can. G1 needs both.
 - A second destination, two computers, power loss, a full disk or a real network.
 - Screen readers, Firefox, Safari and a real phone. Phone widths were a resized window.
 - An open question on a field. Nothing can raise one yet, so nothing stops a copy for it.

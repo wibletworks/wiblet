@@ -1,17 +1,17 @@
 # G1A · Handover
 
-**Built, not accepted.** Every part of [G1A](roadmap.md#g1a--editing-and-recovery) that a program can check has passed. It still needs people: a new editor, a new developer and someone who uses a screen reader. It must also pass together with G1B. [What has been shown, and what hasn’t](evidence/g1a/README.md) has each criterion, its evidence and the last results.
+**Built, not accepted.** Every part of [G1A](roadmap.md#g1a--editing-and-recovery) that a program can check has passed. It still needs people: a new editor, a new developer and someone who uses a screen reader. It passes together with [G1B](evidence/g1b/README.md), which is built and not accepted either. [What has been shown, and what hasn’t](evidence/g1a/README.md) has each criterion, its evidence and the last results.
 
 ## What to do next
 
 1. **Hold the sessions.** The scripts say who, how to prepare, what to ask, what to write down and when to stop: [new editor](evidence/g1a/session-editor.md), [new developer](evidence/g1a/session-developer.md), [screen-reader user](evidence/g1a/session-screen-reader.md) and the [first-site interviews](evidence/g1a/first-site-interviews.md) left from G0. Put the results in the evidence page. Don’t mark a person’s check from an automated run.
 2. **Try it on a Mac** with Docker Desktop, following [the setup guide](setup.md), and with the network unplugged. Only Linux has been tried.
-3. **Join it with G1B** and run every suite on the joined work. Review and publication are G1B’s own. Never put the latest draft in place of an approved copy.
+3. **Let an imported site be published.** G1B publishes only the local example, to [the test site](../apps/site/README.md). Never put the latest draft in place of an approved copy.
 4. **Ask the owner** who builds the linked Artist collection that [G1 also asks for](roadmap.md), and whether a site’s owner should be able to open what a colleague creates.
 
 ## Take over without losing work
 
-Check `git status` and fetch before anything else. Start from `main`, on a branch of your own. G1A is merged there. The branches `build/g1a-complete` and the older `build/g1a-text`, `-crop`, `-setup`, `-authority` and `-records` are in it already, commit by commit: don’t merge or replay them. The same goes for `ba90782` and `d649b7e` from before.
+Check `git status` and fetch before anything else. Start from `main`, on a branch of your own. G1A and G1B are merged there. The branches `build/g1b-publish`, `build/g1b-connected`, `build/g1a-complete` and the older `build/g1a-text`, `-crop`, `-setup`, `-authority` and `-records` are in it already, commit by commit: don’t merge or replay them. The two G1B branches were moved onto `main` as `build/g1b`, so their commits have other IDs there. The same goes for `ba90782` and `d649b7e` from before.
 
 Read the [repository rules](../AGENTS.md), the [commit and review rules](../CONTRIBUTING.md), the [decisions](decisions/direction.md) and the [gate](roadmap.md). The [specification](specification.md) is the target, not a list of what exists. Give each file one writer at a time, and shared manifests and integration to one person. Use invented data only. Keep generated logins, state, tokens, pictures and private test output out of Git.
 
@@ -24,9 +24,9 @@ Use Linux, Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image p
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm typecheck
-pnpm test                                   # storage
+pnpm test                                   # storage, the delivery folder and the test site
 pnpm --filter @wiblet-internal/admin test   # the admin’s logic
-pnpm test:server                            # HTTP, sign-in, setup, import and MCP
+pnpm test:server                            # HTTP, sign-in, setup, import, MCP and releases
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts   # and the others there
 pnpm test:journey                           # the real Workbench, server and PostgreSQL
 docker compose build && pnpm test:container # the Docker path
@@ -34,4 +34,4 @@ docker compose build && pnpm test:container # the Docker path
 
 Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.
 
-Guides: [setup](setup.md), [server](../apps/server/README.md), [MCP](../apps/server/src/mcp/README.md), [admin](../apps/admin/README.md), [storage](../internal/persistence/README.md) and [the example project](../projects/gallery/README.md).
+Guides: [setup](setup.md), [server](../apps/server/README.md), [MCP](../apps/server/src/mcp/README.md), [admin](../apps/admin/README.md), [storage](../internal/persistence/README.md), [publishing](../internal/publishing/README.md), [the test site](../apps/site/README.md) and [the example project](../projects/gallery/README.md).

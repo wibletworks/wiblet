@@ -27,7 +27,7 @@ pnpm wiblet preview projects/gallery
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
 5. **Build.** `pnpm wiblet build projects/gallery` writes the pages to `projects/gallery/dist/`, which Git ignores. Name another folder after it to write there. Open `index.html` in a browser, or read the digest: the same project gives the same one on any computer. Links between the pages need a web server.
 
-Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, which is [G1B](../../docs/roadmap.md) and not built.
+Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, which [works for the local example](../../internal/publishing/README.md) and not yet for an imported site.
 
 The preview answers on port 4321 of this computer only. If another program has it, `listen EADDRINUSE` appears: set `PREVIEW_PORT`.
 
