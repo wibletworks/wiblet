@@ -42,13 +42,17 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return work(value);
   });
   /** A refusal undoes whatever was written on the way to it. */
-  const answered = <T>(work: Promise<T>) => work.catch((error: unknown) => {
+  const answered = <T>(work: Promise<T>) => work.catch(async (error: unknown) => {
     if (error instanceof Stop) return error.answer;
     if (error instanceof Unfit) return changed(error.message).answer;
-    if (error instanceof NotSwitched) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
+    // While the folder is in use, that can be this very request, sent before. So say nothing about it: the person’s screen asks later.
+    if (error instanceof NotSwitched && !await busy()) return changed('Something else is publishing here, or already has. Nothing was done. Look again.').answer;
     throw error;
   });
   const json = async <T>(value: Value, statement: string, values: string[]) => { const said = await value(statement, values); return said === undefined ? undefined : JSON.parse(said) as T; };
+
+  /** A publish past its last check goes on without the database’s turn. Only its lock on the folder shows that. */
+  const busy = () => p.delivery.busy().catch(error => { if (error instanceof Unreadable) return true; throw error; });
 
   // ---- What is live ----
 
@@ -426,16 +430,16 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     /** After `not-applied` that ID is spent, so a request still on its way can’t land later. */
     async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
       return run(async value => {
-        if (!await involved(value)) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
-        // A publish past its last check goes on without the database’s turn. Only its lock on the folder shows that.
-        const busy = await p.delivery.busy().catch(error => { if (error instanceof Unreadable) return true; throw error; });
+        const held = await busy();
         await reconcile(value, true);
+        // Their own, so they may know it even after losing every right here.
         const live = await value('SELECT candidate FROM releases.activations WHERE site = $1 AND actor = $2 AND operation = $3', [site, actor, operationId]);
         if (live) return { status: 'applied' as const, candidateId: live };
         const seen = await prior(value, operationId);
         if (seen?.outcome === 'applied') return { status: 'applied' as const, candidateId: seen.candidate! };
+        if (!await involved(value)) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
         // If the folder can’t be read, a switch may be in it that isn’t recorded yet.
-        if (!seen && (busy || !await serving(value))) return { status: 'unknown' as const };
+        if (!seen && (held || !await serving(value))) return { status: 'unknown' as const };
         if (!seen) await value("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, $2, $3, '', 'refused')", [site, actor, operationId]);
         return { status: 'not-applied' as const };
       }).catch(error => { if (error?.code === '55P03') return { status: 'unknown' as const }; throw error; }); // Someone still has the turn, perhaps that very request.

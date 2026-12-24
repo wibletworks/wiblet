@@ -104,11 +104,17 @@ test('if the database lets go just after the last check, nobody is told it canâ€
   await reached;
   await w.admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND usename = 'wiblet_drafts' AND state = 'idle in transaction'");
   assert.deepEqual(await kit().operation(i.operationId), { status: 'unknown' });
+  await assert.rejects(kit().activate(i), 'nor is a repeat told that nothing was done');
   assert.equal(await page(), was);
   go();
   assert.equal(await publishing, 'no answer');
   assert.match(await page(), words);
   assert.deepEqual(await kit().operation(i.operationId), { status: 'applied', candidateId: c.id });
+  // Someone who has since lost every right still learns what became of their own request.
+  const rights = (await w.admin.query("DELETE FROM releases.grants WHERE actor = 'kit' RETURNING action")).rows.map(r => r.action);
+  assert.deepEqual(await kit().operation(i.operationId), { status: 'applied', candidateId: c.id });
+  assert.deepEqual(await kit().operation(w.op()), { status: 'unknown' });
+  await w.allow('kit', rights);
   // Even a wrong record of that request can't keep the destination from being read or used.
   const next = await approved(), n = w.intent(next.c);
   await crash(n, 'switched');
