@@ -62,7 +62,8 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 
 - One line a thing: its name, quiet detail, then its state and time at the right. On a phone, two lines.
 - Group by what someone would act on, such as what differs from the site, not by when it was made.
-- **New** goes in the top row and opens a `Dialog`. It isn’t a form under the list.
+- **New** goes in the top row and opens a `Dialog`. It isn’t a form under the list. In an empty list it stands in the middle.
+- [`ListScreen`](connected/entry-list.tsx) is all of this in one piece: the list, reading it, not being able to, and nothing in it. Give it rows and words.
 
 ## Fields
 

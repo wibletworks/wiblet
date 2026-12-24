@@ -92,7 +92,7 @@ async function together(name: string, words: string) {
     };
   };
   const a = await arrive(jo);
-  await a.page.getByLabel('Title of the new exhibition').fill(title); await a.page.getByRole('button', { name: 'Create exhibition' }).click();
+  await a.page.getByRole('button', { name: 'New exhibition' }).click(); await a.page.getByLabel('Title of the new exhibition').fill(title); await a.page.getByRole('button', { name: 'Create exhibition' }).click();
   await a.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(a.page.url()).hash.split('/').at(-1)!, address = `${url}#/exhibitions/${id}`;
   await a.about.fill(words); await a.has(words);

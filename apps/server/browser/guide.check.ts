@@ -104,7 +104,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   // Add an exhibition
   const jo = await person(fixtureLogin(dir)), page = jo.frameLocator('iframe');
   await nav(jo, 'All exhibitions').click(); await look(jo);
-  await jo.getByLabel('Title of the new exhibition').fill('Salt paper'); await button(jo, 'Create exhibition').click(); await opened(jo, 'Salt paper');
+  await jo.getByRole('button', { name: 'New exhibition' }).click(); await jo.getByLabel('Title of the new exhibition').fill('Salt paper'); await look(jo); await button(jo, 'Create exhibition').click(); await opened(jo, 'Salt paper');
   await jo.getByRole('combobox', { name: 'Artist' }).selectOption({ label: 'Alex Lee' });
   await box(jo, 'Opens').fill('14 aug 2027'); await look(jo); await jo.keyboard.press('Enter');
   assert.equal(await box(jo, 'Opens').inputValue(), 'Sat 14 Aug 2027', 'the day can be read back');
@@ -144,7 +144,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
 
   // On a phone
   const phone = await person(fixtureLogin(dir), { width: 390, height: 844 });
-  await look(phone); await phone.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click(); await opened(phone, 'Salt paper');
+  await look(phone); await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click(); await opened(phone, 'Salt paper');
   await phone.frameLocator('iframe').getByText('Alex Lee', { exact: true }).first().click(); await button(phone, 'Done').waitFor(); await look(phone); await button(phone, 'Done').click();
   await button(phone, /^Show fields/).click(); await box(phone, 'Description').waitFor(); await button(phone, 'Done').click();
   await button(phone, 'Menu').click(); await look(phone); await button(phone, 'Sign out').click(); await phone.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
@@ -212,7 +212,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByText('Add a field to exhibitions', { exact: true }).click();
   const adding = jo.getByRole('region', { name: 'Exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
   await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo);
-  await nav(jo, 'All venues').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
+  await nav(jo, 'All venues').click(); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await nav(jo, 'Upper loft').click(); await opened(jo, 'Upper loft'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 

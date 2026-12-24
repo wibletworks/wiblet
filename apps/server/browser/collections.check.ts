@@ -51,7 +51,7 @@ const status = (page: any, words: string | RegExp) => page.getByRole('status').f
 const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
 const visit = async (path: string) => (await fetch(new URL(path, site.origin))).text();
 const added = async (page: any, kind: string, first: string, title: string) => {
-  await nav(page, `All ${kind}s`).click(); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
+  await nav(page, `All ${kind}s`).click(); await press(page, `New ${kind}`); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
   return new URL(page.url()).hash.split('/').at(-1)!;
 };
 const pick = async (page: any, exhibition: string, label: string) => { await nav(page, exhibition).click(); await heading(page, exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
@@ -98,6 +98,10 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await nav(owner, 'Iris Calloway').click();
   const used = owner.getByRole('region', { name: 'Where this artist is used' });
   await used.getByRole('link', { name: 'Slow granite' }).waitFor(); await used.getByRole('link', { name: 'A ladder for rain' }).waitFor(); await shot(owner, 'artist');
+  // More than fit on its line wait behind a button. The titles are invented here, and two are alike.
+  await owner.route('**/uses', async (route: any) => { const said = await (await route.fetch()).json(); await route.fulfill({ json: { ...said, uses: ['Slow granite', 'A ladder for rain', 'Salt paper', 'Twins', 'Twins'].map((title, n) => ({ ...said.uses[0], id: `use-${n}`, title })) } }); });
+  await used.getByRole('button', { name: '2 more' }).click(); assert.equal(await used.getByRole('group').getByRole('button', { name: 'Twins' }).count(), 2);
+  await owner.keyboard.press('Escape'); await owner.unroute('**/uses'); await used.getByRole('button', { name: '2 more' }).waitFor({ state: 'detached' });
   await used.getByRole('link', { name: 'Slow granite' }).click(); await heading(owner, 'Slow granite'); assert.equal(await owner.locator('.wb-uses').count(), 0, 'that was about the artist');
   await added(owner, 'artist', 'Name', 'Oona Blyth'); await owner.getByText('Nothing you can see uses this yet.').waitFor();
   await nav(owner, 'Iris Calloway').click(); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
@@ -133,7 +137,7 @@ test('a second person has the same collections, sees a rename and a new field wh
   assert.equal(await page.getByRole('link', { name: 'Structure' }).count(), 0);
   await page.getByRole('link', { name: 'Iris Galloway', exact: true }).click(); await heading(page, 'Iris Galloway');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone');
-  const [words, button] = await Promise.all([page.locator('.wb-uses p'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
+  const [words, button] = await Promise.all([page.locator('.wb-uses>div'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
   assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');
 
   await nav(owner, 'Structure').click(); await press(owner, 'Rename the field Artist of exhibitions');

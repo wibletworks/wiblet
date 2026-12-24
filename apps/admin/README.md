@@ -286,6 +286,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [Use Wiblet](../../docs/user-guide.md) has the steps, from signing in to signing out. [`browser/guide.check.ts`](../server/README.md#test-it) follows them on the real server. What they rely on:
 
+- **A new entry is made in a window,** from **New exhibition** at the top of the list. Closing the window while it is being made doesn’t stop it, and takes nobody anywhere. The list then shows what became of it. [`connected/entry-list.tsx`](connected/entry-list.tsx) is the same for every collection.
 - **A server with only one draft** opens it straight away, and there is nothing to create.
 - **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
 - **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).

@@ -19,7 +19,7 @@ Later edits never slip into a copy that was already sent for approval.
 You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
 
 1. Sign in and choose **All exhibitions**. On a phone it is under **Menu**.
-2. Under **Title of the new exhibition**, type a title. Choose **Create exhibition**. It opens with its page beside its fields.
+2. Choose **New exhibition**. Type a title, then choose **Create exhibition**. It opens with its page beside its fields.
 3. Choose the **Artist**.
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
 5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
@@ -111,7 +111,7 @@ If that release had another page design, **Use only the page design of t-1** bri
 
 A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
 
-1. Choose **All venues**. Under **Name of the new venue**, type its name, then choose **Create venue**.
+1. Choose **All venues**, then **New venue**. Type its name and choose **Create venue**.
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 

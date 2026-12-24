@@ -58,7 +58,7 @@ test('one picture framed by keyboard in one exhibition leaves the other’s valu
   const page = await visit(1440, 900), picture = { asset: 'tide-lines', alt: 'Two dark lines above a blue sea.' };
   const saved = (p: any) => p.locator('.wb-status').getByText('Saved to draft').first().waitFor();
   const make = async (title: string) => {
-    await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
+    await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
     await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
     await page.locator('[data-field=cover] select').selectOption(picture.asset);
     await page.getByLabel('Description for people who can’t see it').fill(picture.alt);
