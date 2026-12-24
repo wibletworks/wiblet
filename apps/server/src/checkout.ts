@@ -29,6 +29,13 @@ export async function localState(dir: string): Promise<State> {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+/** Where this copy keeps its private files. The browser checks keep their own beside yours, by name. */
+export function localCopy(): string {
+  const name = process.env.WIBLET_LOCAL_COPY;
+  if (name && !/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('WIBLET_LOCAL_COPY must be a plain name');
+  return fileURLToPath(new URL(`../../../.wiblet-local/${name ? `${name === '1' ? 'journey' : name}/` : ''}`, import.meta.url));
+}
+
 export function compose(state: Pick<State, 'project' | 'database'>, ...args: string[]): string {
   return execFileSync('docker', ['compose', '-p', state.project, '-f', fileURLToPath(new URL('../compose.yaml', import.meta.url)), ...args], {
     encoding: 'utf8', timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'],

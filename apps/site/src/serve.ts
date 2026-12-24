@@ -42,7 +42,9 @@ export async function serveSite(folder: string, port: number) {
 const note = (words: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${words}</title><p>${words}</p></html>`;
 
 if (import.meta.main) {
-  const folder = process.argv[2] ?? fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}delivery/test/`, import.meta.url));
+  // The same copy as the server's `localCopy`, which this program must not import.
+  const copy = process.env.WIBLET_LOCAL_COPY;
+  const folder = process.argv[2] ?? fileURLToPath(new URL(`../../../.wiblet-local/${copy ? `${copy === '1' ? 'journey' : copy}/` : ''}delivery/test/`, import.meta.url));
   const { origin } = await serveSite(folder, Number(process.env.SITE_PORT ?? 4321));
   console.log(`Test site: ${origin}/\nIt keeps serving when the Workbench stops. Stop it with Ctrl+C.`);
 }

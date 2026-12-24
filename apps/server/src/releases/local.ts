@@ -10,7 +10,7 @@ import { writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { adminPool, draftsHost, draftsPool, identityPool, setUp, type DatabaseSettings } from '../database.ts';
 import { SITE } from '../fixture.ts';
 import { addPerson } from '../identity.ts';
-import { fixtureLogin, localState, startDatabase } from '../local.ts';
+import { fixtureLogin, localCopy, localState, startDatabase } from '../checkout.ts';
 import { buildDesign } from './design.ts';
 import { releases, type Publishing } from './gateway.ts';
 import { addDestination, allowReleasing, setPolicy, setUpPublishing } from './setup.ts';
@@ -19,8 +19,9 @@ const DESTINATION = 'test';
 const deliveryIn = (dir: string) => join(dir, 'delivery', DESTINATION);
 
 /** What the local server needs to publish, or undefined until someone has run the command below. */
-export async function localPublishing(dir: string): Promise<Publishing | undefined> {
+export async function localPublishing(dir: string, database: DatabaseSettings): Promise<Publishing | undefined> {
   if (!existsSync(join(deliveryIn(dir), 'pointer.json'))) return undefined;
+  await setUpPublishing(database); // As the drafts’ own set-up does, on every start.
   const builds = join(dir, 'designs');
   return { destination: DESTINATION, delivery: writeDelivery(deliveryIn(dir)), builds, schema, design: await buildDesign(fileURLToPath(new URL('./gallery.ts', import.meta.url)), builds) };
 }
@@ -58,7 +59,7 @@ async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: '
 
 /** Two published exhibitions and some unfinished work, for a site nobody has written on. It goes through the ordinary steps. */
 async function example(s: DatabaseSettings, dir: string, mode: 'solo' | 'team', { jo, kit }: { jo: string; kit: string }): Promise<void> {
-  const admin = adminPool(s), drafts = draftsPool(s), publishing = (await localPublishing(dir))!;
+  const admin = adminPool(s), drafts = draftsPool(s), publishing = (await localPublishing(dir, s))!;
   try {
     if ((await admin.query('SELECT FROM drafts.edits')).rowCount || (await publishing.delivery.live())!.generation) throw new Error('This copy already has work in it, so the example was not added.');
     const fields = schema.fields.map(f => f.id);
@@ -83,7 +84,7 @@ async function example(s: DatabaseSettings, dir: string, mode: 'solo' | 'team', 
 async function main() {
   const [mode = 'solo', extra] = process.argv.slice(2);
   if ((mode !== 'solo' && mode !== 'team') || (extra !== undefined && extra !== 'example')) throw new Error('use solo or team, then example if you want the example exhibitions');
-  const dir = fileURLToPath(new URL(`../../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'journey/' : ''}`, import.meta.url));
+  const dir = localCopy();
   const state = await localState(dir);
   startDatabase(state);
   await setUp(state.database, state.secret);

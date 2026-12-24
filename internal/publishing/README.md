@@ -134,15 +134,16 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. **The local server doesn’t route these yet.**
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 
 After `pnpm install` and `pnpm local:fixture` from the [server guide](../../apps/server/README.md), with the Workbench stopped:
 
 ```sh
-node apps/server/src/releases/local.ts team example   # in a copy with no work in it yet
-node apps/site/src/serve.ts                           # then open http://127.0.0.1:4321/exhibitions
+pnpm local:publishing team example   # once, in a copy with no work in it yet
+pnpm local:site                      # leave it running, then open http://127.0.0.1:4321/exhibitions
+pnpm local                           # in another terminal
 ```
 
 | Argument | Sets up |
