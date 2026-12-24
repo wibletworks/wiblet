@@ -14,7 +14,7 @@ pnpm local           # then open http://127.0.0.1:4320/workbench/
 
 The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
 
-`pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
+`pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
 
 Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
 
@@ -430,8 +430,6 @@ Two exhibitions use the same picture with the same description. One is framed wi
 4. **Reset framing** leaves the draft's content as it was before.
 
 It doesn't publish, because this server has no releases yet. Restarting means stopping both properly, not a crash.
-
-The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
 `browser/agents.check.ts` runs with it. An owner lets an agent in from the Workbench, and the real MCP program, started from the settings on that screen, saves with that token. A page that was open all along shows the change without a reload. The owner ends the agent, its next call is refused and nothing is stored, and **Who did what** lists all four steps. Someone who doesn’t own the site is offered none of it. It keeps its own copy in `.wiblet-local/agents/`, so it can run beside the journeys.
 

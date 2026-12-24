@@ -37,7 +37,7 @@ async function main(command: string | undefined) {
   }
   if (command === 'add-colleague') {
     const n = await addColleague(state.database, state.secret, SITE, colleagueLogin(dir));
-    console.log(`A second synthetic person can open and edit ${n === 1 ? 'the one exhibition' : `all ${n} exhibitions`} there ${n === 1 ? 'is' : 'are'} now. Sign-in details: ${join(dir, COLLEAGUE)}`);
+    console.log(`A second synthetic person ${n ? `can open and edit ${n === 1 ? 'the one exhibition there is' : `all ${n} exhibitions there are`} now` : 'is here, with no exhibition to edit yet'}. Sign-in details: ${join(dir, COLLEAGUE)}`);
     return;
   }
   const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: forServing(state.database), site: SITE, draft: DRAFT });
