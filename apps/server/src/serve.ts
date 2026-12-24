@@ -12,6 +12,7 @@ import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
+import { peopleOf, readLink, useLink } from './people.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
 
@@ -110,6 +111,23 @@ export async function serve(settings: ServerSettings) {
         if (said !== 'claimed') throw new Refused(said === 'closed' ? 409 : said === 'code' ? 403 : 422, said);
         return reply({ status: said }, 201);
       }
+      // A link that works once. Its code is only ever in a body, so it is in no address and no log.
+      case 'POST /api/join/read': case 'POST /api/join': {
+        jsonOnly(req);
+        const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given) : await readLink(accounts, given) ?? 'code';
+        if (said === 'code' || said === 'password') throw new Refused(said === 'code' ? 403 : 422, said);
+        return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
+      }
+      case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        const site = await siteNow();
+        if (!site) throw new Refused(404, 'no-site');
+        const people = peopleOf(pool, session, site);
+        if (req.method === 'POST') { jsonOnly(req); return reply(await people.change(await sentOrNothing(req))); }
+        const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
+        return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
+      }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
@@ -148,9 +166,7 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/sign-ins': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        const before = new URL(req.url!, origin).searchParams.get('before');
-        if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
-        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, before) ?? { status: 'denied' });
+        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, beforeIn(req)) ?? { status: 'denied' });
       }
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': return create();
@@ -158,10 +174,7 @@ export async function serve(settings: ServerSettings) {
       case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
-        // Like a save: the client repeats what got no answer, so what can never be done needs a final one.
-        let input: unknown;
-        try { input = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
-        return reply(await here.change(input));
+        return reply(await here.change(await sentOrNothing(req)));
       }
     }
     async function create(collection?: string): Promise<void> {
@@ -300,6 +313,16 @@ export async function serve(settings: ServerSettings) {
 }
 
 const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
+/** For a list that comes in parts: the number of the last one someone has. */
+function beforeIn(req: IncomingMessage): string | null {
+  const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
+  if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+  return before;
+}
+/** Like a save: the client repeats what got no answer, so what can never be done needs a final one. */
+async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
+  try { return parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
+}
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {

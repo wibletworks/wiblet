@@ -156,7 +156,7 @@ A field with `shared = false` and a collection with `seen_by` `owners` are in no
 - **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
 - **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
 - **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as a new picture. Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
-- **It decides nothing about who may ask.** No login but the administrator's can call it.
+- **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
 - **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
 
 `apps/server/test/members.test.ts` checks these, with entries, pictures and saves made at the same moment.

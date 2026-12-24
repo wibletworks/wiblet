@@ -75,8 +75,8 @@ test('ending someone’s sessions closes the Workbench they have open, and the o
   assert.doesNotMatch(await theirs.evaluate('document.documentElement.innerText + JSON.stringify({ ...sessionStorage, ...localStorage })'), /Salt paper/);
   await theirs.context().close();
 
-  await nav(owner, 'Settings').click(); await nav(owner, 'This installation').click(); await owner.getByText('Kit Example had a session ended by the operator').waitFor();
-  assert.deepEqual(await told(owner), ['Kit Example had a session ended by the operator', 'Kit Example signed in', 'Ada Example signed in']);
+  await nav(owner, 'Settings').click(); await nav(owner, 'This installation').click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
+  assert.deepEqual(await told(owner), ['Kit Example had a session ended for them', 'Kit Example signed in', 'Ada Example signed in']);
   await shot(owner, 'sign-ins');
 });
 
@@ -87,7 +87,7 @@ test('older ones come when asked for, and it fits a phone', async () => {
   await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'Settings').click(); await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'This installation').click();
   const more = phone.getByRole('button', { name: 'Show older' }); await more.waitFor();
   assert.equal((await told(phone)).length, 100);
-  await more.click(); await phone.getByText('Kit Example had a session ended by the operator').waitFor();
+  await more.click(); await phone.getByText('Kit Example had a session ended for them').waitFor();
   const all = await told(phone); assert.equal(all.length, 134); assert.equal(await more.count(), 0);
   // Coming back to the window reads the newest and keeps the older ones that are there.
   await on.signIn(kit); await phone.evaluate("void dispatchEvent(new Event('focus'))");
