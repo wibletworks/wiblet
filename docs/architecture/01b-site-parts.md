@@ -103,7 +103,7 @@ The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<fi
 - **Change its address:** the old one stops answering. There are no redirects yet, and the screen says so.
 - The database refuses an address that another page’s draft has, and the answer is about the address, as for any value that isn’t accepted. An address that an exhibition uses is found when the site is drawn, and again before a copy is made.
 
-A copy that takes a page away has to say so. Choosing what goes in now asks, as bringing back an earlier release already did.
+A copy that takes a page away has to say so. Choosing what goes in asks, as bringing back an earlier release does.
 
 **In the schema an entry’s screen gets,** the collection has `part`, and the one for pages has `templates`. An `option` field has the values it can take as `of`. To make a page, `POST /api/collections/<id>/entries` takes `values` beside the title.
 

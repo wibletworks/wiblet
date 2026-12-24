@@ -27,7 +27,7 @@ const world = {
 };
 Object.assign(window, { world, past });
 const reply = async (r: unknown): Promise<FreezeResult> => { world.sent.push(structuredClone(r)); await world.until; if (world.answer === 'lost') throw new Error('lost'); return world.answer; };
-const compare = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], differences: [], records: { tides: served.tides! }, ...(world.design ? { design: { live: 'd1', next: world.design } } : {}) });
+const compare = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], differences: [], records: { tides: served.tides! }, ...(world.design ? { design: { live: 'd1', next: world.design } } : {}), ...(location.search === '?review-alone' ? { alone: true as const } : {}) });
 const gateway = { compare, freeze: reply, restore: reply, operation: async () => { world.asked++; return world.operation; }, candidate: async () => ({ status: 'ok', candidate: structuredClone(world.copy) }),
   releases: async () => { const said = world.releases, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, Math.abs(wait))); if (wait && wait < 0) throw new Error('no answer'); return said; }, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];
 const went = (id: string) => { world.went = id; };
@@ -52,7 +52,7 @@ function Harness() {
     : location.search === '?rows' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: async () => { const said = { ...await compare(), differences: world.rows }, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, wait)); return said; } }} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?renamed' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: renamed }} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?again' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: differs }} initial={[{ recordId: 'tides', fieldId: 'opens' }]} initialDesign="d2" unsettled={{ tides: { closes: 'unsaved' } }} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
-    : location.search === '?review'
+    : location.search.startsWith('?review')
     ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={gateway} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : <ReleaseList destination={destination} gateway={gateway} mayPrepare={location.search !== '?reader'} onFrozen={went} />}</main></div>;
 }

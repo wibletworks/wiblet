@@ -85,6 +85,7 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 - **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
 - To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
+- **Take this page off Test site?** appears when you publish, and names the page. Visitors will get “Page not found” there. Choose **Publish without it** only if that’s right.
 
 ## Pictures
 
