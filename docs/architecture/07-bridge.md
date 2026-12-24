@@ -104,7 +104,7 @@ Decided: PostgreSQL is the only primary database ([direction](../decisions/direc
 | Data | Authority | Copy or cache | If it is lost |
 |---|---|---|---|
 | Content, releases, grants, audit, settings, secret references | Management PostgreSQL | None | Restore from [backup](31-recovery.md) |
-| Receipts and outbox, before acknowledgement | The Bridge’s own store, proposed as a separate PostgreSQL database on separate storage. The engine is not decided | None | Lost unless a [protected-intake policy or backup](31-recovery.md) holds them |
+| Receipts and outbox, before acknowledgement | The Bridge’s own store, proposed as a separate PostgreSQL database on separate storage. The engine is not decided | None | Lost unless a [protected-intake policy or backup](31-recovery.md#when-the-bridge-is-lost) holds them |
 | Receipts, after acknowledgement | Management PostgreSQL | The Bridge keeps a copy for bounded retention. It is evidence, not authority | Pull again by receipt ID |
 | Policy and revocation | Management | The Bridge holds a signed copy with an expiry. Stale means expired, and it is never renewed locally | Fetch or push again. Intake rules in [23](23-security.md) apply meanwhile |
 | Member claims | The membership record | Short-lived signed claims in the runtime | Sign in again. Protected features lapse on expiry |
@@ -146,8 +146,41 @@ Reproduce the last row from the repository root. It prints nothing and exits 1 w
 git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
 ```
 
+## Outages
+
+“Disconnected” means the Bridge cannot get fresh, authenticated policy from management. A stopped management server, a stopped database and a broken link look the same from the Bridge. It does not mean the Bridge has no internet: [23](23-security.md#confirmed-product-decisions--23122026) says offline internet access alone is not a policy outage.
+
+**Disconnected policy.** Decided in 23, with proposed mechanisms. The default is no new writes while disconnected. An owner may designate named low-risk forms as eligible, each with a short, finite, configurable window under authenticated, versioned, expiring policy. The Bridge never renews it locally. A revocation it already holds applies at once. One made while it is cut off takes effect when it arrives or at expiry, whichever is first, and the admin shows the longest possible delay. High-risk writes and external effects always need current authority. At expiry the Bridge rejects new intake clearly and keeps committed receipts and safe retries.
+
+| What fails | Pages | New enquiries | What to know afterwards |
+|---|---|---|---|
+| Management stopped, or the Bridge cannot reach it | Served from the active release | Default form: refused clearly, no receipt. Eligible form: accepted until its window ends, then refused. High-risk writes and external effects: refused | Management pulls, deduplicates by receipt ID and acknowledges on return. A revocation made meanwhile applies at expiry at the latest. Protected member features end when their claims expire |
+| Management’s PostgreSQL stopped | Served | As above. A co-hosted handler stops, so it is not independent | Admin saves fail. Intake follows the row above |
+| The Bridge has no internet but reaches management | Served | Accepted. Sends wait in the outbox | Not a policy outage. A receipt means stored, not delivered |
+| An email or analytics provider is down | Served | Accepted. The outbox holds | Never switch provider automatically. An unknown send is reconciled, not replayed |
+| The Bridge is stopped or unreachable | Served | The native form shows a failure. No success message. Nothing is stored | Committed receipts stay in its store. An attempt in flight is unknown, so flag possible duplicates, not silently merge |
+| The Bridge’s storage is full or unavailable | Served | Refused before confirming. A bounded queue pushes back | Pull and acknowledge continue for what is stored. The admin shows headroom |
+| Object storage is down | The active release loads | Unaffected, except attachments, which are refused rather than half stored | New releases are blocked |
+| One host holds both Bridge and management, and is lost | Lost unless delivery is elsewhere | Lost | Everything since the last independent copy is gone. A management-server copy on that host does not help ([31](31-recovery.md#when-the-bridge-is-lost)) |
+| The Bridge host is lost and management survives | Served | Refused until a Bridge is paired again | The gap is the receipts accepted since the last pull and backup ([31](31-recovery.md#when-the-bridge-is-lost)) |
+
+**High availability is optional and not decided.** A second Bridge for one stage needs a single intake authority, a fencing token and a store with one writer. A standby that confirms from a stale copy can duplicate or lose receipts. It is no dependency of G1 to G3, and one VPS stays one failure domain. To earn it, kill the primary during an accept and show one record, one writer and a truthful receipt.
+
 ## Scope and proof
 
 Start with forms, not a universal edge runtime. Static plus Bridge is a candidate deployment profile, not a mandatory dependency or a replacement for the Node reference renderer. Keep the delivery contract independent of Astro and Cloudflare. The first managed profile must work self-hosted. No plugin runtime in G1.
 
-Proposed G3 check: use the exact same page source on both server and file-only hosts. Verify generated actions, native submission with scripts disabled, local preview isolation, indirect component discovery, a newly enabled form on a content-only edit, missing destination and safe rollback. Stop management, accept an enquiry, restart intake, reconnect management and lose one acknowledgement. Require one durable inbox record for that receipt. Disable intake storage and prove no success message. No real customer data or external sends.
+Proposed G3 check, corrected 25/12/2026. The earlier wording stopped management and accepted an enquiry without saying which authority allowed it. That contradicted the default of no disconnected writes in [23](23-security.md#confirmed-product-decisions--23122026). It now tests the refusal and the permitted case. The [roadmap](../roadmap.md) G3 row is unchanged.
+
+Use the exact same page source on both server and file-only hosts. Verify generated actions, native submission with scripts disabled, local preview isolation, indirect component discovery, a newly enabled form on a content-only edit, missing destination and safe rollback. Then run the outage cases below. No real customer data or external sends.
+
+**Reproduce with synthetic data.** None has been run, because the Bridge is not built. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
+
+| Case | Do | Expect |
+|---|---|---|
+| A · Default refuses | Stop management. Submit `synthetic-default` with `syn-a1` | A clear refusal, no receipt and no success page. Pages still load. After management restarts, the same submission gives one receipt |
+| B · Eligible, inside the window | Stop management. Submit `synthetic-enquiry` with `syn-b1`. Restart the Bridge process. Start management and drop the first acknowledgement. Reconnect twice | One receipt, one management record, one outbox intent and zero real sends. The Bridge keeps its copy |
+| C · Window ends | Keep management stopped past 120 seconds. Submit `syn-b2`. Retry `syn-b1` with the same payload | `syn-b2` is refused clearly. `syn-b1` returns its original receipt |
+| D · Revoked while cut off | With the link cut, revoke eligibility in management. Submit inside and after the window | The admin showed the longest delay beforehand. Nothing is accepted after the revocation arrives or the window ends. Reconnect: what was accepted is kept, listed and reconciled, not discarded |
+| E · Storage fails | Make the Bridge’s store read-only. Submit `synthetic-enquiry` | No success message and no receipt. A visible failure. Pages load |
+| F · Wrong stage | Submit from Test while declaring Production | Rejected, with no read of Production data and no receipt in either store |
