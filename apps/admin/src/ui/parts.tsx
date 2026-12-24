@@ -45,13 +45,20 @@ function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: Ref
 /**
  * A small sign beside a field’s name, with its words in a tip. `caution` is for something missing or odd, which is saved all the
  * same. `stop` is for what wasn’t accepted. `help` is for what a field is for. It always keeps its place, so leave it there with
- * nothing in it when there is nothing to say. Point the control at `id` with `aria-describedby`, so that the words are read out
- * with it. The tip opens for a pointer, the keyboard and a tap.
+ * nothing in it when there is nothing to say. Point the control at `id` with `aria-describedby`: the words are read out with it,
+ * and it gets an outline in the colour of the sign. The tip opens for a pointer, the keyboard and a tap.
  */
 export function Caution({ tone = 'caution', id, about, children }: { tone?: 'caution' | 'stop' | 'help'; id: string; /** The field’s name. */ about: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false), sign = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), says = !!children;
   useAbove(open && says, sign, tip, 'start', () => setOpen(false));
   useEffect(() => { if (!says) setOpen(false); }, [says]);
+  // Whatever points here is what needs correcting. It can be drawn anew at any time, so this looks each time.
+  useLayoutEffect(() => {
+    if (!says || tone === 'help') return;
+    const about = document.querySelectorAll(`[aria-describedby~="${id}"]:not(.wb-sign)`);
+    about.forEach(e => e.setAttribute('data-wrong', tone));
+    return () => about.forEach(e => e.removeAttribute('data-wrong'));
+  });
   return <span className="wb-caution" data-tone={tone} onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse' && document.activeElement !== sign.current) setOpen(false); }}>
     {says && <><button ref={sign} type="button" className="wb-sign" aria-label={tone === 'help' ? `About ${about}` : `${about} ${tone === 'stop' ? 'wasn’t accepted' : 'needs attention'}`} aria-describedby={id}
       onClick={() => setOpen(true)} onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setOpen(true); }} onBlur={() => setOpen(false)}><Icon name={tone === 'help' ? 'details' : 'caution'} /></button>
@@ -139,7 +146,12 @@ export function More({ label, items, text, about }: { label: string; items: More
   const button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), id = useId();
   const all = () => [...box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
   const shut = () => { setOpen(false); button.current?.focus(); };
-  useAbove(open, button, box, 'end', byKey => byKey ? shut() : setOpen(false));
+  useAbove(open, button, box, 'end', byKey => {
+    if (byKey) return shut();
+    setOpen(false);
+    // Someone who only looked at another window comes back to where they were. One who pressed the page being edited stays there.
+    setTimeout(() => { if (!document.hasFocus() && document.activeElement === document.body) button.current?.focus(); });
+  });
   useLayoutEffect(() => { if (open) all()[0]?.focus(); }, [open]);
   const keys = (e: React.KeyboardEvent) => {
     const now = all(), at = now.indexOf(document.activeElement as HTMLButtonElement);

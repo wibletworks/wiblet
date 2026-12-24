@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
-import { Card, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
+import '../connected/connected.css'; // As the installation has them, one after the other.
+import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
 
 /** For parts.check.ts only: every shared piece on one screen, with invented words. */
 const square = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#c9553c" d="M0 0h8v8H0z"/></svg>')}`;
@@ -33,8 +34,8 @@ function Page() {
           <SettingRow title="Room" tone="help" caution="Visitors see it under the dates.">{ids => <input {...ids} />}</SettingRow>
         </Card>
         <div className="wb-sheet" style={{ marginTop: 24 }}>
-          {[{ label: 'Opens', type: 'date' }, { label: 'Words', type: 'long-text' }].map(f => <div key={f.label} className="wb-cell" data-type={f.type}><header><label htmlFor={f.label}>{f.label}</label></header>
-            {f.type === 'date' ? <input id={f.label} defaultValue="12 May 2027" /> : <textarea id={f.label} defaultValue="Four artists, one summer." />}<p className="wb-hint">Under it.</p>
+          {[{ label: 'Opens', type: 'date' }, { label: 'Words', type: 'long-text' }].map(f => <div key={f.label} className="wb-cell" data-type={f.type}><header><label htmlFor={f.label}>{f.label}</label> <Caution id={`${f.label}-wrong`} about={f.label}>{f.type === 'date' && 'This is after it closes.'}</Caution></header>
+            {f.type === 'date' ? <input id={f.label} aria-describedby="Opens-wrong" defaultValue="12 May 2027" /> : <textarea id={f.label} defaultValue="Four artists, one summer." />}<p className="wb-hint">Under it.</p>
             <More label={f.label} about="Ana changed this last. Visitors have 9 May 2027." items={[{ label: 'Undo my change', onSelect: say('undone') }]} /></div>)}
         </div>
         <button type="button" className="wb-button" onClick={() => setTwo(true)}>Two values</button> <button type="button" className="wb-button" onClick={() => setRead(r => !r)}>Read again</button> <button type="button" className="wb-button" onClick={() => setAsks(true)}>Leave</button>

@@ -73,6 +73,23 @@ test('names, states and what needs attention are in words, and reach the control
   await close();
 });
 
+test('what needs correcting has an outline of its own, which takes no room and goes when it is right', async () => {
+  for (const more of [{}, { colorScheme: 'dark' }]) {
+    const { page, close } = await open(more);
+    const tickets = page.getByRole('textbox', { name: 'Tickets' }), opens = page.getByRole('textbox', { name: 'Opens' });
+    const ring = (at: any) => at.evaluate((e: Element) => { const s = getComputedStyle(e), sign = e.closest('.wb-setting,.wb-cell')!.querySelector('.wb-sign'); return { drawn: s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) > 0, asSign: !!sign && s.outlineColor === getComputedStyle(sign).color, color: s.outlineColor }; });
+    const wrong = await ring(tickets), odd = await ring(opens);
+    assert.ok(wrong.drawn && wrong.asSign && odd.drawn && odd.asSign); assert.notEqual(wrong.color, odd.color, 'refused and only odd differ');
+    assert.equal((await ring(page.getByRole('textbox', { name: 'Room' }))).drawn, false, 'help isn’t trouble');
+    const sign = await page.getByRole('button', { name: 'Opens needs attention' }).boundingBox(), name = await page.locator('label[for=Opens]').boundingBox();
+    assert.ok(Math.abs(sign.y + sign.height / 2 - name.y - name.height / 2) < 4 && sign.x - name.x - name.width < 12, 'the sign is right beside the name');
+    await tickets.focus(); assert.equal((await ring(tickets)).asSign, false, 'the field in use looks like any other');
+    assert.deepEqual(await moved(page, async () => { await tickets.fill('https://dune.example'); await tickets.blur(); }), []); assert.equal((await ring(tickets)).drawn, false);
+    await tickets.fill('dune.example'); await tickets.blur(); assert.ok((await ring(tickets)).asSign); await shot(page, `parts-outline${'colorScheme' in more ? '-ink' : ''}`);
+    await close();
+  }
+});
+
 test('a caution’s words open for a pointer, the keyboard and a tap, and close again', async () => {
   const { page, button, on, close } = await open();
   const sign = button('Tickets wasn’t accepted'), tip = page.getByRole('tooltip').filter({ hasText: 'Not saved.' }), shown = () => tip.isVisible();
