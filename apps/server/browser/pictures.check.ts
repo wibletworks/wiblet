@@ -117,8 +117,14 @@ test('two people who correct the same picture both keep their words, and settle 
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.deepEqual([now.credit, now.alt], ['Iris Calloway', 'Red above blue.']);
 
   // They go on typing while their words are on the way, and a colleague's arrive before the answer has been looked at.
-  let meet = true;
-  await owner.route('**/api/pictures', async (route: any) => { if (meet) { meet = false; await credit.fill('Oona Blyth'); const at = await listed('Old port'); assert.equal((await colleague({ base: at.revision, label: 'Old port', credit: at.credit, alt: 'Red above blue, at noon.' })).status, 'saved'); } await route.fallback(); });
+  let meet = true, asking = false; // An earlier save can still be reading its list, so the first one after this name is there counts.
+  await owner.route('**/api/pictures', async (route: any) => {
+    if (meet && !asking) {
+      asking = true; const at = await listed('Old port'); asking = false;
+      if (at && meet) { meet = false; await credit.fill('Oona Blyth'); assert.equal((await colleague({ base: at.revision, label: 'Old port', credit: at.credit, alt: 'Red above blue, at noon.' })).status, 'saved'); }
+    }
+    await route.fallback();
+  });
   await name.fill('Old port'); await name.press('Enter'); await until(async () => (await listed('Old port'))?.credit === 'Oona Blyth'); await owner.unroute('**/api/pictures'); await tells(owner, 'Saved');
   now = await listed('Old port'); assert.deepEqual([meet, now.credit, now.alt], [false, 'Oona Blyth', 'Red above blue, at noon.'], 'theirs is not undone');
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port');

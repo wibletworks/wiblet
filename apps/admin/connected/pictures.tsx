@@ -91,7 +91,7 @@ const FIELDS: { [part in Part]: { label: string; hint: string } } = {
 function Correct({ pictures, typed, picture, read, onState, onKept }: Pick<About, 'pictures' | 'picture' | 'read'> & { typed: Map<string, Typed>; onState(s: State): void; /** What waits to be saved began or ended. */ onKept(): void }) {
   const kept = useRef(typed.get(picture.id)), [now, setNow] = useState<Words>(() => kept.current?.words ?? wordsOf(picture)), [issues, setIssues] = useState<{ [part: string]: string }>({}), [trouble, setTrouble] = useState<'denied' | 'unknown' | ''>(''), [clash, setClash] = useState<Part[]>(kept.current?.clash ?? []);
   /** What `now` was made from, with its revision. */
-  const base = useRef<Typed['base']>(kept.current?.base ?? picture), latest = useRef(now), saving = useRef(false), /** What had no clear answer, so it may be there already. */ sent = useRef<Words | null>(null), here = useRef(true), id = useId();
+  const base = useRef<Typed['base']>(kept.current?.base ?? picture), latest = useRef(now), saving = useRef(false), /** What had no clear answer, so it may be there already. */ sent = useRef<Words[]>([]), here = useRef(true), id = useId();
   const put = (words: Words, apart = clash) => {
     latest.current = words;
     if (!here.current && typed.get(picture.id) !== kept.current) return; // They are back here already, and typed on.
@@ -104,18 +104,18 @@ function Correct({ pictures, typed, picture, read, onState, onKept }: Pick<About
   // What wasn’t saved when they left is saved now, after a look at what a colleague did meanwhile.
   useEffect(() => { here.current = true; if (kept.current) { onState('Not saved'); void again.current(); } return () => { here.current = false; }; }, []);
   // A colleague’s words come in where this person has typed nothing.
-  useEffect(() => { if (picture.revision > base.current.revision && !saving.current && sameWords(latest.current, base.current)) { base.current = picture; put(wordsOf(picture)); } }, [picture]);
+  useEffect(() => { if (picture.revision > base.current.revision && !saving.current && !sent.current.length && sameWords(latest.current, base.current)) { base.current = picture; put(wordsOf(picture)); } }, [picture]);
   const tell = (s: State) => { if (here.current) onState(s); };
   const save = async (): Promise<void> => {
     if (saving.current || clash.length) return;
     saving.current = true; setTrouble(''); setIssues({});
     for (let tries = 0; tries < 4; tries++) {
       const words = trimmed(latest.current);
-      if (sameWords(words, base.current) && !sent.current) { put(words); if (tries) tell('Saved'); break; }
+      if (sameWords(words, base.current) && !sent.current.length) { put(words); if (tries) tell('Saved'); break; }
       tell('Saving');
       const said = await pictures.correct(picture.id, base.current.revision, words), fresh = said.status === 'saved' || said.status === 'stale' ? (await read())?.pictures.find(p => p.id === picture.id) : undefined;
       if (said.status === 'saved') {
-        sent.current = null;
+        sent.current = [];
         const more = !sameWords(trimmed(latest.current), words), now = fresh ?? { ...base.current, ...words }; // They typed on, and a colleague can have been here since.
         const { words: both, clash: apart } = settleWords(words, more ? latest.current : words, now);
         base.current = now; put(both, apart); tell(apart.length ? 'Not saved' : 'Saved');
@@ -125,17 +125,17 @@ function Correct({ pictures, typed, picture, read, onState, onKept }: Pick<About
       tell('Not saved');
       if (said.status === 'stale' && fresh) { // A colleague corrected it meanwhile. Both are kept, unless they are about the same words.
         // What had no answer and is there now was this person’s own, so changing it again isn’t a clash.
-        const mine = sent.current, was = mine ? Object.fromEntries(PARTS.map(p => [p, fresh[p] === mine[p] ? mine[p] : base.current[p]])) as unknown as Words : base.current; sent.current = null;
+        const mine = sent.current, was = mine.length ? Object.fromEntries(PARTS.map(p => [p, mine.some(m => m[p] === fresh[p]) ? fresh[p] : base.current[p]])) as unknown as Words : base.current; sent.current = [];
         const { words: both, clash: apart } = settleWords(was, trimmed(latest.current), fresh);
         base.current = fresh; put(both, apart);
         if (!apart.length) continue;
         if (here.current) setClash(apart);
-      } else { if (said.status === 'unknown') sent.current = words; if (!here.current) break; if (said.status === 'invalid' && Object.keys(said.issues).length) setIssues(said.issues); else setTrouble(said.status === 'denied' ? 'denied' : 'unknown'); }
+      } else { if (said.status === 'unknown') sent.current.push(words); if (!here.current) break; if (said.status === 'invalid' && Object.keys(said.issues).length) setIssues(said.issues); else setTrouble(said.status === 'denied' ? 'denied' : 'unknown'); }
       break;
     }
     saving.current = false;
   };
-  const decide = (part: Part, value: string) => { const left = clash.filter(p => p !== part); put({ ...latest.current, [part]: value }, left); setClash(left); if (!left.length) setTimeout(() => again.current()); };
+  const decide = (part: Part, value: string) => { const left = clash.filter(p => p !== part); put({ ...latest.current, [part]: value }, left); setClash(left); if (sameWords(trimmed(latest.current), base.current)) onState(''); if (!left.length) setTimeout(() => again.current()); };
   const again = useRef(save); again.current = save;
   const field = (part: Part) => { const { label, hint } = FIELDS[part], wrong = issues[part] && `Not saved. ${issues[part]}`, bare = part === 'alt' && !now.alt.trim() && !base.current.alt;
     const props = { id: `${id}-${part}`, value: now[part], autoComplete: 'off', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { put({ ...latest.current, [part]: e.currentTarget.value.replace(/\n/g, ' ') }); onState(''); }, onBlur: () => void save(),
