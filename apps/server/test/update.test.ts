@@ -20,6 +20,7 @@ import { installedPublishing, openPublishing } from '../src/releases/installed.t
 import { planned, updateSite, type Updated } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 import { ARTIST, LINK } from './linked-world.ts';
+import { png } from './picture-kit.ts';
 
 // Quarry Steps on an installation that has been used: two people, artists its owner added, drafts, an agent, a release and a copy
 // that waits. Then newer versions of the project are brought in while the server runs. Nothing is started again unless it says so.
@@ -371,12 +372,14 @@ test('a right that ends while an update waits ends for what is new too', async (
   assert.ok(rows.length && !rows.some(r => r.actor === cy));
 });
 
-test('everyone with a job gets a new field and picture, and nothing reaches someone whose access was taken away', async () => {
+test('everyone with a job gets a new field and picture, pictures people added are left alone, and nothing reaches someone whose access was taken away', async () => {
   const accounts = identityPool(state.database); let di: string, eli: string;
   try { di = await addPerson(accounts, state.secret, { name: 'Di Example', email: 'di@example.test', password: 'synthetic password 5' }); eli = await addPerson(accounts, state.secret, { name: 'Eli Example', email: 'eli@example.test', password: 'synthetic password 6' }); } finally { await accounts.end(); }
   const { rows: [{ boss }] } = await on.admin.query('SELECT owner AS boss FROM installation.installation');
   const give = (who: string, ...jobs: string[]) => on.admin.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who, jobs, boss]);
   await give(di, 'editor'); await give(eli, 'reviewer');
+  const { rows: [{ said: added }] } = await on.admin.query("SELECT drafts.add_picture($1, $2, 'harbour', 'Harbour', $3, 4, 3) AS said", [SITE, boss, `data:image/png;base64,${png(4, 3).toString('base64')}`]);
+  assert.match(added, /^new /);
   /** What someone has beside what their job opens, and what they lack of it. The new field and the new ones of every kind included. */
   const differs = async (who: string) => (await on.admin.query(`WITH due AS (SELECT name, action, field FROM drafts.due($1, drafts.jobs_of($1, $2))), has AS (SELECT name, action, field FROM drafts.draft_grants WHERE site = $1 AND actor = $2 AND expires_at IS NULL)
     (TABLE due EXCEPT TABLE has) UNION ALL (TABLE has EXCEPT TABLE due)
@@ -384,7 +387,7 @@ test('everyone with a job gets a new field and picture, and nothing reaches some
   assert.deepEqual([await differs(di), await differs(eli)], [[], []]);
   const floor = (id: string, picture: string) => version({ manifest: m => { m.schema.fields.push({ id, label: id, type: 'text' }); m.pictures.push({ id: picture, label: picture, file: 'pictures/cut-stone.svg' }); }, fixtures: f => each(f, body => { body[id] = 'x'; }) });
   const said = await bring(floor('floor', 'lamp'));
-  assert.match(said, /New picture: lamp\. Whoever could use every one there was can use it\./);
+  assert.match(said, /New picture: lamp\. Whoever could use every one there was can use it\./); assert.doesNotMatch(said, /Harbour/);
   assert.deepEqual([await differs(di), await differs(eli), await differs(boss)], [[], [], []]);
   assert.deepEqual((await on.admin.query("SELECT g.actor, array_agg(DISTINCT g.action ORDER BY g.action) AS may FROM drafts.draft_grants g WHERE g.field = 'floor' AND g.actor = ANY ($1) GROUP BY 1", [[di, eli]])).rows.map(r => [r.actor === di, r.may]).sort(), [[false, ['read']], [true, ['read', 'save']]]);
   assert.ok((await on.admin.query('SELECT drafts.read_schema($1, $2)::text AS seen', [SITE, eli])).rows[0].seen.includes('"floor"'));
@@ -393,7 +396,7 @@ test('everyone with a job gets a new field and picture, and nothing reaches some
 
   await give(di);
   const lamp = await bring(floor('stair', 'rope'));
-  assert.match(lamp, /Gone from the form: floor\./); assert.match(lamp, /Not in the project any more, and kept here because drafts and releases may use (?:it|them): [^\n]*lamp/);
+  assert.match(lamp, /Gone from the form: floor\./); assert.match(lamp, /Not in the project any more, and kept here because drafts and releases may use (?:it|them): [^\n]*lamp/); assert.doesNotMatch(lamp, /Harbour/);
   assert.equal((await on.admin.query('SELECT (SELECT count(*) FROM drafts.draft_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.link_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.draft_creators WHERE actor = $1) AS n', [di])).rows[0].n, '0');
   assert.deepEqual(await differs(eli), []);
   // An owner’s access is being changed while an update starts. Neither ends the other.

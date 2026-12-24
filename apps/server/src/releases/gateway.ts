@@ -152,7 +152,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const kind = s.links[fieldId], id = kind ? linked(kind, v) : null;
       if (!id || names[fieldId]?.[id] !== undefined) continue;
       const entry = s.kinds[kind!], had = from.map(c => entry ? bodyIn(c, id)?.[entry.schema.titleField] : c.links[fieldId]?.[id]?.label).find((n): n is string => typeof n === 'string');
-      const name = had ?? await (entry ? value('SELECT entry_name($1, $2)', [site, id]) : value('SELECT label FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3', [site, kind!, id]));
+      const name = had ?? await (entry ? value('SELECT entry_name($1, $2)', [site, id]) : value('SELECT target_label(site, kind, id) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3', [site, kind!, id]));
       if (name !== undefined) (names[fieldId] ??= {})[id] = name;
     }
     return names;
@@ -355,7 +355,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (!id || links[fieldId]?.[id]) continue;
       let pinned: Pinned | undefined = before[fieldId]?.[id];
       if (!pinned) {
-        const t = await json<{ label: string; src: string | null }>(value, "SELECT json_build_object('label', label, 'src', src) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3", [site, kind, id]);
+        const t = await json<{ label: string; src: string | null }>(value, "SELECT json_build_object('label', target_label(site, kind, id), 'src', src) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3", [site, kind, id]);
         if (!t) throw changed(`${s.label(fieldId)} names something that isn’t there.`);
         pinned = { label: t.label };
         if (t.src) { const { type, bytes } = picture(t.src), file = sha256(bytes); fresh.set(file, bytes); pinned = { ...pinned, file, type }; }

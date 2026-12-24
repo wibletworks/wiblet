@@ -416,6 +416,54 @@ CREATE TABLE IF NOT EXISTS %1$I.link_grants (
 CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE OR DELETE ON %1$I.link_grants
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.limit_grant_wait();
 
+-- What is known of a picture that someone added here. One that came with the site's project has no row. The picture never
+-- changes, so this doesn't either. The operation makes a repeated request the same picture.
+CREATE TABLE IF NOT EXISTS %1$I.pictures (
+  site text NOT NULL,
+  kind text NOT NULL DEFAULT 'asset' CHECK (kind = 'asset'),
+  id text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  operation text NOT NULL CHECK (operation <> ''),
+  width int NOT NULL CHECK (width > 0),
+  height int NOT NULL CHECK (height > 0),
+  bytes int NOT NULL CHECK (bytes > 0),
+  sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  PRIMARY KEY (site, id),
+  UNIQUE (site, actor, operation),
+  FOREIGN KEY (site, kind, id) REFERENCES %1$I.link_targets(site, kind, id)
+);
+-- The words about any picture, each time someone corrected them. The highest revision counts. Without one, a picture has
+-- the name in link_targets and no other words.
+CREATE TABLE IF NOT EXISTS %1$I.picture_words (
+  site text NOT NULL,
+  kind text NOT NULL DEFAULT 'asset' CHECK (kind = 'asset'),
+  id text NOT NULL,
+  revision bigint NOT NULL CHECK (revision > 0),
+  label text NOT NULL CHECK (label <> ''),
+  credit text NOT NULL,
+  alt text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (site, id, revision),
+  FOREIGN KEY (site, kind, id) REFERENCES %1$I.link_targets(site, kind, id)
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_pictures() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'what is known of a picture is only added to';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.pictures
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
+CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.picture_words
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
+-- What a target is called now. A release keeps the name it went out with, so this is only for drafts and new copies.
+CREATE OR REPLACE FUNCTION %1$I.target_label(place text, what text, target text)
+RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce((SELECT w.label FROM %1$I.picture_words w WHERE w.site = place AND w.kind = what AND w.id = target ORDER BY w.revision DESC LIMIT 1), t.label)
+  FROM %1$I.link_targets t WHERE t.site = place AND t.kind = what AND t.id = target;
+$fn$;
+
 -- The ID a stored value links to, or null when it links to nothing.
 CREATE OR REPLACE FUNCTION %1$I.linked(what text, value jsonb)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -550,7 +598,7 @@ RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, 
   WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
       SELECT jsonb_agg(jsonb_build_object('value', t.id, 'label', t.label) ORDER BY t.label, t.id)
-      FROM (SELECT i.id, i.label FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
+      FROM (SELECT i.id, %1$I.target_label(place, i.kind, i.id) AS label FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
         UNION ALL SELECT e.name, %1$I.entry_name(place, e.name) FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
       WHERE %1$I.may_link(place, l.kind, t.id, who)), '[]'))
     FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')

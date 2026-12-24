@@ -155,7 +155,7 @@ A field with `shared = false` and a collection with `seen_by` `owners` are in no
 - **`members` has a row for each person given a job here.** The row stays without jobs when access ends. An owner has none in it, because `site_owners` says who owns the site, and nothing else does.
 - **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
 - **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
-- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as a new picture. Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
+- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as [a new picture](#adding-pictures-and-correcting-their-words). Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
 - **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
 - **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
 
@@ -185,6 +185,7 @@ The second value says what each choice and picture field links to, as in `{"cove
 
 - **What an owner added stays,** after the project’s own fields, in the order it had.
 - **Someone with [a job](#giving-people-a-job) gets a new field and a new picture as their job says,** because `open_field` goes by who has the entry’s name and the job gave them that. Whoever lost their access has no name left, so nothing reaches them.
+- **A [picture that someone added](#adding-pictures-and-correcting-their-words) isn’t the project’s.** The command doesn’t compare it, name it or take it away.
 - **No new field gets the ID of one that any version was `ready` for,** because a release made with that version can come back.
 - **`read_schema` leaves a retired field out,** and a collection of which someone could only read such fields.
 - **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.
@@ -326,7 +327,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
 - **A `kind` can be a collection.** Then the targets are its entries, and the right to use one is a `read` grant on its name, with no row in `link_grants`. Its label is its name now, or **No name yet**. The same person may be unable to change it. `may_link` answers for both sorts, and every other function asks it.
-- **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
+- **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID. [What is said about a picture](#adding-pictures-and-correcting-their-words) can be corrected.
 - **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere. A list gives only their names, because hundreds of pictures in one answer are more than a browser, or PostgreSQL’s `jsonb`, can take. The gateway’s `picture` gives the bytes of one, to someone who may use it.
 
 `link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
@@ -335,9 +336,36 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
+Not built: image revisions, a separate crop for small screens, and changing or archiving a target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
 Not built: custom roles, a job for only some collections or for a limited time, explicit restrictions, and a way for someone other than an owner to lend access. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+
+### Adding pictures and correcting their words
+
+[`pictures.sql`](pictures.sql) runs after `structure.sql` and the identity tables. A picture is a row in `link_targets` of kind `asset`, whoever brought it, so every rule above holds for it.
+
+```sql
+SELECT add_picture('north', 'jo', 'op-1', 'Harbour', 'data:image/webp;base64,...', 1600, 1200);  -- 'new 0b1f6a52-…'
+SELECT correct_picture('north', 'jo', '0b1f6a52-…', 0, '{"label": "Port", "credit": "Iris Calloway", "alt": "Two boats at low tide."}');
+```
+
+| Call | Gives |
+| --- | --- |
+| `add_picture(site, person, operation, name, src, width, height)` | `new` or `again` and the ID. `mismatch` if this person used that operation ID for another name or other bytes. `invalid` or `denied` |
+| `list_pictures(site, person)` | `{mayAdd, pictures}`, without the bytes. Each has its words, its `uses`, and for an added one its size, when, and `by` whom |
+| `correct_picture(site, person, id, base, {label, credit, alt})` | `{status, revision}`. `stale` if `base` isn't the newest revision of the words. `denied` is one answer for no right, hidden and absent. `issues` names a part that is wrong |
+
+- **A picture never changes.** Another picture has another ID, and replacing one is an edit in each draft that uses it.
+- **Owners and people who may make entries** can add pictures and correct words. `may_add_pictures` decides that. An agent can't, whatever rows name it. Adding and correcting hold the row that lets someone, so taking that right away waits its turn.
+- **[`share_target`](#giving-people-a-job) decides who gets a new picture:** everyone with a job, and whoever used the site's pictures before there were jobs. Pictures that come with a project or [from a file](#entries-that-came-from-a-file) go through `addTargets` in `apps/server/src/update.ts`. They reach everyone with a job as well, and anyone else only if they could use every one before.
+- **Taking a job away takes the pictures too.** `give_jobs` holds the site's turn, so a picture being added at that moment is theirs for as long as they have the job, or never. `end_access` by itself doesn't cover pictures: for someone without a job, delete their rows from `link_grants` as well, after taking `pg_advisory_xact_lock(structure_turn(site))` in the same transaction.
+- **`pictures` holds what is known of one that was added here:** who, when, the operation ID, width, height, bytes and SHA-256. The database works out the last two itself. A picture that came with the project or from a file has no row.
+- **`picture_words` holds the name, the credit and a suggested description,** a new row for each correction, with who and when. The newest counts. `link_targets` keeps the first name.
+- **Ask `target_label` for a name,** never `link_targets` alone. `link_choices` does, and so does a new copy for a release. A copy or release that has the picture already keeps [the name it was made with](../publishing/README.md).
+- **Both tables are only added to,** and the server's login writes neither.
+- **The caller checks the bytes.** The database accepts base64 PNG, JPEG and WebP of at most 1,000,000 bytes, and believes the width and height it is given, up to 50 million pixels together.
+
+`apps/server/test/picture-storage.test.ts` checks this, with setup on a database that lacks all of it. `apps/server/test/release-pictures.test.ts` checks what a copy and a release keep.
 
 ## Storage contract
 

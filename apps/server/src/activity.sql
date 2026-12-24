@@ -98,7 +98,7 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
         SELECT g.name, jsonb_agg(g.field ORDER BY g.field) AS fields FROM drafts.draft_grants g
         WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'save' AND g.field = ANY (drafts.granted_fields(place, g.name, who, 'read')) GROUP BY g.name) l), '[]'),
       'choices', coalesce((SELECT jsonb_agg(t.label ORDER BY t.label, t.id) FROM (
-        SELECT i.kind, i.id, i.label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
+        SELECT i.kind, i.id, drafts.target_label(place, i.kind, i.id) AS label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
         UNION ALL SELECT e.collection, e.name, drafts.entry_name(place, e.name) FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
           WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'read' AND NOT EXISTS (SELECT FROM drafts.draft_grants s WHERE s.site = g.site AND s.name = g.name AND s.actor = g.actor AND s.action = 'save')) t
         WHERE drafts.may_link(place, t.kind, t.id, who)), '[]')) ORDER BY a.nth), '[]'))
