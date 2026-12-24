@@ -562,8 +562,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
         const record = bodyIn(await contentOf(value, (await manifestOf(value, live.bundle)).content), recordId), may = visible(value, s), body: Body = {};
-        // A field added since that release is empty in it. Without it here, the draft would seem to differ.
-        if (record) for (const f of new Set([...s.counted(recordId), ...(s.linked(recordId) ? [] : s.retired)].map(x => x.id).concat(Object.keys(record)))) if (await may(recordId, f, record[f] ?? null)) body[f] = record[f] ?? null;
+        // A field added since that release is empty in it. Without it here, the draft would seem to differ. One the project no longer has is left out: nobody can see or send it.
+        if (record) for (const f of new Set([...s.counted(recordId).map(x => x.id), ...Object.keys(record)])) if (!s.retired.some(x => x.id === f) && await may(recordId, f, record[f] ?? null)) body[f] = record[f] ?? null;
         if (!Object.keys(body).length) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
         return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body }];
