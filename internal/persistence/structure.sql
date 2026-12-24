@@ -15,7 +15,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 $fn$;
 
 -- An ID from a label, free on this site for collections, fields and kinds of link alike, and not one that the page
--- design is waiting for. If it is taken, a few random letters follow. A number would tell how many others there are.
+-- design is waiting for, or an earlier one was: a release made with that can come back. If it is taken, a few random letters follow. A number would tell how many others there are.
 CREATE OR REPLACE FUNCTION drafts.fresh_id(place text, label text, otherwise text, also text[] DEFAULT '{}')
 RETURNS text LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
@@ -28,7 +28,7 @@ BEGIN
     OR EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = picked)
     OR EXISTS (SELECT FROM drafts.link_targets t WHERE t.site = place AND t.kind = picked)
     OR EXISTS (SELECT FROM drafts.link_fields l WHERE l.site = place AND (l.kind = picked OR l.field = picked))
-    OR EXISTS (SELECT FROM jsonb_array_elements(drafts.ready_fields(place)) f WHERE f ->> 'id' = picked) LOOP
+    OR EXISTS (SELECT FROM drafts.schema_revisions r CROSS JOIN LATERAL jsonb_array_elements(r.definition -> 'ready') f WHERE r.site = place AND f ->> 'id' = picked) LOOP
     picked := base || '-' || left(translate(gen_random_uuid()::text, '-', ''), 5);
   END LOOP;
   RETURN picked;
@@ -357,7 +357,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
     SELECT c.*, n.revision, n.definition, CASE WHEN c.owner = 'project' THEN me.creates ELSE me.owns OR me.creates AND c.kept_by = 'creators' END AS adds
     FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place
   ), fields AS (
-    SELECT f.* FROM me, drafts.collection_fields f JOIN kinds k ON k.id = f.collection WHERE f.site = place AND (me.owns
+    SELECT f.* FROM me, drafts.collection_fields f JOIN kinds k ON k.id = f.collection WHERE f.site = place
+      AND NOT EXISTS (SELECT FROM jsonb_array_elements(k.definition -> 'retired') r WHERE r ->> 'id' = f.id) AND (me.owns
       OR k.adds AND f.shared AND k.owner = 'site'
       OR k.adds AND k.owner = 'project' AND f.id IN (SELECT unnest(c.granted) FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who)
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))

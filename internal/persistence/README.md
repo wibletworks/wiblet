@@ -162,6 +162,8 @@ The second value says what each choice and picture field links to, as in `{"cove
 | Gives an ID another type or target, names entries by another field, or uses an ID that an owner’s field has | It stops with an error and changes nothing. The command finds these first and says why |
 
 - **What an owner added stays,** after the project’s own fields, in the order it had.
+- **No new field gets the ID of one that any version was `ready` for,** because a release made with that version can come back.
+- **`read_schema` leaves a retired field out,** and a collection of which someone could only read such fields.
 - **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.
 - **An agent can’t read or write one,** because nobody would see what it wrote. It can again once the field is back.
 - **It waits for saves, and they wait for it.** `hold_entries` takes the locks for this and for `change_structure`, in one order. `open_field` says who gets a new field, for both.

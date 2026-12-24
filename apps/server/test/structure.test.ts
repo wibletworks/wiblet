@@ -99,6 +99,9 @@ test('a newer version of the project adds and retires fields, and leaves every e
   // Whoever had the title gets the new field, with the same end. Nobody else does.
   assert.deepEqual(await rows("SELECT actor, action, expires_at IS NOT NULL FROM draft_grants WHERE site = 'newer' AND field = 'room' ORDER BY 1, 2"), [['jo', 'read', false], ['jo', 'save', false], ['kit', 'read', true], ['kit', 'save', true]]);
   assert.deepEqual(await rows("SELECT actor, 'room' = ANY (granted) FROM draft_creators WHERE site = 'newer' ORDER BY 1"), [['jo', true], ['kit', true]]);
+  // Sam could read only the field that went. A collection with nothing in it would be no use.
+  assert.deepEqual((await one("SELECT read_schema('newer', 'sam')") as any).collections, []);
+  assert.ok(!(await one("SELECT read_schema('newer', 'jo')") as any).collections[0].fields.some((f: any) => f.id === 'opens'));
   // The next change by an owner starts from it, and what is retired stays so.
   assert.equal((await change('newer', 'jo', 'name', { make: 'label', collection: 'exhibition', base: 3, field: 'credit', label: 'Thanks' })).revision, 4);
   assert.deepEqual((await newest()).retired.map((f: any) => f.id), ['opens']);
@@ -112,6 +115,11 @@ test('a newer version of the project adds and retires fields, and leaves every e
   ] as [object, object, RegExp][]) await assert.rejects(update(wrong, links), says);
   assert.equal(await one("SELECT max(revision) FROM schema_revisions WHERE site = 'newer'"), '5');
   await assert.rejects(pool.query("SELECT update_project('newer', '{}', '{}')"), { code: '42501' });
+
+  // What an earlier version was ready for keeps its ID, because a release made with that version can come back.
+  await update({ ...PROJECT, ready: [{ id: 'patron', label: 'Patron', type: 'text', sample: 'Someone' }] }); await update(PROJECT);
+  const added = await change('newer', 'jo', 'patron', { make: 'field', collection: 'exhibition', base: 7, label: 'Patron', type: 'date', shared: false });
+  assert.match(added.field ?? '', /^patron-[0-9a-f]{5}$/, JSON.stringify(added));
 });
 
 test('an agent can’t write in a field the project no longer has, and can again when it is back', async () => {
