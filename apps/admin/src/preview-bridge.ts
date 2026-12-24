@@ -1,6 +1,10 @@
 /** Messages between the admin and the page it previews. The frame reports what was chosen; it never authorises a write. */
 export type ToFrame =
-  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** The fields each occurrence may lead to, by field ID, with their labels. */ names: { [occurrence: string]: { [fieldId: string]: string } };
+  | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string;
+      /** The bytes of pictures that this frame hasn’t had yet, each with what stands for it in the HTML. */
+      pictures: [standIn: string, src: string][];
+      /** The fields each occurrence may lead to, by field ID, with their labels. */
+      names: { [occurrence: string]: { [fieldId: string]: string } };
       /** Areas of another entry. They can be chosen, which only offers to open that one, and never typed in. */
       others: string[];
       /** What each text that may be typed here was when this was drawn. */
@@ -91,6 +95,13 @@ function bridge(session: string, standIn: string, standInLines: string) {
   let begins = 0;
   /** Where the keyboard should be once it is here. */
   let wanted: { at: number; go(): void } | null = null;
+  /** Where this frame keeps each picture, by what stands for it in a page. */
+  const kept = new Map<string, string>();
+  const keep = ([name, src]: [string, string]) => {
+    const [, type, coded, data = ''] = /^data:([\w/+.-]+)[^,]*?(;base64)?,(.*)$/s.exec(src) ?? [];
+    // One that can’t be read is a broken picture, and the page is there all the same.
+    try { const bytes = coded ? atob(data) : unescape(data.replace(/[^\0-\x7f]+/g, encodeURIComponent)); kept.set(name, URL.createObjectURL(new Blob([Uint8Array.from(bytes, c => c.charCodeAt(0))], { type: type! }))); } catch {}
+  };
   const send = (m: object) => parent.postMessage({ session, generation, ...m }, '*');
   const areas = (d: Document) => [...d.querySelectorAll<HTMLElement>('[data-wb-occurrence]')], all = () => areas(document);
   const tag = document.createElement('div');
@@ -248,7 +259,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   }
 
   const listed = (html: string) => {
-    const next = new DOMParser().parseFromString(html, 'text/html');
+    const next = new DOMParser().parseFromString(html.replace(/data:image\/x-wiblet,\d+-end/g, name => kept.get(name) ?? name), 'text/html');
     next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
     // Only what the admin listed can be chosen. Anything else is part of the page: another record, or a mark the template got wrong.
     next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(names, n.getAttribute('data-wb-occurrence')!)) n.removeAttribute('data-wb-occurrence'); });
@@ -454,7 +465,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
       if (m.page !== page) { finish(false); pressed = null; }
       placed = ''; // What was said of the last drawing may not have been heard.
       latest = m; generation = m.generation; names = m.names; others = m.others; texts = m.texts;
-      long = m.long;
+      long = m.long; m.pictures.forEach(keep);
       if (m.trial !== undefined) ways = new Map(!m.trial ? [] : areas(listed(m.trial)).flatMap(a => [null, ...own(a).map(p => p.dataset.wbPart!)].flatMap((part): [string, Way][] => {
         const s = spot(a, part), way = s && (long.includes(s.field) ? wayOf(s.e, standInLines) : !s.e.childElementCount && s.e.textContent!.trim() === standIn ? PLAIN : null);
         return s && way ? [[key(a, s), way]] : [];

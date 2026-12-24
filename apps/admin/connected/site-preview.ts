@@ -45,16 +45,18 @@ export function ownerOf(all: Everything, { id, fieldIds, entry }: Occurrence): s
   return only && Object.hasOwn(all.entries, only) ? only : undefined;
 }
 
-/** What a field names, out of what was read with the site and, for the entry that is open, its own lists. `wanted` gets the pictures there are no bytes for yet. */
-function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures, lists: ChoiceState, wanted: Set<string>): Look {
+/** What a field names, out of what was read with the site and, for the entry that is open, its own lists. `wanted` gets the pictures there are no bytes for yet, and `used` the bytes of the others. */
+function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures, lists: ChoiceState, wanted: Set<string>, used: { [standIn: string]: string }): Look {
   return (fieldId, value) => {
     const { f } = fieldOf(all, fieldId) ?? {}, called = lower(f?.label ?? 'one'), picked = lists[fieldId]?.choices.find(o => o.value === value);
     const missing = `This ${called} isn’t available to you`;
     if (f?.type === 'image') {
-      if (picked?.src) return { label: picked.label, src: picked.src };
-      const found = pictures.peek(value);
+      const found = picked?.src ? { label: picked.label, src: picked.src } : pictures.peek(value);
       if (found === 'reading') { wanted.add(value); return `Reading the ${called}…`; }
-      return found === 'failed' ? `Can’t show this ${called} now` : found ?? missing;
+      if (found === null || found === 'failed') return found ? `Can’t show this ${called} now` : missing;
+      const src = pictures.standIn(value);
+      used[src] = found.src;
+      return { label: found.label, src };
     }
     const label = names[fieldId]?.[value] ?? picked?.label ?? (Object.hasOwn(all.entries, value) ? titleOf(all, value) : undefined);
     return label === undefined ? missing : { label };
@@ -112,10 +114,10 @@ export function sitePreview({ template, collections, content, pictures, entry, l
       if (source.kind !== 'draft') throw new Error('A fixed copy has its own screen');
       const all = with_(source.body), where = at(all, path);
       if (kept && path === home && !all.pages.some(p => p.path === where)) return blank('Choose a template to see this page.');
-      const wanted = new Set<string>(), look = lookIn(all, content.names, pictures, lists, wanted);
+      const wanted = new Set<string>(), used = {}, look = lookIn(all, content.names, pictures, lists, wanted, used);
       let page = draw(all, where, look);
       if (wanted.size) { await pictures.want(wanted); page = draw(all, where, look); }
-      return { html: page.html, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
+      return { html: page.html, pictures: used, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
         const id = ownerOf(all, o);
         if (id === entry.id) return [{ id: o.id, fieldIds: o.fieldIds }];
         if (id === undefined) return [];
@@ -135,11 +137,11 @@ export function sitePreview({ template, collections, content, pictures, entry, l
 
 /** One page as it stands, for a screen that only shows it. */
 export async function look({ template, collections, content, pictures }: Pick<SitePreviewOptions, 'template' | 'collections' | 'content' | 'pictures'>, path: string): Promise<RenderedPage> {
-  const all = everything(template, collections, content), wanted = new Set<string>(), see = lookIn(all, content.names, pictures, {}, wanted);
-  const page = draw(all, path, see);
-  if (!wanted.size) return { html: page.html, occurrences: [] };
+  const all = everything(template, collections, content), wanted = new Set<string>(), used = {}, see = lookIn(all, content.names, pictures, {}, wanted, used), draws = () => ({ html: draw(all, path, see).html, pictures: used, occurrences: [] });
+  const page = draws();
+  if (!wanted.size) return page;
   await pictures.want(wanted);
-  return { html: draw(all, path, see).html, occurrences: [] };
+  return draws();
 }
 
 /** A page in the list of pages. */

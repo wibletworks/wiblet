@@ -82,7 +82,8 @@ test('where a value shows is found by changing it, for what leaves no mark', asy
 });
 
 test('a page waits a moment for its pictures, and says so when one takes longer', async () => {
-  assert.match((await drawn(preview('tides'), 'tides', '/works/tides')).html, /Tides by Iris Calloway \[A dune data:image\/png;base64,AA\]/);
+  const shown = await drawn(preview('tides'), 'tides', '/works/tides');
+  assert.match(shown.html, /Tides by Iris Calloway \[A dune data:image\/x-wiblet,0-end\]/); assert.deepEqual(shown.pictures, { 'data:image/x-wiblet,0-end': dune.src }, 'its bytes are beside the page, so that they needn’t go along each time');
   const asked: string[] = [];
   await drawn(preview('tides', async id => { asked.push(id); return dune; }), 'tides', '/works');
   assert.deepEqual(asked, [], 'no picture is asked for that the page doesn’t need');

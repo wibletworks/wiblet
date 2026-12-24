@@ -40,12 +40,15 @@ export class Pictures extends Told {
   readonly #found = new Map<string, Picture | null>();
   readonly #failed = new Set<string>();
   readonly #out = new Map<string, Promise<void>>();
+  readonly #names = new Map<string, string>();
   #late = 0;
   constructor(get: (id: string) => Promise<Picture | null>) { super(); this.#get = get; }
   /** Goes up each time some came too late, so that whoever drew without them can draw again. */
   count = () => this.#late;
   /** Null when this person may not see it. */
   peek(id: string): Picture | null | 'reading' | 'failed' { return this.#found.get(id) ?? (this.#found.has(id) ? null : this.#failed.has(id) ? 'failed' : 'reading'); }
+  /** What stands for a picture in a page, in place of its bytes: short, the same each time, and an address like the ones a template gets anywhere else. */
+  standIn(id: string): string { const name = this.#names.get(id) ?? `data:image/x-wiblet,${this.#names.size}-end`; this.#names.set(id, name); return name; }
   /** Asks again about those that were refused or had no answer, the next time a page wants them. */
   again(): void { this.#failed.clear(); for (const [id, p] of this.#found) if (!p) this.#found.delete(id); }
   /** Done when all of these have an answer, or after `patience`. Then it tells, once the rest have come. */

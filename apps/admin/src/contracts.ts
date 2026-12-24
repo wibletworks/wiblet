@@ -136,6 +136,8 @@ export interface RenderedPage {
    * A mark that isn’t in `occurrences`, or a part whose field isn’t in its area’s `fieldIds`, is removed before drawing and can’t be chosen. */
   html: string;
   occurrences: Occurrence[];
+  /** The bytes of its pictures, by what stands for each in the HTML. The frame gets each once, so that drawing a page with hundreds again is quick. A stand-in is made by `Pictures`. */
+  pictures?: { [standIn: string]: string };
 }
 export interface PageLink { path: string; label: string }
 /** A key missing from a draft’s `body` is withheld or has no value yet. Don’t render it as empty, and don’t fill it from anywhere else. */
