@@ -112,6 +112,21 @@ What reading a page back found is in that page’s own row, which is there from 
 
 In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered. If no copy was made, the window is back with the note in it. After a reload only the question is left, because the note is never stored.
 
+### On a stage
+
+A copy for a stage has three more cards. `stage` on `ReleaseScreen` turns them on, and the Workbench gives it where the server says whether the place is private. A test site from before stages has none of them, and its copy screen is as it was.
+
+| Card | Has |
+| --- | --- |
+| **The whole copy** | **Open this copy**, in a window of its own, and **End it** |
+| **What is wrong with its pages** | [`findings`](../../internal/publishing/README.md#what-is-wrong-with-its-pages) in the server’s words, what stops the copy first, then new, there already and put right. The first ten, and the rest when asked |
+| **Reports** | Each check the stage waits for, whether it passed, and what it found. Only there if the stage asks for one |
+
+- **The window is opened in the press itself,** empty, because a browser opens none for an answer that comes later. It gets no way back to the Workbench. The address works once, so each press asks for a new one. If there is none, the window closes and the card says why. **It is there until 14:05** goes when the stage serves something else, because that ends every open copy.
+- **What stops a copy is in `blockers` too.** The heading counts what these lists have, in one short sentence, and says anything else in full, so nobody reads one fault twice. A blocker that is in no list is always said. There is room for six lines of it on a phone, so a report that comes moves nothing.
+- **A report can come at any time.** Its words have their room, and a long list of what it found opens in a window over the page.
+- **A page that still gives an earlier release** is said in its own row and at the top, with the release and, for another front, its address.
+
 ### One approval for two stages
 
 If a copy for Test site and one for Production have the very same pages, [one act can approve both](../../internal/publishing/README.md#two-stages-one-approval). The row under **Approval** offers it while the server gives [`together`](src/release-contracts.ts), and says what is different there: the release it replaces, how many changes, another page design, what goes or stops showing, and its note.

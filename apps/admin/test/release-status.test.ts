@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Candidate } from '../src/release-contracts.ts';
+import type { Candidate, Finding, Report } from '../src/release-contracts.ts';
 import type { ReleaseState } from '../src/release-session.ts';
-import { describeCheck, describeRelease, pageAt, pageWords } from '../src/release-status.ts';
+import { byWeight, describeCheck, describeRelease, foundOn, pageAt, pageWords } from '../src/release-status.ts';
 
 const on = (generation: number) => ({ releaseId: `t-${generation}`, generation });
 const base: Candidate = {
@@ -110,3 +110,26 @@ test('an outdated or replaced copy says what is served now', () => {
 });
 
 test('a screen that couldn’t refresh says it may be old', () => assert.match(say({ approval }, { fresh: false }).short, /out of date/));
+
+const finding = (message: string, more: Partial<Finding> = {}): Finding => ({ kind: 'link', state: 'new', pages: [{ path: '/a', label: 'A' }], on: 1, message, ...more });
+const report = (state: Report['state'], message: string, check = 'phone-controls'): Report => ({ check, version: '1', state, message, said: [] });
+test('what a screen lists by itself is counted at the top and never said twice, and anything else that stops a copy is said in full', () => {
+  const block = (message: string) => ({ id: message, recordId: '', fieldId: '', message });
+  const c: Partial<Candidate> = { findings: [finding('A file is missing.', { stops: true }), finding('An old link.', { state: 'there' })], reports: [report('missing', 'It hasn’t come.'), report('passed', 'It passed.', 'other')], blockers: [block('A file is missing.'), block('It hasn’t come.'), block('Test site has to serve these first.')] };
+  const words = (more: Partial<Candidate>, listed = true) => describeRelease({ phase: 'ready', candidate: { ...base, ...c, ...more }, fresh: true, doing: null, uncertain: null, also: null, refusal: null }, listed).detail;
+  assert.equal(words({}), 'Test site has to serve these first. Listed below: 1 thing wrong with its pages and 1 report still to come.');
+  assert.equal(words({}, false), 'A file is missing. It hasn’t come. Test site has to serve these first.', 'a screen without those lists says all of it');
+  assert.equal(words({ reports: [report('failed', 'It failed.'), report('unstable', 'Both.', 'other'), report('missing', 'No.', 'third'), report('missing', 'Nor this.', 'fourth')], findings: [], blockers: ['It failed.', 'Both.', 'No.', 'Nor this.'].map(block) }), 'Listed below: 2 bad reports and 2 reports still to come.');
+  // All of it has to fit in the room that is kept for it: six lines on the narrowest phone, of some 35 letters each.
+  const first = 'Test site has to serve exactly these pages, checked, before they can go to Production. Bring them there first.';
+  assert.ok(words({ findings: [1, 2].map(n => finding(`F${n}`, { stops: true })), reports: [report('failed', 'It failed.'), report('unstable', 'Both.', 'other'), report('missing', 'No.', 'third'), report('missing', 'Nor this.', 'fourth')], blockers: ['F1', 'F2', 'It failed.', 'Both.', 'No.', 'Nor this.', first].map(block) }).length <= 200);
+  // Nothing that stops a copy may get lost, whatever the lists say.
+  assert.equal(words({ findings: undefined as never, reports: undefined as never, blockers: [block('Only here.')] }), 'Only here.');
+});
+
+test('findings begin with what stops a copy, and name three pages at most with how many there are', () => {
+  const all = [finding('fixed', { state: 'fixed' }), finding('there', { state: 'there' }), finding('new'), finding('stops', { stops: true }), finding('new too')];
+  assert.deepEqual(byWeight(all).map(f => f.message), ['stops', 'new', 'new too', 'there', 'fixed']); assert.equal(all[0]!.message, 'fixed', 'and the list it was given stays');
+  const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `/${i}`, label: '' }));
+  assert.equal(foundOn(finding('', { pages: pages(1) })), '/0'); assert.equal(foundOn(finding('', { pages: pages(3), on: 3 })), '/0, /1 and /2'); assert.equal(foundOn(finding('', { pages: pages(10), on: 300 })), '/0, /1, /2 and 297 more');
+});

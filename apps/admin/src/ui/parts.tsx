@@ -116,6 +116,12 @@ export function Card({ title, detail, children }: { title?: string; detail?: Rea
   return <section className="wb-set" aria-labelledby={title ? id : undefined}>{title && <h2 id={id}>{title}</h2>}{detail && <p>{detail}</p>}<div className="wb-card">{children}</div></section>;
 }
 
+/** The first of a long list in a `Card`, and the rest when someone asks. `what` says what they are, for whoever can’t see it. */
+export function Several<T>({ of, what, first = 30, children }: { of: T[]; what: string; first?: number; children(some: T[]): React.ReactNode }) {
+  const [all, setAll] = useState(false), rest = of.length - first;
+  return <>{children(all || rest <= 0 ? of : of.slice(0, first))}{!all && rest > 0 && <SettingRow title={`${rest} more`}><button type="button" className="wb-button" aria-label={`Show ${rest} more, ${what}`} onClick={() => setAll(true)}>Show them</button></SettingRow>}</>;
+}
+
 type Ids = { 'aria-labelledby': string; 'aria-describedby'?: string };
 /** One choice in a `Card`: its name, what it does, and its control. A control takes the IDs, so that it is read out with its name, what it does, and what is wrong with it. */
 export function SettingRow({ title, detail, caution, tone, children }: { title: string; detail?: React.ReactNode; /** What is missing or wrong now. Its sign has a place of its own in every row. */ caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; children?: React.ReactNode | ((ids: Ids) => React.ReactNode) }) {
