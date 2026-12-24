@@ -15,7 +15,7 @@ pnpm local         # in another terminal
 
 1. Open `http://127.0.0.1:4320/workbench/` in two browser profiles. Sign in to one with `.wiblet-local/fixture-login.json` (Jo) and the other with `.wiblet-local/colleague-login.json` (Kit). They don’t see the passwords.
 2. Open `http://127.0.0.1:4321/exhibitions` in a third window, called **the public site**.
-3. Have [the release guide](../../../apps/admin/releases.md) and [the Workbench guide](../../../apps/admin/README.md#use-it) open for them to use whenever they like.
+3. Have [the user guide](../../user-guide.md) open for them to use whenever they like.
 4. Ask if you may take notes, and record the screen if they agree. Use no real names in the notes. Keep recordings out of Git.
 
 ## Read this out
@@ -48,6 +48,6 @@ One row for each step: done alone, done with help or not done, the time, and the
 - the releases they made, from **Releases of Test site**, and the number at the end of each copy’s address
 - anything you had to repair by hand, which [stops the gate](../../roadmap.md#g1b--review-publication-and-recovery)
 
-**It passes** if they do 1 to 7 with the guides alone, answer steps 2 and 5 and the first closing question correctly, and nothing goes public that they didn’t mean to publish. Otherwise write down what misled them and fix that before the next person. One person is not enough to call it easy.
+**It passes** if they do 1 to 7 with the guide alone, answer steps 2 and 5 and the first closing question correctly, and nothing goes public that they didn’t mean to publish. Otherwise write down what misled them and fix that before the next person. One person is not enough to call it easy.
 
 To clear up, stop both programs. The next session needs a new checkout, because the example isn’t added twice.
