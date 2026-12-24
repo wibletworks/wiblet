@@ -135,12 +135,12 @@ One word beside the title says how the draft stands. Anything about one field is
 | **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
 | **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
-| **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. Close or reload the tab and the words are lost |
+| **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. They are lost if you reload or close the tab, or your session ends |
 | **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
 | **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
 | **Can’t read the pictures** | The server didn’t answer | **Try again** |
 | **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
-| **… has two values, choose one** | A colleague corrected the same words while you were writing. The rest is saved | Choose **Use yours**, or **Keep what a colleague wrote** |
+| **… has two values, choose one** | A colleague corrected the same words while you were writing. Nothing you typed here is saved until you choose | Choose **Use yours**, or **Keep what a colleague wrote** |
 | **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
 | **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
 | **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |

@@ -98,7 +98,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
 
   const enter = (person: Person) => {
     const link = connect({ person, onEnd: (why, left) => setWhere({ at: 'out',
-      note: (why === 'expired' ? 'Your session has ended. Sign in again to carry on.' : 'Someone else has signed in to this browser, so this tab was closed.') + lost(left) }) });
+      note: (why === 'expired' ? 'Your session has ended. Sign in again to carry on.' : 'Someone else has signed in to this browser, so this tab was closed.') + lost(left === 'none' && unfinished(link) ? 'cleared' : left) }) });
     setWhere({ at: 'in', person, link });
   };
   const check = async () => {

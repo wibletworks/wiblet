@@ -56,8 +56,8 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
       SELECT t.actor, NULL::timestamptz AS ends FROM drafts.team(place) t
       UNION ALL SELECT o.actor, NULL FROM drafts.site_owners o WHERE o.site = place
       UNION ALL SELECT b.actor, b.expires_at FROM (SELECT c.actor, c.expires_at FROM drafts.draft_creators c WHERE c.site = place
-        UNION ALL SELECT g.actor, g.expires_at FROM drafts.link_grants g WHERE g.site = place AND g.kind = what
-          AND EXISTS (SELECT FROM drafts.draft_grants d WHERE d.site = place AND d.actor = g.actor AND (d.expires_at IS NULL OR d.expires_at > clock_timestamp()))) b
+        UNION ALL SELECT g.actor, g.expires_at FROM (SELECT DISTINCT l.actor, l.expires_at FROM drafts.link_grants l WHERE l.site = place AND l.kind = what) g -- each person once, however many there are
+          WHERE EXISTS (SELECT FROM drafts.draft_grants d WHERE d.site = place AND d.actor = g.actor AND (d.expires_at IS NULL OR d.expires_at > clock_timestamp()))) b
         WHERE NOT EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = b.actor)
     ) p WHERE (p.ends IS NULL OR p.ends > clock_timestamp()) AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = p.actor)
     GROUP BY p.actor ON CONFLICT DO NOTHING;

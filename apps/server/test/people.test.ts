@@ -233,6 +233,13 @@ test('taking someone’s access away ends everything they have open, keeps what 
   assert.deepEqual([(await person(bo)).id, (await person(bo)).jobs, (await titles(came)).length], [boId, ['reviewer'], 5], 'the same person as before');
 });
 
+test('an invitation that waits ends with the access of whoever came in another way meanwhile', async () => {
+  const una = who('Una'), code = await invite(una, 'owner');
+  await addColleague(state.database, state.secret, SITE, una); // As a command does, without the link.
+  const { id } = await person(una); assert.deepEqual(await ask(owner, { do: 'remove', person: id }), { status: 'saved' });
+  assert.deepEqual([await enter(code, una.password), await person(una), (await people()).invitations], [[403, 'code'], undefined, []]);
+});
+
 test('someone who lost their password gets a new way in, which ends their sessions', async () => {
   const { code } = (await ask(owner, { do: 'link', person: boId })).link, old = (await ask(owner, { do: 'link', person: boId })).link.code === code;
   assert.equal(old, false); assert.equal((await post(undefined, '/api/join/read', { code })).status, 403, 'a newer one replaces it');
@@ -264,6 +271,10 @@ test('someone left with only the pictures gets no new one, is listed, and can lo
   assert.deepEqual([await person(kit), await count('link_grants WHERE actor = $1', id)], [undefined, 0]);
   await addColleague(state.database, state.secret, SITE, kit); theirs = await on.signIn(kit);
   await add('newer'); assert.ok((await pictures()).includes('newer'), 'as before their access was taken away');
+  // Also when they were the only one with a job: what they make next still reaches the owner.
+  const { rows: others } = await on.admin.query('SELECT actor, jobs FROM members'); await on.admin.query('DELETE FROM members'); await on.admin.query("INSERT INTO members VALUES ($1, $2, '{}')", [SITE, id]);
+  await addColleague(state.database, state.secret, SITE, kit); const made = await create(theirs, 'Late light'); assert.equal((await get(owner, `/api/entries/${made}/draft`)).status, 200);
+  for (const o of others) await on.admin.query('INSERT INTO members VALUES ($1, $2, $3) ON CONFLICT (site, actor) DO UPDATE SET jobs = excluded.jobs', [SITE, o.actor, o.jobs]);
   assert.deepEqual(await ask(owner, { do: 'change', person: id, was: [], jobs: ['editor'] }), { status: 'saved' });
 });
 
@@ -290,9 +301,14 @@ test('stages added where the owners said who approves have the same rule and the
   await openPublishing(state.database, folders, urls.test, 'solo', no);
   const dee = who('Dee'), hers = await joins(dee, 'reviewer'), settings = async () => (await get(owner, '/api/settings')).json.destinations;
   assert.deepEqual(await ask(owner, { do: 'approval', destination: 'test', version: (await settings())[0].version, independent: true }), { status: 'saved' });
-  const { mode, added } = await openStages(state.database, folders, urls, undefined, no);
+  // Someone leaves at that very moment. Adding the stages waits for that, and gives them nothing there.
+  const eve = who('Eve'); await joins(eve, 'reviewer'); const { id: gone } = await person(eve), leaves = await on.admin.connect();
+  await leaves.query('BEGIN'); await leaves.query("SELECT installation.set_jobs($1, $2, '{}', $3)", [SITE, gone, (await person(ada)).id]);
+  const adding = openStages(state.database, folders, urls, undefined, no);
+  while (!(await on.admin.query("SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).rowCount) await new Promise(r => setTimeout(r, 20));
+  await leaves.query('COMMIT'); leaves.release(); const { mode, added } = await adding; assert.equal(await count('releases.grants WHERE actor = $1', gone), 0);
   assert.deepEqual([mode, added, (await settings()).map((d: any) => [d.id, d.independent])], ['jobs', ['Development', 'Production'], [['dev', true], ['test', true], ['production', true]]]);
-  assert.deepEqual([(await settings()).map((d: any) => d.private), (await events())[0].stage], [[true, true, false], 'Test site']);
+  assert.deepEqual([(await settings()).map((d: any) => d.private), (await events()).find((e: any) => e.what === 'approval').stage], [[true, true, false], 'Test site']);
   const may = async (cookie: string) => (await release(cookie, 'destinations')).map((d: any) => d.may.join());
   assert.deepEqual([await may(hers), await may(owner)], [Array(3).fill('approve,publish'), Array(3).fill('prepare,approve,publish')]);
 });

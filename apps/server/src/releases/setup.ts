@@ -88,6 +88,7 @@ export async function takeParts(s: DatabaseSettings, site: string, destination: 
   const admin = adminPool(s);
   try {
     await within(admin, async c => {
+      await c.query('SELECT pg_advisory_xact_lock_shared(drafts.structure_turn($1))', [site]); // Nobody joins or leaves meanwhile.
       await hold(c, site, destination);
       await putPolicy(c, site, destination, independent);
       // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.

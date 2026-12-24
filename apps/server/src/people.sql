@@ -203,7 +203,7 @@ BEGIN
   PERFORM 1 FROM identity.session s WHERE s."userId" = them ORDER BY s.id FOR UPDATE;
   PERFORM installation.set_jobs(place, them, wanted, who);
   IF act = 'remove' THEN
-    UPDATE drafts.invitations v SET ended_at = clock_timestamp() WHERE v.site = place AND v.person = them AND v.ended_at IS NULL;
+    UPDATE drafts.invitations v SET ended_at = clock_timestamp() WHERE v.site = place AND (v.person = them OR v.email = lower(known.email)) AND v.ended_at IS NULL; -- also one for a person who then came in another way
     PERFORM set_config('wiblet.ending', 'owner', true); -- for the record of it, in activity.sql
     DELETE FROM identity.session s WHERE s."userId" = them;
     DELETE FROM identity.account a WHERE a."userId" = them; -- their password, so they can't sign in again either
