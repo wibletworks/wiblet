@@ -2,7 +2,7 @@
 
 Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md](CONTRIBUTING.md) before the first edit. Start with `git status` and inspect any nested instructions. Preserve other writers’ changes.
 
-- G1 is authorised: G1A editing and recovery, and G1B reviewed publication and recovery to an isolated local test site with synthetic data. G0 evidence is still outstanding. See docs/roadmap.md for limits. No real deployment, licence selection or external integrations.
+- G1 is authorised: G1A editing and recovery, and G1B reviewed publication and recovery to an isolated local test site with synthetic data. G0 evidence is still outstanding. G2, separate stages, is authorised too, on one computer with synthetic data. See docs/roadmap.md for limits. No real deployment, licence selection or external integrations.
 - Keep templates in site code, platform behaviour neutral and plugin APIs public. External agents use the same permission checks as people. No embedded AI assistant or page builder.
 - Follow [G0 decisions](docs/decisions/direction.md). Default to shared drafts with separate stage bindings; allow for optional independent histories. Never substitute the latest draft for an approved candidate.
 - A requirement is not an implemented feature. Write down unknowns and test failures. Use only synthetic data in examples.
