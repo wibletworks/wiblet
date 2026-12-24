@@ -68,7 +68,7 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 
 ## Fields
 
-- Beside a page, a field’s name is at its left and its value at its right, without an outline until it is hovered or in use. Long text goes under its name.
+- Beside a page, a field’s name is at its left and its value at its right, without an outline until it is hovered or in use. Long text goes under its name. A line that is longer than its field ends in “…” until someone is in it.
 - In settings, use a `Card` with one `SettingRow` a choice: its name, what it does, its control. A button there is as wide as its words, also on a phone.
 - Something about the whole form, such as no answer from the server, has a line kept for it above the button. That is `Said`.
 - On a phone, names go above their values, words in fields are 16px so that the phone doesn’t zoom, and what can be pressed is at least 44px high. A field’s sign is smaller, with room around it that counts as well.

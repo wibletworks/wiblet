@@ -89,7 +89,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-cell :is(input,select,textarea):hover:not(:disabled,[readonly]){border-color:var(--line)}
 .wb-cell :is(input,select,textarea):not([type=range]):focus{outline:2px solid transparent;border-color:var(--action);background:var(--raise);box-shadow:0 0 0 3px var(--glow)}
 .wb-cell select{padding-left:3px}.wb-cell select option{background:var(--sheet);color:var(--ink)}
-.wb-cell textarea{display:block;resize:vertical;min-height:92px;field-sizing:content}.wb-cell input.wb-title{font:600 23px/32px var(--title);letter-spacing:-.015em}
+.wb-cell textarea{display:block;resize:vertical;min-height:92px;field-sizing:content}.wb-cell input{text-overflow:ellipsis}.wb-cell input.wb-title{font:600 23px/32px var(--title);letter-spacing:-.015em}
 .wb-date{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.wb-date input{width:auto;margin-right:0}
 .wb-hint{grid-column:1/-1;font-size:12px;line-height:18px;color:var(--ink-2)}.wb-problem{color:var(--stop)}
 .wb-image{display:grid;grid-template-columns:84px minmax(0,1fr);gap:18px;margin-top:4px}.wb-image img{display:block;width:84px;height:105px;object-fit:cover;border-radius:4px}.wb-image label{display:block;margin-top:6px;font-size:12px;color:var(--ink-2)}.wb-noimage{color:var(--ink-2)}
