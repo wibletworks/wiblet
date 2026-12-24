@@ -389,6 +389,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 - **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
 - **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.
+- **Ending an agent takes its button away.** If the keyboard was on it, it moves to the heading, whenever a look at the list first lacks that agent.
 
 `browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
 

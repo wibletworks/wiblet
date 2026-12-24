@@ -160,6 +160,16 @@ test('ending asks first, and says ended only when the server has', async () => {
   await close();
 });
 
+test('the keyboard goes to the heading when the button goes, even if the list comes later', async () => {
+  const { page, now, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
+  page.on('dialog', (d: any) => d.accept());
+  await end.focus(); says = { '/api/agents': 503 }; await page.keyboard.press('Enter');
+  await now.getByText('Example agent has ended.').waitFor(); assert.equal(await end.count(), 1);
+  says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await end.waitFor({ state: 'detached' }); await now.locator('h2:focus').waitFor();
+  await close();
+});
+
 test('who did what reads in plain words, in order, and older ones on request', async () => {
   const at = '2027-01-01T09:30:00Z', agent = { id: 'a-1', client: 'Example agent' }, pat = { id: 'u-pat', name: 'Pat' };
   did = [{ what: 'refused', reason: 'stale', person: jo, agent, operation: 'edit-86' }, { what: 'repeated', revision: 5, person: jo, agent }, { what: 'saved', revision: 5, person: jo, agent }, { what: 'issued', person: jo, agent }, { what: 'refused', reason: 'denied', person: pat }, { what: 'saved', revision: 4, person: { id: 'gone' } },

@@ -58,19 +58,23 @@ export function Agents({ person, link, entries, schema }: AgentsProps) {
 }
 
 function List({ seen, unread, access, read, describe }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; access: AgentAccess; read(): Promise<{ agents: Agent[] } | null>; describe(a: Agent): string }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null), going = useRef('');
   const [ending, setEnding] = useState('');
   const [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null);
   const end = async (agent: Agent) => {
     if (ending || !confirm(`End ${agent.client}? Its token stops working and can’t be used again.`)) return;
-    setEnding(agent.id); setSaid(null);
+    setEnding(agent.id); setSaid(null); going.current = agent.id;
     const how = await access.end(agent.id);
     await read();
     setEnding(''); setSaid({ agent, how });
-    // Its button has gone with it.
-    requestAnimationFrame(() => { if (document.activeElement === document.body) heading.current?.focus(); });
   };
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
+  // Its button takes the keyboard with it when it goes, which is with whichever look at the list first lacks it.
+  useEffect(() => {
+    if (!going.current || !seen || live.some(a => a.id === going.current)) return;
+    going.current = '';
+    if (document.activeElement === document.body) heading.current?.focus();
+  });
   // A later look at the list can settle what the answer didn’t.
   const how = said?.how === 'unknown' && over.some(a => a.id === said.agent.id) ? 'ended' : said?.how;
   const about = (a: Agent) => <div><strong>{a.client}</strong><span>{describe(a)}{a.choices.length > 0 && `. May choose ${listed(a.choices)}`}</span>
