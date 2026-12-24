@@ -42,14 +42,25 @@ const installationSql = readFileSync(new URL('./installation.sql', import.meta.u
 export async function establish(state: Installation): Promise<void> {
   const admin = adminPool(state.database);
   try {
-    const known = (await admin.query("SELECT to_regclass('installation.installation') AS found")).rows[0].found
-      ? (await admin.query('SELECT id FROM installation.installation')).rows[0]?.id : undefined;
-    if (known && known !== state.id) throw new Stop('This database belongs to another installation. Nothing was changed.');
-    if (!known && state.established) throw new Stop('This installation’s database is missing or empty. Put its volume back. Nothing was changed.');
-    await setUp(state.database, state.secret);
-    await admin.query(installationSql);
-    await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
+    // PostgreSQL fails one of two that create the same thing at once, so the starting server and every command take
+    // turns. The connection holds the turn, so it ends with the program however that stops.
+    const turn = await admin.connect();
+    turn.on('error', () => {});
+    try {
+      await turn.query("SET statement_timeout = '60s'");
+      await turn.query("SELECT pg_advisory_lock(hashtext('wiblet set-up'))");
+      await inTurn(admin, state);
+    } finally { turn.release(true); }
   } finally { await admin.end(); }
+}
+async function inTurn(admin: Pool, state: Installation): Promise<void> {
+  const known = (await admin.query("SELECT to_regclass('installation.installation') AS found")).rows[0].found
+    ? (await admin.query('SELECT id FROM installation.installation')).rows[0]?.id : undefined;
+  if (known && known !== state.id) throw new Stop('This database belongs to another installation. Nothing was changed.');
+  if (!known && state.established) throw new Stop('This installation’s database is missing or empty. Put its volume back. Nothing was changed.');
+  await setUp(state.database, state.secret);
+  await admin.query(installationSql);
+  await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
 }
 
 /** Without the letters that look like numbers. */

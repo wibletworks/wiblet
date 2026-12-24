@@ -29,6 +29,12 @@ test('a new installation has nobody and nothing in it, and says how to claim it'
   assert.equal((await on.http('GET', '/api/exhibitions')).status, 401);
 });
 
+test('commands that all set up a new installation at once take turns', async () => {
+  const fresh = await bare();
+  await Promise.all(Array.from({ length: 6 }, () => establish(fresh)));
+  assert.match(await newClaimCode(fresh.database), /^[0-9A-Z]{4}-/);
+});
+
 test('without a code from this computer nobody can claim it', async () => {
   assert.deepEqual(said(await claim('AAAA-AAAA-AAAA')), [403, 'code']);
   assert.deepEqual(said(await claim('')), [403, 'code']);

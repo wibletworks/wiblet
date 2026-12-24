@@ -48,6 +48,8 @@ const type = (p: any, label: string, text: string) => p.getByLabel(label, { exac
 test('one command starts it offline, and only this computer can reach it', { timeout: 200_000 }, async () => {
   const up = await main.up();
   assert.equal(up.code, 0, up.text); assert.doesNotMatch(up.text, /Pull|Build/);
+  // Straight after, as someone pasting the guide's lines does, while the server is still setting up its database.
+  for (const claim of await Promise.all([main.wiblet('claim'), main.wiblet('claim')])) assert.equal(claim.code, 0, claim.text);
   await main.healthy();
   const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
   console.log(ps);
