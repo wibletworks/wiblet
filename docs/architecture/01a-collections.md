@@ -96,7 +96,7 @@ A refused change is recorded like a refused save, without what it asked.
 
 **A field added later is absent from older entries, and everyone must see that the same way.** One function gives an entry’s body at a revision, with nothing in each field it lacks. Reading, saving and both kinds of retry use it. Without it, someone who can only read the new field couldn’t save anything else, and repeating an agent’s lost save would be refused as a different one. A page opened before the change then gets `stale`, reads again, keeps what was typed and sends it once more.
 
-**Locks, always in this order:** the site’s turn, creators, drafts by ID, then the grants a link relies on. A save asks whether it is allowed before it waits for anything, as now, so waiting tells nobody that an entry exists.
+**Locks, always in this order:** the site’s turn, creators, drafts by ID, then the grants a link relies on. `end_access` holds the turn alone, so what makes entries can be taken away after it. A save asks whether it is allowed before it waits for anything, as now, so waiting tells nobody that an entry exists.
 
 ## Checking a value
 
