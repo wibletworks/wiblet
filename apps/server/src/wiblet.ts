@@ -57,7 +57,7 @@ const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose 
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, installation: nameOf(state), publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {

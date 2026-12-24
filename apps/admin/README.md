@@ -319,6 +319,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 [Let a program change a draft](../../docs/user-guide.md#let-a-program-change-a-draft) has the steps. What they rely on:
 
+- **It says what the site calls its own entries.** An exhibition is only the example. A production, say, is one everywhere on this screen.
 - **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
 - **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. It isn’t in the settings.
 - **End** asks you to confirm. Its token stops working for good.
@@ -326,7 +327,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.
 
-`<Agents person link entries schema />` takes the signed-in person, their `Connection`, the exhibitions they may open and the schema. [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
+`<Agents person link entries schema contained />` takes the signed-in person, their `Connection`, the exhibitions they may open, the schema and whether Wiblet runs in Docker, which decides [the settings it gives](../server/src/mcp/README.md#connect-it). [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
 
 - **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
 - **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.

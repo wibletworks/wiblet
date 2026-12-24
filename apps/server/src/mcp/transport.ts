@@ -5,7 +5,8 @@ import type { ReadSchema, SchemaField, SchemaResult, SetField, SetFieldRequest, 
 const LIMIT = 64_000;
 /** A list of choices can be long. */
 const SCHEMA_LIMIT = 1_000_000;
-interface To { port: number; token: string; timeout?: number }
+/** `publicPort` is the one people use, where the server’s own has another number. The server answers only to that name. */
+interface To { port: number; token: string; publicPort?: number; timeout?: number }
 
 /**
  * Sends each edit once to the Wiblet server on this computer. The address is fixed but for its port. `node:http`
@@ -35,9 +36,9 @@ export function httpReadSchema(to: To): ReadSchema {
     return { status: 'unavailable' };
   };
 }
-function post({ port, token, timeout = 20_000 }: To, path: string, body: string, limit: number): Promise<{ status: number | undefined; text: string }> {
+function post({ port, token, publicPort = port, timeout = 20_000 }: To, path: string, body: string, limit: number): Promise<{ status: number | undefined; text: string }> {
   return new Promise((ok, no) => {
-    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
+    const headers = { host: `127.0.0.1:${publicPort}`, authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
     const req = request({ host: '127.0.0.1', port, method: 'POST', path, headers, agent: false, signal: AbortSignal.timeout(timeout) }, async res => {
       try {
         let text = '';
@@ -81,6 +82,12 @@ function answered(said: unknown): SetFieldResult | undefined {
   return undefined;
 }
 
+/** One token on one line. The error never quotes it. */
+export function tokenIn(text: string): string {
+  const token = /^([\x21-\x7e]{1,4096})\n?$/.exec(text)?.[1];
+  if (!token) throw new Error('the token must be one line');
+  return token;
+}
 /** The token in a file that only this account can read. The errors never quote the file or its path. */
 export function readToken(path: string): string {
   let file: number | undefined;
@@ -89,9 +96,7 @@ export function readToken(path: string): string {
     file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const found = fstatSync(file);
     if (!found.isFile() || found.uid !== process.getuid!() || found.mode & 0o077 || found.size > 4096) throw new Error();
-    const token = /^([\x21-\x7e]+)\n?$/.exec(readFileSync(file, 'utf8'))?.[1];
-    if (!token) throw new Error();
-    return token;
+    return tokenIn(readFileSync(file, 'utf8'));
   } catch {
     throw new Error('the token file must hold one token on one line, be a plain file of this account, and be private to it (chmod 600)');
   } finally { if (file !== undefined) closeSync(file); }

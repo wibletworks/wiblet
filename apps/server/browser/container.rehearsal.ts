@@ -1,9 +1,13 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../src/checkout.ts';
@@ -151,6 +155,36 @@ test('the owner publishes to the test site, which has nothing private and stays 
   assert.equal(list.status, 200); assert.match(list.text, /Salt paper/);
   const [path] = /\/exhibitions\/[\w-]+/.exec(list.text.split('<ul')[1]!)!;
   assert.match((await visit(path)).text, /<h1[^>]*>Salt paper<\/h1>/);
+  assert.equal((await main.up()).code, 0); await main.healthy();
+});
+
+test('an agent connects from this computer with the settings on the screen, and hears when Wiblet stops', { timeout: 100_000 }, async t => {
+  const page = browser.contexts()[0].pages()[0], region = (name: string | RegExp) => page.getByRole('region', { name });
+  await page.goto(`${main.url}#/agents`);
+  const form = region('Let an agent in');
+  await form.getByLabel('Name of the agent').fill('Example agent'); await form.getByLabel('Exhibition').selectOption({ label: 'Salt paper' });
+  await form.getByLabel('Description', { exact: true }).check(); await form.getByRole('button', { name: 'Make its token' }).click();
+  const shown = region('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue(), draftId: string = await shown.locator('code').innerText();
+  const { command, args, env } = JSON.parse(await shown.locator('pre').last().innerText()).mcpServers.wiblet;
+  assert.deepEqual([command, args, env], ['sh', ['/path/to/wiblet/apps/server/docker/agent.sh'], undefined]);
+
+  const dir = mkdtempSync(join(tmpdir(), 'wiblet-agent-')), file = join(dir, 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  // From another folder, as a client does. The project’s name is only this check’s own.
+  const child = spawn(command, [args[0].replace('/path/to/wiblet/', root)], { stdio: 'pipe', cwd: dir, env: { ...process.env, COMPOSE_PROJECT_NAME: main.name, WIBLET_AGENT_TOKEN_FILE: file } });
+  t.after(() => { child.kill(); rmSync(dir, { recursive: true }); });
+  let err = ''; child.stderr.on('data', d => { err += d; });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator](); let next = 0;
+  const ask = async (method: string, params: object) => { child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++next, method, params })}\n`); const { value } = await lines.next(); assert.ok(value, err); return JSON.parse(value).result; };
+  const tool = async (name: string, given: object) => (await ask('tools/call', { name, arguments: { draftId, ...given } })).structuredContent;
+  assert.equal((await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } })).serverInfo.name, 'wiblet');
+  assert.deepEqual((await tool('core_schema_read_v1', {})).fields.map((f: any) => f.id), ['summary']);
+  const { draft } = JSON.parse(await page.evaluate(`fetch('/api/exhibitions/${draftId}/draft').then(r => r.text())`));
+  assert.deepEqual(await tool('core_entry_set_field_v1', { operationId: 'first', baseRevision: draft.revision, field: 'summary', value: 'Set by an agent.' }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
+
+  const seen = (await docker('inspect', `${main.name}-wiblet-1`)).text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
+  assert.ok(seen.includes('stdio.ts') && !seen.includes(token), 'the token is only in the input');
+  const gone = once(child, 'exit');
+  await main.good('stop', 'wiblet'); await gone; assert.match(err, /container isn’t running, or has stopped/);
   assert.equal((await main.up()).code, 0); await main.healthy();
 });
 

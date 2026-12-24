@@ -149,7 +149,7 @@ Only an installation answers these. The local example has no such address.
 | --- | --- |
 | `GET /api/setup` | `{claimed: true, installation}`, or `{claimed: false, command, installation}` with what the operator types to get a code. `installation` is the first eight characters of its ID, for [telling two apart](../../docs/setup.md#if-another-page-answers). Nothing is allowed because of it. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
+| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, `tool` is what the operator types before a command, and `contained` is there, and `true`, when it runs in Docker. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.
 

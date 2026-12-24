@@ -102,11 +102,11 @@ None was skipped. Three checks failed once each on the way:
 | --- | --- |
 | Build, start and claim, by [the setup guide](../../setup.md) | Yes, but not at first: the local example had the same port, and [the browser reached that one](../../setup.md#if-another-page-answers). It has its own port now |
 | Import Quarry Steps, then a site project of their own in a new installation | Yes |
-| Create entries and publish them to the test site | Yes |
+| Create entries and publish them to the test site | Yes, as the owner reports it |
 | Show [the guides as a site](../../../tools/docs-site/README.md), with Node 26 | Yes. pnpm warns that it wants Node 24 |
-| Connect an AI agent to the Docker installation | No. The guide only had a way with Node |
+| Connect an AI agent to the Docker installation | No, and nobody saw which step failed. The guide then only had a way with Node. [There is one for Docker now](../../../apps/server/src/mcp/README.md#with-docker), not yet tried on a Mac |
 
-They called it rough, and the core sound. Bringing in existing content, changing a site after its import, and how many steps editing and publishing take were the hardest parts.
+They called it rough, but working. Bringing in existing content, changing a site after its import, and how many steps editing and publishing take were the hardest parts.
 
 **Not covered by it:** Docker Desktop, an unplugged Mac, Node 24 on a Mac, Safari, a screen reader, and the fixes made since.
 
@@ -122,7 +122,7 @@ The steps of the three G1A scripts were tried by a program: the editor’s and t
 ## Not covered
 
 - **Collections made in the admin** came after both slices. [What has been shown](../g1/README.md) is on its own page.
-- **An agent can change a field it was lent, but can’t read a draft’s words,** over HTTP or MCP. It can read [what the draft holds and may be given](../../../apps/server/src/mcp/README.md). No published MCP client was tried, only the protocol.
+- **An agent can change a field it was lent, but can’t read a draft’s words,** over HTTP or MCP. It can read [what the draft holds and may be given](../../../apps/server/src/mcp/README.md). The checks only speak the protocol. [Two published clients](../../../apps/server/src/mcp/README.md#not-done) were tried by hand.
 - **An exhibition a colleague creates is theirs alone.** The site’s owner can’t open it or read its record.
 - [Timing](../g1b/README.md#timing) for G1 is on G1B’s page.
 - Firefox, Safari, a real phone, power loss, a full disk, more than two writers.

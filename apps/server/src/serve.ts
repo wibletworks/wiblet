@@ -29,6 +29,8 @@ export interface ServerSettings {
   publicPort?: number;
   /** What this installation is called on the pages for someone who isn’t in yet, and by `wiblet claim`. */
   installation?: string;
+  /** It runs in a container, so a program on this computer is connected in another way. */
+  contained?: boolean;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
@@ -107,7 +109,7 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool });
+        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool, ...(settings.contained ? { contained: true } : {}) });
       }
     }
     switch (route) {

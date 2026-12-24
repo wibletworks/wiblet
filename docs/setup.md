@@ -31,7 +31,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself |
+| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
 If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
@@ -67,7 +67,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ### If another page answers
 
-Two copies of Wiblet can run on one computer, and one port leads to only one of them. Each says which it is. `wiblet claim` ends with **installation 3f9a2c1d**, or whatever yours is called, and the page to claim it or sign in has the same name. The [local example](../apps/server/README.md#run-it) says that it is the example.
+Two copies of Wiblet can run on one computer, and one port leads to only one of them. Each says which it is. `wiblet claim` says **installation 3f9a2c1d**, or whatever yours is called, and the page to claim it or sign in has the same name. The [local example](../apps/server/README.md#run-it) says that it is the example.
 
 Docker can’t tell you this. `docker compose ps` says **healthy** when Wiblet answers inside its container, and nothing in there can see where your computer’s port leads. Ask from the computer itself, in a terminal:
 
@@ -144,6 +144,10 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 | **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check again** |
 | `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
 
+## Let an AI agent change a draft
+
+An owner [lets it in on the **Agents** screen](user-guide.md#let-a-program-change-a-draft), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
+
 ## If a volume is missing
 
 With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows. Nothing stops without it, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
@@ -198,6 +202,8 @@ prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a v
 ✔ one volume without the other, or a stranger’s, is refused and left alone
 ✔ the project tools work in the container with no database
 ```
+
+Since then it also connects an agent with the settings on the **Agents** screen, and stops Wiblet under it.
 
 On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 

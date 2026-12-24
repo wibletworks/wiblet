@@ -120,9 +120,9 @@ For owners of a site. Nothing has to be restarted, and no text or picture change
 
 For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
 
-1. Choose **Agents**. Fill in **Name of the agent**, choose the exhibition and tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose.
+1. Choose **Agents**. Fill in **Name of the agent**, choose the exhibition, or whatever your site calls it, and tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose.
 2. Choose **For how long**, then **Make its token**.
-3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for.
+3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
 4. To stop it, choose **End**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
 
 ## Finish
