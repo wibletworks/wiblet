@@ -99,6 +99,7 @@ node --test apps/server/test/release-design.test.ts   # no database
 [`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
 
 - **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty. What the project’s manifest lists as [`ready`](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) is in it as `ready`. A project that lists nothing gets the design it always had, byte for byte.
+- **A project with [pages, menus and settings of its own](#pages-menus-and-settings)** gets [`site-design.ts`](../../apps/server/src/releases/site-design.ts) around its template instead, with the function that draws the admin’s preview. Its contract says so in `parts`. Any other project’s design doesn’t have that file, and a test holds its ID to what it was before.
 - **A field [the project no longer has](../persistence/README.md#a-newer-version-of-the-project) still counts for a design made when it did.** Its values are in the releases and the drafts. So a copy that waits, the page design of an earlier release, or the whole of one can still go out, and a reviewer sees that field’s changes. A draft’s value in it isn’t offered, and one that is sent is refused like a field that isn’t there.
 - **A record made under one design can lack a field that another needs.** A copy then holds it empty, so the design never has to tell absent from empty.
 - **Text and long text are the same to a design,** because both are text.
@@ -154,6 +155,29 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **An entry that is linked to and has pages too,** as when exhibitions link to each other, goes by the title the same copy has for it.
 - **`kind`** on a listed value says what the site calls such an entry, as in **Artist: Iris Calloway**. It is the collection’s label now. No code here knows what an artist is.
 - **An entry is compared once something links to it,** in a draft the person can read or in what is served. Others can’t go out, so they aren’t listed.
+
+### Pages, menus and settings
+
+[A site’s own pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) are entries too. A copy has them in `parts`, by the name each is stored under. It is left out when there are none, so content from before keeps its digest. Every field is a change like any other.
+
+| Situation | What a copy does |
+| --- | --- |
+| A page goes without its title or template, or without an address that its draft has | Stops, and says what is missing |
+| A menu goes to a page or an exhibition that wouldn’t be on the site | Stops, and names both. That covers every menu that is live, not only one in this copy |
+| Two pages would have one address, also one that the template makes itself | Stops, and names both |
+| A page’s template is newer than the page design of this copy | Stops. The newer design has to go with it, or the page stays behind |
+| A page loses its address, or gets another | Asks first. `removes` has to name exactly the paths that go, as for [an earlier release](#going-back) |
+| A colour, a menu or a detail changes | Every page that comes out different is in `pages` |
+
+- **A page’s fields are those that its template shows,** the template in its draft first. A value in any other field stays in the draft and isn’t listed. A menu’s own name isn’t either: only people who edit it see it.
+- **A page that is off the site, here and there,** isn’t listed. Neither is a menu that the project no longer has.
+- **The refusal that asks about pages has them** in `removes`, as `[{path, label}]`, so a screen can name them and send the request again.
+- **`names` has the pages that a menu goes to,** under the menu’s field. Someone who can’t see one of those names can’t open the copy.
+- **To a design, every declared menu and setting is there,** empty if nobody has published it. So the first release can go out without them.
+- **Going [from one stage to another](#from-one-stage-to-another), they go value by value** like a record’s fields. A menu is one value. A copy whose menu would go to a page that isn’t in it is refused, and so are two pages with one address.
+- **An earlier release brings its own.** Only its page design can’t come back if a page now uses a template that it doesn’t have.
+
+`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any.
 
 ### Who may do what
 

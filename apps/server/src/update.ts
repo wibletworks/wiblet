@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { PoolClient } from 'pg';
-import { lower } from '../../admin/connected/words.ts';
-import type { Body, Field, Json, ReadyField } from '../../admin/src/contracts.ts';
+import type { Body, Field, ReadyField, SiteParts } from '../../admin/src/contracts.ts';
+import { PAGE } from '../../admin/src/site.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
-import { Broken, check, sound, type Look, type Problem, type Project } from './project.ts';
+import { Broken, check, sound, wholeOf, type Look, type Problem, type Project } from './project.ts';
 import { templateDesign } from './releases/design.ts';
+import { keptAfter, planParts, type HeldPart } from './update-parts.ts';
+import { alike, clean, few, filled, lower, nameIn, short, TYPES } from './update-words.ts';
 
 /** What is on the installation, as far as a newer version of its project touches it. */
 export interface Now {
@@ -23,6 +25,8 @@ export interface Now {
   /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
   targets: { kind: string; id: string; label: string; sum: string | null; added: boolean }[];
   entries: { id: string; body: Body }[];
+  /** The site’s own pages, menus and settings: what the project here says of them, the collection of each, and their entries. */
+  given: SiteParts | null; parts: { [part: string]: HeldPart }; kept: { [entry: string]: Body };
   /** Copies that could still be published, and what external agents may set now. */
   waiting: number; agents: { client: string; fields: string[] }[]; publishes: boolean;
 }
@@ -35,15 +39,6 @@ export interface Plan {
 export type Updated = { project: Project } & ({ status: 'already' | 'done' } | { status: 'shown' | 'moved'; plan: Plan; mark: string });
 
 const sum = (text: string) => createHash('sha256').update(text).digest('hex');
-const textual = (type: string) => type === 'text' || type === 'long-text', alike = (a: string, b: string) => a === b || (textual(a) && textual(b));
-export const TYPES: { [type: string]: string } = { text: 'one line of text', 'long-text': 'long text', date: 'a date', choice: 'a choice', image: 'a picture' };
-const filled = (v: Json | undefined): boolean => v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && !v.asset);
-export const few = (names: string[], most = 3) => names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
-/** People’s own words go to the operator’s terminal here. A character that isn’t shown could move its cursor or hide a line. */
-export const clean = (words: string) => words.replace(/[\s\p{C}]+/gu, ' ');
-export const short = (words: string, most: number) => { const all = [...clean(words)]; return all.length > most ? `${all.slice(0, most - 1).join('')}…` : all.join(''); };
-const nameIn = (body: Body, titleField: string) => { const name = body[titleField]; return typeof name === 'string' ? short(clean(name).trim(), 60) : ''; };
-
 /**
  * The fields the project has once it is here. A design can be ready for a field that an earlier version had in the form. An
  * owner can’t add one with that ID any more, so it stays the project’s, after the ones it lists, with the label it has there.
@@ -85,7 +80,8 @@ export function planUpdate(now: Now, given: Project): Plan {
       const here = has.collection === now.collection;
       no(`${f.id} is a field that an owner added in the admin${here ? '' : ' to another collection'}, so the project can’t bring one with that ID.`,
         here && (f.type !== 'image') ? `keep it under "ready", where the page design can use it, or give the project’s field another ID.` : 'give the project’s field another ID.');
-    } else if (!was || (has.target !== target(f.id)) || !alike(was.type, f.type)) {
+    } else if (has.collection !== now.collection) no(`${f.id} is a field of ${Object.values(now.parts).find(x => x.collection === has.collection)?.label ?? has.collection} on this site, so ${several} can’t have one with that ID.`, 'give the field another ID. Each is used once on a site.');
+    else if (!was || (has.target !== target(f.id)) || !alike(was.type, f.type)) {
       const kind = (type: string, list: string | null) => type === 'choice' ? `a choice from ${list}` : TYPES[type]!;
       no(`${f.label} (${f.id}) was ${kind(was?.type ?? has.type, has.target)}, and would become ${kind(f.type, target(f.id))}. What people wrote in it would mean something else.`,
         `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`);
@@ -156,7 +152,9 @@ export function planUpdate(now: Now, given: Project): Plan {
   const dropped = now.targets.filter(t => !t.added && !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
   if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
 
-  about('Names', names); about('Fields', fields); about('Pictures and lists', lists); about('Ready for', ready);
+  const parts = planParts(now, p, no);
+  gone.push(...parts.gone);
+  about('Names', names); about('Fields', fields); says.push(...parts.says); about('Pictures and lists', lists); about('Ready for', ready);
   const lent = now.agents.filter(a => a.fields.some(f => gone.some(g => g.id === f)));
   if (lent.length) about('Agents', lent.map(a => `${a.client} can no longer set ${few(gone.filter(g => a.fields.includes(g.id)).map(g => g.label))}. Whatever else it was lent stays.`));
   return { refused, says };
@@ -173,20 +171,21 @@ function installed(now: Now, given: Project): Project {
     // A stand-in for each picture. Only whether it is there matters here.
     targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:,${encodeURIComponent(t.id)}` } : {}) }])).values(),
       ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name })))],
-    fixtures: Object.fromEntries(now.entries.map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
+    fixtures: Object.fromEntries((now.entries.length ? now.entries : Object.entries(p.fixtures).map(([id, body]) => ({ id, body: body as Body }))).map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
+    kept: keptAfter(now, p),
   };
 }
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
-  const site = installed(now, p), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
-  const problems = now.entries.length ? check(site).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
+  const site = installed(now, p), real = Object.fromEntries(now.entries.map(e => [e.id, e.body])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
+  const problems = now.entries.length || p.schema.parts ? check(site).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
   if (problems.length) return { problems, lines: [] };
   const look: Look = (field, value) => { const kind = site.links.find(l => l.field === field)?.kind, t = site.targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
-  const drawn = (template: Project['template'], records: { [id: string]: Body }) => new Map(template.pages(records).map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look }).html]));
-  const after = drawn(p.template, site.fixtures as { [id: string]: Body });
+  const drawn = (template: Project['template'], parts: SiteParts | null | undefined, records: Project['fixtures'], kept: Project['kept']) => { const whole = wholeOf(template, parts, records, kept); return new Map(whole.pages.map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html])); };
+  const after = drawn(p.template, p.schema.parts, now.entries.length ? site.fixtures : {}, site.kept);
   let before: Map<string, string>;
   // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
-  try { before = drawn(await import(`data:text/javascript;base64,${Buffer.from(now.template).toString('base64')}`), Object.fromEntries(now.entries.map(e => [e.id, e.body]))); }
+  try { before = drawn(await import(`data:text/javascript;base64,${Buffer.from(now.template).toString('base64')}`), now.given, real, now.kept); }
   catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
   const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = [];
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x) !== before.get(x));
@@ -205,7 +204,12 @@ async function read(client: PoolClient): Promise<Now | undefined> {
       (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
       (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural',
         'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
-        FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site') AS others,
+        FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site' AND NOT EXISTS (SELECT FROM site_parts x WHERE x.site = s.id AND x.collection = o.id)) AS others,
+      s.schema -> 'parts' AS given,
+      (SELECT coalesce(json_object_agg(x.part, json_build_object('collection', x.collection, 'revision', m.revision, 'label', m.definition ->> 'plural', 'fields', m.definition -> 'fields', 'retired', coalesce(m.definition -> 'retired', '[]'), 'templates', coalesce(m.definition -> 'templates', '[]'))), '{}')
+        FROM site_parts x CROSS JOIN LATERAL newest(s.id, x.collection) m WHERE x.site = s.id) AS parts,
+      (SELECT coalesce(json_object_agg(e.name, d.body ORDER BY e.name), '{}') FROM site_parts x JOIN entry_collections e ON e.site = x.site AND e.collection = x.collection JOIN site_drafts m ON m.site = e.site AND m.name = e.name
+        CROSS JOIN LATERAL read_draft(m.draft) d WHERE x.site = s.id) AS kept,
       (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', CASE WHEN NOT ${ADDED} THEN encode(sha256(convert_to(t.src, 'UTF8')), 'hex') END, 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,
@@ -215,14 +219,17 @@ async function read(client: PoolClient): Promise<Now | undefined> {
         FROM delegations d WHERE d.site = s.id AND d.expires_at > clock_timestamp()) AS agents,
       EXISTS (SELECT FROM releases.destinations d WHERE d.site = s.id) AS publishes,
       (SELECT coalesce(json_object_agg(x.id, x.types), '{}') FROM (SELECT f ->> 'id' AS id, json_agg(DISTINCT f ->> 'type') AS types
-        FROM installation.site_versions v CROSS JOIN LATERAL jsonb_array_elements((v.schema -> 'fields') || coalesce(v.schema -> 'ready', '[]')) f GROUP BY f ->> 'id') x) AS past
+        FROM installation.site_versions v CROSS JOIN LATERAL jsonb_array_elements((v.schema -> 'fields') || coalesce(v.schema -> 'ready', '[]')
+          || coalesce(v.schema #> '{parts,pages,fields}', '[]') || coalesce(v.schema #> '{parts,details,fields}', '[]') || coalesce(v.schema #> '{parts,design,fields}', '[]')) f GROUP BY f ->> 'id') x) AS past
     FROM installation.sites s JOIN collections c ON c.site = s.id AND c.owner = 'project' CROSS JOIN LATERAL newest(s.id, c.id) n`);
   if (!r) return undefined;
   const { definition: { label, plural, fields, retired = [], ready = [] }, ...rest } = r;
   return { ...rest, label, plural, fields, retired, ready, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
 }
 
-const markOf = (now: Now, p: Project, says: Plan['says']) => sum(JSON.stringify([now.digest, p.digest, now.revision, says])).slice(0, 8);
+/** The parts are in it only on a site that has them. A page that is made or moved then changes it, like an entry does. */
+const markOf = (now: Now, p: Project, says: Plan['says']) => sum(JSON.stringify([now.digest, p.digest, now.revision, says,
+  ...(Object.keys(now.parts).length ? [Object.entries(now.parts).map(([part, { revision }]) => [part, revision]), Object.entries(now.kept).map(([id, body]) => [id, body[PAGE.path] ?? null, body[PAGE.template] ?? null])] : [])])).slice(0, 8);
 /** What an update would do now. It asks and tries, and holds nobody up. */
 async function look(client: PoolClient, p: Project): Promise<{ now: Now; plan: Plan; whole: Plan; mark: string } | undefined> {
   const now = await read(client);
@@ -259,7 +266,7 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       await client.query('SELECT pg_advisory_xact_lock(structure_turn($1))', [p.id]);
       // After the turn, as giving someone a job does. A change to the structure holds its owner’s row before it, but only to share, as this does.
       await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]);
-      await client.query('SELECT hold_entries($1, $2)', [p.id, now.collection]);
+      for (const what of [now.collection, ...Object.values(now.parts).map(x => x.collection).sort()]) await client.query('SELECT hold_entries($1, $2)', [p.id, what]);
       // Every save waits now, for as short a time as this takes. Drawing pages would take longer, so the rest is compared.
       const held = (await read(client))!;
       if (held.digest === p.digest) return { project: p, status: 'already' };
@@ -311,7 +318,13 @@ export async function addTargets(client: PoolClient, site: string, added: Projec
 }
 async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
   await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)));
-  await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]);
+  const links = JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])));
+  await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), links]);
+  if (!p.schema.parts) return;
+  // Whoever claimed the installation, or else another owner. What is new starts as an edit of theirs.
+  const { rows: [who] } = await client.query('SELECT o.actor FROM site_owners o CROSS JOIN installation.installation i WHERE o.site = $1 ORDER BY o.actor <> i.owner, o.actor LIMIT 1', [p.id]);
+  if (!who) throw new Stop('Nobody owns this site any more, so nobody could have what is new. Nothing was changed.');
+  await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, who.actor, JSON.stringify(p.schema.parts), links]);
 }
 
 /** The plan as the terminal shows it. */

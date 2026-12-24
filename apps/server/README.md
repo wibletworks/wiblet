@@ -49,10 +49,12 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
+| `POST /api/collections/<collection>/entries` with `values` | The same, with [the first values of other fields](#a-new-page) beside the title |
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
 | `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
+| `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
@@ -101,6 +103,31 @@ An exhibition is an entry of the collection that the site's project brought. [An
 A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
 
 `src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
+
+### The whole site at once
+
+```json
+{ "mark": "3451b5f8…",
+  "entries": { "about": { "collection": "site_pages", "revision": 4, "body": { "page_title": "About", "page_path": "/about", "…": null } } },
+  "names": { "cover": { "lamp": "Lamp" } } }
+```
+
+- **`entries`** has the newest draft of every entry this person can open, of every collection. A field they can’t see is left out, as in a draft of its own, and so is one that the project no longer has.
+- **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
+- **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
+- **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
+
+`src/site.ts` has it. The database decides about each entry and field, in the function that every other read asks.
+
+### A new page
+
+[A site’s own pages](../../docs/architecture/01b-site-parts.md) are the collection `site_pages`. One is made with its template and address at once:
+
+```json
+{ "title": "Find us", "operationId": "0d7e…", "values": { "page_template": "words", "page_path": "/find-us" } }
+```
+
+`values` can have any other field of the collection, for an entry of any kind. With the title they are its first edit. **If one of them isn’t accepted, nothing is made:** `422` with `address` when another page has that address, and with `values` for anything else. Repeating the request gives its first answer, also after the page has moved. With another value it is `409` `mismatch`.
 
 #### Creating one, once
 
@@ -453,6 +480,8 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`src/project.ts`** reads the manifest and fixtures, and bundles the template with `esbuild` from the project’s own files alone. The result is one JavaScript module and a digest of the name, fields, pictures, records and template. Fixtures aren’t in it. Neither is the folder’s path, so the digest is the same anywhere.
 - **`schema.plural`** says what several entries are called. Without it that is the label and an s. It is in the stored schema and the digest only when the manifest has it, so a project without one keeps the digest it was imported under and can still be imported again unchanged. Anything else optional has to be added the same way.
 - **`schema.ready`** lists the fields the page design could show once an owner adds them, as [Quarry Steps](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) explains. It is stored whole, like `plural`, and `change_structure` offers exactly those IDs. `check` draws each page without them, with each alone and with all. A ready ID can’t be one that is used on the site already, because the database would never give it to the field.
+- **`parts`** in the manifest are [the pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) that people will edit. `src/parts.ts` reads them, and `src/shapes.ts` has the rules for a value that these share with the fixtures. They are stored as `schema.parts`, and are in the digest only when the manifest has them. An import calls [`put_parts`](../../internal/persistence/README.md#pages-menus-and-settings), so the owner’s first edits hold what the project starts them with.
+- **With `parts`, `check` draws the site as people will have it.** Every page comes from `wholeSite`, the same function that the admin and a release use, with a page for each template that none starts with. It draws them again with everything filled in, with everything empty, with every value hidden from whoever is looking, and with no pages, menus or settings at all. A field that a template lists and never draws is refused, but for an option it is enough that one of its values makes a difference. A mark whose `entry` isn’t there is refused too.
 - **`src/embedded.ts`** finds pictures and fonts that a page has written into itself. The admin’s and the preview’s policies have to allow `data:`, because their pictures come that way, and the published site’s doesn’t. So `check` refuses them for visitors, except the pictures it gave itself, and `assemble` refuses them in a release. `browser/as-published.check.ts` tries the usual ways in Chromium under the three real policies. Change a policy, that file and this one together.
 - **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
@@ -472,6 +501,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 - **The code** is the start of a SHA-256 of both digests, the newest revision and every line it showed. So it stands for what was read, and a new entry changes it. It is no secret. Under the lock what it says about names, fields, lists and agents is compared again. The pages aren’t, because drawing them would hold up every save. So a save in the second between can still bring something the new pages can’t draw. Visitors don’t get such a page, because publishing draws every page first.
 - **An ID keeps its meaning through every version,** also one that was only in `"ready"`. `planUpdate` compares with every version in `installation.site_versions`, because a release made with any of them can come back.
+- **The site’s own pages, menus and settings** are compared by `src/update-parts.ts`, and stored by `put_parts` in the same transaction, as edits of whoever claimed the installation. The code covers them too: a page that is made, moved or given another template changes it. A site without them has the code it always had.
 - **What people wrote is printed without control characters,** and long titles are cut. It goes to the operator’s terminal.
 - **`installation.site_versions`** keeps every version that was here, and `GET /workbench/site/<digest>.js` answers for each. A page that is still open then never gets half of one and half of another. A trigger writes it, and refuses another site’s ID in `installation.sites`.
 - **A new picture or list entry** goes to the owners, to everyone with [a job](../../internal/persistence/README.md#giving-people-a-job), and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one. If there were none, it goes to whoever can make entries, approve or publish.

@@ -16,6 +16,7 @@ import { peopleOf, readLink, useLink } from './people.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
+import { readSite } from './site.ts';
 
 export interface ServerSettings {
   port: number;
@@ -175,6 +176,7 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': return create();
       case 'GET /api/schema': return reply(await (await signedIn(req)).schema());
+      case 'GET /api/site': return reply(await (await signedIn(req)).whole(new URL(req.url!, origin).searchParams.get('mark')));
       case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
@@ -186,9 +188,9 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let text: string;
       try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
-      const { title, operationId } = Object(parse(text));
-      const made = await here.create(title, operationId, collection);
-      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422 }[made], made);
+      const { title, operationId, values } = Object(parse(text));
+      const made = await here.create(title, operationId, collection, values);
+      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422, address: 422, values: 422 }[made], made);
       return reply(made, 201);
     }
     const inside = /^\/api\/collections\/([\w-]{1,100})\/entries$/.exec(path)?.[1];
@@ -298,7 +300,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }

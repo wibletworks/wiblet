@@ -45,8 +45,8 @@ export type Verdict = 'goes' | 'kept' | 'choose';
 export interface Side { design: string | null; content: Content }
 export interface Line { recordId: string; /** Null for a whole entry that only one side has. */ fieldId: string | null; has?: Take; verdict: Verdict; /** What the copy gets. Null until someone has chosen. */ take: Take | null }
 export interface Choice { recordId: string; fieldId: string | null; take: Take }
-/** What the site’s fields say about links: the ID a value names, whether that is an entry with nothing but a name here, and the field that holds it. */
-export interface Links { target(fieldId: string, v: Json | undefined): string | null; name(id: string): string | null }
+/** What the site’s fields say about links: the IDs a value names, which are several in a menu, whether one is an entry with nothing but a name here, and the field that holds it. */
+export interface Links { targets(fieldId: string, v: Json | undefined): string[]; name(id: string): string | null }
 
 export interface Merged {
   lines: Line[];
@@ -69,13 +69,14 @@ function weigh(bases: string[], source: string, target: string): Verdict | null 
 }
 
 export function merge(bases: Side[], source: Side, target: Side, links: Links, choices: Choice[] = [], design?: Take): Merged {
-  const sides = { source, target }, chosen = new Map(choices.map(c => [`${c.recordId}.${c.fieldId ?? ''}`, c])), used = new Set<string>(), lines: Line[] = [], clash: Merged['clash'] = [];
-  const pinned = ({ content }: Side, fieldId: string, v: Json | undefined) => { const id = links.target(fieldId, v); return id === null ? undefined : content.links[fieldId]?.[id]; };
-  /** A value with what it names, because one picture ID can stand for new bytes. Nothing there and empty are the same. */
-  const said = (side: Side, recordId: string, fieldId: string) => { const v = side.content.records[recordId]?.[fieldId]; return v === undefined || v === null || v === '' ? 'null' : canonical([v, pinned(side, fieldId, v) ?? null]); };
+  // The site’s own pages, menus and settings go value by value like any record. No two entries share an ID, so they can lie together until the end.
+  const all = ({ content }: Side) => ({ ...content.records, ...content.parts }), sides = { source, target }, held = new Map([source, target, ...bases].map(x => [x, all(x)])), chosen = new Map(choices.map(c => [`${c.recordId}.${c.fieldId ?? ''}`, c])), used = new Set<string>(), lines: Line[] = [], clash: Merged['clash'] = [];
+  const bodies = (side: Side) => held.get(side)!, pinned = ({ content }: Side, fieldId: string, v: Json | undefined) => links.targets(fieldId, v).flatMap(id => { const pin = content.links[fieldId]?.[id]; return pin ? [{ id, pin }] : []; });
+  /** A value with what it names, because one picture ID can stand for new bytes. Nothing there and empty are the same, also for a menu. */
+  const said = (side: Side, recordId: string, fieldId: string) => { const v = bodies(side)[recordId]?.[fieldId]; return v === undefined || v === null || v === '' || Array.isArray(v) && !v.length ? 'null' : canonical([v, pinned(side, fieldId, v)]); };
   const fieldsOf = (...of: (Body | undefined)[]) => [...new Set(of.flatMap(b => Object.keys(b ?? {})))].sort();
-  const entry = (side: Side, recordId: string) => canonical(Object.fromEntries(fieldsOf(side.content.records[recordId]).map(f => [f, said(side, recordId, f)]).filter(([, v]) => v !== 'null')));
-  const has = (side: Side, recordId: string) => Object.hasOwn(side.content.records, recordId);
+  const entry = (side: Side, recordId: string) => canonical(Object.fromEntries(fieldsOf(bodies(side)[recordId]).map(f => [f, said(side, recordId, f)]).filter(([, v]) => v !== 'null')));
+  const has = (side: Side, recordId: string) => Object.hasOwn(bodies(side), recordId);
   /** Any line can be turned round. */
   const line = (l: Omit<Line, 'take'>): Line => {
     const key = `${l.recordId}.${l.fieldId ?? ''}`, mine = chosen.get(key);
@@ -87,37 +88,37 @@ export function merge(bases: Side[], source: Side, target: Side, links: Links, c
 
   const records: Content['records'] = {}, pins: Content['links'] = {}, wanted: { fieldId: string; v: Json | undefined }[] = [];
   const put = (from: Take, recordId: string, fieldId: string) => {
-    const v = sides[from].content.records[recordId]?.[fieldId];
+    const v = bodies(sides[from])[recordId]?.[fieldId];
     if (v === undefined) return;
     (records[recordId] ??= {})[fieldId] = v;
     wanted.push({ fieldId, v });
-    const pin = pinned(sides[from], fieldId, v), id = links.target(fieldId, v);
-    if (!pin || id === null) return;
-    const there = pins[fieldId]?.[id];
-    if (there && canonical(there) !== canonical(pin)) clash.push({ fieldId, id }); else (pins[fieldId] ??= {})[id] = pin;
+    for (const { id, pin } of pinned(sides[from], fieldId, v)) {
+      const there = pins[fieldId]?.[id];
+      if (there && canonical(there) !== canonical(pin)) clash.push({ fieldId, id }); else (pins[fieldId] ??= {})[id] = pin;
+    }
   };
-  for (const recordId of [...new Set([...Object.keys(source.content.records), ...Object.keys(target.content.records)])].sort()) {
+  for (const recordId of [...new Set([...Object.keys(bodies(source)), ...Object.keys(bodies(target))])].sort()) {
     const [s, t] = [has(source, recordId), has(target, recordId)];
     if (s && t) {
       records[recordId] = {};
-      for (const fieldId of fieldsOf(source.content.records[recordId], target.content.records[recordId])) {
+      for (const fieldId of fieldsOf(bodies(source)[recordId], bodies(target)[recordId])) {
         const verdict = weigh(bases.map(b => said(b, recordId, fieldId)), said(source, recordId, fieldId), said(target, recordId, fieldId));
-        const take = verdict ? line({ recordId, fieldId, verdict }).take : Object.hasOwn(target.content.records[recordId]!, fieldId) ? 'target' : 'source';
+        const take = verdict ? line({ recordId, fieldId, verdict }).take : Object.hasOwn(bodies(target)[recordId]!, fieldId) ? 'target' : 'source';
         put(take ?? 'target', recordId, fieldId);
-        if (take === null) wanted.push({ fieldId, v: source.content.records[recordId]![fieldId] });
+        if (take === null) wanted.push({ fieldId, v: bodies(source)[recordId]![fieldId] });
       }
       continue;
     }
     // Only one side has it. The other never did, or took it away.
     const holder: Take = s ? 'source' : 'target', mine = sides[holder], before = bases.map(b => has(b, recordId) ? entry(b, recordId) : 'none');
     const verdict = weigh(before, s ? entry(source, recordId) : 'none', t ? entry(target, recordId) : 'none')!, { take } = line({ recordId, fieldId: null, has: holder, verdict });
-    if ((take ?? 'target') === holder) for (const f of Object.keys(mine.content.records[recordId]!)) put(holder, recordId, f);
-    if (take === null) for (const [fieldId, v] of Object.entries(source.content.records[recordId] ?? {})) wanted.push({ fieldId, v });
+    if ((take ?? 'target') === holder) for (const f of Object.keys(bodies(mine)[recordId]!)) put(holder, recordId, f);
+    if (take === null) for (const [fieldId, v] of Object.entries(bodies(source)[recordId] ?? {})) wanted.push({ fieldId, v });
   }
 
   // Names come second: a release holds one only while something in it links there. A side without it has no say.
   const linked: NonNullable<Content['linked']> = {}, name = (side: Side, id: string, field: string) => side.content.linked?.[id]?.[field];
-  for (const id of new Set(wanted.flatMap(({ fieldId, v }) => links.target(fieldId, v) ?? []))) {
+  for (const id of new Set(wanted.flatMap(({ fieldId, v }) => links.targets(fieldId, v)))) {
     const field = links.name(id);
     if (field === null) continue;
     const [s, t] = [name(source, id, field), name(target, id, field)], known = bases.map(b => name(b, id, field)).filter(n => n !== undefined);
@@ -127,12 +128,13 @@ export function merge(bases: Side[], source: Side, target: Side, links: Links, c
     linked[id] = { [field]: (take === 'source' ? s : t)! };
   }
 
+  const own = (id: string) => [source, target].some(x => Object.hasOwn(x.content.parts ?? {}, id)), split = (mine: boolean) => Object.fromEntries(Object.entries(records).filter(([id]) => own(id) === mine)), parts = split(true);
   // Stages begin at different times, so what an empty one was drawn with says nothing: the source’s design goes.
   const drawn = source.design === target.design ? null : bases.every(b => b.design === null) ? 'goes' : weigh(bases.map(b => b.design ?? ''), source.design ?? '', target.design ?? '');
   const take = drawn && (design ?? (drawn === 'goes' ? 'source' : drawn === 'kept' ? 'target' : null));
   return {
     lines, design: drawn && { verdict: drawn, take: take || null }, clash, strange: choices.filter(c => { const key = `${c.recordId}.${c.fieldId ?? ''}`; return !used.has(key) || chosen.get(key) !== c; }),
     exact: lines.every(l => l.take === 'source') && (!drawn || take === 'source'),
-    content: { records, links: pins, ...(Object.keys(linked).length ? { linked } : {}) },
+    content: { records: split(false), links: pins, ...(Object.keys(linked).length ? { linked } : {}), ...(Object.keys(parts).length ? { parts } : {}) },
   };
 }

@@ -83,7 +83,18 @@ export type Field =
   | (FieldBase & { type: 'date'; notBefore?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
   /** Value is `{ asset, alt?, crop?: { x, y, zoom } }`. This use owns its alt text and crop; the asset is shared. The numbers are whole percentages. Without `crop`, the template shows the whole picture its own way. */
-  | (FieldBase & { type: 'image'; options: Choice[] });
+  | (FieldBase & { type: 'image'; options: Choice[] })
+  /** Where a page is on the site: null, or a path such as `/about`. */
+  | (FieldBase & { type: 'address' })
+  /** One of the values the site’s project lists. Nothing is linked, so there is no list to ask the server for. */
+  | (FieldBase & { type: 'option'; of: Option[] })
+  /** `#` and six hexadecimal digits. */
+  | (FieldBase & { type: 'colour' })
+  /** A list of `MenuItem`. */
+  | (FieldBase & { type: 'menu' });
+export interface Option { value: string; label: string; help?: string }
+/** Goes to an entry of this site, wherever its page is, or to an address: `https:`, `http:`, `mailto:`, `tel:` or a path. */
+export type MenuItem = { label: string; entry: string } | { label: string; href: string };
 
 /** A field the site’s page design can show once an owner has added it, under exactly this ID. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
 export interface ReadyField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice'; sample: string }
@@ -95,6 +106,17 @@ export interface RecordSchema {
   titleField: string;
   fields: Field[];
   ready?: ReadyField[];
+  parts?: SiteParts;
+}
+
+/** One design a page can have, and which of the pages’ fields it shows. */
+export interface PageTemplate { id: string; label: string; help?: string; fields: string[] }
+/** The pages, menus and settings of a site that people edit, as its project declares them. `start` is what an import writes, once. */
+export interface SiteParts {
+  pages?: { fields: Field[]; templates: PageTemplate[]; start: { id: string; path: string; title: string; template: string; values: Body }[] };
+  menus?: { id: string; label: string; start: MenuItem[] }[];
+  details?: { fields: Field[]; start: Body };
+  design?: { fields: Field[]; start: Body };
 }
 
 /**

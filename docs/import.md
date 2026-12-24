@@ -96,7 +96,7 @@ Export under **Tools → Export**, and copy `wp-content/uploads`. Then have a sc
 | Alternative text | `alt` |
 | Date | A date field, only the first ten characters |
 | Author, category or tag | An entry in a collection that an owner made first, with its own `from`, such as `"author/7"`. The post’s choice field then names that. A choice holds one, so of several categories take the main one |
-| Pages, menus, comments, links between posts | Nothing yet. There is no place for them |
+| Pages, menus, comments, links between posts | Nothing yet. A file can’t bring [a site’s own pages and menus](architecture/01b-site-parts.md) |
 
 Start with five entries. Look at them in the Workbench before you bring in the rest.
 

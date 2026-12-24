@@ -19,6 +19,9 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Undo my change** in a field’s three dots | Your last visit to this field changed it, and that is saved. Above it is the value it puts back. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you choose between the two values, with theirs in the draft until then. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
 | **This was never finished** beside a date | It was half typed when you left, or typed and not entered | Go to it and finish it, or press **Escape** in it to put back the last date |
 | **Not saved**, with a reason | The server refused a value | Read the reason beside the field and change it |
+| **Another page has this address. Choose another.** | Two pages can’t be in one place, whether or not either is published. It may be a page you can’t see | Choose another address, or change the other page’s first |
+| **This has to be an address on this site, such as /about.** | A page’s address starts with `/` and has only letters without accents, digits, `-`, `_` and `/` | Write it like that. Leave it empty to keep the page off the site |
+| **Each item needs a name, and a page or an address …** | Something in a menu goes nowhere a link can go | Choose a page, or write an address that starts as it says |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
 | **Locked** beside a field | You can read it but not change it. If you had an unsent edit, a message shows both values | Copy what you need, or **Discard my change** |
 | **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
@@ -82,6 +85,12 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… isn’t on … yet. Tick that name too**, or **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Choose **Include … too**, or take the link out |
 | **Every page that shows this name changes with it** | This is the new name of something exhibitions link to, such as an artist, that visitors already have. It is written once and shown on many pages | Nothing, unless you want those pages to stay as they are. Then leave it unticked |
 | **… links to has no … yet**, or **… needs … before it can go out** | The page would have a gap there. The first is about something your change links to | Fill it in and wait until it is saved. Then tick it too, or leave the link out |
+| **…: … goes to …, which wouldn’t be on …** | A menu has an item for a page that visitors wouldn’t find: it isn’t published, or this change takes it away | Tick that page too, or take the item out of the menu |
+| **Two pages have the address …** | The page you are sending has the address of another one, such as an exhibition’s own | Give one of them another address, wait until it is saved, and send again |
+| **… uses a template that the page design of this copy doesn’t have** | The page uses a design that visitors’ version of the site doesn’t know yet | Tick the new page design too, or leave the page out |
+| **Every item needs a name, and a page or an address to go to** | An item in the menu isn’t finished | Finish it or take it out |
+| **… can’t go out like this. Choose it again** | The value isn’t one that this field can have any more | Choose another and wait until it is saved |
+| **This takes … off …. Look again and agree to that first** | Visitors have a page at that address now, and it would be gone. There are no redirects yet | Agree if that is meant. Otherwise leave the page’s address out |
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
 | **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |

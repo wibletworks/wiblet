@@ -77,8 +77,10 @@ A **collection** is a kind of entry, such as Exhibition. A site's project brings
 | `entry_collections` | Which collection a draft is in |
 | `edit_schemas` | Which revision each edit was checked against |
 | `entry_links` | Which entries each edit links to, once a field can link to an entry |
+| `menu_links` | The same for a menu, which goes to several |
+| `site_parts` | Which collections hold [the site's own pages, menus and settings](#pages-menus-and-settings) |
 
-All of them are only added to. The server's login can read them and write none. The last two are written by a trigger on `edits`, so no way of saving leaves them out.
+All of them are only added to. The server's login can read them and write none. `edit_schemas` and the two tables of links are written by a trigger on `edits`, so no way of saving leaves them out.
 
 ```sql
 SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [{"id": "title", "label": "Title", "type": "text"}]}');
@@ -198,6 +200,35 @@ The second value says what each choice and picture field links to, as in `{"cove
 ### Entries that came from a file
 
 `brought_entries` says which entries [came from a file](../../docs/import.md) and what they were called there. One `source` makes one entry on a site, for good, so the same file again makes nothing twice. `sum` is of what the file said then. The table says nothing about access, and the server’s own login can’t read it. An entry from a file is made by `create_entry`, so [everyone with a job](#giving-people-a-job) has it. Rows are only added.
+
+### Pages, menus and settings
+
+A project can declare [the pages, menus, details and design settings](../../docs/architecture/01b-site-parts.md) that people edit. `put_parts` in [`parts.sql`](parts.sql) puts them on a site. An import calls it, and so does an update. The server's own login can't.
+
+```sql
+SELECT put_parts('north', 'ana', '{"menus": [{"id": "main", "label": "Main menu", "start": [{"label": "Home", "href": "/"}]}]}', '{}');
+```
+
+`given` is `parts` in the project's schema. The last value says what each picture and choice links to, as for `update_project`. `ana` has to own the site already, and be able to use the pictures, because what the project starts with is stored as her own first edits.
+
+| Part | Collection | Entries | Who gets a new one |
+| --- | --- | --- | --- |
+| `pages` | `site_pages` | The project's IDs, and random ones for pages made later | Owners, everyone who can create drafts, and to read, everyone who can read a name in the project's collection |
+| `menus` | `site_menus` | `menu_<id>` | The same |
+| `details` | `site_details` | `site_details` | Owners. To read, everyone who can create drafts or read a name in the project's collection |
+| `design` | `site_design` | `site_design` | The same as the details |
+
+- **Each is an ordinary collection,** so everything else here holds for it: grants, saves, history, links and lending it to an agent.
+- **Everyone with [a job](#giving-people-a-job) gets each one as well,** whether the project brings it or someone makes it. An editor saves pages and menus, and reads the details and the design. A reviewer reads all four. Whoever lost their access gets none.
+- **Its locks come in the usual order:** the site's turn, the entries there are by ID, then the grants. The turn for addresses is always the last.
+- **Repeating it changes nothing.** With a newer project it makes what is missing. It never changes a value, and never takes an entry or a collection away. A setting that is new gets what the project starts it with, as one more edit. A field that is gone is retired, as [above](#a-newer-version-of-the-project).
+- **A page that the project adds later goes without its address** if someone's page is there already.
+- **Only a page can be made after that.** `may_add` refuses another menu, or a second set of details.
+- **`change_structure` leaves them alone.** It adds no field there and renames none, because the page design would have no place for it. No field can link to one.
+- **`read_schema` marks them** with `part`, and gives the pages' `templates`, with only the fields this person can see. Lists of what people keep leave them out by that mark: **Collections and fields**, the sidebar and [a file of content](../../docs/import.md).
+- **The details and the design go by what they are** where something says where it is used, because no field in them is a name.
+
+`apps/server/test/parts.test.ts` checks this through the gateway and the server's login.
 
 ## Who may read and save
 
@@ -437,6 +468,16 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 | `text`, `long-text` | `null` or text |
 | `date` | `null`, empty text, or a real date such as `2027-03-06` |
 | `choice`, `image` | What [a link or an image](#linking-an-image-or-a-record) takes |
+| `address` | `null`, or a path such as `/about`: letters, digits, `-`, `_` and `/`, at most 200 characters |
+| `option` | `null`, or a value that the field's newest definition lists in `of`. `listed` checks it |
+| `colour` | `null`, or `#` and six hexadecimal digits |
+| `menu` | `null`, or at most 50 items, each with a `label` of one line and either an `entry` or an `href` |
+
+**An `href`** starts with `https://`, `http://`, `mailto:`, `tel:` or one `/`, or is empty while someone is still writing. Anything else is refused, so a menu can't hold a script.
+
+**An `entry` in a menu** is a page, or an entry of the project's own collection, and this actor has to see its name. If they can't, the answer is `link menu_items`, as for [any link](#linking-an-image-or-a-record). A menu that goes to something an actor can't see is out of their sight whole.
+
+**Two pages can't have one address.** The answer is `taken page_path`, which the gateway turns into an issue for that field. It doesn't say whose the other page is. Everyone who gives a page an address takes a turn that lasts until their transaction ends, after every other wait, so it can't hold up anything else. The draft counts, not what is published.
 
 Anything else is `invalid`, with an issue that names the field, and stores nothing. The site's owner reads only `invalid`. **A value already stored stays** until someone changes that field, and repeating a stored save gets its first answer. A draft in no [collection](#a-sites-structure) isn't checked, because nothing says what its fields hold. `save_edit` checks nothing.
 
@@ -527,7 +568,9 @@ The functions name their schema on every table. A caller's own `search_path` or 
 
 If the schema is renamed or restored under another name, reads and saves fail with `does not exist` until you run setup there. Nothing is saved or acknowledged meanwhile, and existing drafts are kept.
 
-This is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
+**One thing is changed in place:** the list of types that `collection_fields` accepts, on a database from before it had the newest ones. The list only grows, so every row fits it, and an earlier Wiblet can still read the database. A repeat finds it done.
+
+Otherwise this is not a migration. An existing table is left exactly as it is, even if its columns differ from the file, and no difference is reported. Changing a table needs a versioned migration, which does not exist yet. Until then use a new schema for a changed table definition.
 
 ## Two writers on one draft
 

@@ -256,8 +256,10 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const { status, said } = await ask('/api/schema');
       await stillUs();
       if (status === 404) return null;
-      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !Array.isArray(said.collections) || !said.collections.every(isCollection)) throw new Error('Unexpected structure answer');
-      return { mayChange: said.mayChange, mark: said.mark, collections: said.collections };
+      // The site’s own pages, menus and settings come with these. They have no screen yet, and nobody made them as a collection.
+      const collections = plain(said) && Array.isArray(said.collections) ? said.collections.filter(c => !plain(c) || c.part === undefined) : [null];
+      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !collections.every(isCollection)) throw new Error('Unexpected structure answer');
+      return { mayChange: said.mayChange, mark: said.mark, collections };
     },
     async change(operationId, change) {
       live();

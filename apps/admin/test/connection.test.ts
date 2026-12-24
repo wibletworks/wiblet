@@ -367,6 +367,8 @@ test('the structure is the server’s answer, null where it has none, and anythi
   const exhibition = { id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, nameField: 'title', mayAdd: true, fields: [{ id: 'title', label: 'Title', type: 'text' }] };
   const ask = (a: unknown) => linked({ 'GET /api/schema': () => a }).whole.structure();
   assert.deepEqual(await ask({ mayChange: false, mark: 'm', collections: [exhibition], more: 1 }), { mayChange: false, mark: 'm', collections: [exhibition] });
+  // A site’s own pages and settings have no screen yet, whatever they hold.
+  assert.deepEqual((await ask({ mayChange: true, mark: 'm', collections: [exhibition, { id: 'site_pages', label: 'Page', plural: 'Pages', part: 'pages', mayAdd: true, fields: [{ id: 'page_path', label: 'Address', type: 'address' }] }] }))?.collections, [exhibition]);
   assert.equal(await ask(404), null);
   for (const odd of [503, {}, { mayChange: true, mark: 'm', collections: [{ ...exhibition, id: '../x' }] }, { mayChange: true, mark: 'm', collections: [{ ...exhibition, fields: [{ id: 'x', label: 'X', type: 'video' }] }] }]) await assert.rejects(ask(odd));
 });

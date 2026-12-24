@@ -6,8 +6,10 @@ import { lower } from '../../admin/connected/words.ts';
 import type { Body, Field, Json } from '../../admin/src/contracts.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
-import { Broken, distance, inside, isCrop, isDay, isWords, LARGEST, NOT_LINKED, PICTURES, plain, readJson, type Problem } from './project.ts';
-import { addTargets, clean, few, short, TYPES, type Plan } from './update.ts';
+import { Broken, distance, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem } from './project.ts';
+import { isCrop, isDay, isWords, plain } from './shapes.ts';
+import { clean, few, short, TYPES } from './update-words.ts';
+import { addTargets, type Plan } from './update.ts';
 
 /** The file that a folder of content has. */
 export const CONTENT = 'content.json';
@@ -82,7 +84,7 @@ async function look(client: PoolClient): Promise<Now> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, i.owner, u.name AS author,
       (SELECT json_agg(json_build_object('id', c.id, 'main', c.owner = 'project', 'label', n.definition -> 'label', 'plural', n.definition -> 'plural', 'titleField', c.name_field, 'fields', n.definition -> 'fields',
         'mayAdd', may_add(s.id, i.owner, c.id), 'links', (SELECT coalesce(json_object_agg(f.id, f.target), '{}') FROM collection_fields f WHERE f.site = s.id AND f.collection = c.id AND f.target IS NOT NULL)) ORDER BY c.owner, c.id)
-        FROM collections c CROSS JOIN LATERAL newest(s.id, c.id) n WHERE c.site = s.id) AS collections,
+        FROM collections c CROSS JOIN LATERAL newest(s.id, c.id) n WHERE c.site = s.id AND NOT EXISTS (SELECT FROM site_parts p WHERE p.site = c.site AND p.collection = c.id)) AS collections, -- a file brings no pages, menus or settings
       (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'may', may_link(s.id, t.kind, t.id, i.owner)) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'collection', e.collection, 'title', entry_name(s.id, e.name), 'may', may_link(s.id, e.collection, e.name, i.owner)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id) AS entries,
       (SELECT coalesce(json_agg(json_build_object('from', b.source, 'id', b.name, 'collection', e.collection, 'sum', b.sum)), '[]') FROM brought_entries b JOIN entry_collections e ON e.site = b.site AND e.name = b.name WHERE b.site = s.id) AS brought

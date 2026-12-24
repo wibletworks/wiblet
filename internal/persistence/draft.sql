@@ -1,6 +1,6 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
 -- One statement, so it applies completely or not at all, with or without a transaction around it.
--- It creates what is absent and never alters a table.
+-- It creates what is absent. The one table it ever alters is collection_fields, whose list of types can only grow.
 DO $setup$
 DECLARE
   home text := current_schema();
@@ -145,10 +145,27 @@ CREATE TABLE IF NOT EXISTS %1$I.collection_fields (
   id text NOT NULL CHECK (id ~ '^[a-z][a-zA-Z0-9_-]{0,62}$'),
   collection text NOT NULL,
   owner text NOT NULL CHECK (owner IN ('project', 'site')),
-  type text NOT NULL CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image')),
+  type text NOT NULL CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu')),
   target text CHECK (target <> ''), -- the kind it links to
   shared boolean NOT NULL,          -- false: only owners get it on new entries
   PRIMARY KEY (site, id),
+  FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id)
+);
+-- A site from before the last four types has a shorter list. Every row fits the longer one.
+DO $grow$ BEGIN
+  IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid = '%1$I.collection_fields'::regclass AND c.conname = 'collection_fields_type_check') NOT LIKE '%%''menu''%%' THEN
+    ALTER TABLE %1$I.collection_fields DROP CONSTRAINT collection_fields_type_check,
+      ADD CONSTRAINT collection_fields_type_check CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu'));
+  END IF;
+END $grow$;
+-- Which collections hold the site's own pages, menus, details and design settings. The project brings their fields, and
+-- nobody adds one here. parts.sql fills this.
+CREATE TABLE IF NOT EXISTS %1$I.site_parts (
+  site text NOT NULL,
+  part text NOT NULL CHECK (part IN ('pages', 'menus', 'details', 'design')),
+  collection text NOT NULL,
+  PRIMARY KEY (site, part),
+  UNIQUE (site, collection),
   FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id)
 );
 -- What a collection looks like, with labels and order. The newest in a space counts. G1 has one space.
@@ -196,6 +213,19 @@ CREATE TABLE IF NOT EXISTS %1$I.entry_links (
   FOREIGN KEY (site, collection, target) REFERENCES %1$I.entry_collections(site, collection, name)
 );
 CREATE INDEX IF NOT EXISTS entry_links_by_target ON %1$I.entry_links (site, target);
+-- The entries that each edit of a menu links to. A menu holds several, so they can't be in the table above.
+CREATE TABLE IF NOT EXISTS %1$I.menu_links (
+  draft text NOT NULL,
+  revision bigint NOT NULL,
+  field text NOT NULL,
+  site text NOT NULL,
+  collection text NOT NULL,
+  target text NOT NULL,
+  PRIMARY KEY (draft, revision, field, target),
+  FOREIGN KEY (draft, revision) REFERENCES %1$I.edits(draft, revision),
+  FOREIGN KEY (site, collection, target) REFERENCES %1$I.entry_collections(site, collection, name)
+);
+CREATE INDEX IF NOT EXISTS menu_links_by_target ON %1$I.menu_links (site, target);
 CREATE OR REPLACE FUNCTION %1$I.keep_structure() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   RAISE EXCEPTION 'a site''s structure is only added to';
@@ -213,6 +243,15 @@ CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON 
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
 CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.entry_links
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.menu_links
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.site_parts
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+-- The entries a menu's items go to, each once. Nothing for any other value.
+CREATE OR REPLACE FUNCTION %1$I.menu_entries(value jsonb)
+RETURNS TABLE (id text) LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT DISTINCT i ->> 'entry' FROM jsonb_array_elements(CASE jsonb_typeof(value) WHEN 'array' THEN value ELSE '[]' END) i WHERE jsonb_typeof(i -> 'entry') = 'string';
+$fn$;
 -- In the edit's own transaction, however it is saved, and with its owner's rights, so no login can make one up.
 -- A link to an entry that isn't in the collection its field names stops the edit.
 CREATE OR REPLACE FUNCTION %1$I.note_edit() RETURNS trigger LANGUAGE plpgsql
@@ -228,6 +267,9 @@ BEGIN
     SELECT NEW.draft, NEW.revision, f.id, f.site, f.target, %1$I.linked(f.target, NEW.body -> f.id) FROM %1$I.collection_fields f
       JOIN %1$I.collections t ON t.site = f.site AND t.id = f.target
       WHERE f.site = entry.site AND f.collection = entry.collection AND %1$I.linked(f.target, NEW.body -> f.id) IS NOT NULL;
+  INSERT INTO %1$I.menu_links (draft, revision, field, site, collection, target)
+    SELECT NEW.draft, NEW.revision, f.id, e.site, e.collection, e.name FROM %1$I.collection_fields f CROSS JOIN LATERAL %1$I.menu_entries(NEW.body -> f.id) x
+      LEFT JOIN %1$I.entry_collections e ON e.site = f.site AND e.name = x.id WHERE f.site = entry.site AND f.collection = entry.collection AND f.type = 'menu';
   RETURN NULL;
 END;
 $fn$;
@@ -544,6 +586,7 @@ DECLARE
   lent record;
   sponsored text[];
   retired text[];
+  held jsonb; -- its body, read once: every field's links are looked for in it
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
@@ -558,6 +601,7 @@ BEGIN
     retired := ARRAY(SELECT f ->> 'id' FROM %1$I.entry_collections e CROSS JOIN LATERAL (SELECT r.definition -> 'retired' AS fields FROM %1$I.schema_revisions r
       WHERE r.site = place AND r.collection = e.collection ORDER BY r.revision DESC LIMIT 1) n CROSS JOIN LATERAL jsonb_array_elements(n.fields) f WHERE e.site = place AND e.name = label);
   END IF;
+  IF act = 'read' THEN held := (SELECT d.body FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE m.site = place AND m.name = label); END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
   -- A field that links to something this actor may not see is out of sight with it.
   RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
@@ -565,11 +609,12 @@ BEGIN
       AND (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
       AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
       AND NOT (act = 'read' AND EXISTS (
-        SELECT FROM %1$I.link_fields l
-          JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
-          CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
-          CROSS JOIN LATERAL %1$I.linked(l.kind, d.body -> l.field) x(id)
-        WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who))));
+        SELECT FROM %1$I.link_fields l CROSS JOIN LATERAL %1$I.linked(l.kind, held -> l.field) x(id)
+        WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who)))
+      AND NOT (act = 'read' AND EXISTS ( -- and so is a menu, whichever of its items that is
+        SELECT FROM %1$I.collection_fields f CROSS JOIN LATERAL %1$I.menu_entries(held -> f.id) x
+        WHERE f.site = place AND f.id = a.field AND f.type = 'menu'
+          AND NOT %1$I.may_link(place, (SELECT e.collection FROM %1$I.entry_collections e WHERE e.site = place AND e.name = x.id), x.id, who))));
 END;
 $fn$;
 
@@ -657,7 +702,37 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn
     -- An error here would look like an unknown outcome, which the sender repeats. So ask, and never cast.
     WHEN type = 'date' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND (value #>> '{}' = ''
       OR value #>> '{}' ~ '^\d{4}-\d\d-\d\d$' AND pg_input_is_valid(value #>> '{}', 'date'))
+    WHEN type = 'address' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND length(value #>> '{}') <= 200 AND value #>> '{}' ~ '^/([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$'
+    WHEN type = 'option' THEN jsonb_typeof(value) IN ('null', 'string') -- listed says which
+    WHEN type = 'colour' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND value #>> '{}' ~ '^#[0-9A-Fa-f]{6}$'
+    -- Each item has a label and one of the two. Any of them can be empty while someone is still writing.
+    WHEN type = 'menu' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'array' AND jsonb_array_length(value) <= 50 AND NOT EXISTS (
+      SELECT FROM jsonb_array_elements(value) i WHERE CASE WHEN jsonb_typeof(i) = 'object' AND i ? 'label' AND (i ? 'entry') <> (i ? 'href') AND i - '{label,entry,href}'::text[] = '{}' AND jsonb_typeof(i -> 'label') = 'string'
+        THEN length(i ->> 'label') > 200 OR i ->> 'label' ~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]' OR CASE WHEN i ? 'entry' THEN jsonb_typeof(i -> 'entry') <> 'string' OR i ->> 'entry' !~ '^[A-Za-z0-9_-]{1,100}$'
+          -- Only what a link may do. Anything else, such as a script, is not an address.
+          ELSE jsonb_typeof(i -> 'href') <> 'string' OR length(i ->> 'href') > 1000 OR i ->> 'href' !~* '^((https?://[^\s/?#]|mailto:[^\s]|tel:[0-9+])[^\s<>"\\]*|/([^\s<>"\\/][^\s<>"\\]*)?)?$' END
+        ELSE true END)
     ELSE true END;
+$fn$;
+-- Whether an option field may hold this: nothing, or a value that the newest list of that field has.
+CREATE OR REPLACE FUNCTION %1$I.listed(place text, fid text, given jsonb)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_typeof(given) = 'null' OR EXISTS (SELECT FROM %1$I.collection_fields c
+    CROSS JOIN LATERAL (SELECT r.definition FROM %1$I.schema_revisions r WHERE r.site = place AND r.collection = c.collection ORDER BY r.revision DESC LIMIT 1) n
+    CROSS JOIN LATERAL jsonb_array_elements(n.definition -> 'fields') f CROSS JOIN LATERAL jsonb_array_elements(f -> 'of') o
+    WHERE c.site = place AND c.id = fid AND f ->> 'id' = fid AND o -> 'value' = given);
+$fn$;
+
+-- Whoever gives a page an address takes turns here until their transactions end.
+CREATE OR REPLACE FUNCTION %1$I.address_turn(place text)
+RETURNS bigint LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT hashtextextended(jsonb_build_array('address', place)::text, 0);
+$fn$;
+-- Whether the draft of an entry, but not this one, is at an address now.
+CREATE OR REPLACE FUNCTION %1$I.holds_address(place text, fid text, value jsonb, but text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT value <> 'null' AND EXISTS (SELECT FROM %1$I.collection_fields f JOIN %1$I.entry_collections e ON e.site = f.site AND e.collection = f.collection AND e.name IS DISTINCT FROM but
+    JOIN %1$I.site_drafts m ON m.site = e.site AND m.name = e.name CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE f.site = place AND f.id = fid AND d.body -> fid = value);
 $fn$;
 
 -- The body is everything the actor can see, with their changes. What they cannot see is kept.
@@ -720,22 +795,39 @@ BEGIN
     SELECT 'type ' || c.type || ' ' || c.id INTO reply FROM jsonb_each(value) f
       JOIN %1$I.collection_fields c ON c.site = place AND c.id = f.key
       JOIN %1$I.entry_collections e ON e.site = place AND e.name = label AND e.collection = c.collection
-      WHERE f.value IS DISTINCT FROM current -> f.key AND NOT %1$I.fits(c.type, f.value) ORDER BY c.id LIMIT 1;
+      WHERE f.value IS DISTINCT FROM current -> f.key AND NOT (%1$I.fits(c.type, f.value) AND (c.type <> 'option' OR %1$I.listed(place, c.id, f.value))) ORDER BY c.id LIMIT 1;
     IF FOUND THEN RETURN reply; END IF;
   END IF;
   -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer, which
   -- names the field the sender chose for. A retry may have been stored, so it is not told to choose again.
   -- Twice: waiting for one can outlast another's grant. By the second time every row is held, so nothing waits.
   FOR turn IN 1..2 LOOP
-    FOR link IN SELECT l.field, l.kind, f.value, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
+    FOR link IN SELECT l.field, l.kind, %1$I.link_shaped(l.kind, f.value) AS shaped, %1$I.linked(l.kind, f.value) AS id FROM jsonb_each(value) f
         JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key
-        WHERE f.value IS DISTINCT FROM current -> f.key ORDER BY l.kind, id LOOP
-      IF prior.revision IS NULL AND NOT %1$I.link_shaped(link.kind, link.value) THEN RETURN 'invalid'; END IF;
+        WHERE f.value IS DISTINCT FROM current -> f.key
+      UNION ALL SELECT c.id, (SELECT e.collection FROM %1$I.entry_collections e WHERE e.site = place AND e.name = x.id), true, x.id FROM jsonb_each(value) f
+        JOIN %1$I.collection_fields c ON c.site = place AND c.id = f.key AND c.type = 'menu' CROSS JOIN LATERAL %1$I.menu_entries(f.value) x
+        WHERE f.value IS DISTINCT FROM current -> f.key
+      ORDER BY 2, 4 LOOP
+      IF prior.revision IS NULL AND NOT link.shaped THEN RETURN 'invalid'; END IF;
+      -- A menu goes to things that have a page: one kept here, or an entry of the project's own collection.
+      IF link.id IS NOT NULL AND EXISTS (SELECT FROM %1$I.collection_fields c WHERE c.site = place AND c.id = link.field AND c.type = 'menu')
+         AND NOT EXISTS (SELECT FROM %1$I.collections c LEFT JOIN %1$I.site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = place AND c.id = link.kind AND (c.owner = 'project' OR p.part = 'pages')) THEN
+        RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
+      END IF;
       IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN
         RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
       END IF;
     END LOOP;
   END LOOP;
+  -- Two pages can't be at one address. Whoever changes one takes turns here, after every other wait, so that this can hold nobody up.
+  IF prior.revision IS NULL AND EXISTS (SELECT FROM jsonb_each(value) f JOIN %1$I.collection_fields c ON c.site = place AND c.id = f.key AND c.type = 'address'
+      WHERE f.value IS DISTINCT FROM current -> f.key AND f.value <> 'null') THEN
+    PERFORM pg_advisory_xact_lock(%1$I.address_turn(place));
+    SELECT 'taken ' || c.id INTO reply FROM jsonb_each(value) f JOIN %1$I.collection_fields c ON c.site = place AND c.id = f.key AND c.type = 'address'
+      WHERE f.value IS DISTINCT FROM current -> f.key AND %1$I.holds_address(place, c.id, f.value, label);
+    IF FOUND THEN RETURN reply; END IF;
+  END IF;
   -- The first time may also have outlasted a field's grant or an agent's time. Ask once more.
   savable := %1$I.granted_fields(place, label, who, 'save');
   IF NOT named <@ %1$I.granted_fields(place, label, who, 'read')
