@@ -99,7 +99,7 @@ The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<fi
 
 Where someone begins: what can go out beside the front page as visitors have it, then what needs this person, then what they had open last.
 
-- **What needs them** is worked out from what they can already read: copies whose next step is theirs, two pages with one address, a page without a template, a menu item that goes nowhere, a picture without a description, and a main list that is still empty. Someone who can’t add anything here is shown only the copies.
+- **What needs them** is worked out from what they can already read: copies whose next step is theirs, two pages with one address, a page without a template, a menu item that goes nowhere, a picture without a description, and a main list that is still empty. Someone who can’t add anything here is shown only the copies, and only owners are told about details and design.
 - **What they had open** is a list of up to five IDs in this browser, under their own ID. It goes when they sign out.
 - **It asks for nothing of its own,** but for the copies that wait and the front page. A server without the site’s template begins with its list, as before.
 

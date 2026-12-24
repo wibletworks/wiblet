@@ -14,7 +14,7 @@ import { PAGES, PagesScreen, SiteFields, useSite } from './pages.tsx';
 import { Home, HOME } from './home.tsx';
 import { forgetRecent, opened } from './home.ts';
 import { codeIn } from './people-access.ts';
-import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed } from './release-area.tsx';
+import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed, type Compared } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
@@ -205,7 +205,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.template), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, changes }} place={place ?? (waited ? null : place)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} link={link} changes={changes} at={at} /> },
+  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, changes, compared, place }} late={waited} owns={structure.mayChange} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} link={link} changes={changes} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} changes={changes} /> }] : [];
   /** For whoever has a field that holds one. */
   const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
@@ -287,9 +287,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => isAt(s, shown?.id)), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null || !!kind?.part;
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
-  const prepares = !!place?.may.includes('prepare');
+  const prepares = !!place?.may.includes('prepare'), [compared, setCompared] = useState<Compared>();
   /** For whoever sends changes, and beside each page and menu for whoever else takes part in publishing. */
-  const changes = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
+  const changes = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`, setCompared), [waited, setWaited] = useState(false);
   useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
   useEffect(() => {
     const look = () => {
