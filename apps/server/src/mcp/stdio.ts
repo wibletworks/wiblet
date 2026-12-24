@@ -1,5 +1,4 @@
 /** One MCP server on standard input and output, for one agent of one Wiblet server on this computer. */
-import { createInterface } from 'node:readline';
 import { mcpHandler, type SetField } from './handler.ts';
 import { httpSetField, readToken } from './transport.ts';
 
@@ -16,7 +15,15 @@ function connect({ WIBLET_AGENT_PORT: port = '', WIBLET_AGENT_TOKEN_FILE: path }
 }
 
 const handle = mcpHandler(connect(process.env));
-for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+async function answer(line: string) {
   const said = await handle(line);
   if (said) process.stdout.write(`${said}\n`);
 }
+// Not node:readline. It also ends a line at U+2028 and U+2029, which JSON allows inside a string.
+let rest = '';
+for await (const chunk of process.stdin.setEncoding('utf8')) {
+  const lines = (rest + chunk).split('\n');
+  rest = lines.pop()!;
+  for (const line of lines) await answer(line);
+}
+if (rest) await answer(rest);
