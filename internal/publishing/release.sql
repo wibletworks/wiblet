@@ -169,13 +169,17 @@ RETURNS TABLE (actor text, sponsor text, client text, revision bigint) LANGUAGE 
   GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 $fn$;
 
--- Everyone who ever put exactly this value in one field, with the person behind each agent.
-CREATE OR REPLACE FUNCTION releases.writers(place text, label text, field text, val jsonb)
+-- Everyone who had a part in this value each time the draft got it, with the person behind each agent: whoever saved it, and whoever changed the
+-- field on the way there since it last matched `live`. Two people's joined words are saved by only one of them.
+CREATE OR REPLACE FUNCTION releases.writers(place text, label text, field text, live jsonb, val jsonb)
 RETURNS SETOF text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH h AS (
-    SELECT e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
+    SELECT e.revision, e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
     FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label)
-  SELECT DISTINCT who FROM h LEFT JOIN drafts.delegations d ON d.actor = h.actor, unnest(ARRAY[h.actor, d.sponsor]) who WHERE h.v = val AND h.v <> h.was AND who IS NOT NULL;
+  SELECT DISTINCT who FROM h got JOIN h ON h.revision <= got.revision AND h.v <> h.was
+      AND h.revision > (SELECT coalesce(max(x.revision), 0) FROM h x WHERE x.revision < got.revision AND x.v = coalesce(live, 'null'))
+    LEFT JOIN drafts.delegations d ON d.actor = h.actor, unnest(ARRAY[h.actor, d.sponsor]) who
+  WHERE got.v = val AND got.v <> got.was AND who IS NOT NULL;
 $fn$;
 
 -- Approving one's own work, where the policy allows it, takes owning the site. The server's login can't read that table.

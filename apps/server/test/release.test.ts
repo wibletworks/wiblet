@@ -129,6 +129,17 @@ test('a text two people wrote together can be approved by neither', async () => 
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
   await w.edit('jo', 'banks', { summary: live });
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
+
+  // Not after the draft went back to what is live either: from the draft, from the outdated copy, or a value changed on the way that no draft ever had.
+  const joined = `Jo began it. ${live} Ana added this.`, adjusted = `${joined} Jo adjusted it.`, first = await w.frozen([w.change('banks', 'summary', adjusted)]);
+  await w.edit('jo', 'banks', { summary: live });
+  await w.edit('jo', 'tides', { closes: '2027-04-27' }); await w.publish(await w.frozen([w.change('tides', 'closes', '2027-04-27')]));
+  for (const text of [joined, first.included[0]!.after]) assert.deepEqual(await w.as('ana').approve(w.intent(await w.frozen([w.change('banks', 'summary', text)]))), { status: 'denied' });
+  await w.edit('ana', 'banks', { summary: `${live} Ana wrote more.` });
+  for (const summary of [`Jo too. ${live} Ana wrote more.`, live, `Jo too. ${live} Ana wrote more.`]) await w.edit('jo', 'banks', { summary }); // In no copy before this one.
+  const again = await w.frozen([w.change('banks', 'summary', `Jo too. ${live} Ana wrote more.`)]);
+  assert.deepEqual(await w.as('ana').approve(w.intent(again)), { status: 'denied' });
+  assert.deepEqual(await w.as('kit').approve(w.intent(again)), { status: 'applied' });
 });
 
 test('nobody approves work they had a part in unless the site’s rules say an owner may', async () => {
