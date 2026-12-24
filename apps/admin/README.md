@@ -367,6 +367,31 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The [connected journey](../server/README.md#test-it) checks that with artists, against PostgreSQL. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
 
+### Let an agent in
+
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. The workbench doesn’t show it yet.
+
+1. Give the agent a name, choose the exhibition and tick the fields. For **Artist**, tick which ones it may choose. Only what you can change now is offered, and never a picture, because an agent sets one plain value.
+2. Choose how long, from an hour to 30 days, then **Make its token**.
+3. **Copy token** and put it in a file as shown, then **Copy settings** for your MCP client. The token isn’t in the settings. **It is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again.
+4. **End** asks you to confirm. Its token stops working for good.
+5. **Who did what** lists changes and refusals in one exhibition, newest first. **Show older** gives 100 more.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
+| **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
+| **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
+| **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+
+`<Agents person link entries schema />` takes the signed-in person, their `Connection`, the exhibitions they may open and the schema. [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
+
+- **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
+- **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.
+
+`browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows.
+
 ### Check it against the real server
 
 In a checkout that also has `apps/server`, from the repository root:
