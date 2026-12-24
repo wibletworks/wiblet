@@ -10,6 +10,7 @@ import type { Candidate, Change, Intent } from '../../admin/src/release-contract
 import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { buildDesign } from '../src/releases/design.ts';
+import { localPublishing } from '../src/releases/local.ts';
 import { GALLERY, SITE, world, type World } from './release-world.ts';
 
 let w: World;
@@ -143,7 +144,27 @@ test('a page that stays old, or a site that doesn’t answer, is reported withou
   assert.equal((await check()).check.state, 'matched');
 });
 
-test('with management and the database stopped, a site started fresh serves a page nobody asked for before', async () => {
+test('a check that a newer release overtakes says nothing about either', async () => {
+  const { c } = await approved(), next = await approved();
+  await kit().activate(w.intent(c));
+  // The site as it is, except that the first visit waits while a newer release goes live.
+  let newer: Promise<unknown> | undefined;
+  const slow = createServer(async (req, res) => {
+    const was = await fetch(w.site.origin + req.url), body = Buffer.from(await was.arrayBuffer());
+    newer ??= (async () => { const n = await w.frozen([w.change('tides', 'opens', next.date)]); await kit().approve(w.intent(n)); assert.deepEqual(await kit().activate(w.intent(n)), { status: 'applied' }); })();
+    await newer;
+    res.writeHead(was.status).end(body);
+  }).listen(0, '127.0.0.1');
+  await once(slow, 'listening');
+  await w.admin.query('UPDATE releases.destinations SET url = $1', [`http://127.0.0.1:${(slow.address() as { port: number }).port}`]);
+  await kit().check({ candidateId: c.id, generation: c.base.generation + 1 });
+  await w.admin.query('UPDATE releases.destinations SET url = $1', [w.site.origin]);
+  slow.close();
+  assert.equal((await w.copy(c.id)).activation!.check.state, 'not-checked');
+  assert.match(await page(), next.words);
+});
+
+test('with every connection to the database cut, a site started fresh serves a page nobody asked for before', async () => {
   const { c, words } = await approved();
   await w.publish(c);
   // A new process would share nothing with this one either: the site has no memory and no other source.
@@ -283,6 +304,10 @@ test('if the folder can’t be trusted, nothing is claimed or published until it
     assert.deepEqual(await kit().operation(i.operationId), { status: 'unknown' });
     await assert.rejects(kit().compare({ recordId: 'tides', destinationId: 'test' }));
   }
+  // A folder that has gone isn't the same as publishing that was never set up.
+  const lost = (await localPublishing(w.folder, w.database))!;
+  assert.equal(await lost.delivery.live(), null);
+  await assert.rejects(w.as('kit', { delivery: lost.delivery }).releases('test'), /not known/);
   writeFileSync(file, pointer);
   assert.deepEqual(await kit().activate(i), { status: 'applied' });
   assert.match(await page(), words);

@@ -67,7 +67,7 @@ test('nothing it loads can reach a database or the drafts', () => {
   const seen = new Set<string>(), look = (file: string) => {
     if (seen.has(file)) return;
     seen.add(file);
-    for (const [, name] of readFileSync(file, 'utf8').matchAll(/from '([^']+)'/g)) {
+    for (const [, name] of readFileSync(file, 'utf8').matchAll(/\b(?:from|import)\b\s*\(?\s*['"`]([^'"`]+)/g)) {
       if (name!.startsWith('node:')) continue;
       assert.match(name!, /^\.{1,2}\//, `${file} loads ${name}`);
       look(new URL(name!, `file://${file}`).pathname);
