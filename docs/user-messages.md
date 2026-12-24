@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -174,6 +174,22 @@ Only owners of a site have this screen.
 | **No clear answer, so this may be done** | Your password may be stored | Try again with the same password |
 | **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
 | **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
+
+## General
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Nothing can be published yet** | There is no place to publish to | Ask whoever runs the computer to run the command shown there |
+| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out if someone else had to | Under **People**, make someone a Reviewer or an Owner |
+| **Nobody but you may approve now** | The rule asks for someone else, and there is nobody left | The same, or choose **The owner alone** |
+| **Approvals that haven’t been published yet end** | Choosing **Change who approves** does that | Approve those copies again afterwards |
+| **Saved. From now on …** | The new rule holds | Nothing |
+| **This changed meanwhile, so nothing was done** | Another owner changed the rule first | Look at it again, then repeat what you wanted |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
+| **You can’t see these settings now** | You don’t own this site now | Ask another owner |
 
 ## Your account
 

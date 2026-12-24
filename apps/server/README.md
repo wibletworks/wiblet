@@ -168,13 +168,13 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 ### Who has access
 
-Only an installation answers these. An owner uses most of them under [**People**](../../docs/user-guide.md#people) in the Workbench. `/api/settings` and `approval` have no screen yet. The local example has no such address.
+Only an installation answers these. An owner uses them under [**People**](../../docs/user-guide.md#people) and [**Settings**](../../docs/user-guide.md#settings) in the Workbench. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
 | `GET /api/people` | `{status: "ok", people, invitations}` for an owner, otherwise `{status: "denied"}` |
 | `GET /api/people/events` | `{status: "ok", more, events}`, what was done about people, newest first, in fifties. `?before=<the last id>` gives those before it. `denied` for anyone else |
-| `GET /api/settings` | `{status: "ok", destinations}` for an owner, otherwise `{status: "denied"}`. Each destination has `id`, `label`, `url`, the `version` of its rules, `independent`, and `others`, the names of those who may approve beside the asker |
+| `GET /api/settings` | `{status: "ok", destinations}` for an owner, otherwise `{status: "denied"}`. A private stage is there only for an owner with a part in it. Each destination has `id`, `label`, `url`, `private`, the `version` of its rules, `independent`, and `others`, the names of those who may approve beside the asker |
 | `POST /api/people` with `{operationId, change}` | One change. Always `200`, as for a save |
 | `POST /api/join/read` with `{code}` | What a link is for: `{kind, name, email, jobs, by, site, endsAt}`. `kind` is `invitation`, or `link` for a new way in. `403` `code` for any that doesn’t work. No session needed |
 | `POST /api/join` with `{code, password}` | `201` with `{status: "joined"}`. Then sign in as usual. `403` `code`, or `422` `password`, which doesn’t spend it |

@@ -190,7 +190,7 @@ test('an owner says who approves, once somebody else may, and that ends approval
   const settings = async (cookie = owner) => (await get(cookie, '/api/settings')).json, now = async () => (await settings()).destinations[0];
   const choose = async (independent: unknown, more: object = {}, cookie = owner) => ask(cookie, { do: 'approval', destination: 'test', version: (await now()).version, independent, ...more });
   assert.deepEqual([(await get(undefined, '/api/settings')).status, await settings(theirs)], [401, { status: 'denied' }]);
-  assert.deepEqual({ ...(await settings()), destinations: [{ ...(await now()), version: 0 }] }, { status: 'ok', destinations: [{ id: 'test', label: 'Test site', url: 'http://127.0.0.1:9', version: 0, independent: false, others: ['Bo Example'] }] });
+  assert.deepEqual({ ...(await settings()), destinations: [{ ...(await now()), version: 0 }] }, { status: 'ok', destinations: [{ id: 'test', label: 'Test site', url: 'http://127.0.0.1:9', private: false, version: 0, independent: false, others: ['Bo Example'] }] });
   assert.deepEqual([await choose(true, {}, theirs), await choose(true, { version: 0 }), await choose(true, { destination: 'nowhere' }), await choose('yes'), await choose(true, { version: 'x' })], [{ status: 'denied' }, { status: 'stale' }, { status: 'stale' }, { status: 'invalid' }, { status: 'stale' }]);
 
   await save(owner, first, { title: 'Paper and salt' });
@@ -271,6 +271,7 @@ test('stages added where the owners said who approves have the same rule and the
   assert.deepEqual(await ask(owner, { do: 'approval', destination: 'test', version: (await settings())[0].version, independent: true }), { status: 'saved' });
   const { mode, added } = await openStages(state.database, folders, urls, undefined, no);
   assert.deepEqual([mode, added, (await settings()).map((d: any) => [d.id, d.independent])], ['jobs', ['Development', 'Production'], [['dev', true], ['test', true], ['production', true]]]);
+  assert.deepEqual([(await settings()).map((d: any) => d.private), (await events())[0].stage], [[true, true, false], 'Test site']);
   const may = async (cookie: string) => (await release(cookie, 'destinations')).map((d: any) => d.may.join());
   assert.deepEqual([await may(hers), await may(owner)], [Array(3).fill('approve,publish'), Array(3).fill('prepare,approve,publish')]);
 });

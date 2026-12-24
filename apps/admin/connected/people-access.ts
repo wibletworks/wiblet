@@ -19,12 +19,15 @@ export interface Invited { id: string; name: string; email: string; jobs: Job[];
 export interface People { people: Member[]; invitations: Invited[] }
 export type Deed = 'invited' | 'joined' | 'took-back' | 'changed' | 'removed' | 'made-link' | 'used-link' | 'approval';
 /** `by` did it, and `about` is whose access it was. */
-export interface Happened { id: number; at: string; what: Deed; by?: string; about?: string; jobs?: Job[]; was?: Job[]; /** For `approval`: whether nobody approves what they worked on. */ independent?: boolean }
+export interface Happened { id: number; at: string; what: Deed; by?: string; about?: string; jobs?: Job[]; was?: Job[]; /** For `approval`: whether nobody approves what they worked on, and on which stage if there are several. */ independent?: boolean; stage?: string }
 export type PeopleChange =
   | { do: 'invite'; name: string; email: string; jobs: Job[] }
   | { do: 'change'; person: string; was: Job[]; jobs: Job[] }
   | { do: 'remove' | 'link'; person: string }
-  | { do: 'take-back'; invitation: string };
+  | { do: 'take-back'; invitation: string }
+  | { do: 'approval'; destination: string; version: number; independent: boolean };
+/** Where the site is published. `private`: only for people with a part there, who are let in by Wiblet. `independent`: nobody approves what they worked on. `others` may approve there beside this person. */
+export interface PublishedAt { id: string; label: string; url: string; private: boolean; version: number; independent: boolean; others: string[] }
 /** `repeated`: done before, and its link can’t be shown again. `unknown`: it may have been done. */
 export type PeopleSaid =
   | { status: 'saved'; link?: { code: string; endsAt: string } }
@@ -37,6 +40,8 @@ export interface PeopleAccess {
   read(): Promise<People | null>;
   /** What was done, newest first, or before one of them. */
   events(before?: number): Promise<{ events: Happened[]; more: boolean } | null>;
+  /** Where the site is published, none until someone turns that on. Null for someone who isn’t an owner now. Rejects when we can’t tell. */
+  settings(): Promise<PublishedAt[] | null>;
   /** Asks once. The same change with the same operation ID can’t be done twice. */
   change(operationId: string, change: PeopleChange): Promise<PeopleSaid>;
 }
@@ -48,7 +53,8 @@ const areJobs = (v: unknown): v is Job[] => Array.isArray(v) && v.every(j => ['e
 const isMember = (v: unknown): v is Member => plain(v) && texts(v, 'id', 'name', 'email') && typeof v.you === 'boolean' && typeof v.first === 'boolean' && areJobs(v.jobs) && Array.isArray(v.acts) && Number.isInteger(v.agents)
   && (v.lastSignIn === undefined || isTime(v.lastSignIn)) && (v.link === undefined || plain(v.link) && isTime(v.link.endsAt)) && (v.jobs.length > 0 || plain(v.has) && Number.isInteger(v.has.read) && Number.isInteger(v.has.save));
 const isInvited = (v: unknown): v is Invited => plain(v) && texts(v, 'id', 'name', 'email') && areJobs(v.jobs) && isTime(v.endsAt);
-const isEvent = (v: unknown): v is Happened => plain(v) && Number.isInteger(v.id) && isTime(v.at) && typeof v.what === 'string' && [v.by, v.about].every(x => x === undefined || typeof x === 'string') && [v.jobs, v.was].every(x => x === undefined || areJobs(x));
+const isPlace = (v: unknown): v is PublishedAt => plain(v) && texts(v, 'id', 'label', 'url') && /^https?:\/\//.test(String(v.url)) && typeof v.private === 'boolean' && Number.isInteger(v.version) && typeof v.independent === 'boolean' && Array.isArray(v.others) && v.others.every(o => typeof o === 'string');
+const isEvent = (v: unknown): v is Happened => plain(v) && Number.isInteger(v.id) && isTime(v.at) && typeof v.what === 'string' && [v.by, v.about, v.stage].every(x => x === undefined || typeof x === 'string') && [v.jobs, v.was].every(x => x === undefined || areJobs(x));
 
 export function peopleAccess(link: Pick<Connection, 'request'>): PeopleAccess {
   return {
@@ -63,6 +69,12 @@ export function peopleAccess(link: Pick<Connection, 'request'>): PeopleAccess {
       if (plain(v) && v.status === 'denied') return null;
       if (!plain(v) || v.status !== 'ok' || typeof v.more !== 'boolean' || !Array.isArray(v.events) || !v.events.every(isEvent)) throw new Error('Unexpected list of what was done');
       return { events: v.events, more: v.more };
+    },
+    async settings() {
+      const v = await link.request('/api/settings');
+      if (plain(v) && v.status === 'denied') return null;
+      if (!plain(v) || v.status !== 'ok' || !Array.isArray(v.destinations) || !v.destinations.every(isPlace)) throw new Error('Unexpected settings');
+      return v.destinations;
     },
     async change(operationId, change) {
       const v = await link.request('/api/people', { operationId, change }).catch(() => null); // It may have arrived.

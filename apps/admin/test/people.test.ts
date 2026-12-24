@@ -38,6 +38,7 @@ test('the record names who, what and about whom', () => {
   assert.equal(line({ was: [], jobs: ['editor'] }), 'Ada changed what Bo may do to Editor');
   assert.deepEqual([line({ what: 'removed' }), line({ what: 'joined', by: 'Bo', jobs: ['reviewer'] }), line({ what: 'took-back', by: undefined as unknown as string })], ['Ada took away Bo’s access', 'Bo joined as Reviewer', 'Someone no longer here took back a link for Bo']);
   assert.deepEqual([true, false].map(independent => line({ what: 'approval', about: undefined, independent })), ['Ada chose who approves changes: someone who didn’t work on the change', 'Ada chose who approves changes: the owner alone']);
+  assert.equal(line({ what: 'approval', about: undefined, independent: false, stage: 'Production' }), 'Ada chose who approves changes on Production: the owner alone');
   assert.match(line({ what: 'something new' as Happened['what'] }), /doesn’t know/);
 });
 
@@ -47,6 +48,12 @@ test('a list is taken whole or not at all', async () => {
   for (const odd of [null, {}, { status: 'ok', people: [{ ...bo, jobs: ['admin'] }], invitations: [] }, { status: 'ok', people: [{ ...bo, jobs: [] }], invitations: [] }, { status: 'ok', people: [bo] }, new Error('503')]) await assert.rejects(answers(odd).read(), JSON.stringify(odd));
   assert.deepEqual(await answers({ status: 'ok', more: true, events: [{ id: 1, at: bo.lastSignIn, what: 'joined' }] }).events(), { more: true, events: [{ id: 1, at: bo.lastSignIn, what: 'joined' }] });
   await assert.rejects(answers({ status: 'ok', more: true, events: [{ id: 'x' }] }).events());
+});
+
+test('where the site goes is taken whole or not at all, and only as a web address', async () => {
+  const place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', private: false, version: 1, independent: false, others: ['Bo'] };
+  assert.deepEqual([await answers({ status: 'ok', destinations: [place] }).settings(), await answers({ status: 'ok', destinations: [] }).settings(), await answers({ status: 'denied' }).settings()], [[place], [], null]);
+  for (const odd of [null, {}, { status: 'ok' }, ...[{ url: 'javascript:alert(1)' }, { version: '1' }, { independent: null }, { others: [1] }, { private: undefined }].map(o => ({ status: 'ok', destinations: [{ ...place, ...o }] })), new Error('503')]) await assert.rejects(answers(odd).settings(), JSON.stringify(odd));
 });
 
 test('a change sends its operation ID, and anything unclear may have been done', async () => {
