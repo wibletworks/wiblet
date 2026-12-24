@@ -70,4 +70,28 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
 node --test apps/server/test/mcp/*.test.ts
 ```
 
-It needs Node 24 and no packages. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
+It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
+
+**`server.test.ts` runs the real program against the real server and PostgreSQL,** with a token an invented owner issues. It checks:
+
+- a save as the agent that leaves every other field alone, and the same call repeated after someone else's edit
+- refusal of an old revision, another field, a draft that exists but wasn't lent, an artist that wasn't lent, and an identity in the arguments
+- an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
+- a database outage, then the same call saved once.
+
+It needs what the server's own tests need: installed packages, Docker and the PostgreSQL image. It uses their Compose project in `.wiblet-local/test/`, a new database each run, and stops the database at the end. Run one at a time per checkout.
+
+This branch began before the server let agents in. Until the two are together, these tests are skipped here, and the output says so. To run them, name a separate copy that has that server, with its packages installed:
+
+```sh
+WIBLET_SERVER_CHECKOUT=/absolute/path/to/copy node --test apps/server/test/mcp/server.test.ts
+```
+
+They passed that way on 24/12/2026 against an export of `53b17fa`.
+
+## Not done
+
+- **Reading.** The server has no address for an agent to read a draft, so the person has to tell it the revision, and again after `stale`.
+- **Joining the server's tests.** `pnpm test:server` doesn't look in `test/mcp/`. Add that folder to the script in the root `package.json` when the branches come together.
+- **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
+- **Windows.** The private file check needs Unix permissions.
