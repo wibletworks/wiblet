@@ -97,7 +97,7 @@ test('an extract marks what was found and keeps the original words', () => {
   assert.deepEqual(extract('Short.', 'zebra'), [{ text: 'Short.', hit: false }]);
 });
 
-// Needs a build. `pnpm local:docs --build-only` makes one.
+// Needs a build. `node tools/docs-site/start.mts --build-only` makes one.
 let index: Section[] | undefined;
 const built = () => index ??= JSON.parse(readFileSync(new URL('../dist/search.json', import.meta.url), 'utf8')) as Section[];
 const pages = (query: string, options = {}) => search(built(), query, options).found.map(entry => entry.url);

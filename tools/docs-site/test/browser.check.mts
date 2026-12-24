@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { guides } from '../guides.ts';
 import { serve } from '../start.mts';
 
-// The built site in Chromium. Build it first: `pnpm local:docs --build-only`.
+// The built site in Chromium. Build it first: `node tools/docs-site/start.mts --build-only`.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');

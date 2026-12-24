@@ -4,22 +4,23 @@ Shows the guides in this repository as one searchable site, on your own computer
 
 ## Read the guides
 
-You need Node 24 and pnpm 12.30.1, and nothing else: no Docker, database or running Wiblet. From the repository root:
+You need Node 24 and nothing else: no Docker, database or running Wiblet. In a terminal, in a copy of this repository:
 
 ```sh
-pnpm local:docs   # then open http://127.0.0.1:4330/
+node tools/docs-site/start.mts   # then open http://127.0.0.1:4330/
 ```
 
-The first time needs a network, for about 280 MB of packages. After that nothing does. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. Without pnpm, `npx pnpm@12.30.1 local:docs` does the same.
+The first time needs a network, for about 280 MB of packages. After that nothing does. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. It uses pnpm if you have it, and otherwise gets it through `npx`. If you have installed Wiblet’s own packages too, `pnpm local:docs` is the same command.
 
 - **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
-- **Another port:** `DOCS_PORT=4400 pnpm local:docs`. 4330 is this site’s own: Wiblet uses 4320 for the Workbench, and 4321 and 4322 for its previews and test sites.
-- **Only build it,** into `tools/docs-site/dist/`: `pnpm local:docs --build-only`. **Without opening a browser:** `pnpm local:docs --no-open`.
+- **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for the Workbench, and 4321 and 4322 for its previews and test sites.
+- **Only build it,** into `tools/docs-site/dist/`: add `--build-only`. **Without opening a browser:** add `--no-open`.
 
 | It says | Do this |
 | --- | --- |
 | `Another program has port 4330` | These guides may be open already: look there first. Otherwise use another port |
+| `The packages for this site couldn’t be installed` | Read the reason above it. The first time needs a network |
 | `… links to …, which isn't there` | A guide names a file that was moved or removed. Correct the link in that guide |
 | `Docusaurus found broken links` or `broken anchors` | A guide links to a page or heading that isn’t there. The list says which. Changing a heading changes its address |
 | `Docusaurus found duplicate routes` | Two guides have one address in `guides.ts` |
@@ -50,7 +51,7 @@ Everyone can open every part. This isn’t access control, and there is nothing 
 | [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading, with what is bold under it |
 | [`src/search.ts`](src/search.ts) | Finds and orders results, in the browser |
 | [`src/theme/`](src/theme) | The search box, and the note above a plan |
-| [`start.mts`](start.mts) | Builds, then serves the files to this computer only |
+| [`start.mts`](start.mts) | Installs, builds, then serves the files to this computer only |
 
 A `.md` file is read as plain Markdown, never as MDX, so nothing in a guide runs. The server sends a policy that makes the browser refuse scripts, styles, fonts, pictures and requests from anywhere else, and Docusaurus’s check for a newer version is off. A link you follow to another site is the only thing that leaves.
 
@@ -58,7 +59,7 @@ A `.md` file is read as plain Markdown, never as MDX, so nothing in a guide runs
 
 ### Why it has its own install
 
-Docusaurus brings about 1,100 packages, ten times what Wiblet’s own lockfile lists. Wiblet never imports or ships them, so they have their own [lockfile](pnpm-lock.yaml) here. `pnpm install` at the root, the container image and the other checks don’t download them. As everywhere in this repository, no package’s install script runs.
+Docusaurus brings about 1,100 packages, ten times what Wiblet’s own lockfile lists. Wiblet never imports or ships them, so they have their own [lockfile](pnpm-lock.yaml) here. `pnpm install` at the root, the container image and the other checks don’t download them. The command starts with Node because pnpm installs the root’s packages before it runs a script there. As everywhere in this repository, no package’s install script runs.
 
 `pnpm audit` lists known faults in some of them: 24 on 24 December 2026, three marked critical. They are in Docusaurus’s development server, which nothing here starts, and in tools that read only these guides while building. Docusaurus 3.10.2 is the newest and asks for those versions. None is in `dist/`’s pages. Don’t run `docusaurus start`, and look again when Docusaurus is updated.
 
@@ -67,7 +68,7 @@ There is no `"type": "module"` in `package.json`, because the files Docusaurus g
 ## Test it
 
 ```sh
-pnpm local:docs --build-only
+node tools/docs-site/start.mts --build-only
 pnpm --dir tools/docs-site typecheck
 pnpm --dir tools/docs-site test           # places, links, search on the built guides, and the server
 pnpm --dir tools/docs-site test:browser   # the built site, with WIBLET_PLAYWRIGHT set as for the admin

@@ -1,15 +1,26 @@
 import { execFile, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Builds the site from this checkout's guides, then shows it on this computer only. See README.md.
+// Installs what it needs, builds the site from this checkout's guides, then shows it on this computer only. See README.md.
 
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.xml': 'text/xml; charset=utf-8' };
 // The browser itself refuses anything from elsewhere. Docusaurus sets the colour scheme with a script in the page.
 const HEADERS = { 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
+
+/** Started with Node, because pnpm would first install all of Wiblet to run a script at the root. */
+function install(): void {
+  const { packageManager } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')) as { packageManager: string };
+  const run = (command: string, ...before: string[]) => spawnSync(command, [...before, 'install', '--frozen-lockfile', '--ignore-scripts'], { cwd: HERE, stdio: 'inherit', shell: process.platform === 'win32' });
+  // npx comes with Node. On Windows a missing command is a status, not an error.
+  let { status, error } = run('pnpm');
+  if (error || status === 9009 || process.platform === 'win32' && status === 1) ({ status, error } = run('npx', '--yes', packageManager));
+  if (error || status !== 0) throw new Error('The packages for this site couldn’t be installed. The reason is above. The first time needs a network.');
+}
 
 export function build(): void {
   const docusaurus = join(HERE, 'node_modules/@docusaurus/core/bin/docusaurus.mjs');
@@ -42,6 +53,7 @@ if (import.meta.main) {
   try {
     // Before building, because a site that is already open is read from the folder a build empties.
     if (!only) await (await serve(HERE, port)).stop();
+    install();
     build();
     if (!only) {
       const { origin } = await serve(join(HERE, 'dist'), port);
@@ -52,7 +64,7 @@ if (import.meta.main) {
       }
     }
   } catch (error) {
-    console.error((error as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `Another program has port ${port}. Try DOCS_PORT=4400 pnpm local:docs` : (error as Error).message);
+    console.error((error as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `Another program has port ${port}. Try DOCS_PORT=4400 node tools/docs-site/start.mts` : (error as Error).message);
     process.exitCode = 1;
   }
 }
