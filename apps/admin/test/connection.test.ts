@@ -281,6 +281,14 @@ test('what is between two stages is taken only whole, and only for the two that 
     { design: {} }, { design: { ...between.design, verdict: 'maybe' } }, { exact: undefined }, { nothing: 'no' }, { drops: [{ fieldId: 'room' }] }, { removes: ['/a'] }, { wrong: [1] }].map(x => typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length ? { ...between, ...x } : x)) await assert.rejects(ask(odd), JSON.stringify(odd));
 });
 
+test('another copy that could be approved with it is taken only whole, and never for the same stage', async () => {
+  const copy = { id: 'c-7', digest: 'sha256:0', destination: at('test', 0), base: { releaseId: 't-4', generation: 4 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (together: unknown) => (await said({ status: 'ok', candidate: { ...copy, together } }).candidate('c-7') as { candidate: { together: unknown } }).candidate.together;
+  const twin = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, policyVersion: 'p3', changes: 1, note: '' }, more = { ...twin, design: { before: 'a', after: 'b' }, restores: { releaseId: 'p-9', part: 'all' }, removes: [{ path: '/a', label: 'A' }], drops: ['room'] };
+  for (const good of [twin, more]) assert.deepEqual(await ask(good), good);
+  for (const odd of [null, {}, { ...twin, destination: at('test', 0) }, { ...twin, base: undefined }, { ...twin, digest: 7 }, { ...twin, changes: '1' }, { ...twin, removes: ['/a'] }, { ...twin, drops: [1] }, { ...twin, design: 'new' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
 test('a copy that came from another stage says where from in full, or only what stops showing', async () => {
   const copy = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
   const ask = async (brings: unknown) => (await said({ status: 'ok', candidate: { ...copy, brings } }).candidate('c-9') as { candidate: unknown }).candidate;

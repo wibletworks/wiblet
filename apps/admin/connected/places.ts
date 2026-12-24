@@ -32,6 +32,8 @@ export function releaseRoute(hash: string): ReleaseRoute | null {
   return copy ? { at: 'copy', candidateId: copy[1]! } : hash === '#/releases' ? { at: 'history' } : null;
 }
 export const reviewAt = (recordId: string | null, fieldId?: string, to?: string) => recordId === null ? `#/changes${to ? `/to/${to}` : ''}` : `#/review/${to ? `to/${to}/` : ''}${recordId}${fieldId ? `/${fieldId}` : ''}`;
+/** The stage whose copy one approval can cover together with this one’s, if they take part there. The server says whether there is such a copy. */
+export const besideOf = (places: Place[], id: string): Place | undefined => places.find(p => p.id === { test: 'production', production: 'test' }[id]);
 /** What a copy’s own screen goes by: where they take part among the places that are known here, and where its releases are. A copy for one that isn’t known yet has no place, and nothing about it is guessed from another one. `usual` only names the way back until the copy is there. */
 export function homeOf(places: Place[], of: Pick<Place, 'id' | 'label'> | undefined, usual: Pick<Place, 'id' | 'label'>): { place: Place | undefined; /** Left out for someone with one place, whose list has no other name. */ to?: { id: string; label: string; href: string } } {
   const place = places.find(p => p.id === of?.id), { id, label } = of ?? usual;

@@ -1,5 +1,5 @@
 import type { PublishedGateway, RecoveryStore, Served } from '../src/contracts.ts';
-import type { Between, Candidate, Comparison, Destination, FreezeResult, ActResult, PastRelease, ReleaseGateway, ReleaseHistory, StageGateway, WaitingCopy } from '../src/release-contracts.ts';
+import type { Between, Candidate, Comparison, Destination, FreezeResult, ActResult, PastRelease, ReleaseGateway, ReleaseHistory, StageGateway, Together, WaitingCopy } from '../src/release-contracts.ts';
 
 /** What the signed-in connection lends to publishing. It ends with that connection, and so does everything kept through it. */
 export interface Line {
@@ -45,12 +45,14 @@ const isBetween = (v: unknown, from: string, to: string): v is Between => plain(
   && typeof v.exact === 'boolean' && typeof v.nothing === 'boolean' && each(v.drops, 'fieldId', 'recordId', 'recordTitle') && links(v.removes) && strings(v.wrong);
 
 const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string' && (v.removes === undefined || links(v.removes))));
+const isTogether = (t: unknown): t is Together => plain(t) && texts(t, 'id', 'digest', 'policyVersion', 'note') && destination(t.destination) && serving(t.base) && Number.isSafeInteger(t.changes) && (t.design === undefined || (plain(t.design) && texts(t.design, 'before', 'after')))
+  && (t.restores === undefined || (plain(t.restores) && texts(t.restores, 'releaseId', 'part'))) && (t.removes === undefined || links(t.removes)) && (t.drops === undefined || strings(t.drops));
 /** For whoever may see where it came from, all of it. For anyone else, only what stops showing here. */
 const isBrings = (b: unknown) => plain(b) && strings(b.drops) && (b.elsewhere === true || (destination(b.from) && serving(b.from) && releaseNames(b.base) && typeof b.exact === 'boolean' && lines(b.kept)));
 const isCandidate = (c: unknown): c is Candidate => plain(c) && texts(c, 'id', 'digest', 'preparedBy', 'preparedAt', 'note', 'policyVersion') && destination(c.destination) && serving(c.base)
   && each(c.included, 'recordId', 'recordTitle', 'fieldId') && each(c.leftOut, 'recordId', 'recordTitle', 'fieldId') && links(c.pages) && (c.removes === undefined || links(c.removes)) && each(c.blockers, 'message')
   && (c.approval === null || (plain(c.approval) && texts(c.approval, 'by', 'at'))) && (c.serving === null || serving(c.serving)) && plain(c.may) && [c.may.approve, c.may.publish].every(m => m === true || typeof m === 'string')
-  && (c.brings === undefined || isBrings(c.brings))
+  && (c.brings === undefined || isBrings(c.brings)) && (c.together === undefined || (isTogether(c.together) && c.together.destination.id !== c.destination.id))
   && (c.activation === null || (serving(c.activation) && plain(c.activation) && texts(c.activation, 'by', 'at') && plain(c.activation.check) && ['not-checked', 'matched', 'failed'].includes(String(c.activation.check.state)) && each(c.activation.check.pages, 'path', 'result')));
 
 /** A server from before stages has no such address, and nothing to say about them. */

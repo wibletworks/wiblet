@@ -58,6 +58,7 @@ const releases = {
   },
   async freeze(request: unknown) { await ask('freeze', request); if (world.answer === 'lost') throw new Error('lost'); return world.answer; },
   async operation(id: string) { await ask('operation', id); return world.operation; },
+  async approve(request: unknown) { await ask('approve', request); if (world.answer === 'lost') throw new Error('lost'); if (world.copy) { const { together: _, ...copy } = world.copy; world.copy = { ...copy, approval: { by: 'Kit', at: '2026-12-24T11:00:00Z' } }; } return { status: 'applied' }; },
   async releases(id: string) { const said = world.history[id]!; await ask('releases', id); return said; },
   async waiting(id: string) { return world.history[id] && (world.waits[id] ?? []); },
   async bring(request: BringRequest) { await ask('bring', request); if (world.answer === 'lost') throw new Error('lost'); return world.answer; },

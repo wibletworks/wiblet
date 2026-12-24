@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BringScreen, DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
-import { bringAt, homeOf, inOrder, openAt, prepares, RELEASES, releasesOf, reviewAt, type ReleaseRoute } from './places.ts';
+import { besideOf, bringAt, homeOf, inOrder, openAt, prepares, RELEASES, releasesOf, reviewAt, type ReleaseRoute } from './places.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Asks again where each connection’s person takes part. */
@@ -224,7 +224,7 @@ function Releasing({ again, straight, candidateId, releases, line, places, place
   const { place: its, to } = homeOf(places, c?.destination, place), source = c?.brings && 'from' in c.brings ? c.brings.from : undefined, able = prepares(its), strange = c && !its ? c.destination.id : null;
   // Someone may have been let in there since this page asked, as when a colleague sends them the address of a copy.
   useEffect(() => { if (strange) asks.get(releases)?.(); }, [releases, strange]);
-  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} open={its?.private ? openAt(its) : undefined} again={source && its && able ? { label: `Bring ${source.label} to ${its.label}`, href: bringAt(source.id, its.id) } : undefined} back={from && !c?.brings ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
+  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} open={its?.private ? openAt(its) : undefined} beside={its && besideOf(places, its.id)} again={source && its && able ? { label: `Bring ${source.label} to ${its.label}`, href: bringAt(source.id, its.id) } : undefined} back={from && !c?.brings ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
     {...(able ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(reviewAt(from ?? changes[0]!.recordId, undefined, to?.id)); } } : {})} />,
     c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>);
 }
