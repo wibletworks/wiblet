@@ -81,11 +81,13 @@ Four new types of field, each with one rule in the database like the others:
 
 A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without `entry` it is worked out from the end of the mark’s ID, as in `cover:paper-weather`, which is how the examples have always written them.
 
-**The same function builds `site` for the admin and for a release.** It is compiled into the page design a release keeps, so an old release is drawn as it was.
+**The same function builds `site` for the admin and for a release:** `wholeSite` in [`site.ts`](../../apps/admin/src/site.ts). It is compiled into the page design a release keeps, so an old release is drawn as it was. A menu item whose page isn’t there is left out of what is drawn, and named to whoever can mend it.
 
 ## Drawing the whole site
 
 `GET /api/site` gives everything this person may read, as one answer: each entry’s body and collection, and the names of what they link to. The admin draws every page from that, with the entry being edited taken from its open draft. A picture is asked for by ID when a page first needs it.
+
+The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<field>: {<id>: <label>}}}`. `mark` changes when anything in it does. `names` are for pictures and for lists that came with the project; the name of an entry is in its own body.
 
 - **A list page shows the whole list.** Until now it showed only the entry that was open.
 - **Choosing part of another entry never edits it by accident.** The screen says whose it is and offers to open it.
@@ -97,9 +99,11 @@ A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without
 - **Switch its template:** the screen shows the page both ways, and lists what is kept, what the new template doesn’t show and what it still needs. A value it doesn’t show stays in the draft, and comes back with the old template.
 - **Take it off the site:** clear its address. Its content stays.
 - **Change its address:** the old one stops answering. There are no redirects yet, and the screen says so.
-- The database refuses an address that another page’s draft has. An address that an exhibition uses is found when the site is drawn, and again before a copy is made.
+- The database refuses an address that another page’s draft has, and the answer is about the address, as for any value that isn’t accepted. An address that an exhibition uses is found when the site is drawn, and again before a copy is made.
 
 A copy that takes a page away has to say so. Choosing what goes in now asks, as bringing back an earlier release already did.
+
+**In the schema an entry’s screen gets,** the collection has `part`, and the one for pages has `templates`. An `option` field has the values it can take as `of`. To make a page, `POST /api/collections/<id>/entries` takes `values` beside the title.
 
 ## In a release
 
