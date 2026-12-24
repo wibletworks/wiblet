@@ -197,15 +197,16 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     return found ? { kind: found, entry: kind ? entry : id } : null;
   };
   /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the site’s own list, and '#…' another screen or an owner’s collection. */
-  const wanted = screens.some(s => s.href === hash) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const [shown, setShown] = useState<{ id: string; session: DraftSession | null; choices: ChoiceLists | null } | null>(null);
   const store = shown?.session ?? nothing;
-  const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get);
+  const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
+  // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
+  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => s.href === hash) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
   const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
-  /** Where they are. A collection that went out of sight while open keeps its last name here, so what they typed is still on screen. */
-  const kept = useRef<ReturnType<typeof placeOf>>(null), now = shown && (placeOf(shown.id) ?? (shown.session ? kept.current : null));
+  /** Where they are. A collection that went out of sight while open keeps its last name here, so what they typed is still on screen. Before anything is open, it is the site’s own list, if its name is known. */
+  const kept = useRef<ReturnType<typeof placeOf>>(null), now = !shown ? main && { kind: main, entry: '' } : placeOf(shown.id) ?? (shown.session ? kept.current : null);
   kept.current = now;
   const kind = now?.kind ?? null, schema = kind?.schema ?? null, record = now?.entry ?? '';
 
@@ -220,7 +221,6 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     void open.current?.session.open(); void open.current?.choices.read();
     if (shown && entries !== null) void readList(); // Titles may have changed.
   };
-  const unsaved = !!state?.unsaved.length;
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
   // A field added while this was open. What someone is typing stays.

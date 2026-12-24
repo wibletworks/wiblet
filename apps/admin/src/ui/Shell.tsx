@@ -30,7 +30,7 @@ export function Shell({ site, sections, person, account, status, children }: She
         onClick={e => { if ((e.target as Element).closest('a')) setMenu(false); }}>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.map(s => (
-          <div key={s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
+          <div key={s.items[0]?.href ?? s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
             <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
         </nav>
         <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
