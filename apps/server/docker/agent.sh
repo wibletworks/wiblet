@@ -13,8 +13,8 @@ PATH=$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.orbstack/bin:$HOME/.docker/bi
 command -v docker >/dev/null || stop 'there is no docker command here.'
 
 # `printf` and `read` are part of the shell, so no other program is given the token. A variable that came
-# with the environment would go back into it, so this one starts anew.
-unset token
+# with the environment would go back into it, so this one starts anew, and neither `sh -a` nor `sh -x` holds here.
+set +ax; unset token
 IFS= read -r token <"$file" || [ -n "$token" ] || stop 'the token file is empty.'
 { printf '%s\n' "$token"; exec cat; } | {
   docker compose -f "$root/compose.yaml" exec -T wiblet node apps/server/src/mcp/stdio.ts - && exit
