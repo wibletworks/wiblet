@@ -2,12 +2,41 @@
 
 Lets an external agent set one field of one draft through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-**It is not connected to a server yet, so every call answers `authority-unavailable`.**
+An owner of the site issues a token for one agent and one draft. The [server guide](../../README.md) says how, once this branch has the server from `53b17fa`. The server decides who is calling and what they may do. This program only carries the call.
+
+## Connect it
+
+1. Start the Wiblet server on the same computer, and have an owner issue a token.
+2. Put the token alone in a file that only your account can read. Paste it in, then press Enter and Ctrl+D, so it isn't in a command:
+
+   ```sh
+   (umask 077 && cat > ~/wiblet-agent-token)
+   ```
+
+3. Give your MCP client the program, the server's port and the path of that file:
+
+   ```json
+   { "mcpServers": { "wiblet": {
+     "command": "node", "args": ["/path/to/wiblet/apps/server/src/mcp/stdio.ts"],
+     "env": { "WIBLET_AGENT_PORT": "4320", "WIBLET_AGENT_TOKEN_FILE": "/home/you/wiblet-agent-token" }
+   } } }
+   ```
+
+The file is read once, at the start. After a new token, replace the file's contents and restart the client. Ending the agent on the server works at once, without a restart.
+
+If a setting is missing or wrong, the tool is still listed but every call answers `authority-unavailable`. Standard error has one line, `Not connected:` and what to fix. It never quotes a setting.
+
+- **The token goes to `http://127.0.0.1:<port>` and nowhere else.** No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
+- **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
+- **Whatever program has that port receives the token.** Check the port. If another program had it, end that agent and issue another token.
+
+## Files
 
 | File | What it does |
 | --- | --- |
 | `handler.ts` | `mcpHandler(setField?)` answers one line of the protocol. `setField` is a trusted function that sends one edit. Without it, every call is refused |
-| `stdio.ts` | The program. It passes no `setField` |
+| `transport.ts` | `httpSetField` sends one edit to the server. `readToken` reads the private file |
+| `stdio.ts` | The program. It connects the two if both settings are right |
 
 ## The tool
 
@@ -27,8 +56,8 @@ Each answer has a sentence for the agent in `content`, and `status` and `operati
 | --- | --- |
 | `saved` with `revision` | The draft was saved. Nothing is published |
 | `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing` | The server's own answers |
-| `invalid-proof` | The credential was not accepted |
-| `unknown` | It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
+| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
+| `unknown` | Any other reply, a redirect, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
 
 All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
@@ -41,4 +70,4 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
 node --test apps/server/test/mcp/*.test.ts
 ```
 
-It needs Node 24 and no packages. In `handler.test.ts` the server is a double, so those tests prove the protocol and the wording, not that any access was checked.
+It needs Node 24 and no packages. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
