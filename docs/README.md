@@ -1,0 +1,35 @@
+# Wiblet guides
+
+Choose what you came to do. Each guide says what works today and what doesn’t yet.
+
+**This version is a private prototype for one computer.** Use invented content only.
+
+## Use Wiblet
+
+For people who look after a site’s words and pictures. You need no technical knowledge.
+
+- [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back.
+- [What a message means](user-messages.md): look up what your screen says.
+- [Set up Wiblet](setup.md): start it on your own computer and claim it. This one needs a terminal.
+
+## Build a site
+
+For developers. You own the pages. Editors fill in the fields you allow.
+
+1. [Set up Wiblet](setup.md), then [make a site project](../projects/gallery/README.md) from the example gallery and preview it.
+2. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists every HTTP request.
+3. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+
+## Connect an agent
+
+For people who connect an outside program, such as an AI agent, and for the agent itself. It can change the fields an owner allows in one exhibition’s draft. It can’t publish.
+
+1. An owner [makes its token](user-guide.md#let-a-program-change-a-draft) on the **Agents** screen.
+2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
+3. Read [what each answer means](../apps/server/README.md#what-setfield-answers) before you try again.
+
+## Maintain Wiblet
+
+For people who work on Wiblet. The [delivery plan](roadmap.md), [specification](specification.md) and architecture drafts say what Wiblet should become. **They describe much that doesn’t exist yet**, so don’t follow them as instructions. Start with [how we work](../CONTRIBUTING.md).
+
+[Read these guides as one searchable site](../tools/docs-site/README.md) on your own computer.

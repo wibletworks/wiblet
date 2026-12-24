@@ -1,0 +1,3 @@
+# Its own install, so nobody downloads Docusaurus to run or build Wiblet. See README.md.
+packages: []
+autoInstallPeers: false

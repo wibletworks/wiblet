@@ -1,0 +1,85 @@
+# Documentation site
+
+Shows the guides in this repository as one searchable site, on your own computer. It is for reading, and nothing in it publishes to the web. The guides themselves stay where they are, beside the code: this folder only says which is for whom and how they look.
+
+## Read the guides
+
+You need Node 24 and pnpm 12.30.1, and nothing else: no Docker, database or running Wiblet. From the repository root:
+
+```sh
+pnpm local:docs   # then open http://127.0.0.1:4322/
+```
+
+The first time needs a network, for about 280 MB of packages. After that nothing does. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. Without pnpm, `npx pnpm@12.30.1 local:docs` does the same.
+
+- **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. Up and down move through the results, and Escape closes it.
+- **After you change a guide:** stop it and run it again. It has no live reload.
+- **Another port:** `DOCS_PORT=4400 pnpm local:docs`. It doesn’t clash with the Workbench (4320) or the test site (4321).
+- **Only build it,** into `tools/docs-site/dist/`: `pnpm local:docs --build-only`. **Without opening a browser:** `pnpm local:docs --no-open`.
+
+| It says | Do this |
+| --- | --- |
+| `Another program has port 4322` | It may be running already. Otherwise use another port |
+| `… links to …, which isn't there` | A guide names a file that was moved or removed. Correct the link in that guide |
+| `Docusaurus found broken links` or `broken anchors` | A guide links to a page or heading that isn’t there. The list says which. Changing a heading changes its address |
+| `Docusaurus found duplicate routes` | Two guides have one address in `guides.ts` |
+| `… left out raw HTML or a picture from another server` | Only a warning. Write it as Markdown, with a picture from this repository |
+| `ERR_PNPM_OUTDATED_LOCKFILE` | Someone changed `package.json` here without its lockfile. In this folder, run `pnpm install --ignore-scripts` and commit both |
+
+## Who sees what
+
+| Part | For | From |
+| --- | --- | --- |
+| Start | Everyone | [`docs/README.md`](../../docs/README.md) |
+| Use Wiblet | People who look after content, and whoever sets it up | The user guide, its list of messages, and the setup guide |
+| Build a site | Developers | The example project, the server, the admin, publishing and storage |
+| Connect an agent | People connecting a program, and the program | The MCP guide, with links to the parts of other guides it needs |
+| Maintain Wiblet | People working on Wiblet | The rules, plan, specification, drafts, decisions and evidence |
+
+Everyone can open every part. This isn’t access control, and there is nothing private in the repository to control. Plans say so at the top of the page.
+
+**A new guide appears by itself** under Maintain Wiblet, as soon as it is a `.md` file in `docs/`, `apps/`, `internal/`, `packages/`, `projects/` or `tools/`. To put it somewhere better, add a line to [`guides.ts`](guides.ts). Lines there are in reading order. A guide’s address is set there too, so moving the file doesn’t change it. `CLAUDE.md` is left out because it only points at two others.
+
+## How it works
+
+| File | What it does |
+| --- | --- |
+| [`guides.ts`](guides.ts) | Finds the guides and gives each a reader, an address and a name in the menu |
+| [`sidebars.ts`](sidebars.ts) | The menus |
+| [`links.ts`](links.ts) | Sends a link to a source file to GitHub’s `main`, stops at one to nothing, and leaves out raw HTML and pictures from other servers |
+| [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading |
+| [`src/search.ts`](src/search.ts) | Finds and orders results, in the browser |
+| [`src/theme/`](src/theme) | The search box, and the note above a plan |
+| [`start.mts`](start.mts) | Builds, then serves the files to this computer only |
+
+A `.md` file is read as plain Markdown, never as MDX, so nothing in a guide runs. The server sends a policy that makes the browser refuse scripts, styles, fonts, pictures and requests from anywhere else, and Docusaurus’s check for a newer version is off. A link you follow to another site is the only thing that leaves.
+
+**Search is our own, about 100 lines,** because Docusaurus’s is an online service and the offline ones are other people’s plugins with their own index formats. Exact screen messages matter most here, and plans must stay apart from what works. It reads every section on each key press, which takes a few milliseconds for these guides. Look at a library again if that becomes noticeable.
+
+### Why it has its own install
+
+Docusaurus brings about 1,100 packages, ten times what Wiblet’s own lockfile lists. Wiblet never imports or ships them, so they have their own [lockfile](pnpm-lock.yaml) here. `pnpm install` at the root, the container image and the other checks don’t download them. As everywhere in this repository, no package’s install script runs.
+
+`pnpm audit` lists known faults in some of them: 24 on 24 December 2026, three marked critical. They are in Docusaurus’s development server, which nothing here starts, and in tools that read only these guides while building. Docusaurus 3.10.2 is the newest and asks for those versions. None is in `dist/`’s pages. Don’t run `docusaurus start`, and look again when Docusaurus is updated.
+
+There is no `"type": "module"` in `package.json`, because the files Docusaurus generates here aren’t modules and the build then fails with `require.resolveWeak is not a function`.
+
+## Test it
+
+```sh
+pnpm local:docs --build-only
+pnpm --dir tools/docs-site typecheck
+pnpm --dir tools/docs-site test           # places, links, search and the server
+pnpm --dir tools/docs-site test:browser   # the built site, with WIBLET_PLAYWRIGHT set as for the admin
+```
+
+`test:browser` opens every guide at computer and phone width, and checks that none is wider than the screen, that nothing is requested from anywhere else, that text has a contrast of at least 4.5 in both colour schemes, and that search, the menu and the way past it work by keyboard. Set `WIBLET_PICTURES` to a folder to keep pictures.
+
+## Not done
+
+- **It isn’t the manual inside Wiblet.** That needs a place in the admin, Help links from each screen, guides from installed plugins and the site itself, and access checks. [What this shows about the choice of reader](../../docs/architecture/20a-installation-docs.md#what-the-first-documentation-site-shows).
+- One version, the one in this copy, and one language.
+- No reference is generated from schemas. The HTTP and MCP contracts are written by hand in their guides.
+- A result opens its section, not the row of a table in it.
+- Nobody unfamiliar has used it. It hasn’t been tried on a Mac, with a screen reader or in Safari or Firefox.
+- A web address, hosting and a public build are the owner’s decision, and there is nothing here for them.

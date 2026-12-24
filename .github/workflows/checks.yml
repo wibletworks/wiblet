@@ -22,11 +22,17 @@ jobs:
           - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true }
           - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
           - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }
+          - { name: Guides as a site, run: 'pnpm local:docs --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser', browser: true }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
       - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} ${{ matrix.browser && 'browser' || '' }}
+      - run: mkdir -p /tmp/pictures
       - run: ${{ matrix.run }}
+        env: { WIBLET_PICTURES: /tmp/pictures }
+      - if: always() && matrix.name == 'Guides as a site'
+        uses: actions/upload-artifact@v4
+        with: { name: pictures, path: /tmp/pictures }
 
   # The documented Docker path from nothing, on an ordinary network and on both processors.
   container:
