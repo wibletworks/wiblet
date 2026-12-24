@@ -8,6 +8,8 @@ export interface Terms {
   access: 'open' | 'private';
   /** Whether search engines may list its pages. */
   search: boolean;
+  /** A stage that has to serve the same pages first, and to have been checked. Left out when there is none. */
+  after?: StageId | null;
 }
 /** A test site from before there were stages has no terms. It goes on as it was. */
 export const BEFORE: Terms = { access: 'open', search: false };
@@ -44,7 +46,7 @@ export const termsOf = async (c: Pick<PoolClient, 'query'>, site: string, stage:
 export async function setTerms(admin: Pool, site: string, stage: string, folder: string, change: Partial<Terms>): Promise<boolean> {
   const next = await within(admin, async c => {
     if (!await hold(c, site, stage)) throw new Error(`there is no ${stage}`);
-    const was = await termsOf(c, site, stage), now = { ...was ?? BEFORE, ...change };
+    const was = await termsOf(c, site, stage), now = Object.fromEntries(Object.entries({ ...was ?? BEFORE, ...change }).filter(([, v]) => v !== null)) as unknown as Terms;
     if (was && Object.entries(now).every(([k, v]) => JSON.stringify(was[k as keyof Terms]) === JSON.stringify(v)) && Object.keys(now).length === Object.keys(was).length) return null;
     // Closed before anyone is told so. If this stops half-way the folder is stricter than the record, never the other way.
     if (now.access === 'private') await writeStage(folder, { id: stage, ...now });

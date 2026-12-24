@@ -134,6 +134,7 @@ test('its operator can open a stage, name who may do what there, and is told of 
   assert.deepEqual(await stages('solo', reach), { mode: 'solo', added: [], moved: [], arranged: [], empty: [], ajar: { open: ['Test site'], elsewhere: [] } });
   old.close();
   assert.deepEqual(await setStage(state.database, folders, 'test', { access: 'private' }), { label: 'Test site', changed: false, ajar: NONE });
+  await assert.rejects(setStage(state.database, folders, 'dev', { after: 'test' }), /Only Production can come after another stage/);
   await assert.rejects(setStage(state.database, folders, 'live', { access: 'open' }), /no stage called live. Use dev, test, production/);
 
   assert.deepEqual((await stages('team')).arranged, ['Development', 'Test site', 'Production']);

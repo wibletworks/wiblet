@@ -182,6 +182,29 @@ test('a request that is sent again makes one copy, and one that lost its answer 
   assert.deepEqual(await w.as('jo').operation(operationId), { status: 'applied', candidateId: (one as { candidateId: string }).candidateId });
 });
 
+test('Production can insist that Test serves the very same pages first, and that they were checked', async () => {
+  const c = await w.brought('test', 'production', { choices: [{ recordId: 'tides', fieldId: 'summary', take: 'target' }] }); // Not what Test has.
+  await w.terms('production', { after: 'test' });
+  const now = await w.copy(c.id);
+  assert.match(now.blockers[0]!.message, /Test site has to serve exactly these pages, checked, before they can go to Production/);
+  assert.match((await w.as('kit').approve(w.intent(now)) as { message: string }).message, /Test site has to serve exactly these pages/);
+  const exact = await w.brought('test', 'production', { choices: [{ recordId: 'tides', fieldId: 'summary', take: 'source' }] });
+  assert.deepEqual([(exact.brings as Brings).exact, exact.blockers], [true, []]);
+  const ready = await w.approve(exact);
+  // Test moves on before it goes out.
+  await w.publish(await w.correct('test', 'closes', '2027-04-07'));
+  assert.match((await w.as('kit').activate(w.intent(ready)) as { message: string }).message, /Test site has to serve exactly these pages/);
+  await w.publish(await w.brought('test', 'production', { choices: [{ recordId: 'tides', fieldId: 'summary', take: 'source' }] }));
+  // Live and not checked isn’t enough.
+  const next = await w.approve(await w.correct('test', 'closes', '2027-04-08'));
+  assert.deepEqual(await w.as('kit').activate(w.intent(next)), { status: 'applied' });
+  const waits = await w.brought('test', 'production');
+  assert.match(waits.blockers[0]!.message, /nobody has checked them there/);
+  await w.as('kit').check({ candidateId: next.id, generation: next.base.generation + 1 });
+  await w.publish(await w.copy(waits.id));
+  assert.equal(await w.terms('production', { after: null }), true); assert.equal(await w.terms('production', { after: null }), false);
+});
+
 test('an entry that Test made under a design without a field gets it, if only empty, where Production’s design asks for it', async () => {
   const less = await w.redesign(code => code.replace(", summary: { type: 'long-text' }", '')), mine = { title: 'Shoals', opens: '2027-07-01', closes: '2027-08-01' };
   const picky = await w.redesign(code => code.replace("'public', look).html;", "'public', look).html + (Object.values(records).some(r => r.summary === undefined) ? 'a field is missing' : '');"));

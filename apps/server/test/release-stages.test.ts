@@ -279,6 +279,16 @@ test('a stage is made whole or not at all, and a program from before stages can�
   await assert.rejects(old.transact(value => value("INSERT INTO releases.approvals (candidate, digest, policy, actor, name) VALUES ($1, $2, 1, 'kit', 'Kit')", [c.id, c.digest])), /doesn’t know/);
   await assert.rejects(old.transact(value => value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors, heads) SELECT site, destination, base_generation, digest, bundle, content, fixed, contributors, heads FROM releases.candidates WHERE id = $1', [c.id])), /doesn’t know/);
   await assert.rejects(old.transact(value => value("INSERT INTO releases.terms VALUES ($1, 'test', 1, '{\"access\":\"open\",\"search\":true}')", [SITE])), /permission denied/);
+  // The first version that knew stages said ‘1’. It doesn’t ask about ‘after’, so it may act only where nothing says that.
+  const first = () => old.transact(async value => { await value("SELECT set_config('wiblet.terms', '1', true)", []); return value("INSERT INTO releases.approvals (candidate, digest, policy, actor, name) VALUES ($1, $2, 1, 'kit', 'Kit')", [c.id, c.digest]); });
+  await w.terms('production', { after: 'test' });
+  await assert.rejects(first(), /doesn’t know/);
+  // Started again on this database, that version puts its own guard back, which lets itself through.
+  await w.admin.query(`CREATE OR REPLACE FUNCTION releases.know_terms() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF current_setting('wiblet.terms', true) = '1' THEN RETURN NEW; END IF; RAISE EXCEPTION 'older'; END $$;
+    CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.candidates FOR EACH ROW EXECUTE FUNCTION releases.know_terms(); CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.approvals FOR EACH ROW EXECUTE FUNCTION releases.know_terms()`);
+  await assert.rejects(first(), /set to something that this version of Wiblet doesn’t know/);
+  await w.terms('production', { after: null });
+  await first();
   await pool.end();
   await assert.rejects(w.admin.query("UPDATE releases.terms SET body = '{\"access\":\"open\",\"search\":true}'"), /cannot change/);
   assert.ok(!readFileSync(join(w.folders.production, 'stage.json'), 'utf8').includes('kit'));

@@ -61,7 +61,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. With another stage, both, always in the same order. */
   const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true, also?: string) => host.transact(async value => {
-    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', '1', true)", []);
+    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after', true)", []); // Which terms this program heeds.
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([at, ...(also === undefined ? [] : [also])])]);
     for (const stage of [at, ...(also === undefined || also === at ? [] : [also])].sort()) await (stage === at ? reconcile : other(stage)?.reconcile)?.(value, turn);
     return work(value, await structureOf(value, site, p.schema));
@@ -628,9 +628,23 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return await json<Shown>(value, `SELECT json_build_object('operationId', operation, 'releaseId', release, 'generation', generation, 'by', name, 'at', at,
       'check', json_strip_nulls(json_build_object('state', check_state, 'at', check_at, 'pages', check_pages))) FROM releases.activations WHERE candidate = $1 AND site = $2 AND destination = $3`, [c.id, site, at]) ?? null;
   }
-  /** What would stop this copy although nothing about it changed: the site’s fields no longer fit its page design. */
-  async function blockers(s: Structure, c: Row): Promise<Blocker[]> {
-    return mismatches((await designed(c.fixed.design.after)).design, s.schema, s.retired).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
+  /** What stops this copy although nothing about it changed: the site’s fields no longer fit its page design, or these pages have to be seen on another stage first. */
+  async function blockers(value: Value, s: Structure, c: Row): Promise<Blocker[]> {
+    const first = await unseen(value, s, c), plain = { recordId: '', fieldId: '' };
+    return [...mismatches((await designed(c.fixed.design.after)).design, s.schema, s.retired).map((message, i) => ({ id: `design-${i}`, ...plain, message })), ...(first ? [{ id: 'after', ...plain, message: first }] : [])];
+  }
+  /** Why the stage that comes before this one doesn’t let it through: it has to serve this very bundle now, and to have been checked. */
+  async function unseen(value: Value, s: Structure, c: Row): Promise<string | null> {
+    const { after } = await terms(value);
+    if (!after) return null;
+    const there = other(after), live = await there?.serving(value);
+    const checked = live?.bundle === c.bundle ? await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, after, String(live.generation)]) : undefined;
+    if (checked === 'matched') return null;
+    const { label: here } = c.fixed.destination;
+    // Someone with no part there hears that there is something before this, and not what.
+    if (!there || !await there.inside(value, s)) return `These pages have to be seen somewhere else before they can go to ${here}.`;
+    const { label } = await there.place(value);
+    return live?.bundle === c.bundle ? `${label} has these pages, but nobody has checked them there. Check them first.` : `${label} has to serve exactly these pages, checked, before they can go to ${here}. Bring them there first.`;
   }
 
   /** What a copy says of the stage it came from, for someone who takes part there and may see all it serves now, and every value that was left behind then. What stops showing here is for everyone. */
@@ -656,7 +670,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       // What a link named before is as the release beneath it has it, not as the draft does now.
       const base = await contentOf(value, (await manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!)).content);
       return { status: 'ok', candidate: { ...fixed, ...(shownBrings ? { brings: shownBrings } : {}), fields: fieldsOf(s, [...fixed.included, ...leftOut, ...keptOf(shownBrings), ...(shownBrings ? shownBrings.drops.map(fieldId => ({ fieldId, values: [] })) : [])]), names: await namesOf(value, s, [...c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), ...keptOf(shownBrings)], going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
-        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(s, c), activation: await activated(value, c),
+        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(value, s, c), activation: await activated(value, c),
         serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: await mayApprove(value, c), publish: await may(value, 'publish') || 'A publisher needs to do this.' } } };
     }, false);
   }
@@ -685,7 +699,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (i.policyVersion !== `p${rules.version}`) throw changed('The review rules changed. Look again before going on.');
       if (canonical(await place(value)) !== canonical(c.fixed.destination)) throw changed(`${where} has another address since this copy was made. Make a new one.`);
       if (live.generation !== c.baseGeneration) throw changed(`${where} has moved on to ${live.releaseId}.`);
-      const blocked = await blockers(s, c);
+      const blocked = await blockers(value, s, c);
       if (blocked.length) throw changed(blocked.map(b => b.message).join(' '));
       const { given } = await approval(value, s, c, found);
       if (what === 'approve') {
@@ -704,6 +718,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         // Only a rename comes after this. It also proves that this transaction, and with it our turn, is still ours.
         const last = nothingYet();
         if (!await may(value, 'publish') || !await seesCopy(value, s, c, actor, last) || !(await approval(value, s, c, last)).given) throw denied();
+        const late = await unseen(value, s, c);
+        if (late) throw changed(late);
       });
       await record(value, switched);
       return { status: 'applied' };

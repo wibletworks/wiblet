@@ -178,6 +178,7 @@ A site can have up to three [stages](../../docs/architecture/08a-stages.md), eac
 | --- | --- |
 | `access` | `private`: only for people with a part there who can see all of it. `open`: anyone at the address |
 | `search` | Whether search engines may list its pages |
+| `after` | [A stage that has to serve the same pages first](#from-one-stage-to-another). Left out when there is none |
 
 ```ts
 const people = releases(host, session, site, [test, dev, production]);   // the first is what a screen that knows one stage shows
@@ -192,7 +193,7 @@ await people.visit('test');                                              // an a
 - **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts, and so do `wiblet stages` and `wiblet stage`. The one it can’t is a test site from before whose first closing was cut short: it stays closed until `wiblet stages` is run again.
 - **Taking a right away makes a new key,** so every open visit there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
 - **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
-- **A test site without terms** is one from before there were stages. It goes on as it was. Once a site has terms anywhere, a program from before them can read, but can’t make or approve a copy: the trigger `know_terms` refuses it.
+- **A test site without terms** is one from before there were stages. It goes on as it was. Each program says which terms it heeds. Once a site has one that a program doesn’t name, that program can read, but can’t make or approve a copy: the trigger `heed_terms` refuses it, also after that older version has been started on the database.
 - **`operation(id)`** names no stage, so every stage has to say that nothing of it can still come.
 
 `release-stages.test.ts` has these, with three real folders and site programs.
@@ -228,6 +229,8 @@ await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to:
 - **It takes `prepare` on the target, a part in the source, and seeing everything on both.** Everyone else gets `null` or `denied`. For someone who can’t see all that the stage serves now, or a value there that was left behind, a copy from there says only `brings: { elsewhere: true, drops }`: what stops showing here is for everyone who may approve it. A `base` on a third stage is `null` for someone with no part in that one.
 - **Whoever worked on a value for one stage worked on it for the next.** An independent reviewer has to be someone else there too.
 - **A draft that went on after the source got a value stays newer.** `heads` keeps how far it had got for each field that was brought.
+
+`terms.after` names a stage that has to serve the very same bundle, checked, when a copy is approved and again just before it goes live. A combined result is a new bundle, so it goes there first. It is off unless [`wiblet stage production after-test`](../../docs/setup.md#three-stages) turns it on, because it holds up urgent corrections too.
 
 `merge.test.ts` has the cases without a database. `release-bring*.test.ts` go through real stages, among them a site’s update that drops a field while Production still shows it.
 

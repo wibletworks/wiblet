@@ -82,6 +82,7 @@ const warn = ({ open, elsewhere }: Ajar) => (open.length ? `\n${listed(open)} st
 /** What `wiblet stage` can set, one at a time. */
 const SETTINGS: { [word: string]: { change: Partial<Terms>; says: string } } = {
   open: { change: { access: 'open' }, says: 'is open to anyone on this computer' }, private: { change: { access: 'private' }, says: 'is private' },
+  'after-test': { change: { after: 'test' }, says: 'takes only pages that Test site serves at that moment and that were checked there' }, 'any-time': { change: { after: null }, says: 'takes a copy at any time, whatever Test site has' },
   search: { change: { search: true }, says: 'lets search engines list its pages' }, 'no-search': { change: { search: false }, says: 'asks search engines to stay away' },
 };
 
