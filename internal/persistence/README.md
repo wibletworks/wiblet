@@ -124,7 +124,7 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
 - **A refusal is on record** in `refused_saves`, without what was asked.
 
-**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts).
+**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts). Once an owner has given someone [a job](#giving-people-a-job), the team gets every new entry as well.
 
 **End someone's access with `end_access`, not a `DELETE`,** as soon as a site has an owner who can add fields:
 
@@ -138,6 +138,28 @@ COMMIT;
 ```
 
 It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row after it in the same transaction. The other way round can deadlock with a change to the structure, and apart from each other they leave a gap.
+
+### Giving people a job
+
+[`members.sql`](members.sql) keeps who an owner gave access to a site, as one or two jobs, and gives exactly what follows. It runs after `draft.sql` and before `structure.sql`.
+
+| Job | In every entry, now and later, whoever makes it |
+| --- | --- |
+| `editor` | Reads every shared field and saves it, and creates. In a collection that only owners add to, reads |
+| `reviewer` | Reads every shared field |
+| `owner` | Reads and saves everything, and owns the site. It covers the other two |
+
+A field with `shared = false` and a collection with `seen_by` `owners` are in nobody else's job. `due` has this rule, once.
+
+- **`give_jobs(site, person, jobs, boss)`** sets them, and works out every grant again: field grants, the right to create, and the right to use each imported picture and record. An empty list ends their access, with `end_access`, and ends the agents they let in, with `boss` on record. What they wrote keeps their name.
+- **`members` has a row for each person given a job here.** The row stays without jobs when access ends. An owner has none in it, because `site_owners` says who owns the site, and nothing else does.
+- **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
+- **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
+- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as a new picture. Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry.
+- **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
+- **Someone joining or leaving waits** for an entry or a field that is being made, and they wait for it. So nobody gets half of one.
+
+`apps/server/test/members.test.ts` checks these, with entries, pictures and saves made at the same moment.
 
 **Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
 
@@ -310,7 +332,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
-Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
+Not built: custom roles, a job for only some collections or for a limited time, explicit restrictions, and a way for someone other than an owner to lend access. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
 ## Storage contract
 

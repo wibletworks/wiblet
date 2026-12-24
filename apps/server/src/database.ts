@@ -70,6 +70,7 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
 }
 
 const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+const membersSql = readFileSync(new URL('../../../internal/persistence/members.sql', import.meta.url), 'utf8');
 const structureSql = readFileSync(new URL('../../../internal/persistence/structure.sql', import.meta.url), 'utf8');
 const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
@@ -106,6 +107,7 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
     await admin.query(activitySql);
+    await admin.query(membersSql);
     await admin.query(structureSql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }
