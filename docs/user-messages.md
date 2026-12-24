@@ -1,6 +1,6 @@
 # Every message, and what to do
 
-Look up what your screen says. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
+Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
 [Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Agents](#agents)
 

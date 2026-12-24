@@ -16,6 +16,7 @@ Developers own the templates. Editors choose a template and work together on the
 | Document | What it answers |
 | --- | --- |
 | [Set up Wiblet](docs/setup.md) | How do I try it on my own computer? |
+| [Use Wiblet](docs/user-guide.md) | How do I edit, get approval, publish and go back? |
 | [Product specification v0.4 · all 33 chapters](docs/specification.md) | What must Wiblet do? What’s still a proposal? |
 | [Delivery plan](docs/roadmap.md) | What needs to work before we move on? |
 | [G0 decisions](docs/decisions/README.md) | What evidence do we need first? |
