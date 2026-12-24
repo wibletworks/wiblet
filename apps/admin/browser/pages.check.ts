@@ -120,7 +120,7 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its
   await address.fill('about'); await title.fill('Find us'); await address.blur(); assert.equal(await address.inputValue(), '/about');
   const still = await moved(page, async () => { await make.click(); await refused(address, 'Address', 'About the quarry has the address /about already.'); });
   assert.deepEqual(still, []);
-  await dialog.getByRole('button', { name: 'Address wasn’t accepted' }).focus(); await dialog.getByText('About the quarry has the address /about already.').waitFor();
+  await page.keyboard.press('Shift+Tab'); assert.equal(await dialog.getByRole('button', { name: 'Address wasn’t accepted' }).evaluate((e: Element) => e === document.activeElement), true); await dialog.getByText('About the quarry has the address /about already.').waitFor();
   await shot(page, `new-page${name}`);
   await address.fill('https://example.test/find-us'); await make.click(); await refused(address, 'Address', /^Use letters, digits and dashes/);
   await address.fill('/find-us'); assert.equal(await signs.count(), 0); await dialog.getByRole('radio', { name: /^Visit/ }).check();

@@ -1,1 +1,1 @@
-pages-ink,page-ink,new-page-ink,template-ink,menu-ink,menu-unfinished-ink,design-ink,menus-lost-ink,menu-phone-ink,look-ink,pages-phone-320,page-phone-320,page-fields-phone-320,new-page-phone-320,template-phone-320,menu-phone-320,menu-unfinished-phone-320,menus-lost-phone-320
+new-page,new-page-phone,new-page-phone-320,new-page-ink,page,menu-phone,template-phone,design-phone
