@@ -35,6 +35,14 @@ DO $setup$ BEGIN
     FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
   );
 
+  -- When someone stopped being allowed to approve. Their earlier approvals stay ended, even if the right comes back.
+  CREATE TABLE IF NOT EXISTS releases.ended (
+    site text NOT NULL,
+    destination text NOT NULL,
+    actor text NOT NULL,
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+
   -- Each is named by the SHA-256 of what it holds, so none can change.
   CREATE TABLE IF NOT EXISTS releases.files (hash text PRIMARY KEY, bytes bytea NOT NULL, CHECK (hash = encode(sha256(bytes), 'hex')));
   CREATE TABLE IF NOT EXISTS releases.contents (hash text PRIMARY KEY, body text NOT NULL, CHECK (hash = encode(sha256(convert_to(body, 'UTF8')), 'hex')));
@@ -117,12 +125,22 @@ DO $setup$ BEGIN
     RETURN NEW;
   END;
   $fn$;
+  CREATE OR REPLACE FUNCTION releases.note_end() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  BEGIN
+    IF TG_OP = 'UPDATE' THEN
+      IF (NEW.site, NEW.destination, NEW.actor, NEW.action) = (OLD.site, OLD.destination, OLD.actor, OLD.action) AND (OLD.expires_at IS NULL OR OLD.expires_at > clock_timestamp()) THEN RETURN NULL; END IF;
+    END IF;
+    INSERT INTO releases.ended (site, destination, actor) VALUES (OLD.site, OLD.destination, OLD.actor);
+    RETURN NULL;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER note_end AFTER UPDATE OR DELETE ON releases.grants FOR EACH ROW WHEN (OLD.action = 'approve') EXECUTE FUNCTION releases.note_end();
   CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
   CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,files,contents,bundles,candidates,approvals,operations,attempts,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,ended,files,contents,bundles,candidates,approvals,operations,attempts,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;
@@ -135,13 +153,13 @@ RETURNS boolean LANGUAGE sql VOLATILE SET search_path = pg_catalog, pg_temp AS $
     WHERE g.site = place AND g.destination = dest AND g.actor = who AND g.action = act AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()));
 $fn$;
 
--- Who put a draft's present value in one field: everyone who changed it since it last matched `live`, with the person behind
+-- Who put a draft's value, as it was at one revision, in one field: everyone who changed it since it last matched `live`, with the person behind
 -- each agent, latest first. An edit names whoever sent it, so a field merged from several people's text needs all of its edits.
-CREATE OR REPLACE FUNCTION releases.authors(place text, label text, field text, live jsonb)
+CREATE OR REPLACE FUNCTION releases.authors(place text, label text, field text, live jsonb, up_to bigint)
 RETURNS TABLE (actor text, sponsor text, client text, revision bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH h AS (
     SELECT e.revision, e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
-    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label)
+    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label AND e.revision <= up_to)
   SELECT h.actor, d.sponsor, d.client, max(h.revision) FROM h LEFT JOIN drafts.delegations d ON d.actor = h.actor
   WHERE h.v <> h.was AND h.revision > (SELECT coalesce(max(x.revision), 0) FROM h x WHERE x.v = coalesce(live, 'null'))
   GROUP BY 1, 2, 3 ORDER BY 4 DESC;

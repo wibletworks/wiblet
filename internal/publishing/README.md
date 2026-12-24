@@ -99,8 +99,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 | `publish` | Make an approved copy live, if they can see every value in it |
 
 - **Editing a draft or owning the site includes none of these.** An external agent has none, whatever rows name it.
-- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed the draft value since it last matched what was served, and the person behind an agent. Without it, an owner of the site may approve their own work.
-- **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve. All of this is asked again just before the switch.
+- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed that field’s draft since it last matched what was served, and the person behind an agent. When an earlier release comes back, that includes whoever worked on the values it brings. Without it, an owner of the site may approve their own work.
+- **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve, and giving the right back doesn’t revive it. It doesn’t count while the approver can’t see every value. All of this is asked again just before the switch, and so is whether the publisher may publish and can see every value.
 - **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
 
