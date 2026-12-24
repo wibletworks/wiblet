@@ -27,6 +27,7 @@ Go back to the browser and create an exhibition. The sections below explain each
 | Stop, and keep everything | `docker compose down` |
 | Start again, also after an interrupted first start | `docker compose up -d` |
 | See what it says | `docker compose logs wiblet` |
+| Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up` |
 | Take a newer copy of this repository | `docker compose build`, then `docker compose up -d` |
 | Delete it for good, with all its content | `docker compose down --volumes` |
