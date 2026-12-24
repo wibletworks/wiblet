@@ -273,7 +273,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (target && !await mayUse(value, kind!, target)) throw denied();
         const difference = all.find(d => d.recordId === c.recordId && d.fieldId === c.fieldId);
         if (difference?.corrected && c.replaces !== difference.corrected.releaseId) throw changed(`${where} was corrected in ${difference.corrected.releaseId}, after the draft’s ${label(c.fieldId)} was written. Choose which one goes out.`);
-        const unready = unfit(c.fieldId, c.value);
+        const unready = unfit(c.fieldId, c.value) ?? (kind && await value('SELECT link_shaped($1, $2::jsonb)', [kind, JSON.stringify(c.value)]) !== 't' ? `${label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
         if (unready) wrong.push(`${titleOf(c.recordId, content.records[c.recordId], draft)}: ${unready}`);
         if (same(before, c.value)) continue;
         records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).map(f => [f, null]));

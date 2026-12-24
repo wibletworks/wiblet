@@ -58,6 +58,8 @@ test('a picture goes out framed as it was approved, on the page and in the list,
   for (const path of ['/exhibitions/banks', '/exhibitions']) assert.equal((await w.visit(path)).text.split(style).length, 2, `once on ${path}`);
   assert.deepEqual((await w.as('jo').served('banks'))[0]!.body.cover, framed);
   assert.deepEqual((await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.filter(d => d.recordId === 'banks' && d.fieldId === 'cover').map(d => d.draft), [{ ...cover, crop: { x: 0, y: 0, zoom: 400 } }]);
+  // A framing no draft could hold doesn’t go out either.
+  for (const crop of [{ x: 'a', y: 0, zoom: 9999 }, null]) refused(await w.as('jo').freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), changes: [w.change('banks', 'cover', { ...cover, crop } as never)], note: '' }), /can’t be stored like this/);
   // Taking the framing off again is a change of its own.
   await w.publish(await w.frozen([w.change('banks', 'cover', cover)]));
   assert.doesNotMatch((await w.visit('/exhibitions/banks')).text, /scale\(/);
@@ -127,8 +129,6 @@ test('a text two people wrote together can be approved by neither', async () => 
   const c = await w.frozen([w.change('banks', 'summary', `Jo began it. ${live} Ana added this.`)]);
   for (const person of ['jo', 'ana']) assert.deepEqual(await w.as(person).approve(w.intent(c)), { status: 'denied' }, person);
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
-  await w.edit('jo', 'banks', { summary: live });
-  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 
   // Not after the draft went back to what is live either: from the draft, from the outdated copy, or a value changed on the way that no draft ever had.
   const joined = `Jo began it. ${live} Ana added this.`, adjusted = `${joined} Jo adjusted it.`, first = await w.frozen([w.change('banks', 'summary', adjusted)]);
@@ -140,6 +140,8 @@ test('a text two people wrote together can be approved by neither', async () => 
   const again = await w.frozen([w.change('banks', 'summary', `Jo too. ${live} Ana wrote more.`)]);
   assert.deepEqual(await w.as('ana').approve(w.intent(again)), { status: 'denied' });
   assert.deepEqual(await w.as('kit').approve(w.intent(again)), { status: 'applied' });
+  await w.edit('jo', 'banks', { summary: live });
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 });
 
 test('nobody approves work they had a part in unless the site’s rules say an owner may', async () => {
