@@ -320,7 +320,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | The same request again after its answer was lost, with someone else’s edit between | The first revision, and one edit |
 | The same request again after its value was put back, as Undo does, and PostgreSQL restarted | The first revision. The draft keeps the old value, and nothing is added |
 | An operation ID used again for something else | `mismatch` |
-| A value that can’t be stored | `invalid` |
+| A value that can’t be stored, or of the wrong kind | `invalid`, with the same words for the wrong kind |
 | After the person, or the agent’s sponsor, loses the field while connected | `denied`, a repeat of what was stored too. Given back, `saved` |
 
 They differ in these places, and the table in the test states each one:
@@ -336,6 +336,8 @@ They differ in these places, and the table in the test states each one:
 **Ending access is on record for all three.** The operator ends the person’s live session with the code behind `end-sessions`, and an owner ends each agent. The next edit and a repeat get the answers above for an ended session or token, and nothing more is stored. The owner then reads `signed-in` and `ended` for the person in [`/api/sign-ins`](#who-signed-in-and-out), and `issued` and `ended` for the agent in the exhibition’s activity. A session shortened or deleted by hand in the database is `removed`. An agent shortened that way leaves no entry.
 
 **The record differs too.** A save without a session has nobody to name, so it isn’t recorded, but one with an ended token is recorded against that agent. What the adapter refuses never reaches the server. An agent’s repeat is recorded as `repeated`, and a person’s isn’t.
+
+The last test does the same with a **Credit** field and a link to **Makers** that the owner made in the admin: a number as the credit, a maker who wasn’t given and one who doesn’t exist, then a credit that is stored, repeated and changed.
 
 It covers one field at a time. Only an agent is limited to that: a person’s save can hold several, and is stored whole or refused whole.
 ## The containers

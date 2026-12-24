@@ -71,9 +71,9 @@ const joChanges = async (draft: string, change: object) => {
   const now = (await asPerson(owner, 'GET', at(draft))).draft;
   assert.equal((await asPerson(owner, 'POST', at(draft), { draftId: draft, operationId: `jo-${now.revision}`, baseRevision: now.revision, body: { ...now.body, ...change } })).status, 'saved');
 };
-async function exhibition(name: string, title: string, site = SITE, who = [jo]) {
+async function exhibition(name: string, title: string, site = SITE, who = [jo], fields = FIELDS) {
   await admin.query('SELECT create_draft($1, $2, $3::text[])', [site, name, FIELDS]);
-  await admin.query("INSERT INTO draft_grants SELECT $1, $2, a, action, field FROM unnest($3::text[]) a, unnest('{read,save}'::text[]) action, unnest($4::text[]) field", [site, name, who, FIELDS]);
+  await admin.query("INSERT INTO draft_grants SELECT $1, $2, a, action, field FROM unnest($3::text[]) a, unnest('{read,save}'::text[]) action, unnest($4::text[]) field", [site, name, who, fields]);
   if (site === SITE) await joChanges(name, { title, summary: 'Private words' });
 }
 async function untilWaiting() {
@@ -90,19 +90,19 @@ interface Way {
   id: string; behind: string;
   save(operationId: string, baseRevision: number, field: string, value: unknown, more?: { to?: string; extra?: object }): Promise<Said>;
 }
-/** Equal rights by each way in: reading and saving title and artist of one exhibition, and linking to one artist. */
-async function arrive(route: Route, draft: string, lossy: boolean): Promise<Way> {
-  await exhibition(draft, 'Tides');
+/** Equal rights by each way in: reading and saving title and artist of one exhibition, and linking to one artist. Or two other fields, one of them a link. */
+async function arrive(route: Route, draft: string, lossy: boolean, fields = ['title', 'artist'], links: { [field: string]: string[] } = { artist: ['sam-ray'] }): Promise<Way> {
+  await exhibition(draft, 'Tides', SITE, [jo], [...new Set([...FIELDS, ...fields])]);
   const port = lossy ? String((relay.address() as { port: number }).port) : undefined;
   if (route === 'person') {
-    await admin.query("INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest('{title,artist}'::text[]) field", [SITE, draft, patId]);
+    await admin.query("INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest($4::text[]) field", [SITE, draft, patId, fields]);
     const cookie = await signIn(pat), { body } = (await asPerson(cookie, 'GET', at(draft))).draft;
-    assert.deepEqual(body, { title: 'Tides', artist: null });
+    assert.deepEqual(body, Object.fromEntries(fields.map(f => [f, f === 'title' ? 'Tides' : null])));
     // The Workbench sends the whole body it was shown, with the change. A repeat sends the same body again.
     return { route, draft, id: patId, behind: patId, save: (operationId, baseRevision, field, value, { to = draft, extra } = {}) =>
       asPerson(cookie, 'POST', at(to), { draftId: to, operationId, baseRevision, body: { ...(to === draft ? body : {}), [field]: value }, ...extra }, port) };
   }
-  const issued = await asPerson(owner, 'POST', '/api/agents', { client: 'Example agent', draftId: draft, fields: ['title', 'artist'], links: { artist: ['sam-ray'] } }), { id, token } = issued;
+  const issued = await asPerson(owner, 'POST', '/api/agents', { client: 'Example agent', draftId: draft, fields, links }), { id, token } = issued;
   assert.equal(issued.http, 201);
   const given = (operationId: string, baseRevision: number, field: string, value: unknown, { to = draft, extra = {} }: { to?: string; extra?: object } = {}) => ({ draftId: to, operationId, baseRevision, field, value, ...extra });
   if (route === 'http') return { route, draft, id, behind: jo, save: async (...edit) => (await http('POST', '/api/agent/draft/set-field', given(...edit), { authorization: `Bearer ${token}` }, port)).said };
@@ -256,4 +256,31 @@ for (const [n, { name, does, answers, stored, record: kept, access, lossy }] of 
     assert.deepEqual(await record(way.draft, way), its(kept, route), route);
     assert.deepEqual(await comings(way, since), access ? its(access, route) : route === 'person' ? ['signed-in'] : ['issued'], route);
   }
+});
+
+test('fields and artists that the owner made in the admin are decided the same three ways', { timeout: 60_000 }, async () => {
+  const change = async (operationId: string, asked: object) => { const said = await asPerson(owner, 'POST', '/api/schema', { operationId, change: asked }); assert.equal(said.status, 'saved', JSON.stringify(said)); return said; };
+  const { collection } = await change('makers', { make: 'collection', label: 'Maker', plural: 'Makers', nameLabel: 'Name', seenBy: 'owners', keptBy: 'owners' });
+  await change('credit', { make: 'field', collection: 'exhibition', base: 1, label: 'Credit', type: 'text', shared: false });
+  const { field: by } = await change('by', { make: 'field', collection: 'exhibition', base: 2, label: 'Made by', type: 'choice', target: collection, shared: false });
+  const make = async (title: string) => (await asPerson(owner, 'POST', `/api/collections/${collection}/entries`, { title, operationId: title })).id as string;
+  const iris = await make('Iris Calloway'), oona = await make('Oona Hidden');
+  // Pat may read one of them, and so may choose it. Nobody lends the other.
+  await admin.query("INSERT INTO draft_grants VALUES ($1, $2, $3, 'read', 'name')", [SITE, iris, patId]);
+
+  const ends = [];
+  for (const route of ['person', 'http', 'mcp'] as const) {
+    const w = await arrive(route, `made-${route}`, false, ['credit', by], { [by]: [iris] });
+    const answers = [await w.save('a', 1, 'credit', 42), await w.save('b', 1, by, oona), await w.save('c', 1, by, 'nobody'), await w.save('d', 1, 'credit', 'Photo: Ash'),
+      await w.save('d', 1, 'credit', 'Photo: Ash'), await w.save('d', 1, 'credit', 'Other')];
+    const { rows: [now] } = await admin.query('SELECT d.revision, d.body FROM site_drafts m, read_draft(m.draft) d WHERE m.name = $1', [w.draft]);
+    ends.push({ answers, body: now.body, renaming: (await w.save('e', 1, 'name', 'Mine', { to: iris })).status });
+    assert.ok(!/Oona|Iris/.test(JSON.stringify(answers)) && !JSON.stringify(answers).includes(oona), 'no answer names one');
+    const { rows } = await admin.query('SELECT actor, operation FROM edits e JOIN site_drafts m USING (draft) WHERE m.name = $1 AND operation = $2', [w.draft, 'd']);
+    assert.deepEqual(rows, [{ actor: w.id, operation: 'd' }], 'one edit, by whoever it was');
+  }
+  const refused = { status: 'invalid', issues: { [by]: 'This isn’t available to you. Choose another.' } }, saved = { status: 'saved', revision: 2 };
+  assert.deepEqual(ends[0], { answers: [{ status: 'invalid', issues: { credit: 'This has to be text.' } }, refused, refused, saved, saved, { status: 'mismatch' }],
+    body: { title: 'Tides', opens: null, closes: null, artist: null, cover: null, summary: 'Private words', credit: 'Photo: Ash', [by]: null }, renaming: 'denied' });
+  assert.deepEqual([ends[1], ends[2]], [ends[0], ends[0]]);
 });
