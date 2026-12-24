@@ -43,6 +43,23 @@ test('images without a picture are not a list we can use', async () => {
   assert.equal(b.now().phase, 'failed');
 });
 
+test('a picture that a long list left out is asked for when the draft has it, once, and again only after no answer', async () => {
+  const asks: { id: string; ok(src: string): void; no(e: Error): void }[] = [], long = ok({ value: 'sea', label: 'Sea' }, bank), settle = () => new Promise(r => setImmediate(r));
+  const lists = new ChoiceLists({ fields: [cover], gateway: { read: async () => long, picture: id => new Promise((yes, no) => asks.push({ id, ok: yes, no })) } });
+  await lists.read();
+  assert.deepEqual(lists.get().cover, { phase: 'ready', choices: [{ value: 'sea', label: 'Sea' }, bank] });
+  assert.equal(asks.length, 0, 'nobody has chosen it');
+  lists.see('cover', 'bank'); lists.see('cover', 'sea'); lists.see('cover', 'sea'); lists.recover();
+  assert.deepEqual(asks.map(a => a.id), ['sea']);
+  asks[0]!.no(new Error('offline')); await settle(); lists.see('cover', 'sea'); assert.equal(asks.length, 1);
+  lists.recover(); assert.equal(asks.length, 2);
+  let told = 0; lists.subscribe(() => { told++; });
+  asks[1]!.ok(src); await settle();
+  assert.deepEqual([lists.get().cover!.choices[0], told], [{ value: 'sea', label: 'Sea', src }, 1]);
+  await lists.read(); assert.deepEqual([lists.get().cover!.choices[0]!.src, told], [src, 1], 'the next list still lacks it, and it stays');
+  lists.recover(); assert.equal(asks.length, 2);
+});
+
 test('a value the list doesn’t have is looked for once', async () => {
   const b = book(); void b.lists.read();
   b.lists.see('cover', 'new'); assert.equal(b.asks.length, 1, 'the first list is still on its way');

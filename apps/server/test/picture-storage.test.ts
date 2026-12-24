@@ -115,6 +115,19 @@ test('the list says where each is used, as far as this person can read, and leav
   await save(id, 'tides', 'own', 'none', { cover: null }); assert.deepEqual(await uses('kit', harbour), [['untitled', 'cover', '']]);
 });
 
+test('a long list comes with the pictures it has room for and the one in the draft, and the rest by name', async () => {
+  const id = await site('long'), large = dataUrl(png(4, 3, { padding: 900_000 })), ids: { [name: string]: string } = {};
+  for (const name of ['Alder', 'Birch', 'Cedar']) ids[name] = await added(id, 'own', name, { name, picture: large });
+  const drawn = async (who = 'own') => { const said = await as(who, id).choices('tides', 'cover'); return said.status === 'ok' ? said.choices.map(c => [c.label, !!c.src]) : said.status; };
+  assert.deepEqual(await drawn(), [['Alder', true], ['Birch', false], ['Cedar', false], ['Sea', false]]);
+  await save(id, 'tides', 'own', 'pick', { cover: { asset: ids.Cedar!, alt: 'x' } });
+  assert.deepEqual(await drawn(), [['Alder', true], ['Birch', false], ['Cedar', true], ['Sea', false]]);
+  assert.equal((await read(id, 'own', ids.Birch!)).src, large);
+  // One they can't use takes no room in their list, which would tell of it.
+  await admin.query("DELETE FROM link_grants WHERE site = $1 AND id = $2 AND actor = 'kit'", [id, ids.Alder]);
+  assert.deepEqual(await drawn('kit'), [['Birch', true], ['Cedar', true], ['Sea', false]]);
+});
+
 test('a right that ends while a picture is being added leaves nothing, and an agent uses only what it was lent', async () => {
   const id = await site('ending');
   const ends = await holding(t => t.query("DELETE FROM draft_creators WHERE site = $1 AND actor = 'jo'", [id])), late = add(id, 'jo', 'late');

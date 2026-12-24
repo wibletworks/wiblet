@@ -376,3 +376,9 @@ test('an owner’s collection has its own list, and its entries are opened like 
   assert.deepEqual([(await w.whole.uses('iris'))!.map(u => u.title), await w.whole.uses('gone')], [['Tides'], null]);
   await assert.rejects(w.whole.uses('odd'));
 });
+
+test('one picture is asked for by its ID, and any other answer is none', async () => {
+  const at = 'GET /api/pictures/sea', src = 'data:image/png;base64,AAAA', of = (a: unknown) => linked({ [at]: () => a }).whole.open('tides', 'tides').choices.picture!('sea');
+  assert.equal(await of({ id: 'sea', label: 'Sea', src }), src);
+  for (const odd of [404, 503, null, { id: 'bank', src }, { id: 'sea', src: 'https://elsewhere.test/sea.png' }, { id: 'sea' }]) await assert.rejects(of(odd), JSON.stringify(odd));
+});

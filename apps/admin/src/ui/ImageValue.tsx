@@ -24,7 +24,7 @@ export function ImageValue({ field, value, missing, locked, common, set }: { fie
   useLayoutEffect(() => { if (!v.asset && framing.current && document.activeElement === document.body) list.current?.focus(); framing.current = false; }, [!v.asset]);
   return (
     <div className="wb-image">
-      {chosen ? <span className="wb-thumb"><img src={chosen.src} alt="" style={crop ? { objectPosition: `${crop.x}% ${crop.y}%`, transform: `scale(${crop.zoom / 100})`, transformOrigin: `${crop.x}% ${crop.y}%` } : undefined} /></span> : <span className="wb-noimage">{v.asset ? missing : 'No image'}</span>}
+      {chosen?.src ? <span className="wb-thumb"><img src={chosen.src} alt="" style={crop ? { objectPosition: `${crop.x}% ${crop.y}%`, transform: `scale(${crop.zoom / 100})`, transformOrigin: `${crop.x}% ${crop.y}%` } : undefined} /></span> : <span className="wb-noimage">{chosen ? 'Reading the picture…' : v.asset ? missing : 'No image'}</span>}
       <div>
         <select {...common} ref={list} disabled={locked} value={v.asset ?? ''} onChange={e => replace(e.currentTarget.value)}>
           {!chosen && <option value={v.asset ?? ''}>{v.asset ? missing : 'Choose an image'}</option>}

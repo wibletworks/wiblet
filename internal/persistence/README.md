@@ -324,7 +324,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID. [What is said about a picture](#adding-pictures-and-correcting-their-words) can be corrected.
 - **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
 
-`link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
+`link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft. The picture that the draft has comes with its `src`, and so do others, by label, up to 1,500,000 characters. The rest have none, and `read_picture` gives one. A picture they may not use doesn't count towards that.
 
 **Declaring a field that drafts already use.** Stop the server first, because a save under way is not checked. The database refuses with `a draft already holds a value in this field that links to nothing` if any draft on that site has another shape there, or an ID with no target. Otherwise nobody could see that value again to correct it. Add the missing targets, or correct the drafts, then declare it. Someone who has no grant for the current target loses sight of the field from then on, so add grants in the same transaction.
 

@@ -16,7 +16,7 @@ export interface Draft {
 export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
-/** One thing a link field can hold, as in the admin's contracts.ts at a0d9cb5. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
+/** One thing a link field can hold, as in the admin's contracts.ts at a0d9cb5. `value` goes in the draft, as `asset` for an image. An image has `src`, a `data:` URL, unless the list is long. Then ask for that picture by its ID. */
 export interface Choice { value: string; label: string; src?: string }
 export type ChoicesResult =
   /** `[]` means there is nothing this actor may use. */

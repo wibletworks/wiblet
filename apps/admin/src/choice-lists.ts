@@ -24,6 +24,8 @@ export class ChoiceLists {
   readonly #answered = new Map<string, number>();
   /** The latest question still being asked. Whoever asked an earlier one waits for this. */
   readonly #out = new Map<string, Promise<void>>();
+  /** Pictures asked for one at a time, because their list came without them. An ID never changes its picture. `null` is still out, and '' had no answer. */
+  readonly #pictures = new Map<string, string | null>();
   #state: ChoiceState;
   #closed = false;
 
@@ -56,6 +58,7 @@ export class ChoiceLists {
   /** Ask again for each list that failed, unless a question is still out. Call it whenever the server may be back. */
   recover(): void {
     for (const f of this.#o.fields) if (this.#state[f.id]!.phase === 'failed' && this.#asked.get(f.id) === this.#answered.get(f.id)) void this.#read(f);
+    for (const [id, src] of this.#pictures) if (src === '') void this.#fetch(id);
   }
   #read(field: Field): Promise<void> {
     const out = this.#ask(field);
@@ -70,19 +73,37 @@ export class ChoiceLists {
     if (this.#closed) return;
     if (turn !== this.#asked.get(field.id)) return this.#out.get(field.id);
     this.#answered.set(field.id, turn);
-    const usable = said && (said.status !== 'ok' || field.type !== 'image' || said.choices.every(c => c.src));
+    const usable = said && (said.status !== 'ok' || field.type !== 'image' || this.#o.gateway.picture || said.choices.every(c => c.src));
     const next: ChoiceList = !usable ? { phase: 'failed', choices: this.#state[field.id]!.choices }
-      : said.status === 'ok' ? { phase: 'ready', choices: said.choices } : { phase: said.status, choices: [] };
+      : said.status === 'ok' ? { phase: 'ready', choices: this.#drawn(said.choices) } : { phase: said.status, choices: [] };
     if (same(next as unknown as Json, this.#state[field.id] as unknown as Json)) return;
     this.#state = { ...this.#state, [field.id]: next };
     for (const l of [...this.#listeners]) l();
   }
 
-  /** The draft names something this list doesn’t have, so one of them is newer. Look once for each such value. */
+  #drawn = (choices: Choice[]): Choice[] => choices.map(c => { const src = c.src ?? this.#pictures.get(c.value); return src ? { ...c, src } : c; });
+  /** `recover` asks again for one that had no answer. */
+  async #fetch(id: string): Promise<void> {
+    if (this.#closed) return;
+    this.#pictures.set(id, null);
+    const src = await this.#o.gateway.picture!(id).catch(() => '');
+    this.#pictures.set(id, src);
+    if (this.#closed || !src) return;
+    const images = new Set(this.#o.fields.filter(f => f.type === 'image').map(f => f.id));
+    this.#state = Object.fromEntries(Object.entries(this.#state).map(([field, l]) => [field, images.has(field) ? { ...l, choices: this.#drawn(l.choices) } : l]));
+    for (const l of [...this.#listeners]) l();
+  }
+
+  /** The draft names something this list doesn’t have, so one of them is newer. Look once for each such value. If only its picture is missing, ask for that. */
   see(fieldId: string, value: string | null): void {
     const list = this.#state[fieldId], key = `${fieldId}\n${value}`;
     if (!value || !list || !['ready', 'denied'].includes(list.phase)) return;
-    if (list.choices.some(c => c.value === value)) { this.#sought.delete(key); return; }
+    const found = list.choices.find(c => c.value === value);
+    if (found) {
+      this.#sought.delete(key);
+      if (!found.src && this.#o.gateway.picture && !this.#pictures.has(value) && this.#o.fields.some(f => f.id === fieldId && f.type === 'image')) void this.#fetch(value);
+      return;
+    }
     if (this.#sought.has(key)) return;
     this.#sought.add(key);
     void this.read(fieldId);

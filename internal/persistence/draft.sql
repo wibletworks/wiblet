@@ -592,16 +592,20 @@ RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
     JOIN %1$I.site_drafts m ON m.site = e.site AND m.name = e.name CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
   WHERE e.site = place AND e.name = label;
 $fn$;
--- What this actor may put in each link field they can see. No row: nothing here for this actor.
+-- What this actor may put in each link field they can see. No row: nothing here for this actor. The picture that the draft
+-- has comes with its bytes, and so do others, by name, up to 1.5 million characters in all. The rest have no src, or a
+-- long list could not arrive. What this actor can't use counts for nothing, not even in that total.
 CREATE OR REPLACE FUNCTION %1$I.link_choices(place text, label text, who text)
 RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
+  WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields),
+    has AS MATERIALIZED (SELECT d.body FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE m.site = place AND m.name = label)
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
-      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', t.src)) ORDER BY t.label, t.id)
-      FROM (SELECT i.id, %1$I.target_label(place, i.kind, i.id) AS label, i.src FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
-        UNION ALL SELECT e.name, %1$I.entry_name(place, e.name), NULL FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
-      WHERE %1$I.may_link(place, l.kind, t.id, who)), '[]'))
-    FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
+      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', CASE WHEN t.total <= 1500000 OR t.id = %1$I.linked(l.kind, has.body -> l.field) THEN t.src END)) ORDER BY t.label, t.id)
+      FROM (SELECT o.*, sum(octet_length(o.src)) OVER (ORDER BY o.label, o.id) AS total FROM (
+        SELECT i.id, %1$I.target_label(place, i.kind, i.id) AS label, i.src FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
+        UNION ALL SELECT e.name, %1$I.entry_name(place, e.name), NULL FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) o
+        WHERE %1$I.may_link(place, l.kind, o.id, who)) t), '[]'))
+    FROM %1$I.link_fields l, has WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
   FROM may WHERE cardinality(may.fields) > 0;
 $fn$;
 

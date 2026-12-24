@@ -340,6 +340,12 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
             hasList.add(fieldId);
             return result;
           },
+          async picture(id) {
+            const said = await answered(`/api/pictures/${encodeURIComponent(id)}`);
+            await stillUs();
+            if (!plain(said) || said.id !== id || typeof said.src !== 'string' || !said.src.startsWith('data:image/')) throw new Error('Unexpected picture answer');
+            return said.src;
+          },
         },
         recovery: {
           load: id => stop.signal.aborted || name === null ? null : storage.getItem(key(id)),

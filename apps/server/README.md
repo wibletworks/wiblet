@@ -123,7 +123,8 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 { "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] }
 ```
 
-- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
+- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview can draw them.
+- **A long list leaves some pictures out.** It has the draft’s own picture, and others by label up to 1.5 million characters in all, a little over 1 MB of files. The rest have no `src`. Ask [`/api/pictures/<id>`](#pictures) for one when it is needed. Without this, thirty photographs would be too much for one answer.
 - **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture. It has its own framing too, if you add `"crop": { "x": 30, "y": 0, "zoom": 150 }`. All three are whole numbers: `x` and `y` from 0 to 100, `zoom` from 100 to 400. Without `crop`, the page shows the whole picture its own way.
 - **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
 - **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src` or a crop with no `zoom`, is `invalid` without `issues`.

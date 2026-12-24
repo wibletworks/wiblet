@@ -41,9 +41,9 @@ const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
   return (fieldId, value) => {
     const f = fields.find(x => x.id === fieldId), phase = lists[fieldId]?.phase;
     const found = f && 'options' in f && f.options.find(o => o.value === value);
-    if (found) return found;
+    if (found && (f.type !== 'image' || found.src)) return found;
     const name = f?.label.toLowerCase() ?? '';
-    return phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
+    return found || phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
   };
 };
 /** Drawn from the selected draft alone, so other entries don’t appear on the site’s own pages. */
