@@ -374,6 +374,17 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
 
+### Home
+
+[`connected/home.tsx`](connected/home.tsx) is the screen at `#/home`, where everyone lands who signs in to a site with a template. [`connected/home.ts`](connected/home.ts) works out what is on it, without a browser.
+
+- **What can go out** comes from the comparison that counts the changes on the left. The picture beside it is the front page as the server says it is published, and nobody can press anything in it.
+- **Needs you** is worked out here from the whole site and from the copies that wait, asked for every 30 seconds. Someone who can’t add anything is shown only copies.
+- **Where you left off** is up to five entry IDs in the browser’s `localStorage`, under the person’s ID. Signing out takes them away.
+- **Both lists come together,** and what can go out keeps its room, so nothing on the screen moves once an answer is there.
+
+`test/home.test.ts` holds what is named and to whom, and `browser/pages.check.ts` has it at both widths, with everything out, with nothing out, and with a server that doesn’t answer.
+
 ### Pages
 
 [`connected/pages.tsx`](connected/pages.tsx) has the list at `#/pages`, a page that only a developer changes at `#/pages/look/<its address>`, **New page**, and the two changes to a page that ask first. [`connected/pages.css`](connected/pages.css) has the little that the shared styles don’t. A page, a menu and the site’s settings open in the editor like any entry, at `#/in/<collection>/<entry>`.

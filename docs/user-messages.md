@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -39,6 +39,19 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… changed this while you had it open** in the sign beside it | Someone saved a change, and you had nothing unsaved in it. A screen reader says so too if you are in the text | Nothing |
 | **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
 | **Description has two values** | You both changed the same words | As for [any field](#editing) |
+
+## Home
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… things aren’t on … yet, or have changed since** | What visitors don’t have, as far as you can see | Choose **Review and publish**, or **Review changes** if someone else approves |
+| **… has everything** | Visitors have all that is in the draft | Nothing |
+| **Someone else publishes to …** | You can write, and others send it out | Nothing. Tell them when it is ready |
+| **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
+| **Stops publishing** beside something under **Needs you** | A menu item goes nowhere, a page needs a template, or two pages have one address. It can’t go out like that | Open it and put it right |
+| **To begin** | The site has none of these yet | Open the list and make the first |
+| **To fill in** | A picture has no words for people who can’t see it | Open it and write a **Description for people who can’t see it** |
+| **Nothing is at its front page yet** | Nothing was published there, or it couldn’t be read | Publish the front page, or wait |
 
 ## Pages
 

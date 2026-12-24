@@ -20,6 +20,8 @@ export interface Stand extends ExampleSite {
   posts: { path: string; body: any }[];
   /** Holds every answer back that starts with this, until it is let go. */
   held: { path: string; until: Promise<void> } | null;
+  /** Copies that wait for someone, as the server lists them. */
+  waiting: object[];
   begin(): void;
   stop(): void;
 }
@@ -29,9 +31,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template: Template = await import(pathToFileURL(first.template).href);
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, {})).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, says: {}, posts: [], held: null, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, says: {}, posts: [], held: null, waiting: [], begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { says: {}, posts: [], held: null }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { says: {}, posts: [], held: null, waiting: [] }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -70,6 +72,7 @@ export async function stand(name: string): Promise<Stand> {
       return [{ id, title: body.title }, 201];
     }
     if (release === 'destinations') return [[place]];
+    if (release === 'waiting') return [{ copies: here.waiting }];
     if (release === 'served') return [{ served: here.published[body.recordId] ? [{ destination: place, releaseId: 'r-1', activatedAt: '2027-01-02T10:00:00Z', check: 'matched', body: here.published[body.recordId] }] : [] }];
     if (release === 'served-page') { const all = everything(template, here.collections, { entries: Object.fromEntries(Object.entries(here.published).map(([id, body]) => [id, { collection: kind(id)!.id, revision: 1, body }])) }); return [{ html: template.render({ path: body.path, records: all.records, purpose: 'public' as 'preview', look: (_, v) => here.pictures[v] ?? { label: v }, ...all.at(body.path) }).html }]; }
     if (release === 'compare') {
