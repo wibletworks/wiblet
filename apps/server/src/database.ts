@@ -62,6 +62,7 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
 }
 
 const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
 export async function setUp(s: DatabaseSettings, secret: string): Promise<void> {
@@ -94,5 +95,6 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
       GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
+    await admin.query(activitySql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }

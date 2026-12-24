@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { draftGateway, type SaveRequest } from '../../../internal/persistence/gateway.ts';
+import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { activityOf, personDrafts } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
@@ -107,7 +108,7 @@ export async function serve(settings: ServerSettings) {
         return reply(made, 201);
       }
     }
-    if (route === 'GET /api/agents') return reply({ agents: await (await signedIn(req)).agents.list() });
+    if (route === 'GET /api/agents') return reply(await (await signedIn(req)).agents.list());
     if (route === 'POST /api/agents') {
       const { agents } = await signedIn(req);
       jsonOnly(req);
@@ -127,6 +128,12 @@ export async function serve(settings: ServerSettings) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
       if (said.status === 'unlisted') throw new Refused(404, 'not-found');
       return reply(said);
+    }
+    const did = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/activity$/.exec(path);
+    if (did) {
+      const before = new URL(req.url!, origin).searchParams.get('before');
+      if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
+      return reply(await (await signedIn(req)).activity(did[1]!, before) ?? { status: 'denied' });
     }
     const id = path === '/api/draft' ? settings.draft : /^\/api\/exhibitions\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
     if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
@@ -160,7 +167,7 @@ export async function serve(settings: ServerSettings) {
     const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session);
-    return { drafts: draftGateway(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
+    return { drafts: personDrafts(host, session.actor, settings.site), activity: activityOf(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
   }
 
   server.requestTimeout = 15_000;

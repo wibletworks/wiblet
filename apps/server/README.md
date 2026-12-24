@@ -47,6 +47,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -102,9 +103,9 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
-- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the functions that check the right to. Only the local commands use the administrator's password.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands use the administrator's password.
 
-The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
+The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `personDrafts` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
 
 ## Letting an external agent in
 
@@ -117,7 +118,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 | Request | Answer |
 | --- | --- |
 | `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
-| `GET /api/agents` | `{agents: [{id, client, yours, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
+| `GET /api/agents` | `{owner, agents: [{id, client, yours, by, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
 
 ```json
@@ -127,6 +128,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 - **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
 - **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
 - **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
+- **In the list,** `owner` says whether this person owns the site. `by` is who issued that agent. `lent` is `[{draftId, fields}]`, and `choices` names the artists it may use. What this person may not see is left out, and nothing says that it was.
 - **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
 - **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.
 
@@ -192,7 +194,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | `refused_saves` | Each save by a person that was refused: when, who, which exhibition, the operation ID and the answer | `personDrafts` in [`src/activity.ts`](src/activity.ts), in the transaction that gave the answer |
 | `delegated_saves`, `delegation_events` | [What agents did](../../internal/persistence/README.md#lending-access-to-an-agent), and who issued or ended each | The functions that already did |
 
-`read_activity(site, exhibition, person, before)` gives the newest 100 as `{more, activity}`, or the 100 before the `id` in `before`:
+`GET /api/exhibitions/<id>/activity` answers a signed-in person with `{status: "ok", more, activity}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. Each one is like this:
 
 ```json
 { "id": "20261224101500123456-9f3a01bc", "at": "2026-12-24T10:15:00Z", "what": "refused", "reason": "stale", "operation": "edit-86",
@@ -202,16 +204,14 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **`what`** is `saved` with a `revision`, `refused` with a `reason`, `repeated` when an agent asked again and got its first answer, or `issued` or `ended` for an agent that was lent this exhibition.
 - **With `agent`, that agent did it** and `person` is its sponsor. For `issued` and `ended`, `person` did it to that agent.
 - **It never holds a value or names a field.** A refused picture or artist is only `invalid`, because the full reason would name the field. The sender chooses the operation ID, so one that doesn’t look like an ID is left out. An agent should never put words there.
-- **Two things are needed:** owning the site, and being able to open that exhibition now. Otherwise the answer is null, the same as for one that doesn’t exist. So an owner who can’t open an exhibition can’t see who changed it either.
+- **Two things are needed:** owning the site, and being able to open that exhibition now. Otherwise the answer is `{status: "denied"}`, the same as for one that doesn’t exist. So an owner who can’t open an exhibition can’t see who changed it either.
 - **A refusal is recorded even if no such exhibition exists.** Refusing then takes the same work, so the time taken shows nothing.
 - **The rows can’t be changed or removed** by the server, and the database refuses it to anyone who doesn’t own the tables. The server’s login adds refusals, so they are only as trustworthy as the server.
 - **An edit from before setup added this** is listed last, without `at`.
 
-`lent_agents(site, person)` is [`list_agents`](../../internal/persistence/README.md#an-owner-lets-an-agent-in) with who issued each agent and what it was lent. An exhibition, field or choice this person may not see is left out, and nothing says that it was.
+**Not recorded:** signing in and out, a session that ended, a save sent without a session, reads, creating that was refused, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 
-**Not recorded:** signing in and out, a session that ended, a save sent without a session, reads, creating that was refused, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
-
-`test/activity.test.ts` checks all of this through the server’s own limited login.
+`test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
 
 ## Libraries
 
@@ -293,7 +293,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record of what people do, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, a record of sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
