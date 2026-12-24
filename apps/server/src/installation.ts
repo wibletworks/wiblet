@@ -65,6 +65,7 @@ async function inTurn(admin: Pool, state: Installation): Promise<void> {
   await setUpPublishing(state.database);
   await admin.query(installationSql);
   await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
+  await admin.query('SELECT record_project(id, schema) FROM installation.sites'); // For a site imported before this was recorded.
 }
 
 /** Without the letters that look like numbers. */

@@ -37,7 +37,7 @@ Pass every field ID in the entry's schema, including those some people may not s
 - **It takes names only.** No title, default or sample content can be supplied, and Wiblet ships no list of its own. The IDs above are synthetic.
 - **It gives nobody access.** Add [grants](#who-may-read-and-save) in the same transaction. A field without a `read` grant is never named in a read.
 - **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see. `save_edit` does not: it stores exactly the body it is given, so server code calling it directly must send every declared field.
-- **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field added to the schema later is not added to existing drafts. That needs a migration, which does not exist yet.
+- **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field [added to the draft’s collection later](#a-sites-structure) isn’t in this list. It reads as `null` until someone fills it in.
 - **Mistakes create nothing.** A `NULL`, empty or nested list is refused. So is an empty or `NULL` name in it, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
 
 `create_draft` does not check who is asking or whether an ID belongs to a schema. The server must do both, and take the IDs from its own copy of the schema, never from a request.
@@ -64,6 +64,37 @@ SELECT create_own_draft('north', 'jo'); -- a new random name, or NULL without th
 `create_own_draft` runs with its owner's rights, and `PUBLIC` cannot call it. Give `EXECUTE` to the server's login and nothing more: not the table, not `create_draft`. The caller must pass the signed-in actor and its own site.
 
 A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
+
+## A site's structure
+
+A **collection** is a kind of entry, such as Exhibition. A site's project brings one, with its fields. [Owners will make others](../../docs/architecture/01a-collections.md). The tables are in [`draft.sql`](draft.sql), beside the drafts that use them. [`structure.sql`](structure.sql) has the functions that fill them, and runs after it.
+
+| Table | Holds |
+| --- | --- |
+| `collections` | One row for each, with a permanent ID and the field that names an entry |
+| `collection_fields` | Every field, by an ID used once on the whole site, with its type and what it links to |
+| `schema_revisions` | Labels, order and help, as one whole definition for each change. The newest counts |
+| `entry_collections` | Which collection a draft is in |
+| `edit_schemas` | Which revision each edit was checked against |
+| `entry_links` | Which entries each edit links to, once a field can link to an entry |
+
+All of them are only added to. The server's login can read them and write none. The last two are written by a trigger on `edits`, so no way of saving leaves them out.
+
+```sql
+SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [{"id": "title", "label": "Title", "type": "text"}]}');
+```
+
+**`record_project` runs once for each site.** It writes the project's fields down as revision 1 and puts the drafts there are in that collection. Repeating it changes nothing, whatever it is given. It gives and takes no right and touches no edit. An import calls it, and so does every start, for a site imported before this existed. From then on `create_draft` puts new drafts there by itself. An edit from before has no row in `edit_schemas`, because nobody wrote down what it was checked against.
+
+**A field added later reads as `null` in older entries,** for everyone who may read it. No edit is changed. `fill` does this in one place, and reads, saves and both kinds of repeat ask it:
+
+- Someone who can only read the new field can still save the others.
+- A save that got no answer before the field was added can be repeated after it.
+- A page opened before then leaves the field out, so its save is `stale` and it reads again.
+
+A draft on a site with no collection stays exactly as it was. Storage tests use such drafts.
+
+`apps/server/test/structure.test.ts` checks all this through the gateway and the server's login.
 
 ## Who may read and save
 

@@ -25,6 +25,7 @@ export async function importSite(s: DatabaseSettings, at: string): Promise<{ pro
         await client.query('INSERT INTO link_grants (site, kind, id, actor) VALUES ($1, $2, $3, $4)', [p.id, t.kind, t.id, owner]);
       }
       for (const l of p.links) await client.query('INSERT INTO link_fields (site, field, kind) VALUES ($1, $2, $3)', [p.id, l.field, l.kind]);
+      await client.query('SELECT record_project($1, $2::jsonb)', [p.id, JSON.stringify(p.schema)]);
       await client.query('INSERT INTO site_owners (site, actor) VALUES ($1, $2)', [p.id, owner]);
       const fields = p.schema.fields.map(f => f.id);
       await client.query('INSERT INTO draft_creators (site, actor, declared, granted) VALUES ($1, $2, $3, $3)', [p.id, owner, fields]);

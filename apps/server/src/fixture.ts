@@ -26,6 +26,13 @@ async function offer(db: Pool | PoolClient, actor: string) {
   }
 }
 
+const record = (db: Pool | PoolClient) => db.query('SELECT record_project($1, $2::jsonb)', [SITE, JSON.stringify(schema)]);
+/** Puts the example's own fields in the database, once. A copy made before that was done has drafts to put with them. */
+export async function recordExample(s: DatabaseSettings): Promise<void> {
+  const admin = adminPool(s);
+  try { await record(admin); } finally { await admin.end(); }
+}
+
 /** Lets a synthetic person who exists already choose every picture and artist, or lets them again. Only ever on request. */
 export const offerChoices = (s: DatabaseSettings, email: string) => forPerson(s, email, offer);
 /** The same for creating exhibitions. */
@@ -58,6 +65,7 @@ export async function addFixture(s: DatabaseSettings, secret: string, login: { e
         await permit(client, actor);
         await own(client, actor);
         await offer(client, actor);
+        await record(client);
       }
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; } finally { client.release(); }

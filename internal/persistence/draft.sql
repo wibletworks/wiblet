@@ -84,11 +84,24 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_object_agg(f, NULL) FROM %1$I.draft_fields d, unnest(d.fields) f WHERE d.draft = target;
 $fn$;
 
+-- A body with null in each field of its collection that it lacks, so a field added later looks the same to
+-- everyone who reads, saves or repeats. A draft in no collection stays as it is.
+CREATE OR REPLACE FUNCTION %1$I.fill(stored text, held jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  nothing jsonb := (SELECT jsonb_object_agg(f.id, NULL) FROM %1$I.site_drafts m
+    JOIN %1$I.entry_collections c ON c.site = m.site AND c.name = m.name
+    JOIN %1$I.collection_fields f ON f.site = c.site AND f.collection = c.collection WHERE m.draft = stored);
+BEGIN
+  RETURN CASE WHEN nothing IS NULL THEN held ELSE nothing || coalesce(held, '{}') END;
+END;
+$fn$;
+
 -- No row: no such draft. Revision 0: nothing saved yet, and the body is empty_body.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
 CREATE OR REPLACE FUNCTION %1$I.read_draft(target text)
 RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(latest.revision, 0), coalesce(latest.body, %1$I.empty_body(d.id))
+  SELECT coalesce(latest.revision, 0), %1$I.fill(d.id, coalesce(latest.body, %1$I.empty_body(d.id)))
   FROM %1$I.drafts d LEFT JOIN LATERAL (
     SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
   ) latest ON true
@@ -113,6 +126,116 @@ CREATE OR REPLACE TRIGGER keep_site_draft BEFORE UPDATE OR DELETE ON %1$I.site_d
 CREATE OR REPLACE TRIGGER keep_site_drafts BEFORE TRUNCATE ON %1$I.site_drafts
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_site_draft();
 
+-- The kinds of entry on a site, such as Exhibition. One belongs to the site's project, with every field it brought.
+-- An owner makes the others. The two choices say who gets each new entry of one of those.
+CREATE TABLE IF NOT EXISTS %1$I.collections (
+  site text NOT NULL CHECK (site <> ''),
+  id text NOT NULL CHECK (id ~ '^[a-z][a-zA-Z0-9_-]{0,62}$' AND id <> 'asset'), -- it is a kind of link too, and 'asset' is taken
+  owner text NOT NULL CHECK (owner IN ('project', 'site')),
+  name_field text NOT NULL,
+  seen_by text CHECK (seen_by IN ('everyone', 'owners')),
+  kept_by text CHECK (kept_by IN ('creators', 'owners')),
+  PRIMARY KEY (site, id),
+  CHECK ((owner = 'site') = (seen_by IS NOT NULL) AND (owner = 'site') = (kept_by IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_project ON %1$I.collections (site) WHERE owner = 'project';
+-- An ID names one field on the whole site, for good. What it holds and links to never changes. Its label can.
+CREATE TABLE IF NOT EXISTS %1$I.collection_fields (
+  site text NOT NULL,
+  id text NOT NULL CHECK (id ~ '^[a-z][a-zA-Z0-9_-]{0,62}$'),
+  collection text NOT NULL,
+  owner text NOT NULL CHECK (owner IN ('project', 'site')),
+  type text NOT NULL CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image')),
+  target text CHECK (target <> ''), -- the kind it links to
+  shared boolean NOT NULL,          -- false: only owners get it on new entries
+  PRIMARY KEY (site, id),
+  FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id)
+);
+-- What a collection looks like, with labels and order. The newest in a space counts. G1 has one space.
+CREATE TABLE IF NOT EXISTS %1$I.schema_revisions (
+  site text NOT NULL,
+  space text NOT NULL DEFAULT 'main' CHECK (space = 'main'),
+  collection text NOT NULL,
+  revision bigint NOT NULL CHECK (revision > 0),
+  definition jsonb NOT NULL CHECK (jsonb_typeof(definition) = 'object'),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text,     -- null: it came with the project
+  operation text,
+  request jsonb,  -- exactly what was asked, to tell a repeat from another request
+  PRIMARY KEY (site, space, collection, revision),
+  UNIQUE (site, actor, operation),
+  FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id),
+  CHECK ((actor IS NULL) = (operation IS NULL) AND (actor IS NULL) = (request IS NULL))
+);
+CREATE TABLE IF NOT EXISTS %1$I.entry_collections (
+  site text NOT NULL,
+  name text NOT NULL,
+  collection text NOT NULL,
+  PRIMARY KEY (site, name),
+  UNIQUE (site, collection, name),
+  FOREIGN KEY (site, name) REFERENCES %1$I.site_drafts(site, name),
+  FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id)
+);
+-- What each edit was checked against, and which entries it links to. An edit from before has neither.
+CREATE TABLE IF NOT EXISTS %1$I.edit_schemas (
+  draft text NOT NULL,
+  revision bigint NOT NULL,
+  schema bigint NOT NULL,
+  PRIMARY KEY (draft, revision),
+  FOREIGN KEY (draft, revision) REFERENCES %1$I.edits(draft, revision)
+);
+CREATE TABLE IF NOT EXISTS %1$I.entry_links (
+  draft text NOT NULL,
+  revision bigint NOT NULL,
+  field text NOT NULL,
+  site text NOT NULL,
+  collection text NOT NULL,
+  target text NOT NULL,
+  PRIMARY KEY (draft, revision, field),
+  FOREIGN KEY (draft, revision) REFERENCES %1$I.edits(draft, revision),
+  FOREIGN KEY (site, collection, target) REFERENCES %1$I.entry_collections(site, collection, name)
+);
+CREATE INDEX IF NOT EXISTS entry_links_by_target ON %1$I.entry_links (site, target);
+CREATE OR REPLACE FUNCTION %1$I.keep_structure() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'a site''s structure is only added to';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.collections
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.collection_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.schema_revisions
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.entry_collections
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.edit_schemas
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.entry_links
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_structure();
+-- In the edit's own transaction, however it is saved, and with its owner's rights, so no login can make one up.
+-- A link to an entry that isn't in the collection its field names stops the edit.
+CREATE OR REPLACE FUNCTION %1$I.note_edit() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  entry record;
+BEGIN
+  SELECT c.* INTO entry FROM %1$I.site_drafts m JOIN %1$I.entry_collections c ON c.site = m.site AND c.name = m.name WHERE m.draft = NEW.draft;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  INSERT INTO %1$I.edit_schemas (draft, revision, schema)
+    SELECT NEW.draft, NEW.revision, max(r.revision) FROM %1$I.schema_revisions r WHERE r.site = entry.site AND r.collection = entry.collection;
+  INSERT INTO %1$I.entry_links (draft, revision, field, site, collection, target)
+    SELECT NEW.draft, NEW.revision, f.id, f.site, f.target, %1$I.linked(f.target, NEW.body -> f.id) FROM %1$I.collection_fields f
+      JOIN %1$I.collections t ON t.site = f.site AND t.id = f.target
+      WHERE f.site = entry.site AND f.collection = entry.collection AND %1$I.linked(f.target, NEW.body -> f.id) IS NOT NULL;
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.note_edit FROM PUBLIC;
+CREATE OR REPLACE TRIGGER note_edit AFTER INSERT ON %1$I.edits
+  FOR EACH ROW EXECUTE FUNCTION %1$I.note_edit();
+
+-- In the project's own collection, once the site has one.
 CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text)
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
@@ -120,6 +243,7 @@ DECLARE
 BEGIN
   INSERT INTO %1$I.drafts (id) VALUES (fresh);
   INSERT INTO %1$I.site_drafts (site, name, draft) VALUES (place, label, fresh);
+  INSERT INTO %1$I.entry_collections (site, name, collection) SELECT place, label, c.id FROM %1$I.collections c WHERE c.site = place AND c.owner = 'project';
   RETURN fresh;
 END;
 $fn$;
@@ -478,7 +602,7 @@ BEGIN
     IF prior.revision - 1 <> base OR value <> (
       SELECT coalesce(jsonb_object_agg(f.key, f.value), '{}') FROM jsonb_each(prior.body) f
       WHERE prior.fields IS NULL OR f.key = ANY (prior.fields)) THEN RETURN 'mismatch'; END IF;
-    current := coalesce((SELECT e.body FROM %1$I.edits e WHERE e.draft = target AND e.revision = base), %1$I.empty_body(target));
+    current := %1$I.fill(target, coalesce((SELECT e.body FROM %1$I.edits e WHERE e.draft = target AND e.revision = base), %1$I.empty_body(target)));
   ELSE
     SELECT d.revision, d.body INTO latest, current FROM %1$I.read_draft(target) d;
     -- A visible field left out means the sender's view is old, perhaps from before a grant. Never delete it.
@@ -544,8 +668,8 @@ BEGIN
     JOIN %1$I.edits e ON e.draft = m.draft JOIN %1$I.edit_requests q ON q.draft = e.draft AND q.revision = e.revision
     WHERE m.site = place AND m.name = label AND e.actor = who AND e.operation = attempt;
   IF FOUND THEN
-    SELECT jsonb_object_agg(f.key, f.value) INTO sent FROM jsonb_each(coalesce(
-      (SELECT e.body FROM %1$I.edits e WHERE e.draft = prior.draft AND e.revision = prior.revision - 1), %1$I.empty_body(prior.draft))) f
+    SELECT jsonb_object_agg(f.key, f.value) INTO sent FROM jsonb_each(%1$I.fill(prior.draft, coalesce(
+      (SELECT e.body FROM %1$I.edits e WHERE e.draft = prior.draft AND e.revision = prior.revision - 1), %1$I.empty_body(prior.draft)))) f
       WHERE f.key = ANY (prior.fields);
   ELSE
     SELECT d.body INTO sent FROM %1$I.load_draft(place, label, who) d;
