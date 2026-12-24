@@ -380,7 +380,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 - **What can go out** comes from the comparison that counts the changes on the left. The picture beside it is the front page as the server says it is published, and nobody can press anything in it.
 - **Needs you** is worked out here from the whole site and from the copies that wait, asked for every 30 seconds. The server says which of those this person may approve, because it knows who worked on them. Someone who can’t add anything is shown only copies, and only owners are told about Site details and Design.
-- **Nothing is called empty before it is known.** Publishing, the comparison, the copies and the front page each say so when they can’t be read, and are asked again by themselves. The front page is read again only once something has gone out, because the server reads the whole release for it.
+- **Nothing is called empty before it is known.** Publishing, the comparison, the copies and the front page each say so when they can’t be read, and are asked again by themselves. The front page is read again only once another release is served, because the server reads the whole release for it.
 - **Where you left off** is up to five entry IDs in the browser’s `localStorage`, under the person’s ID. Signing out takes them away.
 - **Both lists come together,** and what can go out keeps its room from the start, so nothing on the screen moves once an answer is there. Only when publishing takes over three seconds to answer, and then says that this person has no part in it, does that place go.
 
