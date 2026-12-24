@@ -147,6 +147,12 @@ for (const [what, file, from, to, says] of [
   assert.ok(problems.length && problems.every(p => says.test(p.says) && /look\(\)|system-ui/.test(p.fix)), JSON.stringify(problems));
 });
 
+test('a list of pages that isn’t one is said once, however often it is asked for', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', "path: '/exhibitions'", "path: '/exhibi tions'");
+  assert.equal((await wrong(at)).filter(p => p.says.startsWith('pages() must')).length, 1);
+});
+
 test('what a page writes into itself is found where a browser would load it, and nowhere else', () => {
   const png = 'data:image/png;base64,iVBORw0KGgo=', svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
   for (const html of [`<img src="${png}">`, `<img alt='>' SRC='${png}'>`, `<img src=${png}>`, `<img src="data&#58;image/png,x">`, `<img srcset="/a.png 1x, ${png} 2x">`, `<video poster="${png}">`, `<link rel="icon" href="${png}">`, `<svg><image xlink:href="${png}"/></svg>`,
@@ -154,7 +160,7 @@ test('what a page writes into itself is found where a browser would load it, and
     `<p style='background:image-set("${png}" 1x)'>`, `<style>p{background:image-set(url(/a.png) type("image/png") 1x, "${png}" 2x)}</style>`, `<img srcset="/a 1x,${png} 2x">`, `<style>p{background:url("\\64 ata:image/png,x")}q{background:\\75rl(x)}</style>`, '<img src="da\nta:image/png,x">', '<img src="&#100ata:image/png,x">',
     `<!--><img src="${png}">`, `<!-- --!><img src="${png}">`, `<style><!-- p{background:url(${png})} --></style>`, `<style>p{background:url(${png})}`, `<title><!--</title><img src="${png}">`, `<svg><title/><image href="${png}"/></svg>`, `<style>.before\\:content-\\[\\'\\'\\]{color:red}p{background:url('${png}')}</style>`]) assert.deepEqual([...embedded(html)], ['picture'], html);
   assert.deepEqual([...embedded(`<style>@font-face{font-family:a;src:local("a"),url('data:font/woff2,x')}p{background:url(${png})}</style>`)].sort(), ['font', 'picture']);
-  for (const html of ['<link rel="icon" href="data:,">', '<link rel="icon" href="data:;base64,=">', `<a href="${png}">x</a>`, `<p title="${png}">url(${png})</p>`, `<!-- <img src="${png}"> -->`, '<img src="/media/a.png">', `<style>/* url(${png}) */</style>`, '<p>data: one, two</p>',
+  for (const html of ['<link rel="icon" href="data:,">', '<link rel="icon" href="data:;base64,=">', `<a href="${png}">x</a>`, `<p title="${png}">url(${png})</p>`, `<!-- <img src="${png}"> -->`, '<img src="/media/a.png">', `<style>/* url(${png}) */</style>`, '<p>data: one, two</p>', '<p constructor>x</p>',
     `<img src="/a.png" alt="url(${png})">`, `<meta name="description" content="url(${png})">`, `<title><img src="${png}"></title>`, `<textarea><img src="${png}"></textarea>`, `<style>p::after{content:"url(${png})"}q{content:"${png}"}</style>`,
     // The editor and the preview don't load these either.
     '<link rel="stylesheet" href="data:text/css,p{}">', '<style>@import url("data:text/css,p{}");</style>', '<audio src="data:audio/wav,x"></audio>']) assert.deepEqual([...embedded(html)], [], html);

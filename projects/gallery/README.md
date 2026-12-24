@@ -67,7 +67,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | `… has editing marks in what visitors get` | Write `data-wb-` attributes for `"preview"` only |
 | `… has a picture written into it as a data: address`, or a font | The editor and the preview would show it, and the published site loads only files of its own. [What to do instead](#pictures-and-fonts) |
 
-`check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, and with fields hidden. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
+`check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, with fields hidden, and for visitors without each field in turn. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
 ## What a template does
 
