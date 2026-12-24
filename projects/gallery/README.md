@@ -92,6 +92,10 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. Correct the template, and [bring it in with `wiblet update`](../../docs/setup.md#update-a-site). Everything people made stays, and new copies work again.
 
+## Pages that only a developer changes
+
+`/` and `/exhibitions` are written in [`site.ts`](template/site.ts), so an editor can see them under **Pages** and not change their words. To let them, [keep the pages in Wiblet](../quarry-steps/README.md#pages-a-menu-and-settings) as the other example does.
+
 ## Fields
 
 `type` is `text`, `long-text`, `date`, `choice` or `image`. A `choice` names one of the lists in `records`. A `date` can have `notBefore`, another date’s ID. `help` is shown under the box. **IDs are for good:** content is stored under them, so change a label freely and an ID never.

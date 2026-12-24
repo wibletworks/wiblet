@@ -1,6 +1,8 @@
 // Quarry Steps as an import leaves it, with a test site of its own: a design that is ready for an artist, and an owner who can add one.
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Body, Json } from '../../admin/src/contracts.ts';
 import type { Candidate, Change, Intent } from '../../admin/src/release-contracts.ts';
@@ -17,9 +19,24 @@ import { world } from './release-world.ts';
 export const ARTIST = { make: 'collection', label: 'Artist', plural: 'Artists', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' };
 export const LINK = { make: 'field', collection: 'exhibition', base: 1, label: 'Artist', type: 'choice', ready: 'artist', shared: true };
 
+/** Quarry Steps as it was before it kept pages, menus or settings of its own: the same project and pages, declaring none. For what has to hold on every site without them. */
+export function withoutParts(): string {
+  const at = join(mkdtempSync(join(tmpdir(), 'wiblet-before-parts-')), 'site'), file = join(at, 'wiblet.json');
+  cpSync(fileURLToPath(new URL('../../../projects/quarry-steps', import.meta.url)), at, { recursive: true });
+  const { parts: _, ...manifest } = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...manifest, template: 'template/before.ts' }, null, 2));
+  writeFileSync(join(at, 'template/before.ts'), `import * as now from './site.ts';
+const site = { pages: {}, menus: {}, details: {}, design: {} };
+export const pages = (records: any) => now.pages(records, site);
+export const render = (request: any) => now.render({ ...request, site, page: null });
+`);
+  return at;
+}
+
 /** Jo owns the site and prepares, Ana edits, Kit approves and publishes. Everyone who can open an exhibition sees its artist, unless a test ends that. */
 export async function quarry(name: string) {
-  const w = await world(name), project = await sound(fileURLToPath(new URL('../../../projects/quarry-steps', import.meta.url))), SITE = project.id;
+  const w = await world(name), from = withoutParts(), project = await sound(from), SITE = project.id;
+  rmSync(dirname(from), { recursive: true, force: true });
   const pool = draftsPool(w.database), folder = join(w.folder, 'quarry'), site = await serveSite(folder, 0), design = await templateDesign(SITE, project.schema, project.code, w.builds);
   await addDestination(w.database, SITE, { id: 'test', label: 'Test site', url: site.origin }, folder, design);
   for (const t of project.targets) {

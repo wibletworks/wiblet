@@ -1,12 +1,42 @@
 # Quarry Steps · an example site that is ready for more
 
-A second small invented gallery. It came without artists, and its page design can show one as soon as the site’s owner adds the field. Everything and everyone in it is made up. Start with [Ninefold Yard](../gallery/README.md), whose guide has the commands, the messages and what a template does. This page has only what is different here.
+A second small invented gallery. Its front page, its other pages, its menu, its contact details and its colours are changed in the admin, without a developer. It came without artists, and its page design can show one as soon as the site’s owner adds the field. Everything and everyone in it is made up. Start with [Ninefold Yard](../gallery/README.md), whose guide has the commands, the messages and what a template does. This page has only what is different here.
 
 ```sh
 pnpm wiblet check projects/quarry-steps
 ```
 
 [`content/`](content/content.json) holds three invented exhibitions as a file that [brings content into a site](../../docs/import.md). It isn’t part of the project: `import` and `update` never read it.
+
+## Pages, a menu and settings
+
+`parts` in [`wiblet.json`](wiblet.json) says what of the site itself is kept in Wiblet. [Pages, menus and site settings](../../docs/architecture/01b-site-parts.md#in-the-project) has the whole shape and every type of field.
+
+| Part | Here |
+| --- | --- |
+| `pages` | Three to begin with: the front page, **Visit** and **About the quarry**. Someone can add more, from three templates: **Words**, **Visit** and **Front page** |
+| `menus` | **Main menu**, on every page |
+| `details` | Name, address, phone and email, at the top and the foot of every page |
+| `design` | Two colours, and book or plain letters |
+
+- **`start` is what an import writes once.** From then on it belongs to the site, and a later version of this project never writes over it.
+- **A template draws a kept page from `page`,** and the rest from `site`. [`contract.ts`](template/contract.ts) has both. In [`site.ts`](template/site.ts), every kept page but the front one is drawn by the same lines: a field is there if its template lists it, so a template is only a list of fields in the manifest until it needs a layout of its own.
+- **`pages()` leaves the kept pages out,** because Wiblet lists them. The front page is given there only on a site that has none at `/`.
+- **A setting is checked before it goes into a style.** An empty one, or one that isn’t a colour, leaves the site as it came.
+- **Mark every value where the page prints it,** with whose it is at the end of the mark’s ID: `phone:site_details`, `menu:menu_main`, `lead:about`. Choosing one in the editor of a page then opens its field, or offers to open the entry it belongs to. A colour has no mark, and needs none.
+
+### Give pages a field of their own
+
+Say you want a line about the way in, on pages that use **Words**:
+
+1. In `wiblet.json`, add `{ "id": "way", "label": "Way in", "type": "text" }` to the `fields` of `pages`, and `"way"` to the `fields` of the template `words`.
+2. In `site.ts`, print it where the other fields of a page are, as `${words('p', 'way', 'No way in yet')}`. `words` marks it, prints nothing for a template without that field, and gives an editor the last words while it is empty.
+3. Run `check`. It draws every page with the field filled in, empty and out of sight, and says so if a template lists it and no page shows it.
+4. On a site that has this project already, [bring the new version in](../../docs/setup.md#update-a-site). The field starts empty, and visitors see the page as before until someone fills it in and publishes it with the new page design.
+
+A template, a menu, a detail or a setting is added in the same way, each in its own list in `parts`.
+
+A project without `parts`, such as [Ninefold Yard](../gallery/README.md), works as before. Its pages can be seen under **Pages**, and only a developer changes them.
 
 ## Ready for a field the site may not have
 
