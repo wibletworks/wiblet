@@ -82,5 +82,5 @@ pnpm --dir tools/docs-site test:browser   # the built site, with WIBLET_PLAYWRIG
 - One version, the one in this copy, and one language.
 - No reference is generated from schemas. The HTTP and MCP contracts are written by hand in their guides.
 - A result opens its section, not the row of a table in it.
-- Nobody unfamiliar has used it. It hasn’t been tried on a Mac, with a screen reader or in Safari or Firefox.
+- Nobody unfamiliar has used it. On a Mac it was started once, with Node 26. It hasn’t been tried with a screen reader or in Safari or Firefox.
 - A web address, hosting and a public build are the owner’s decision, and there is nothing here for them.
