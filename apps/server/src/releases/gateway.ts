@@ -939,8 +939,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       return run(async (value, s) => {
         if (!await involved(value)) return null;
         const live = await serving(value), list: WaitingCopy[] = [], found = nothingYet();
-        if (live && !await clearNow(value, s)) return null;
-        const ids = live && await json<string[]>(value, `SELECT coalesce(json_agg(id ORDER BY n DESC), '[]') FROM (SELECT id, n FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint
+        if (!live) throw new Unreadable('what is published can’t be read'); // Not the same as nothing waiting.
+        if (!await clearNow(value, s)) return null;
+        const ids = await json<string[]>(value, `SELECT coalesce(json_agg(id ORDER BY n DESC), '[]') FROM (SELECT id, n FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint
           AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 50) c`, [site, at, String(live.generation)]);
         for (const id of ids ?? []) {
           const c = (await row(value, id))!;
