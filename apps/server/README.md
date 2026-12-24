@@ -269,6 +269,18 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 | One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Two values, choose one**, by keyboard, saying that nothing was undone |
 
 One save is kept back in the browser until the right to save has gone, then passed on as it was. Nothing else is arranged there. It doesn’t cover typing seen letter by letter, which G1 doesn’t have, more than two writers, other browsers, or a person using a screen reader.
+### One picture, framed in one exhibition
+
+[`browser/crop.check.ts`](browser/crop.check.ts) shares that copy too, so the same rule holds: one file at a time.
+
+Two exhibitions use the same picture with the same description. One is framed with the keyboard alone.
+
+1. Its draft gains the crop and changes in nothing else. The other exhibition's stored edits, the answer the server gives for it and its drawn page are the same, byte for byte. So is every shared picture's row.
+2. A crop with a fraction is `invalid`, and the title sent with it isn't stored.
+3. It holds after a reload, after the server and PostgreSQL restart, and in a new browser at 390 pixels wide, where the frame fits the screen and the sliders show the same numbers.
+4. **Reset framing** leaves the draft's content as it was before.
+
+It doesn't publish, because this server has no releases yet. Restarting means stopping both properly, not a crash.
 
 The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
