@@ -96,7 +96,7 @@ export function releaseConnection(line: Line): Releases {
     },
     async waiting(destinationId) {
       const v = await ask('waiting', { destinationId });
-      return check<{ copies: WaitingCopy[] | null }>(v, plain(v) && (v.copies === null || (each(v.copies, 'candidateId', 'preparedBy', 'preparedAt', 'note') && (v.copies as { approved: unknown }[]).every(c => typeof c.approved === 'boolean')))).copies;
+      return check<{ copies: WaitingCopy[] | null }>(v, plain(v) && (v.copies === null || (each(v.copies, 'candidateId', 'preparedBy', 'preparedAt', 'note') && (v.copies as { approved: unknown; mayApprove: unknown }[]).every(c => typeof c.approved === 'boolean' && typeof c.mayApprove === 'boolean')))).copies;
     },
     async between(r) {
       const v = await ask('between', r).catch(none);

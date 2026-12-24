@@ -30,10 +30,12 @@ test('correcting a date sends out only the date, on the page and in the list, an
 
   const before = new Map(await Promise.all(c.pages.map(async x => [x.path, (await w.visit(x.path)).text] as const)));
 
-  assert.deepEqual((await w.as('kit').waiting('test'))!.map(x => [x.candidateId, x.changes, x.note, x.approved]), [[c.id, 1, 'New date', false]]);
+  assert.deepEqual((await w.as('kit').waiting('test'))!.map(x => [x.candidateId, x.changes, x.note, x.approved, x.mayApprove]), [[c.id, 1, 'New date', false, true]]);
+  assert.deepEqual((await w.as('jo').waiting('test'))!.map(x => x.mayApprove), [false], 'whoever wrote it, however they are called');
 
   // Everything moves on after the approval: a field, the artist and the picture.
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+  assert.deepEqual((await w.as('kit').waiting('test'))!.map(x => [x.approved, x.mayApprove]), [[true, false]]);
   await w.edit('jo', 'tides', { title: 'Tides, again', artist: 'sam-ray', opens: '2027-03-01', cover: { asset: 'river-banks', alt: 'Something else.' } });
   const approved = await w.copy(c.id);
   assert.equal(approved.digest, c.digest);
