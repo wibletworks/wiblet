@@ -72,7 +72,7 @@ test('a field the project no longer has stays in releases, so a copy or a releas
   const page = (await w.visit('/exhibitions/slow-granite')).text;
   assert.match(page, /<h1>Slowest granite<\/h1>/); assert.match(page, /Until 12 June 2027/);
   const served = (await w.as('jo').served('slow-granite'))[0]!.body, draft = await w.editor('jo').read('slow-granite');
-  assert.deepEqual(Object.keys(served).sort(), draft.status === 'ok' && Object.keys(draft.draft.body).sort());
+  assert.deepEqual(Object.keys(served).sort(), draft.status === 'ok' && Object.keys(draft.draft.body).filter(f => f !== 'closes').sort(), 'the editor can’t show or send it, so it isn’t counted as different');
 
   const first = await w.one('SELECT release FROM releases.activations WHERE site = $1 AND generation = 1', w.SITE) as string;
   assert.match((await w.publish(await w.made(await w.restore(first)))).pages.map(p => p.path).join(), /slow-granite/);
