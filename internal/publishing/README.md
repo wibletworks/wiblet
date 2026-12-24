@@ -185,4 +185,6 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 
 It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
 
+[What G1B has shown and what it hasn’t](../../docs/evidence/g1b/README.md) lists each criterion, the timings and a session for someone new.
+
 **Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.
