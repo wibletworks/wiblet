@@ -91,6 +91,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   assert.deepEqual((await inventory()).slice(0, 2), ['Site', 'None yet']);
 
   assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures/);
+  assert.match(await wiblet('add-colleague'), /There are none to edit yet, so run this again after the first/);
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
   await page.getByText('There are no exhibitions yet.').waitFor();
@@ -148,6 +149,7 @@ test('it is all there after a restart', async () => {
 });
 
 test('a second person joins from the command and both see one edit', async () => {
+  assert.match(await wiblet('add-colleague'), /They can edit the one there is now/);
   const said = await wiblet('add-colleague'), file = /Sign-in details: (.+)\n/.exec(said)![1]!, kit = JSON.parse(readFileSync(file, 'utf8'));
   assert.match(said, /invented second person/); assert.ok(!said.includes(kit.password));
   const theirs = await visit(1280, 800);

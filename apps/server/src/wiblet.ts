@@ -73,7 +73,8 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     try { site = (await admin.query('SELECT id FROM installation.sites')).rows[0]?.id; } finally { await admin.end(); }
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
-    console.log(`Kit Example, an invented second person, can create exhibitions and edit ${n === 1 ? 'the one' : `all ${n}`} there ${n === 1 ? 'is' : 'are'} now.\n${CONTAINED ? `Sign-in details: docker compose exec wiblet cat ${join(dir, COLLEAGUE)}` : `Sign-in details: ${join(dir, COLLEAGUE)}`}`);
+    const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
+    console.log(`Kit Example, an invented second person, can create exhibitions. ${now}.\n${CONTAINED ? `Sign-in details: docker compose exec wiblet cat ${join(dir, COLLEAGUE)}` : `Sign-in details: ${join(dir, COLLEAGUE)}`}`);
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
     const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);
