@@ -22,7 +22,7 @@ export function InstallationScreen({ here, old, link, onRead }: { here: Installa
     <Notices>{old && <Notice actions={<button type="button" className="wb-button" onClick={onRead}>Try again</button>}>The server didn’t answer, so this may be out of date.</Notice>}</Notices></>;
 }
 
-const DID = { 'signed-in': 'signed in', 'signed-out': 'signed out', ended: 'had a session ended by the operator', removed: 'had a session removed from the database' };
+const DID = { 'signed-in': 'signed in', 'signed-out': 'signed out', ended: 'had a session ended for them', removed: 'had a session removed from the database' };
 
 function SignIns({ link, tool }: { link: Pick<Connection, 'signIns'>; tool: string }) {
   const [seen, setSeen] = useState<{ signIns: SignIn[]; more: boolean } | 'denied' | null>(null);

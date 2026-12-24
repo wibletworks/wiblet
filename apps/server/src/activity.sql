@@ -167,16 +167,17 @@ CREATE TABLE IF NOT EXISTS drafts.sign_ins (
 );
 CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.sign_ins
   FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
--- In the session's own transaction, so neither happens without the other. The accounts login ends a live session
--- only when its person signs out. src/sessions.ts says when the operator does. Anything else was done to the table by hand.
+-- In the session's own transaction, so neither happens without the other. The operator and an owner say so when they end one,
+-- in src/sessions.ts and src/people.sql. Otherwise the accounts login ends a live session only when its person signs out, here
+-- or everywhere else. Anything else was done to the table by hand.
 CREATE OR REPLACE FUNCTION drafts.record_session() RETURNS trigger LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     INSERT INTO drafts.sign_ins (actor, what) VALUES (NEW."userId", 'signed-in');
   ELSIF OLD."expiresAt" > clock_timestamp() AND (TG_OP = 'DELETE' OR NEW."expiresAt" <= clock_timestamp()) THEN
-    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN session_user = 'wiblet_identity' THEN 'signed-out'
-      WHEN current_setting('wiblet.ending', true) = 'operator' THEN 'ended' ELSE 'removed' END);
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN current_setting('wiblet.ending', true) IN ('operator', 'owner') THEN 'ended'
+      WHEN session_user = 'wiblet_identity' THEN 'signed-out' ELSE 'removed' END);
   END IF;
   RETURN NULL;
 END;

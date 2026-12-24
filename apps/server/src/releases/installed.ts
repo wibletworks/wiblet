@@ -59,15 +59,17 @@ export type Reach = { [stage: string]: string | undefined };
 /**
  * `wiblet stages`. Adds the stages that are missing, each serving nothing, and makes a test site from before them one of the three. What that serves and
  * its history stay, and so does who may do what, unless `mode` is another than a stage has. Left out, a new stage gets the one the others have.
+ * That is `jobs` where an owner chose under General that nobody approves their own work: the people with jobs are the reviewers, so it needs no colleague.
  */
-export async function openStages(s: DatabaseSettings, folders: Folders, urls: { [stage in StageId]: string }, mode: 'solo' | 'team' | undefined, colleague: (site: string) => Promise<string>, reach: Reach = {}): Promise<{ mode: 'solo' | 'team'; added: string[]; moved: string[]; arranged: string[]; empty: string[]; ajar: Ajar }> {
+export async function openStages(s: DatabaseSettings, folders: Folders, urls: { [stage in StageId]: string }, mode: 'solo' | 'team' | undefined, colleague: (site: string) => Promise<string>, reach: Reach = {}): Promise<{ mode: 'solo' | 'team' | 'jobs'; added: string[]; moved: string[]; arranged: string[]; empty: string[]; ajar: Ajar }> {
   const admin = adminPool(s);
   try {
     const here = await siteIn(admin), added: string[] = [], moved: string[] = [], arranged: string[] = [], empty: string[] = [], fields = here.schema.fields.map(f => f.id);
     // What each stage has now. One that nobody has a part in was cut short, or its operator took every right away: either way it takes a word to change.
     const now = new Map(((await admin.query(`SELECT d.id, (SELECT p.independent FROM releases.policies p WHERE p.site = d.site AND p.destination = d.id ORDER BY p.version DESC LIMIT 1) AS team,
-      EXISTS (SELECT FROM releases.grants g WHERE g.site = d.site AND g.destination = d.id) AS parts FROM releases.destinations d WHERE d.site = $1`, [here.id])).rows as { id: string; team: boolean; parts: boolean }[]).map(d => [d.id, d]));
-    const theirs = [...now.values()].find(d => d.parts), wanted = mode ?? (theirs?.team ? 'team' : 'solo');
+      EXISTS (SELECT FROM releases.grants g WHERE g.site = d.site AND g.destination = d.id) AS parts,
+      EXISTS (SELECT FROM releases.grants g WHERE g.site = d.site AND g.destination = d.id AND g.actor <> $2 AND g.actor NOT IN (SELECT t.actor FROM drafts.team($1) t)) AS helped FROM releases.destinations d WHERE d.site = $1`, [here.id, here.owner])).rows as { id: string; team: boolean; parts: boolean; helped: boolean }[]).map(d => [d.id, d]));
+    const theirs = [...now.values()].find(d => d.parts), helped = [...now.values()].some(d => d.helped), wanted = mode ?? (!theirs?.team ? 'solo' : helped ? 'team' : 'jobs');
     const kit = wanted === 'team' && (mode || now.size < Object.keys(STAGES).length) ? await colleague(here.id) : undefined, built = await design(here, here.template, folders.builds);
     for (const [id, { label, terms }] of Object.entries(STAGES)) {
       const folder = folderOf(folders, id), was = now.get(id);
@@ -76,7 +78,7 @@ export async function openStages(s: DatabaseSettings, folders: Folders, urls: { 
       // A test site from before has none yet. Anything an operator has set since stays.
       else await setTerms(admin, here.id, id, folder, await termsOf(admin, here.id, id) ? {} : terms); // Nothing to change still puts its folder right.
       if (was && await setAddress(admin, here.id, id, urls[id as StageId])) moved.push(label);
-      if (!was || mode && (!was.parts || was.team !== (mode === 'team'))) { await takeParts(s, here.id, id, here.owner, fields, kit, folder); arranged.push(label); } else if (!was.parts) empty.push(label);
+      if (!was || mode && (!was.parts || was.team !== (mode === 'team') || mode === 'team' && !helped)) { await takeParts(s, here.id, id, here.owner, fields, kit, folder, wanted !== 'solo'); arranged.push(label); } else if (!was.parts) empty.push(label);
     }
     if (kit) await letRead(admin, here.id, kit, fields); // Also what was added since.
     return { mode: wanted, added, moved, arranged, empty, ajar: await ajar(admin, here.id, reach) };

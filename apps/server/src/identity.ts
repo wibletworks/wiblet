@@ -62,10 +62,21 @@ export async function createIdentityTables(pool: Pool, secret: string): Promise<
 export async function addPerson(pool: Pool, secret: string, person: { name: string; email: string; password: string }): Promise<string> {
   const [known] = (await pool.query(`SELECT u.id, a.password FROM "user" u LEFT JOIN account a ON a."userId" = u.id AND a."providerId" = 'credential' WHERE u.email = $1`, [person.email])).rows;
   if (known) {
-    if (known.password && await verifyPassword({ hash: known.password, password: person.password })) return known.id;
+    if (!known.password) await setPassword(pool, secret, known.id, person.password); // An owner took their access away, and that with it.
+    if (!known.password || await verifyPassword({ hash: known.password, password: person.password })) return known.id;
     throw new Error('That person already exists with another password. Nothing was changed.');
   }
   return (await betterAuth(options(pool, 'http://127.0.0.1', secret, true)).api.signUpEmail({ body: person })).user.id;
+}
+
+/** Better Auth’s own rule for an address, which it checks at every sign-in. Someone invited under any other could never come in. */
+export const signsIn = (email: string) => /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/.test(email);
+
+/** Gives someone this password in place of any they had. Their sessions go on: whoever calls it ends those. */
+export async function setPassword(pool: Pool, secret: string, id: string, password: string): Promise<void> {
+  const { internalAdapter: stored, password: { hash } } = await betterAuth(options(pool, 'http://127.0.0.1', secret, false)).$context;
+  if (await stored.findCredentialAccount(id)) await stored.updatePassword(id, await hash(password));
+  else await stored.linkAccount({ userId: id, accountId: id, providerId: 'credential', password: await hash(password) });
 }
 
 const OWN: { [statement: string]: string } = { begin: 'SAVEPOINT person', commit: 'RELEASE SAVEPOINT person', rollback: 'ROLLBACK TO SAVEPOINT person' };
