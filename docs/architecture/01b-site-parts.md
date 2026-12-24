@@ -89,7 +89,7 @@ A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without
 
 `GET /api/site` gives everything this person may read, as one answer: each entry’s body and collection, and the names of what they link to. The admin draws every page from that, with the entry being edited taken from its open draft. A picture is asked for by ID when a page first needs it.
 
-The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<field>: {<id>: <label>}}}`. `mark` changes when anything in it does. `names` are for pictures and for lists that came with the project; the name of an entry is in its own body.
+The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<field>: {<id>: <label>}}}`. `mark` changes when anything in it does, and asking with `?mark=` gives only that when nothing did. `names` are for pictures and for lists that came with the project; the name of an entry is in its own body.
 
 - **A list page shows the whole list.** Until now it showed only the entry that was open.
 - **Choosing part of another entry never edits it by accident.** The screen says whose it is and offers to open it.

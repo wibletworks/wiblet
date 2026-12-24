@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Json } from '../../admin/src/contracts.ts';
+import { addColleague } from '../src/colleague.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { Broken } from '../src/project.ts';
@@ -16,7 +17,7 @@ import { project, remove, TEMPLATE, type Manifest } from './parts-project.ts';
 const work = mkdtempSync(join(tmpdir(), 'wiblet-site-')), entry = join(work, 'main.ts'), folders: string[] = [];
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
 const version = (given: Parameters<typeof project>[0] = {}) => { const at = project(given); folders.push(at); return at; };
-const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' }, kit = { name: 'Kit Example', email: 'kit@example.test', password: 'synthetic password 2' };
 let state: Installation, on: Running, owner: string;
 const read = async (cookie: string, id: string) => (await on.http('GET', `/api/entries/${id}/draft`, { cookie })).json.draft;
 const save = async (cookie: string, id: string, change: { [fieldId: string]: Json }) => {
@@ -47,6 +48,49 @@ test('an import stores what the project starts its pages, menus and settings wit
   assert.deepEqual(Object.fromEntries(rows.map(r => [r.name, r.body])), kept, 'as the check drew them');
   assert.ok(rows.every(r => r.revision === 1));
   assert.deepEqual((await read(owner, 'home')).body, kept.home);
+});
+
+const site = async (cookie: string, mark = '') => { const r = await on.http('GET', `/api/site${mark && `?mark=${mark}`}`, { cookie }); assert.equal(r.status, 200, r.text); return r.json; };
+test('one answer has everything a person may read, and nothing else', async () => {
+  const walk = await on.http('POST', '/api/collections/walk/entries', { cookie: owner, body: { title: 'Dusk', operationId: randomUUID(), values: { cover: { asset: 'lamp', alt: '' } } } });
+  assert.equal(walk.status, 201, walk.text);
+  const { mark, entries, names, ...more } = await site(owner);
+  assert.deepEqual([more, names], [{}, { cover: { lamp: 'Lamp' }, poster: { lamp: 'Lamp' } }]);
+  assert.deepEqual(Object.keys(entries).sort(), [walk.json.id, 'about', 'home', 'menu_foot', 'menu_main', 'site_design', 'site_details'].sort());
+  for (const [id, e] of Object.entries<any>(entries)) { const { revision, body } = await read(owner, id); assert.deepEqual(e, { collection: e.collection, revision, body }); }
+  assert.equal(entries[walk.json.id].collection, 'walk'); assert.equal(entries.home.collection, 'site_pages');
+  assert.deepEqual(await site(owner, mark), { mark }); assert.equal((await site(owner, 'other')).mark, mark);
+
+  // A picture’s corrected name is its name here too.
+  assert.equal((await on.http('POST', '/api/pictures/lamp', { cookie: owner, body: { base: 0, label: 'Hand lamp', credit: '', alt: '' } })).json.status, 'saved');
+  const renamed = await site(owner, mark); assert.notEqual(renamed.mark, mark); assert.deepEqual(renamed.names.cover, { lamp: 'Hand lamp' });
+
+  await addColleague(state.database, state.secret, 'lantern-walk', kit);
+  const theirs = await on.signIn(kit), first = await site(theirs);
+  assert.deepEqual(first.entries, entries);
+  const { rows: [{ actor }] } = await on.admin.query("SELECT id AS actor FROM identity.\"user\" WHERE email = 'kit@example.test'");
+  const change = async (sql: string, ...more: string[]) => { const was = (await site(theirs)).mark; await on.admin.query(sql, [actor, ...more]); const now = await site(theirs, was); assert.ok(now.entries, sql); return now; };
+  assert.deepEqual((await change("UPDATE drafts.draft_grants SET expires_at = clock_timestamp() - interval '1 second' WHERE actor = $1 AND name = 'about' AND field = 'words'")).entries.about.body, { page_title: 'About', page_path: '/about', page_template: 'plain', lead: null, poster: null });
+  assert.equal((await change("DELETE FROM drafts.draft_grants WHERE actor = $1 AND name = $2", walk.json.id)).entries[walk.json.id], undefined);
+  // The menu goes to About. Without its name, the menu’s items are out of sight too, and so is every trace of them.
+  assert.deepEqual((await change("DELETE FROM drafts.draft_grants WHERE actor = $1 AND name = 'about'")).entries.menu_main.body, { menu_name: 'Main menu' });
+  const last = await change("DELETE FROM drafts.link_grants WHERE actor = $1");
+  assert.deepEqual([last.names, 'poster' in last.entries.home.body], [{}, false]);
+  assert.doesNotMatch(JSON.stringify(last), /About|[Ll]amp|Dusk/);
+
+  await save(owner, 'site_details', { phone: '2' });
+  assert.equal((await site(theirs, last.mark)).entries.site_details.body.phone, '2');
+  await save(owner, 'about', { words: 'Not Kit’s.' });
+  const { mark: now } = await site(theirs); assert.deepEqual(await site(theirs, now), { mark: now });
+});
+
+test('nobody gets the site without a session: not a visitor, and not an agent', async () => {
+  assert.deepEqual([(await on.http('GET', '/api/site')).status, (await on.http('GET', '/api/site')).json], [401, { error: 'signed-out' }]);
+  const { revision } = await read(owner, 'about');
+  const lent = await on.http('POST', '/api/agents', { cookie: owner, body: { operationId: randomUUID(), client: 'A helper', draftId: 'about', fields: ['words'], hours: 1 } });
+  assert.equal(lent.status, 201, lent.text); assert.ok(revision);
+  for (const headers of [{ authorization: `Bearer ${lent.json.token}` }, { authorization: `Bearer ${lent.json.token}`, origin: null }]) assert.equal((await on.http('GET', '/api/site', headers)).status, 401);
+  assert.equal((await on.http('POST', '/api/site', { cookie: owner, body: {} })).status, 404);
 });
 
 test('a newer version says what it does to the pages, the menus and the settings, and does it once', async () => {
@@ -84,7 +128,7 @@ Site details
 Design
   New: Ink, a colour. It starts as #102030.
   Gone from the form: Accent. What is in it stays in the draft, and comes back if a later version has “accent” again.`);
-  assert.match(text, /\nPages\n  New: \/news\.\n  Different, with the same content: \/ and \/about\./);
+  assert.match(text, /\nPages\n  New: \/news\.\n  Different, with the same content: \/, \/about and \/walks\/<Dusk>\./);
 
   // A page that moves in the meantime is another site than the one that was looked at.
   await save(owner, 'about', { page_path: '/us' });

@@ -586,6 +586,7 @@ DECLARE
   lent record;
   sponsored text[];
   retired text[];
+  held jsonb; -- its body, read once: every field's links are looked for in it
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
@@ -600,6 +601,7 @@ BEGIN
     retired := ARRAY(SELECT f ->> 'id' FROM %1$I.entry_collections e CROSS JOIN LATERAL (SELECT r.definition -> 'retired' AS fields FROM %1$I.schema_revisions r
       WHERE r.site = place AND r.collection = e.collection ORDER BY r.revision DESC LIMIT 1) n CROSS JOIN LATERAL jsonb_array_elements(n.fields) f WHERE e.site = place AND e.name = label);
   END IF;
+  IF act = 'read' THEN held := (SELECT d.body FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE m.site = place AND m.name = label); END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
   -- A field that links to something this actor may not see is out of sight with it.
   RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
@@ -607,16 +609,10 @@ BEGIN
       AND (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
       AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
       AND NOT (act = 'read' AND EXISTS (
-        SELECT FROM %1$I.link_fields l
-          JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
-          CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
-          CROSS JOIN LATERAL %1$I.linked(l.kind, d.body -> l.field) x(id)
+        SELECT FROM %1$I.link_fields l CROSS JOIN LATERAL %1$I.linked(l.kind, held -> l.field) x(id)
         WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who)))
       AND NOT (act = 'read' AND EXISTS ( -- and so is a menu, whichever of its items that is
-        SELECT FROM %1$I.collection_fields f
-          JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
-          CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
-          CROSS JOIN LATERAL %1$I.menu_entries(d.body -> f.id) x
+        SELECT FROM %1$I.collection_fields f CROSS JOIN LATERAL %1$I.menu_entries(held -> f.id) x
         WHERE f.site = place AND f.id = a.field AND f.type = 'menu'
           AND NOT %1$I.may_link(place, (SELECT e.collection FROM %1$I.entry_collections e WHERE e.site = place AND e.name = x.id), x.id, who))));
 END;
