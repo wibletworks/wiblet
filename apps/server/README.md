@@ -44,7 +44,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
 | `POST /api/auth/sign-out` | `200` once the session is gone |
 | `GET /api/exhibitions` | `{entries: [{id, title}]}`, the ones this person may open |
-| `POST /api/exhibitions` with `{title}` | `201` and `{id, title}`. `403` without the right to create, `422` if the title is not allowed |
+| `POST /api/exhibitions` with `{title, operationId}` | `201` and `{id, title}`, [also when repeated](#creating-one-once). `403` without the right to create, `409` if that operation ID made one with another title, `422` if the title or the ID is not allowed |
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
@@ -67,9 +67,23 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **An empty title** means there is none yet, or this person may not see it. The reply does not say which.
 - **An exhibition this person may not open** is not listed. Neither is a draft made another way whose name is not 1 to 100 letters, digits, `_` or `-`, because it has no address here. Reading or saving it is `denied`, exactly like one that does not exist.
 - **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
-- **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
+- **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
-- **Do not repeat a creation that got no answer.** The request has no operation ID, so a second try can make a second exhibition. Read the list first.
+
+#### Creating one, once
+
+```json
+{ "title": "Low water", "operationId": "8a1d6c0e-4f0b-4d6e-9a55-0c1f3a2b7d90" }
+```
+
+`operationId` is the sender’s own ID for this one creation, 1 to 200 characters. Choose a new one, such as a random UUID, for each exhibition you want. After no answer or a `503`, repeat the request exactly. Chromium also sends a `POST` again by itself when a reused connection drops.
+
+- **The same person, operation ID and title** get the same `201`, with the first ID and title. Nothing more is created, however often and however late. The title is the one that was asked for, even if someone has changed it since: the answer says what the request did, as a repeated save gives its first revision. The list and the draft have the title now.
+- **Another title** is `409` `mismatch`, and changes nothing. A missing ID, or one that can’t be stored, is `422` `operation`.
+- **Two at once** take turns, so one creates it and both get it.
+- **A repeat needs today’s rights,** like a repeated save: the right to create, and access to what the first try stored. Without them it is `403` `denied`, which doesn’t say whether the first try worked. Give them back, and the same request answers again.
+- **An answer that refused it created nothing** and leaves the operation ID free, but only if it was the first try.
+- **The exhibition, its title and the ID are stored in one transaction.** `create_once` in `src/activity.sql` keeps the ID in `create_requests`, which nothing removes. The title isn’t there, because it is the exhibition’s first edit. An exhibition from before setup added this has no ID.
 
 ### Choosing a cover and an artist
 

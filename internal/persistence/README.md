@@ -59,7 +59,7 @@ SELECT create_own_draft('north', 'jo'); -- a new random name, or NULL without th
 - **An expiry covers both:** the right to create, and the access given to each draft created under it.
 - **Removing the row** waits for a creation already under way, and stops any later one. It does not remove access to drafts that already exist.
 - **The name is chosen by the database,** so nobody can pick or guess one. It is not the stored ID.
-- **Call it once.** It has no operation ID, so repeating it after a lost reply can make a second draft. Look for the first one before trying again.
+- **Each call makes a draft.** It has no operation ID, so repeating it after a lost reply makes a second one. The local server calls it through [`create_once`](../../apps/server/README.md#creating-one-once), which keeps one for each request. Do the same in another server.
 
 `create_own_draft` runs with its owner's rights, and `PUBLIC` cannot call it. Give `EXECUTE` to the server's login and nothing more: not the table, not `create_draft`. The caller must pass the signed-in actor and its own site.
 

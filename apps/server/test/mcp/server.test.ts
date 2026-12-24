@@ -91,7 +91,7 @@ test('the same call again gives the first answer, even after someone else’s ed
 
 test('another field, another draft, an artist it wasn’t lent and a made-up identity are refused', { timeout: 30_000 }, async () => {
   const { id, set } = await connect({ fields: ['title', 'artist'], links: { artist: ['sam-ray'] } });
-  const other = await asJo('POST', '/api/exhibitions', { title: 'Not lent' }); assert.equal(other.status, 201);
+  const other = await asJo('POST', '/api/exhibitions', { title: 'Not lent', operationId: 'not-lent' }); assert.equal(other.status, 201);
   const was = await draft();
   assert.deepEqual(await set('a', was.revision, 'x', { field: 'summary' }), { status: 'denied' });
   // Jo can edit this one. The agent can't, and it looks the same as one that isn't there.

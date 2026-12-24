@@ -84,7 +84,7 @@ test('repeating it changes nothing, and neither newer files nor another site rep
 
 test('the owner creates an exhibition with the site’s own fields and choices', async () => {
   assert.deepEqual((await on.http('GET', '/api/exhibitions', { cookie: owner })).json, { entries: [] });
-  const made = await on.http('POST', '/api/exhibitions', { cookie: owner, body: { title: 'Salt paper' } });
+  const made = await on.http('POST', '/api/exhibitions', { cookie: owner, body: { title: 'Salt paper', operationId: 'first' } });
   assert.equal(made.status, 201);
   const at = `/api/exhibitions/${made.json.id}`, { draft } = (await on.http('GET', `${at}/draft`, { cookie: owner })).json;
   assert.deepEqual(draft.body, { title: 'Salt paper', artist: null, opens: null, closes: null, room: null, cover: null, summary: null });
@@ -98,7 +98,7 @@ test('the owner creates an exhibition with the site’s own fields and choices',
 
 test('someone else gets no access from the import, and nobody can import over HTTP', async () => {
   assert.deepEqual((await on.http('GET', '/api/exhibitions', { cookie: other })).json, { entries: [] });
-  assert.equal((await on.http('POST', '/api/exhibitions', { cookie: other, body: { title: 'x' } })).status, 403);
+  assert.equal((await on.http('POST', '/api/exhibitions', { cookie: other, body: { title: 'x', operationId: 'x' } })).status, 403);
   const theirs = (await on.http('GET', '/api/installation', { cookie: other })).json;
   assert.deepEqual([theirs.owner, theirs.site.name, theirs.exhibitions, theirs.plugins], [false, 'Ninefold Yard', undefined, undefined]);
   for (const cookie of [owner, other]) for (const path of ['/api/import', '/api/installation', '/api/setup']) assert.equal((await on.http('POST', path, { cookie, body: { project: 'projects/gallery' } })).status, 404, path);

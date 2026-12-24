@@ -95,7 +95,7 @@ function choicesResult(v: unknown): ChoicesResult {
 
 /** One exhibition in the list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
-/** `unknown`: it may exist. The request has no operation ID, so repeating it could make a second one. */
+/** `unknown`: it may exist. Repeating the same title with the same operation ID can’t make a second one. */
 export type Created = { status: 'created'; entry: Entry } | { status: 'refused' | 'denied' | 'unknown' };
 
 /** An ID becomes part of an address, so anything else is not one. */
@@ -117,8 +117,11 @@ export interface Connection {
   installation(): Promise<Installation>;
   /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(): Promise<Entry[] | null>;
-  /** Asks once. Only `created` means it exists. */
-  create(title: string): Promise<Created>;
+  /**
+   * Asks once. Only `created` means it exists. After `unknown`, ask with the same title and operation ID. A repeat
+   * that is `denied` says nothing about the first one.
+   */
+  create(title: string, operationId: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** Whether unsent work in any entry is kept in this tab. */
@@ -183,13 +186,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
       return list.map(({ id, title }) => ({ id, title }));
     },
-    async create(title) {
+    async create(title, operationId) {
       live();
       try {
         await stillUs();
-        const { status, said } = await ask('/api/exhibitions', { title });
+        const { status, said } = await ask('/api/exhibitions', { title, operationId });
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
-        return { status: status === 400 || status === 422 ? 'refused' : status === 403 ? 'denied' : 'unknown' };
+        return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
     },
     open(entry, recordId) {
