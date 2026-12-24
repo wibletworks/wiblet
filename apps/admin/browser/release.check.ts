@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
-import { example, open, says, shot, unfold, visit } from './open.ts';
+import { example, justThis, open, says, shot, state, unfold, visit } from './open.ts';
 
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -10,8 +10,8 @@ const be = async (page: any, name: string) => { await example('example/actor', {
 /** Correct the date, send only that, and end on the fixed copy as Kit. */
 async function toCopy(page: any) {
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
-  await says(page, /Saved to draft/);
-  await button(page, 'Review just this change').click();
+  await state(page, 'Saved');
+  await justThis(page, 'Opens');
   await button(page, 'Send 1 change for approval').click();
   await status(page, 'Waiting for approval');
   await be(page, 'Kit');
@@ -21,8 +21,8 @@ async function toCopy(page: any) {
 test('correct only the date, have it approved and publish it to the test site', async () => {
   const { page, frame, errors, close } = await open();
   await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
-  await says(page, /Saved to draft/);
-  await button(page, 'Review just this change').click();
+  await state(page, 'Saved');
+  await justThis(page, 'Opens');
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
   await page.getByRole('region', { name: 'Tides' }).getByText('1 of 3 changes go out.').waitFor();
   await page.getByText('Left out: Cover image by Tom and Description by Ana.').waitFor(); // Without opening anything.
@@ -152,7 +152,7 @@ test('a different date can go out while the draft keeps its own, and the clash i
   await page.reload();
   await frame.getByText('19 February').waitFor();
   await opens(page).click();
-  await button(page, 'Review just this change').click();
+  await justThis(page, 'Opens');
   await unfold(page);
   await button(page, /Send a different date/).click();
   await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 fe');
@@ -1190,7 +1190,7 @@ test('ticks and the note are there after a look at the draft, and a correction m
   const box = (name: string) => page.getByRole('checkbox', { name, exact: true }), note = page.getByLabel(/Note for the reviewer/);
   await box('Title').uncheck(); await box('Description').check(); await note.fill('Before Friday, please.');
   await page.getByRole('link', { name: 'Back to the draft' }).click();
-  await opens(page).fill('13 feb'); await page.keyboard.press('Enter'); await says(page, /Saved to draft/);
+  await opens(page).fill('13 feb'); await page.keyboard.press('Enter'); await state(page, 'Saved');
   await toReview(page);
   assert.deepEqual([await box('Opens').isChecked(), await box('Title').isChecked(), await box('Description').isChecked(), await note.inputValue()], [true, false, true, 'Before Friday, please.']);
   await page.locator('.wb-changes').getByText('Sat 13 Feb 2027').waitFor();
@@ -1204,9 +1204,9 @@ test('ticks and the note are there after a look at the draft, and a correction m
 
   // Just one field means just that one, whatever was ticked there before.
   await page.getByRole('link', { name: 'Back to the draft' }).click(); await opens(page).click();
-  await button(page, 'Review just this change').click(); await unfold(page); await box('Description').check();
+  await justThis(page, 'Opens'); await unfold(page); await box('Description').check();
   await page.getByRole('link', { name: 'Back to the draft' }).click(); await opens(page).click();
-  await button(page, 'Review just this change').click(); await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
+  await justThis(page, 'Opens'); await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
   // Sending that leaves the wider review as it was. Once that is sent too, there is nothing left to come back to.
   await toReview(page);
   assert.equal(await note.inputValue(), 'Before Friday, please.');
@@ -1264,7 +1264,7 @@ test('a copy overtaken by another release can only be started again', async () =
 /** Kit, on a site that lets one person do every part, with a date of their own to send. */
 async function alone(page: any) {
   await example('example/independent', { on: false }); await be(page, 'Kit');
-  await opens(page).fill('12 feb'); await page.keyboard.press('Enter'); await says(page, /Saved to draft/);
+  await opens(page).fill('12 feb'); await page.keyboard.press('Enter'); await state(page, 'Saved');
   await page.getByRole('link', { name: 'Review changes' }).first().click();
   await button(page, 'Publish 1 change to Test site').waitFor();
 }
@@ -1324,7 +1324,7 @@ test('a lost answer after Publish is looked up and carries on, but one found lat
   await status(page, 'Published and checked');
 
   await page.goBack(); await page.getByRole('link', { name: 'Back to the draft' }).click();
-  await opens(page).fill('13 feb'); await page.keyboard.press('Enter'); await says(page, /Saved to draft/);
+  await opens(page).fill('13 feb'); await page.keyboard.press('Enter'); await state(page, 'Saved');
   await page.getByRole('link', { name: 'Review changes' }).first().click();
   await example('example/release-fault', { fault: 'lose-reply' });
   await page.route('**/api/release/operation', (r: any) => r.abort());
@@ -1342,8 +1342,8 @@ for (const width of [390, 320]) {
     const { page, frame, close } = await open({ width, height: 844 }, { hasTouch: true, isMobile: true });
     await frame.locator('[data-wb-occurrence^="dates:"]').tap();
     await opens(page).fill('12 feb'); await page.keyboard.press('Enter');
-    await says(page, /Saved to draft, r3/);
-    await button(page, 'Review just this change').tap();
+    await state(page, 'Saved');
+    await justThis(page, 'Opens');
     const fits = async () => assert.ok(await page.evaluate(() => { const c = document.querySelector('.wb-columns')!; return document.documentElement.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth; }));
     await button(page, 'Send 1 change for approval').scrollIntoViewIfNeeded();
     await fits(); await shot(page, `review-${width}`);

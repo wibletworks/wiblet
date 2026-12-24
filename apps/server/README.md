@@ -437,15 +437,15 @@ In the third, two people choose covers for one exhibition by keyboard, each at t
 
 | What happens | What is stored | What the person sees |
 | --- | --- | --- |
-| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Two values, choose one**, with the keyboard on the two values |
-| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved to draft** |
+| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Cover image has two values**, with the keyboard still in the field |
+| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved** |
 | Killed after the commit, page left open | One edit. The repeat gets that edit's revision and adds nothing | The same |
 | Killed before the commit, the person leaves the page, and the other one chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
 | Killed after the commit, the person leaves the page, and the other one replaces the cover | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover. **Nothing says that theirs was stored first and then replaced** |
 
 **Leaving means going to another address in the same tab and coming back.** Unsent work is kept in the tab, so closing the tab loses it, and this check doesn't cover that. After a kill following the commit, the edit is stored even then.
 
-Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+Each repeat has the same operation ID, base revision and body, and stops at the first answer. The word beside the title and every message are watched throughout, and never say **Saved** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
 
 In the fourth, one tab is shared. A person’s artist choice and new description are refused, so only that tab has them. They cancel signing out, which loses nothing, then sign out:
 
@@ -463,11 +463,11 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 | --- | --- | --- |
 | Both write in different places at the same moment, then both add at one place | One edit each. The second save is refused as out of date, and goes again with both people’s words | The same text on both pages, with the caret where that person was typing |
 | The server and PostgreSQL stop before either save lands, and both go on writing | One edit each, after the restart | **No answer from the server**, then the same text |
-| The server is killed after a commit and before its answer, PostgreSQL stops, and both write more | The committed edit once, then one each. The repeat is the same request | Nothing says **Saved to draft** before an answer. No word is doubled |
-| Both change the same word | Only the first. Keeping it sends nothing | **Two values, choose one**, settled by keyboard |
+| The server is killed after a commit and before its answer, PostgreSQL stops, and both write more | The committed edit once, then one each. The repeat is the same request | Nothing says **Saved** before an answer. No word is doubled |
+| Both change the same word | Only the first. Keeping it sends nothing | **Description has two values**, settled by keyboard |
 | Everything restarts, and a browser that never knew any of it opens the exhibition | Nothing new. Every stored edit is one operation that a page sent | The same text in all three |
 | The right to save ends while a save is on its way | Nothing. The words are in no answer the server gives the other person | The refused words, to copy, beside what the draft has. When the right to read ends too, nothing of the draft or of those words is left in the page, its frames or the tab’s storage, and opening it again brings none back |
-| One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Two values, choose one**, by keyboard, saying that nothing was undone |
+| One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Opens has two values**, by keyboard, saying that nothing was undone |
 
 One save is kept back in the browser until the right to save has gone, then passed on as it was. Nothing else is arranged there. It doesn’t cover typing seen letter by letter, which G1 doesn’t have, more than two writers, other browsers, or a person using a screen reader.
 ### One picture, framed in one exhibition

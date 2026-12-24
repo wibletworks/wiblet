@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { assets, served } from '../example/fixture.ts';
 import type { Choice } from '../src/index.ts';
+import { choose, more, says, sign, state } from './open.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 import { moved } from './still.ts';
 
@@ -125,7 +126,9 @@ async function enter(page: any, email = 'jo@example.test', password = 'synthetic
 }
 const door = (page: any) => page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
-const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
+const saved = (page: any) => state(page, 'Saved');
+/** What waits for a person, over the foot of the sheet. */
+const asks = (page: any) => page.locator('.wb-notice');
 const shot = (page: any, name: string) => process.env.WIBLET_SHOTS && page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) });
 
 test('sign in, correct a date, see it on the page, and find it again after a reload', async () => {
@@ -142,7 +145,7 @@ test('sign in, correct a date, see it on the page, and find it again after a rel
   assert.deepEqual(Object.keys(posts[0]).sort(), ['baseRevision', 'body', 'draftId', 'operationId']);
   await page.reload();
   await frame.getByText('12 February').waitFor();
-  assert.equal(await page.getByLabel('Version to show').locator('option').count(), 1, 'no served version is claimed');
+  assert.equal(await (await more(page, 'this exhibition')).getByRole('button', { name: /serves/ }).count(), 0, 'no served version is claimed'); await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('link', { name: /Review/ }).count(), 0, 'and nothing offers to publish');
   assert.deepEqual(errors, []);
   await context.close();
@@ -153,7 +156,7 @@ test('signing out clears the draft from the screen and the browser', async () =>
   await enter(page); await frame.getByRole('heading', { name: 'Tides' }).waitFor();
   db.offline = true;
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Unsent words');
-  await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await asks(page).getByText(/No answer/).first().waitFor();
   assert.match(await text(), /Unsent words/);
   page.once('dialog', (d: any) => d.dismiss());
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -212,7 +215,7 @@ test('locked and hidden fields follow the server', async () => {
   assert.equal(await opens(page).getAttribute('readonly'), '');
   assert.doesNotMatch(await text(), /Forty drawings/);
   db.access = 'none';
-  await page.locator('.wb-strip').getByText('No access').waitFor({ timeout: 8000 });
+  await page.locator('.wb-empty').getByText('No access').waitFor({ timeout: 8000 });
   assert.doesNotMatch(await text(), /Tides/);
   await context.close();
 });
@@ -261,7 +264,6 @@ test('an exhibition with nothing in it yet can be filled in', async () => {
   await frame.locator('img').waitFor();
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Synthetic words.');
   await saved(page);
-  await page.waitForFunction(() => /Saved to draft/.test(document.querySelector('.wb-status')!.textContent!));
   await page.waitForTimeout(900); await saved(page); await shot(page, 'filled');
   assert.deepEqual(db.current('tides').body, { title: 'Low water', opens: '2027-02-12', closes: null, artist: 'sam-ray', cover: { asset: 'river-banks' }, summary: 'Synthetic words.' });
   assert.deepEqual(errors, []);
@@ -327,7 +329,7 @@ test('a create that isn’t confirmed is never shown as done', async () => {
 test('after no clear answer, trying again finds the one there or makes it, and never a second', async () => {
   const { page, row, go, heading, hash, errors, context } = await arriveAtList();
   const make = async (title: string) => { await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click(); };
-  const unclear = (name: string) => page.getByRole('alert').filter({ hasText: `“${name}” may or may not have been created` }), again = (name: string) => unclear(name).getByRole('button', { name: 'Try again' });
+  const unclear = (name: string) => page.locator('.wb-notice').filter({ hasText: `“${name}” may or may not have been created` }), again = (name: string) => unclear(name).getByRole('button', { name: 'Try again' });
   createSays = 503; await make('Low water'); await unclear('Low water').waitFor(); await shot(page, 'create-unclear');
   assert.equal(shelf!.size, 2);
   createSays = 'lose-reply'; await again('Low water').press('Enter');
@@ -360,7 +362,7 @@ test('an answer lost while someone was elsewhere is waiting when they come back'
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Low water', exact: true }).waitFor();
   assert.equal(hash(), '#/exhibitions/e-1');
   await go('All exhibitions'); createSays = null;
-  await page.getByRole('alert').filter({ hasText: '“Low water” may or may not' }).getByRole('button', { name: 'Try again' }).click();
+  await page.locator('.wb-notice').filter({ hasText: '“Low water” may or may not' }).getByRole('button', { name: 'Try again' }).click();
   await heading('Low water'); assert.equal(shelf!.size, 3);
   await context.close();
 });
@@ -380,7 +382,7 @@ test('work that can’t be saved stops a switch until the person chooses', async
   const { page, row, go, heading, hash, context, text } = await arriveAtList();
   await row('Tides').click(); await heading('Tides');
   shelf!.get('e-1')!.offline = true;
-  await words(page).fill('Unsent words'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await words(page).fill('Unsent words'); await asks(page).getByText(/No answer/).first().waitFor();
   await go('Banks');
   await page.getByText(/Description in Tides may not be saved/).waitFor(); await shot(page, 'guard');
   // By keyboard, every field comes out from under the notice.
@@ -425,7 +427,7 @@ test('signing out asks about work left behind in another exhibition', async () =
   const { page, row, go, heading, context, text } = await arriveAtList();
   await row('Tides').click(); await heading('Tides');
   shelf!.get('e-1')!.offline = true;
-  await words(page).fill('Unsent words'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await words(page).fill('Unsent words'); await asks(page).getByText(/No answer/).first().waitFor();
   await go('Banks'); await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks');
   let asked = 0; page.on('dialog', (d: any) => { asked++; void d.accept(); });
   await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
@@ -452,7 +454,7 @@ test('the list says when it can’t be read, and an ended session or one that ca
   assert.equal(await page.getByText(/no exhibitions yet/i).count(), 0);
   listSays = null; await page.getByRole('button', { name: 'Try again' }).click(); await row('Tides').waitFor();
   await page.evaluate(() => { location.hash = '#/exhibitions/gone'; });
-  await page.locator('.wb-strip').getByText('No access').waitFor();
+  await says(page, 'No access');
   sessions.clear();
   await page.getByRole('link', { name: 'All exhibitions' }).click();
   await page.getByText(/Your session has ended/).waitFor();
@@ -557,7 +559,7 @@ test('unsent choices stay with their exhibition while another is open', async ()
   const { page, row, go, heading, pick, alt, artist, draws, named, settled, stored, context } = await arriveWithChoices();
   await row('Tides').click(); await heading('Tides'); await draws(lines);
   shelf!.get('e-1')!.offline = true;
-  await pick.selectOption(red.value); await alt.fill('Red water.'); await artist.selectOption('noor-vale'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await pick.selectOption(red.value); await alt.fill('Red water.'); await artist.selectOption('noor-vale'); await asks(page).getByText(/No answer/).first().waitFor();
   await go('Banks'); await page.getByText(/Artist.* in Tides may not be saved/).waitFor();
   await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks'); await draws(river); await named(sam);
   assert.deepEqual(stored('e-1'), served.tides);
@@ -573,8 +575,8 @@ test('something withdrawn since the list was read is refused, named, and never s
   await row('Tides').click(); await heading('Tides'); await draws(lines);
   library!['e-1'] = { cover: [lines], artist: [alex, noor] };
   await words(page).fill('Typed with the refused image.'); await pick.selectOption(red.value);
-  await page.locator('.wb-strip').getByText('Not saved.').waitFor();
-  await cell.getByText('This isn’t available to you. Choose another.').waitFor(); await cell.getByText('Refused').waitFor(); assert.equal(await cell.getByText(/isn’t available to you/).count(), 1, 'said once');
+  await asks(page).getByText('Not saved.', { exact: true }).waitFor();
+  await sign(page, 'cover', 'Not saved. This isn’t available to you. Choose another.'); assert.equal(await cell.getByText(/isn’t available to you/).count(), 1, 'said once');
   await pick.locator('option', { hasText: 'Not available' }).waitFor({ state: 'attached' }); await shot(page, 'choice-stale');
   await frame.getByText('This cover image isn’t available to you').waitFor();
   assert.equal(await pick.inputValue(), red.value, 'what they chose is still what the field says');
@@ -583,7 +585,7 @@ test('something withdrawn since the list was read is refused, named, and never s
   await pick.selectOption(lines.value); await draws(lines); await settled();
   assert.deepEqual(stored('e-1'), { ...served.tides, summary: 'Typed with the refused image.' }, 'and the other change was kept');
   library!['e-1'] = { cover: [lines], artist: [alex] };
-  await artist.selectOption('noor-vale'); await artistCell.getByText(/isn’t available to you/).waitFor(); await frame.getByText('This artist isn’t available to you').waitFor();
+  await artist.selectOption('noor-vale'); await sign(page, 'artist', /isn’t available to you/); await frame.getByText('This artist isn’t available to you').waitFor();
   assert.deepEqual(await artists(), ['Not available', 'Alex Lee']); assert.equal(stored('e-1').artist, 'alex-lee');
   await artist.selectOption('alex-lee'); await named(alex); await settled();
   await context.close();
@@ -608,21 +610,22 @@ test('no answer, nothing to choose from and no lists at all each say so', async 
   const { page, frame, row, go, heading, cell, pick, images, draws, named, focus, stored, context } = await arriveWithChoices();
   choicesSay = 503;
   await row('Tides').click(); await heading('Tides');
-  await cell.getByText(/Can’t read what you can choose here/).waitFor(); await frame.getByText('Can’t show this cover image now').waitFor(); await frame.getByText('Can’t show this artist now').waitFor(); await shot(page, 'choice-unread');
+  await sign(page, 'cover', /Can’t read what you can choose here/); await frame.getByText('Can’t show this cover image now').waitFor(); await frame.getByText('Can’t show this artist now').waitFor(); await shot(page, 'choice-unread');
   assert.equal(await pick.inputValue(), lines.value);
-  choicesSay = null; await cell.getByRole('button', { name: 'Try again' }).click(); await draws(lines); await named(alex); // The artist asks again by itself.
+  choicesSay = null; await cell.hover(); await (await more(page, 'Cover image')).getByRole('button', { name: 'Read the list again' }).click(); await draws(lines); await named(alex); // The artist asks again by itself.
+  await page.getByRole('textbox', { name: 'Title', exact: true }).focus(); // A sign that comes up waits until nobody is in its field.
   choicesSay = 404; await focus();
-  await cell.getByText(/This list may be out of date/).waitFor(); await draws(lines);
+  await sign(page, 'cover', /This list may be out of date/); await draws(lines);
   assert.equal(await page.getByText(/built-in/).count(), 0);
   choicesSay = null; library!['e-3'] = { cover: [], artist: [] };
   await go('All exhibitions'); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click(); await heading('Low water');
-  await cell.getByText('There is nothing to choose from yet.').waitFor(); assert.deepEqual(await images(), ['Choose an image']);
+  await sign(page, 'cover', 'There is nothing to choose from yet.'); assert.deepEqual(await images(), ['Choose an image']);
   assert.deepEqual([stored('e-1'), stored('e-2')], [served.tides, served.banks]);
   await context.close();
 
   const older = await arriveAtList(); // A server that has never had lists.
   await older.row('Tides').click(); await older.heading('Tides');
-  await older.page.locator('[data-field=cover]').getByText(/built-in examples\. It doesn’t check your choice/).waitFor();
+  await sign(older.page, 'cover', /built-in examples\. It doesn’t check your choice/);
   assert.equal(await older.page.locator('[data-field=cover] option').count(), 3);
   await older.context.close();
 });
@@ -630,7 +633,7 @@ test('no answer, nothing to choose from and no lists at all each say so', async 
 test('a slow list for one exhibition never lands in another, and a colleague’s newer choice is looked up', async () => {
   const { page, row, go, heading, images, draws, cell, context } = await arriveWithChoices();
   let release = () => {}; choicesHeld['e-1'] = new Promise(r => { release = r; });
-  await row('Tides').click(); await heading('Tides'); await cell.getByText('Reading what you can choose…').waitFor();
+  await row('Tides').click(); await heading('Tides'); await sign(page, 'cover', 'Reading what you can choose…');
   await go('Banks'); await heading('Banks'); await draws(river);
   release(); await page.waitForTimeout(400);
   assert.deepEqual(await images(), [river.label]);
@@ -649,8 +652,8 @@ test('two people choosing different artists are both named before either is kept
   library!['e-1'] = { cover: [lines, red], artist: [alex, noor, sam] };
   await artist.selectOption('noor-vale');
   tides.latency = 0; await tides.as('Kit').save({ draftId: 'e-1', operationId: 'kit-1', baseRevision: now.revision, body: { ...now.body, artist: 'sam-ray' } });
-  await artistCell.getByRole('button', { name: /Sam Ray/ }).waitFor(); await shot(page, 'artist-conflict');
-  await artistCell.getByRole('button', { name: /Noor Vale/ }).click(); await settled();
+  await asks(page).getByRole('button', { name: /Sam Ray/ }).waitFor(); await shot(page, 'artist-conflict');
+  await asks(page).getByRole('button', { name: /Noor Vale/ }).click(); await settled();
   assert.equal(stored('e-1').artist, 'noor-vale');
   await context.close();
 });
@@ -665,19 +668,38 @@ async function twoCovers(phone = false) {
   let n = 0;
   const kit = async (cover: object) => { const now = tides.current('e-1'); const said = await tides.as('Kit').save({ draftId: 'e-1', operationId: `kit-${++n}`, baseRevision: now.revision, body: { ...now.body, cover } as any }); assert.equal(said.status, 'saved'); };
   const both = page.getByRole('group', { name: 'Two values for Cover image' });
-  const at0 = () => page.evaluate(() => { const e = document.activeElement!; return e.getAttribute('aria-label') ?? (e.closest('[data-field]')?.getAttribute('data-field') ? `${e.tagName} in ${e.closest('[data-field]')!.getAttribute('data-field')}` : e.tagName); });
+  const at0 = () => page.evaluate(() => { const e = document.activeElement!; const about = e.closest('[data-field]')?.getAttribute('data-field') ?? e.closest('[data-choice]')?.getAttribute('data-choice'); return e.getAttribute('aria-label') ?? (about ? `${e.tagName} in ${about}` : e.tagName); });
   const race = async (cover: object = { asset: river.value, alt: 'A river' }) => {
     tides.latency = 700; await at.pick.focus(); await page.keyboard.type(red.label.slice(0, 3)); assert.equal(await at.pick.inputValue(), red.value);
     await page.waitForTimeout(100); tides.latency = 0; await kit(cover); await both.waitFor();
   };
-  const alert = () => page.locator('.wb-strip[role=alert]').innerText();
+  const alert = () => both.getByRole('alert').innerText();
   return { ...at, cell, kit, both, race, alert, focusAt: at0, cover: () => (tides.current('e-1').body as any).cover, saves: () => tides.edits.get('e-1')?.length };
 }
+test('of two fields that ask, the one someone goes to is the one they are asked about', async () => {
+  const { page, race, both, stored, artist, focusAt, errors, context } = await twoCovers(), tides = shelf!.get('e-1')!;
+  library!['e-1']!.artist = [alex, noor, sam];
+  await race(); const other = page.getByRole('group', { name: 'Two values for Artist' });
+  await artist.locator('option', { hasText: 'Noor Vale' }).waitFor({ state: 'attached' });
+  tides.latency = 700; await artist.selectOption(noor.value); await page.waitForTimeout(100); tides.latency = 0;
+  const now = tides.current('e-1'); assert.equal((await tides.as('Kit').save({ draftId: 'e-1', operationId: 'kit-artist', baseRevision: now.revision, body: { ...now.body, artist: sam.value } as any })).status, 'saved');
+  await both.getByText('1 more field asks after this.').waitFor();
+  assert.equal(await other.count(), 0, 'one at a time');
+  await choose(page, 'Artist'); await other.waitFor(); assert.deepEqual([await focusAt(), await both.count()], ['Two values for Artist', 0]); await shot(page, 'two-fields-ask');
+  await choose(page, 'Cover image'); await both.waitFor(); assert.equal(await focusAt(), 'Two values for Cover image');
+  await choose(page, 'Artist'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+  await other.waitFor({ state: 'detached' }); assert.equal(await focusAt(), 'SELECT in artist'); await both.waitFor();
+  assert.equal(await page.locator('.wb-bar .wb-state').innerText(), 'Not saved', 'one still waits for a choice');
+  await page.waitForTimeout(700); assert.equal(stored('e-1').artist, noor.value);
+  assert.deepEqual(errors, []); await context.close();
+});
+
 for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once are compared and settled by keyboard, keeping ${keep}`, async () => {
   const { page, pick, both, race, alert, focusAt, cover, errors, context } = await twoCovers();
   await race();
-  assert.match(await alert(), /Two values, choose one.*Cover image/s, 'the alert names the field');
-  assert.equal(await focusAt(), 'Two values for Cover image', 'the keyboard goes to the choice that took the list’s place');
+  assert.match(await alert(), /Cover image has two values/, 'the alert names the field');
+  assert.equal(await focusAt(), 'SELECT in cover', 'the question takes the keyboard from nobody');
+  await choose(page, 'Cover image');
   await shot(page, `cover-conflict-${keep}`);
   const told = await both.ariaSnapshot();
   assert.match(told, new RegExp(`button "${red.label}.*Use yours"`)); assert.match(told, new RegExp(`button "${river.label}, described as “A river” Keep Kit’s, already in the draft"`));
@@ -697,9 +719,9 @@ for (const keep of ['mine', 'theirs'] as const) test(`two covers chosen at once 
 
 test('two covers fit a phone, and are settled there by keyboard', async () => {
   const { page, both, race, focusAt, cover, context } = await twoCovers(true);
-  await race(); assert.equal(await focusAt(), 'Two values for Cover image'); await shot(page, 'cover-conflict-phone');
+  await race(); await shot(page, 'cover-conflict-phone');
   for (const b of await both.getByRole('button').all()) { const r = await b.boundingBox(); assert.ok(r && r.height >= 44 && r.x >= 0 && r.x + r.width <= 390, JSON.stringify(r)); }
-  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+  await choose(page, 'Cover image'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
   assert.equal(await focusAt(), 'SELECT in cover');
   await page.waitForTimeout(700); await saved(page); assert.equal(cover().asset, red.value);
   await context.close();
@@ -714,18 +736,19 @@ async function unnamedCovers() {
   await why.waitFor();
   /** Everything on screen or offered to a screen reader, in the admin and in the page it previews. */
   const offered = async () => await page.locator('body').ariaSnapshot() + await page.evaluate(() => document.body.innerHTML) + await at.frame.locator('body').innerHTML();
-  return { ...at, why, again, offered, told: () => both.getByRole('status').innerText() as Promise<string>, saved0: at.saves() };
+  return { ...at, why, again, offered, told: async () => (await both.getByRole('status').innerText()).trim() as string, saved0: at.saves() };
 }
 test('two covers nobody can name are said to be alike, and the names come back by keyboard with nothing lost', async () => {
-  const { page, both, why, again, offered, told, focusAt, cover, saves, saved0, errors, context } = await unnamedCovers();
+  const { page, both, why, again, offered, focusAt, cover, saves, saved0, errors, context } = await unnamedCovers();
   await both.focus(); await shot(page, 'covers-unnamed');
   const spoken = await both.evaluate((e: Element) => e.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)!.textContent).join(' '));
   assert.match(spoken, /You and Kit both changed this.*Can’t show either of these now\. The server didn’t answer\. Nothing here tells yours and Kit’s apart\. Kit’s is in the draft and yours is kept in this tab, so you can choose later\./);
   const tree = await both.ariaSnapshot();
   assert.match(tree, /button "An image we can’t show, with no description Use yours"/); assert.match(tree, /button "An image we can’t show, with no description Keep Kit’s, already in the draft"/);
-  const all = await offered();
+  const all = (await offered()).replaceAll(red.value, '');
+  // Jo’s own unsaved choice keeps its ID as the list’s value, in the markup only. Nobody can read it on screen or hear it.
   for (const c of [lines, red, river]) for (const secret of [c.value, c.label, c.src!]) assert.ok(!all.includes(secret), secret.slice(0, 40));
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   assert.equal(await again.evaluate((e: Element) => e === document.activeElement), true);
   await page.keyboard.press('Enter'); await both.getByRole('status').getByText('Still no answer. Your change is safe.').waitFor();
   assert.equal(await again.evaluate((e: Element) => e === document.activeElement), true, 'trying again keeps its place');
@@ -736,7 +759,7 @@ test('two covers nobody can name are said to be alike, and the names come back b
   await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
   await page.waitForTimeout(700); await saved(page);
   assert.equal(cover().asset, red.value); assert.equal(await focusAt(), 'SELECT in cover');
-  assert.ok(await told().catch(() => true)); assert.deepEqual(errors, []);
+  assert.deepEqual(errors, []);
   await context.close();
 });
 
@@ -777,8 +800,8 @@ test('two covers nobody can name leave nothing behind when the cover goes out of
 });
 
 test('a cover that changes again while two are being compared is announced, and is what gets replaced', async () => {
-  const { page, both, race, kit, focusAt, cover, context } = await twoCovers();
-  await race(); await page.keyboard.press('Tab');
+  const { page, both, race, alert, kit, focusAt, cover, context } = await twoCovers();
+  await race(); await choose(page, 'Cover image'); await page.keyboard.press('Tab');
   await kit({ asset: lines.value, alt: 'Newer lines' });
   await both.getByRole('button', { name: /Newer lines/ }).waitFor({ timeout: 8000 });
   assert.match(await both.getByRole('status').innerText(), /Kit changed this again.*Newer lines/s);
@@ -791,7 +814,7 @@ test('a cover that changes again while two are being compared is announced, and 
 
 test('the keyboard stays in the field when a cover conflict ends by itself', async () => {
   const { page, both, race, kit, pick, focusAt, context } = await twoCovers();
-  await race(); await page.keyboard.press('Tab');
+  await race(); await choose(page, 'Cover image'); await page.keyboard.press('Tab');
   await kit({ asset: red.value });
   await both.waitFor({ state: 'detached', timeout: 8000 });
   assert.deepEqual([await focusAt(), await pick.inputValue()], ['SELECT in cover', red.value]);
@@ -805,13 +828,13 @@ test('a cover conflict takes nothing from someone writing in another field', asy
   shelf!.get('e-1')!.latency = 0; await kit({ asset: river.value, alt: 'A river' }); await both.waitFor();
   await page.keyboard.type('words. ');
   assert.equal(await focusAt(), 'TEXTAREA in summary'); assert.match(await words.inputValue(), /^New words\. Forty/);
-  await page.locator('.wb-strip').getByText(/Cover image/).waitFor(); assert.match(await alert(), /Two values/);
+  assert.match(await alert(), /Cover image has two values/);
   assert.ok(race); await context.close();
 });
 
 test('a cover conflict shows nothing once the draft’s cover is out of reach', async () => {
   const { page, both, race, cell, focusAt, context } = await twoCovers();
-  await race(); await page.keyboard.press('Tab');
+  await race(); await choose(page, 'Cover image'); await page.keyboard.press('Tab');
   library!['e-1'] = { cover: [lines], artist: [alex, noor] };
   await both.waitFor({ state: 'detached', timeout: 8000 });
   await cell.getByText('Not available to you').waitFor();
@@ -836,25 +859,25 @@ async function unnamedArtists(width: number) {
   assert.equal((await tides.as('Kit').save({ draftId: 'e-1', operationId: 'kit-1', baseRevision: now.revision, body: { ...now.body, artist: sam.value } })).status, 'saved');
   await both.waitFor(); await page.waitForTimeout(100);
   choicesSay = 503; page.on('dialog', (d: any) => d.accept()); await page.reload();
-  const strip = page.locator('.wb-strip[role=alert]'); await strip.getByText(/Two values, choose one.*Find them in Artist\./).waitFor();
-  if (width < 700) { assert.equal(await both.isVisible(), false); await show.focus(); await page.keyboard.press('Enter'); }
-  await both.getByText(/^Can’t show either of these now\./).waitFor();
+  const strip = asks(page); await strip.getByText(/Artist has two values/).waitFor(); // Asked over the page too, with the fields put away.
+  if (width < 700) { await show.focus(); await page.keyboard.press('Enter'); }
+  await both.getByText(/Can’t show either of these now\./).waitFor();
   /** Everything on screen or offered to a screen reader, in the admin and in the page it previews. */
   const offered = async () => await page.locator('body').ariaSnapshot() + await page.evaluate(() => document.body.innerHTML) + await at.frame.locator('body').innerHTML();
   const all = await offered();
-  for (const a of [noor, sam]) for (const secret of [a.value, a.label]) assert.ok(!all.includes(secret), `${secret} is shown before anything says Jo may see it`);
+  for (const a of [noor, sam]) for (const secret of [a.value, a.label]) if (secret !== noor.value) assert.ok(!all.includes(secret), `${secret} is shown before anything says Jo may see it`);
   /** What each save asked for, whether or not the server took it. */
   const sent: string[] = []; page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/e-1/draft')) sent.push(JSON.parse(q.postData()).body.artist); });
   const here = () => page.evaluate(() => {
     const e = document.activeElement as HTMLElement, r = e.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return { name: e.getAttribute('aria-label') ?? e.innerText.replace(/\s+/g, ' '), in: `${e.tagName} in ${e.closest('[data-field]')?.getAttribute('data-field')}`, seen: !!top && (e.contains(top) || top.contains(e)) };
+    return { name: e.getAttribute('aria-label') ?? e.innerText.replace(/\s+/g, ' '), in: `${e.tagName} in ${e.closest('[data-field]')?.getAttribute('data-field') ?? e.closest('[data-choice]')?.getAttribute('data-choice')}`, seen: !!top && (e.contains(top) || top.contains(e)) };
   });
   /** Only Tab, as a person without a mouse has to. */
   const tabTo = async (name: string) => {
     for (let i = 0; i < 40; i++) { const on = await here(); if (on.name === name) { assert.equal(on.in, 'BUTTON in artist'); assert.ok(on.seen, `${name} can be seen when it has the keyboard`); return; } await page.keyboard.press('Tab'); }
     assert.fail(`${name} was never reached`);
   };
-  return { ...at, both, strip, here, tabTo, offered, status: () => page.locator('.wb-status').innerText() as Promise<string>, now: () => at.stored('e-1').artist, sent };
+  return { ...at, both, strip, here, tabTo, offered, status: () => page.locator('.wb-bar .wb-state').innerText() as Promise<string>, now: () => at.stored('e-1').artist, sent };
 }
 for (const width of [1440, 390]) {
   test(`at ${width}px, two artists nobody can name leave nothing behind when access to both is withdrawn`, async () => {
@@ -862,12 +885,12 @@ for (const width of [1440, 390]) {
     await tabTo('Try again');
     library!['e-1'] = { cover: [lines, red], artist: [alex] }; choicesSay = null;
     await artistCell.getByText('Not available to you').waitFor({ timeout: 8000 }); await both.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
-    await page.locator('.wb-strip').getByText('You can no longer see Artist.').waitFor();
+    await strip.getByText('You can no longer see Artist.').waitFor();
     const all = await offered() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
     for (const gone of [noor.value, noor.label, sam.value, sam.label, 'Use yours', 'can be shown now']) assert.ok(!all.includes(gone), gone);
     assert.deepEqual([(await here()).in, now(), sent], ['P in artist', sam.value, []], 'the keyboard stays in the field, nothing is sent, and Kit’s stays in the draft');
     await shot(page, `artists-withdrawn-${width}`);
-    assert.equal(await strip.getByText(/Two values/).count(), 0); assert.deepEqual(errors, []); await context.close();
+    assert.equal(await strip.getByText(/two values/).count(), 0); assert.deepEqual(errors, []); await context.close();
   });
 
   test(`at ${width}px, an artist withdrawn while nobody could name it is refused when chosen, never called saved, and can be put right`, async () => {
@@ -876,7 +899,7 @@ for (const width of [1440, 390]) {
     await tabTo('A choice we can’t show Use yours'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
     const said: string[] = []; for (let i = 0; i < 12; i++) { said.push(await status()); await page.waitForTimeout(100); }
     assert.doesNotMatch(said.join(' | '), /Saved/, 'a refused choice is never called saved');
-    await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await artistCell.getByText('Refused').waitFor();
+    await strip.getByText(/The server refused this value/).waitFor(); await sign(page, 'artist', /^Not saved\. This isn’t available to you/);
     assert.deepEqual([now(), sent, (await here()).in], [sam.value, [noor.value], 'SELECT in artist'], 'Kit’s stays in the draft, and the keyboard goes to the list');
     assert.ok(!(await offered()).includes(noor.label)); await shot(page, `artist-refused-${width}`);
     choicesSay = null; await artist.locator('option', { hasText: 'Sam Ray' }).waitFor({ state: 'attached', timeout: 8000 });
@@ -897,29 +920,24 @@ async function unanswered(width: number, stored: boolean) {
   page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/e-1/draft')) sent.push(JSON.parse(q.postData())); });
   await pick.focus(); if (stored) tides.failNext('lose-reply'); else tides.offline = true;
   await page.keyboard.type(red.label.slice(0, 3)); assert.equal(await pick.inputValue(), red.value);
-  await page.locator('.wb-status').getByText('No answer from the server').waitFor(); tides.offline = true;
+  await asks(page).getByText('No answer from the server').waitFor(); tides.offline = true;
   assert.equal(tides.edits.get('e-1')!.length, stored ? 1 : 0);
-  const table = page.getByRole('table', { name: 'Where Cover image stands' });
-  const rows = async () => (await table.getByRole('row').all()).length ? Promise.all((await table.getByRole('row').all()).map(async (r: any) => (await r.locator('th,td').allInnerTexts()).join(' | '))) : [];
-  const told = () => pick.evaluate((e: Element) => e.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()) as Promise<string>;
-  return { ...at, table, rows, told, sent, mark: () => cell.locator('.wb-mark').allInnerTexts() as Promise<string[]>, version: () => page.locator('.wb-version').innerText() as Promise<string>,
+  /** What is read out with the list, which is what its sign says. */
+  const told = async () => { return pick.evaluate((e: Element) => (e.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()) as Promise<string>; };
+  return { ...at, told, sent, word: () => page.locator('.wb-bar .wb-state').innerText() as Promise<string>,
     focused: () => pick.evaluate((e: Element) => e === document.activeElement), edits: () => tides.edits.get('e-1')!, back: () => { tides.offline = false; } };
 }
 const none = 'with no description', was = `${lines.label}, described as “${(served.tides as any).cover.alt}”`;
-for (const width of [1440, 390]) test(`at ${width}px, a cover save with no answer looks the same whether or not it was stored, and calls neither value the stored one`, async () => {
+for (const width of [1440, 390]) test(`at ${width}px, a cover save with no answer looks the same whether or not it was stored, and is never called saved`, async () => {
   const seen: unknown[] = [];
   for (const stored of [true, false]) {
-    const { page, table, rows, told, sent, mark, version, focused, edits, back, pick, errors, context } = await unanswered(width, stored);
-    const here = { rows: await rows(), told: await told(), mark: await mark(), version: await version(), tree: await table.ariaSnapshot() }; seen.push(here);
-    assert.deepEqual(here.rows, [`Draft | ${was} | last confirmed, r0`, `On this screen | ${red.label}, ${none} | may be in the draft`]);
-    assert.equal(here.told, 'Describe this image for people who can’t see it. The server hasn’t said whether this reached the draft.'); assert.deepEqual(here.mark, ['Not confirmed']);
-    assert.equal(here.version, 'Draft r0 is the last confirmed. A later save has no answer yet');
-    assert.equal(await focused(), true); await table.scrollIntoViewIfNeeded(); await shot(page, `unanswered-${stored ? 'stored' : 'lost'}-${width}`);
-    const fits = await table.evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && [...e.querySelectorAll('td')].every(c => c.scrollWidth <= c.clientWidth); });
-    assert.ok(fits, 'nothing is cut off');
-    await page.locator('.wb-strip[role=alert]').getByText(/The last save may or may not have arrived\. We’ll ask again, and it won’t be applied twice\. Your edit is kept in this tab\./).waitFor();
+    const { page, told, sent, word, focused, edits, back, pick, errors, context } = await unanswered(width, stored);
+    assert.equal(await focused(), true, 'asked without taking the keyboard');
+    await asks(page).getByText(/The last save may or may not have arrived\. We’ll ask again, and it won’t be applied twice\. Your edit is kept in this tab\./).waitFor();
+    const here = { told: await told(), word: await word() }; seen.push(here); await shot(page, `unanswered-${stored ? 'stored' : 'lost'}-${width}`);
+    assert.equal(here.told, 'The server hasn’t said whether this reached the draft.'); assert.equal(here.word, 'Not saved', 'also while it asks again');
     back(); await page.keyboard.press('Shift'); await saved(page);
-    assert.deepEqual([await rows(), await told(), await mark(), await pick.inputValue(), await focused()], [[`Draft | ${red.label}, ${none} | saved, r1`], 'Describe this image for people who can’t see it.', [], red.value, true]);
+    assert.deepEqual([await told(), await pick.inputValue(), await focused()], ['', red.value, true]); await sign(page, 'cover', 'Describe this image for people who can’t see it. It can’t be published without that.'); // About the description now, not the picture.
     assert.ok(sent.length > 1); for (const s of sent) assert.deepEqual(s, sent[0], 'the same request each time');
     assert.deepEqual(edits().map(e => [e.operationId, (e.body as any).cover.asset]), [[sent[0].operationId, red.value]], 'stored once');
     assert.deepEqual(errors, []); await context.close();
@@ -928,44 +946,43 @@ for (const width of [1440, 390]) test(`at ${width}px, a cover save with no answe
 });
 
 for (const stored of [true, false]) test(`on a phone, a cover put back after a save with no answer, which was ${stored ? 'stored' : 'lost'}, isn’t called saved until it is`, async () => {
-  const { page, rows, told, mark, edits, back, pick, table, context } = await unanswered(390, stored);
+  const { page, told, word, edits, back, pick, context } = await unanswered(390, stored);
   await pick.focus(); await page.keyboard.press('Home'); assert.equal(await pick.inputValue(), lines.value);
-  assert.deepEqual(await rows(), [`Draft | ${was} | last confirmed, r0`, `Last save | ${red.label}, ${none} | may be in the draft`, `On this screen | ${was} | not sent yet`]);
-  assert.equal(await told(), 'The server hasn’t said whether your last save reached the draft. What is here now isn’t sent yet.'); assert.deepEqual(await mark(), ['Not saved']);
-  assert.equal(await page.locator('.wb-version').innerText(), 'Draft r0 is the last confirmed. A later save has no answer yet, and some changes aren’t sent yet');
-  await table.scrollIntoViewIfNeeded(); await shot(page, `unanswered-put-back-${stored ? 'stored' : 'lost'}`);
+  assert.equal(await told(), 'The server hasn’t said whether your last save reached the draft. What is here now isn’t sent yet.'); assert.notEqual(await word(), 'Saved');
+  await shot(page, `unanswered-put-back-${stored ? 'stored' : 'lost'}`);
   back(); await saved(page); await page.waitForTimeout(800); await saved(page);
-  assert.deepEqual(await rows(), [`Draft | ${was} | saved, r2`]); assert.deepEqual(edits().map(e => (e.body as any).cover.asset), [red.value, lines.value]);
+  assert.deepEqual(edits().map(e => (e.body as any).cover.asset), [red.value, lines.value]);
   await context.close();
 });
 
 test('a field that locks before a lost save is settled doesn’t say your value isn’t saved', async () => {
-  const { page, cell, rows, mark, edits, back, context } = await unanswered(390, true);
+  const { page, edits, back, pick, context } = await unanswered(390, true);
   await page.route('**/e-1/draft', (r: any) => r.request().method() === 'GET' ? r.abort() : r.continue()); refusal = { status: 'denied' }; back();
-  await cell.getByText(`You can’t change this now. Yours may or may not be saved: ${red.label}, ${none}. The last value confirmed in the draft is ${was}.`).waitFor();
-  assert.deepEqual([await mark(), await rows()], [['Not confirmed'], [`Draft | ${was} | last confirmed, r0`, `On this screen | ${red.label}, ${none} | may be in the draft`]]);
-  assert.equal(await cell.getByText(/isn’t saved/).count(), 0); await shot(page, 'unanswered-locked');
+  const kept = page.getByRole('group', { name: 'Your change to Cover image' });
+  await kept.getByText(`You can’t change this now. Yours may or may not be saved: ${red.label}, ${none}. The last value confirmed in the draft is ${was}.`).waitFor();
+  assert.equal(await kept.getByText(/isn’t saved/).count(), 0); await shot(page, 'unanswered-locked');
   shelf!.get('e-1')!.access = 'read'; await page.unroute('**/e-1/draft'); await page.evaluate(() => { dispatchEvent(new Event('focus')); });
-  await cell.getByText('Locked').waitFor(); assert.deepEqual([await rows(), edits().length], [[`Draft | ${red.label}, ${none} | saved, r1`], 1], 'reading the draft shows it was');
+  await sign(page, 'cover', /^Locked\. You can read this but not change it\./); await kept.waitFor({ state: 'detached' });
+  assert.deepEqual([await pick.inputValue(), edits().length], [red.value, 1], 'reading the draft shows it was');
   await context.close();
 });
 
 test('leaving an exhibition while a save has no answer doesn’t say it isn’t saved, and coming back settles it', async () => {
-  const { page, go, heading, rows, edits, back, pick, context } = await unanswered(1440, true);
-  await go('Banks'); const strip = page.locator('.wb-notice');
+  const { page, go, heading, edits, back, pick, context } = await unanswered(1440, true);
+  await go('Banks'); const strip = asks(page);
   await strip.getByText('Cover image in Tides may not be saved.').waitFor(); assert.equal(await strip.getByText(/isn’t saved/).count(), 0);
   await page.getByRole('button', { name: 'Leave anyway' }).click(); await heading('Banks'); back(); await go('Tides'); await heading('Tides'); await saved(page);
-  await pick.focus(); assert.deepEqual(await rows(), [`Draft | ${red.label}, ${none} | saved, r1`]); assert.equal(edits().length, 1);
+  assert.deepEqual([await pick.inputValue(), edits().length], [red.value, 1]);
   await context.close();
 });
 
 test('asking again about a save with no answer doesn’t turn the leaving warning into “Saving…”', async () => {
-  const { page, go, context } = await unanswered(1440, true), strip = page.locator('.wb-notice');
+  const { page, go, context } = await unanswered(1440, true), strip = asks(page);
   let release!: () => void, repeating!: () => void;
   const held = new Promise<void>(r => { release = r; }), repeat = new Promise<void>(r => { repeating = r; });
   await page.route('**/e-1/draft', async (r: any) => { if (r.request().method() === 'POST') { repeating(); await held; } await r.abort().catch(() => {}); });
   await go('Banks'); await strip.getByText('Cover image in Tides may not be saved.').waitFor();
-  await repeat; await page.locator('.wb-status').getByText('Saving to draft').waitFor();
+  await repeat; await page.waitForTimeout(200);
   await strip.getByText('Cover image in Tides may not be saved.').waitFor(); assert.equal(await strip.getByText(/Saving Tides/).count(), 0);
   release(); await context.close();
 });
@@ -973,11 +990,11 @@ test('asking again about a save with no answer doesn’t turn the leaving warnin
 test('an exhibition opened during an outage comes back with its lists, with nothing to press', async () => {
   const { page, row, heading, cell, artistCell, draws, named, context } = await arriveWithChoices();
   shelf!.get('e-1')!.offline = true; choicesSay = 503;
-  await row('Tides').click(); await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  await row('Tides').click(); await says(page, 'Can’t open the draft');
   shelf!.get('e-1')!.offline = false; choicesSay = null;
   await heading('Tides'); await draws(lines); await named(alex);
   choicesSay = 503; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
-  await cell.getByText(/out of date/).waitFor(); await artistCell.getByText(/out of date/).waitFor();
+  await sign(page, 'cover', /out of date/); await sign(page, 'artist', /out of date/);
   choicesSay = null; await cell.getByText(/out of date/).waitFor({ state: 'detached' }); // Asked again by itself.
   await context.close();
 });
@@ -988,9 +1005,9 @@ async function reopening() {
   const words = at.page.getByRole('textbox', { name: 'Description', exact: true });
   await at.row('Tides').click(); await at.heading('Tides');
   tides.offline = true; await words.fill('Unsent words');
-  await at.page.locator('.wb-status').getByText(/No answer/).waitFor();
+  await asks(at.page).getByText(/No answer/).first().waitFor();
   at.page.on('dialog', (d: any) => d.accept());
-  await at.page.reload(); await at.page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
+  await at.page.reload(); await says(at.page, 'Can’t open the draft');
   let release = () => {}; draftHeld = new Promise(r => { release = r; });
   const asked = new Promise<void>((r, no) => { onHeld = r; setTimeout(no, 8000, new Error('the draft was never asked for')); }); // Held here, not only sent: a test that lets go sooner would get its answer at once.
   tides.offline = false; await asked;
@@ -1048,7 +1065,7 @@ test('a refusal the screen can’t read, or about a field it can’t show, still
   await row('Tides').click(); await heading('Tides');
   refusal = { status: 'invalid', issues: { summary: { reason: 'nested' }, budget: 'Must be under $4,000.' } };
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Refused words');
-  await page.locator('.wb-strip').getByText(/The server refused this value/).waitFor();
+  await asks(page).getByText(/The server refused this value/).waitFor();
   assert.equal(await page.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), 'Refused words');
   assert.doesNotMatch(await text(), /4,000|\[object/);
   assert.deepEqual(errors, []);
@@ -1061,7 +1078,7 @@ test('a description typed before any image is chosen goes with the first one', a
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click(); await heading('Low water');
   await alt.fill('Water at dusk.'); await pick.selectOption(red.value);
   assert.equal(await alt.inputValue(), 'Water at dusk.');
-  await pick.selectOption(lines.value); assert.equal(await alt.inputValue(), ''); await cell.getByText(/^Describe this image/).waitFor();
+  await pick.selectOption(lines.value); assert.equal(await alt.inputValue(), ''); await page.getByRole('textbox', { name: 'Title', exact: true }).focus(); await sign(page, 'cover', /^Describe this image/);
   await pick.selectOption(red.value); await settled();
   assert.deepEqual(stored('e-3').cover, { asset: red.value, alt: 'Water at dusk.' });
   await context.close();

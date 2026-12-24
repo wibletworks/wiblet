@@ -97,7 +97,7 @@ function Editing({ id }: { id: string }) {
   const { session, served, line } = useDraft(id);
   return <Frame current="exhibitions" status={line}>
     <RecordEditor recordId={id} schema={schema} session={session} preview={preview} served={served} listing={{ label: 'Exhibitions', href: '#/exhibitions' }}
-      onReview={field => { reviews.delete(`${id}/${field}`); location.hash = `#/review/${id}/${field}`; }} actions={<a className="wb-button" href={`#/review/${id}`}>Review changes</a>} />
+      onReview={field => { reviews.delete(`${id}/${field}`); location.hash = `#/review/${id}/${field}`; }} actions={<a className="wb-button" aria-label="Review changes" href={`#/review/${id}`}>Review<span className="wb-wide">changes</span></a>} />
   </Frame>;
 }
 

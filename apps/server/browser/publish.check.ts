@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, localState } from '../src/local.ts';
 import { adminPool } from '../src/database.ts';
+import { justThis, saved } from './editor.ts';
 
 // No doubles: the documented commands, the real server, PostgreSQL, the Workbench, and the test site as a program of its own.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -73,13 +74,7 @@ const visit = async (path: string) => { const r = await fetch(siteUrl + path); r
 async function type(page: any, field: string, date: string) {
   const box = page.getByRole('textbox', { name: field, exact: true });
   await box.fill(date); await box.press('Enter');
-  await page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
-}
-/** Sends the field that is open for approval. */
-async function send(page: any) {
-  await button(page, 'Review just this change').click();
-  await button(page, 'Send 1 change for approval').click();
-  await headline(page, 'Waiting for approval');
+  await saved(page);
 }
 
 test('correct a date, have someone else approve it, lose the answer to the publish, and go back again', { timeout: 120_000 }, async () => {
@@ -98,8 +93,8 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await go(jo, '#/changes'); await button(jo, 'Leave anyway').click(); await jo.getByText('You have work that isn’t saved to the draft yet in Tides.').waitFor(); await unfold(jo);
   assert.equal(await jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Opens', exact: true }).isChecked(), false);
   await jo.unroute('**/draft'); await jo.locator('.wb-release').getByRole('link', { name: 'Tides', exact: true }).click(); await jo.getByRole('textbox', { name: 'Opens', exact: true }).waitFor();
-  await type(jo, 'Opens', '12 feb 2027'); await jo.getByRole('textbox', { name: 'Opens', exact: true }).focus();
-  await button(jo, 'Review just this change').click();
+  await type(jo, 'Opens', '12 feb 2027');
+  await justThis(jo, 'Opens');
   assert.match(await jo.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image[\s\S]*Description/);
   await shot(jo, 'publish-review');
   await button(jo, 'Send 1 change for approval').click();

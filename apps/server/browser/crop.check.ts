@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { adminPool } from '../src/database.ts';
 import { SITE } from '../src/fixture.ts';
 import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { saved } from './editor.ts';
 
 // No doubles: the documented commands, the real server, PostgreSQL and the Workbench. It shares the journeys’ copy, so never run the two at once.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -56,7 +57,6 @@ test('one picture framed by keyboard in one exhibition leaves the other’s valu
     return page;
   };
   const page = await visit(1440, 900), picture = { asset: 'tide-lines', alt: 'Two dark lines above a blue sea.' };
-  const saved = (p: any) => p.locator('.wb-status').getByText('Saved to draft').first().waitFor();
   const make = async (title: string) => {
     await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
     await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();

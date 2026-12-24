@@ -14,6 +14,7 @@ import { colleagueLogin } from '../src/local.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
+import { saved } from './editor.ts';
 
 // The whole journey in Chromium, on an imported site that has no artists: its owner makes them while everything runs. The
 // real server, a new database and the test site as it is served. Nothing is a double but one lost answer.
@@ -49,7 +50,6 @@ const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'A
 const heading = (page: any, name: string, level = 1) => page.getByRole('heading', { name, level, exact: true }).waitFor();
 const press = (page: any, name: string) => page.getByRole('button', { name, exact: true }).click();
 const status = (page: any, words: string | RegExp) => page.getByRole('status').filter({ hasText: words }).first().waitFor();
-const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
 const visit = async (path: string) => (await fetch(new URL(path, site.origin))).text();
 const added = async (page: any, kind: string, first: string, title: string) => {
   await nav(page, `All ${kind}s`).click(); await press(page, `New ${kind}`); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);

@@ -65,7 +65,7 @@ Run `WIBLET_PLAYWRIGHT=… node apps/server/browser/timing.ts`. It takes about a
 | Wait | Times | Middle | 95th | Longest |
 | --- | --- | --- | --- | --- |
 | Typing to preview | 30 | 14 ms | 25 ms | 36 ms |
-| Typing to **Saved to draft** | 30 | 792 ms | 799 ms | 802 ms |
+| Typing to **Saved** | 30 | 792 ms | 799 ms | 802 ms |
 | Pressing **Publish** to a visitor getting it | 10 | 84 ms | 103 ms | 103 ms |
 | Pressing **Publish** to **Published and checked** | 10 | 178 ms | 184 ms | 184 ms |
 | First page from a site just started | 10 | 6.5 ms | 19 ms | 19 ms |

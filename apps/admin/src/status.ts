@@ -8,10 +8,27 @@ export interface DraftStatus {
   retry?: string;
 }
 
+/** A save with no answer is being asked about again. That happens by itself every few seconds, so it isn’t news, and nothing on screen changes for it. */
+export const asking = (s: SessionState) => s.phase === 'saving' && Object.keys(s.unsure).length > 0;
+
+/** The one word beside a draft’s title: Saving, Saved or Not saved. Empty before there is a draft to speak of. */
+export function stateWord(s: SessionState): string {
+  const asks = Object.keys(s.conflicts).length > 0; // One field waits for a choice, whatever is on its way in another.
+  switch (s.phase) {
+    case 'loading': case 'unavailable': case 'missing': case 'denied': return '';
+    case 'saved': return 'Saved';
+    case 'read-only': return s.unsaved.length ? 'Not saved' : 'Read only';
+    // Half a date isn’t sent until it is finished. Anything else is on its way, so nobody has to watch it.
+    case 'waiting': return asks || Object.keys(s.typed).length ? 'Not saved' : 'Saving';
+    case 'saving': return asks || asking(s) ? 'Not saved' : 'Saving';
+    default: return 'Not saved';
+  }
+}
+
 /** One place decides how draft state is worded, so every surface tells the same truth. */
 export function describeDraft(s: SessionState): DraftStatus {
   const copy = s.kept ? 'Your edit is kept in this tab.' : 'Your edit is only on this screen. Copy it before you leave.';
-  switch (s.phase) {
+  switch (asking(s) ? 'unconfirmed' : s.phase) {
     case 'loading': return { tone: 'busy', short: 'Opening the draft', detail: '' };
     case 'unavailable': return { tone: 'stop', short: 'Can’t open the draft', detail: 'The server didn’t answer. Any unsent work kept in this tab will come back once it does.', retry: 'Try again' };
     case 'missing': return { tone: 'stop', short: 'Draft not found', detail: 'It may have been removed. Copy anything you still need from this screen.' };
