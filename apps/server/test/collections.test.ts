@@ -239,6 +239,21 @@ test('two changes at once, and a save or an end of access beside one, leave noth
   assert.equal((await five).status, 'saved');
   assert.equal(await one("SELECT count(*)::int FROM draft_grants WHERE site = 'races' AND name = 'tides' AND actor IN ('jo', 'kit')"), 0);
 
+  // Access that ends beside a new artist, whose grants copy what others have now.
+  const all = () => admin.query("SELECT let_create('races', 'jo')").then(() => admin.query("INSERT INTO draft_grants SELECT 'races', 'tides', 'jo', 'read', unnest($1::text[]) ON CONFLICT DO NOTHING", [FIELDS]));
+  const left = () => one("SELECT count(*)::int FROM draft_grants WHERE site = 'races' AND actor = 'jo'");
+  await all();
+  const making = await holding(t => t.query("SELECT create_entry('races', 'own', 'artist')"));
+  await admin.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'");
+  const end = admin.query("SELECT end_access('races', 'jo')");
+  await waiting(); await making.end(); await end;
+  assert.equal(await left(), 0);
+  await all();
+  const stopping = await holding(async t => { await t.query("DELETE FROM draft_creators WHERE site = 'races' AND actor = 'jo'"); await t.query("SELECT end_access('races', 'jo')"); });
+  const made = asServer('SELECT create_once($1, $2, $3, $4)', id, 'own', 'after', 'artist');
+  await waiting(); await stopping.end(); await made;
+  assert.equal(await left(), 0);
+
   // The right to change it ends while a change waits.
   const turn = await holding(t => t.query("DELETE FROM site_owners WHERE site = 'races'"));
   const none = change(id, 'own', 'six', { ...four, base: 5, label: 'Six' });

@@ -92,7 +92,7 @@ A refused change is recorded like a refused save, without what it asked.
 
 **A new field starts closed,** as [16](16-identity.md#evaluation-in-order) asks. Owners get it where they have the entry’s name now. If the form’s second choice is **everyone who has the name**, each of their grants on the name is copied for that entry: the same right, to read or to save, with the same end. Nobody gains an entry they couldn’t open, and an agent never gains anything. The rows that let people create exhibitions get the field by the same rule, so the next exhibition has it too.
 
-**Taking access away goes through one function,** `end_access`. It locks the drafts by ID, then removes the grants in a second statement. A plain `DELETE` that waits for a new field to be added would miss that field’s grants, and can also deadlock with a save.
+**Taking access away goes through one function,** `end_access`. It waits for a structure change or a new entry that is under way, because both copy what others have. Then it locks the drafts by ID, and removes the grants in a second statement. A plain `DELETE` that waits for a new field to be added would miss that field’s grants, and can also deadlock with a save.
 
 **A field added later is absent from older entries, and everyone must see that the same way.** One function gives an entry’s body at a revision, with nothing in each field it lacks. Reading, saving and both kinds of retry use it. Without it, someone who can only read the new field couldn’t save anything else, and repeating an agent’s lost save would be refused as a different one. A page opened before the change then gets `stale`, reads again, keeps what was typed and sends it once more.
 

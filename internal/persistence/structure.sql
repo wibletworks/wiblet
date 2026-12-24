@@ -119,10 +119,13 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
 $fn$;
 
 -- Takes away someone's access to these entries, or to every one on the site. **Use this and not a DELETE:** a DELETE that
--- waits while a field is being added misses that field's grants, and may deadlock with a save.
+-- waits while a field is being added misses that field's grants, and one beside an entry being made misses that entry's.
+-- It may also deadlock with a save.
 CREATE OR REPLACE FUNCTION drafts.end_access(place text, who text, names text[] DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
 BEGIN
+  -- An entry being made works out who gets it from what others have now. So that ends first, or starts after this.
+  PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
   PERFORM 1 FROM drafts.drafts d JOIN drafts.site_drafts m ON m.draft = d.id WHERE m.site = place AND (names IS NULL OR m.name = ANY (names)) ORDER BY d.id FOR UPDATE OF d;
   -- A second statement, so it sees every grant made before those locks were ours.
   DELETE FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND (names IS NULL OR g.name = ANY (names));
