@@ -225,6 +225,8 @@ importers:
 
   internal/persistence: {}
 
+  internal/publishing: {}
+
 packages:
 
   '@better-auth/core@1.7.31':
