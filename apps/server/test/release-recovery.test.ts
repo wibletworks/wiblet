@@ -34,7 +34,7 @@ const page = async () => (await w.visit('/exhibitions/tides')).text;
 const history = async () => (await w.admin.query('SELECT generation::int, operation FROM releases.activations ORDER BY generation')).rows;
 async function crash(intent: Intent, step: string) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('./release-crash.ts', import.meta.url))], { stdio: 'inherit',
-    env: { ...process.env, CRASH: JSON.stringify({ database: w.database, delivery: w.delivery, builds: w.builds, design: w.design.id, site: SITE, intent, step }) } });
+    env: { ...process.env, CRASH: JSON.stringify({ database: w.database, delivery: w.delivery, builds: w.builds, design: w.design.id, site: SITE, intents: [intent], step }) } });
   assert.deepEqual(await once(child, 'exit'), [null, 'SIGKILL']);
 }
 

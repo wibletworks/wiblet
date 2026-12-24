@@ -1,14 +1,15 @@
+import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
-import type { Activation as Shown, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
+import type { Activation as Shown, ApproveRequest, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo, VISIT } from '../../../../internal/publishing/access.ts';
 import { assemble, loadDesign, mismatches, picture, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
-import { BEFORE, letterOf, TERMS, type Terms } from './stages.ts';
+import { BEFORE, letterOf, TERMS, WITH, type Terms } from './stages.ts';
 import { structureOf, type Structure } from './structure.ts';
 
 /** What the server knows about publishing to one stage. The same for everyone. */
@@ -51,6 +52,10 @@ interface Neighbour {
   inside(value: Value, s: Structure): Promise<boolean>;
   place(value: Value): Promise<Candidate['destination']>;
   last(value: Value, upTo: number): Promise<{ [field: string]: Last }>;
+  /** Approves a copy there, asking what that stage asks. The copy, or null if this very request was applied before. */
+  sign(value: Value, s: Structure, i: Intent, key: string): Promise<Row | null>;
+  /** The newest copy there with these very pages, if this person could approve it now. */
+  alike(value: Value, s: Structure, bundle: string): Promise<Candidate['together'] | null>;
 }
 /** The newest copy that changed a field on one stage, and how far the draft had got then. */
 interface Last { releaseId: string; generation: number; head: number | null }
@@ -61,7 +66,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. With another stage, both, always in the same order. */
   const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true, also?: string) => host.transact(async value => {
-    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after', true)", []); // Which terms this program heeds.
+    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after together fronts', true)", []); // Which terms this program heeds.
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([at, ...(also === undefined ? [] : [also])])]);
     for (const stage of [at, ...(also === undefined || also === at ? [] : [also])].sort()) await (stage === at ? reconcile : other(stage)?.reconcile)?.(value, turn);
     return work(value, await structureOf(value, site, p.schema));
@@ -464,6 +469,11 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const switches = async (value: Value) => await json<Switch[]>(value, `SELECT coalesce(json_agg(json_build_object('stage', a.destination, 'generation', a.generation, 'release', a.release, 'bundle', a.bundle,
       'from', CASE WHEN c.fixed ? 'brings' THEN json_build_object('stage', c.fixed #>> '{brings,from,id}', 'generation', (c.fixed #>> '{brings,from,generation}')::bigint) END) ORDER BY a.destination, a.generation), '[]')
     FROM releases.activations a LEFT JOIN releases.candidates c ON c.id = a.candidate WHERE a.site = $1`, [site]) ?? [];
+  /** Copies approved in one act that both went out. Only while that is the last such act for each of them, because then both went out after it. */
+  const twins = async (value: Value) => await json<[string, string][]>(value, `WITH p AS (SELECT * FROM releases.pairs WHERE site = $1)
+    SELECT coalesce(json_agg(json_build_array(a.destination || ' ' || a.generation, b.destination || ' ' || b.generation) ORDER BY p.id), '[]') FROM p JOIN releases.activations a ON a.candidate = p.one JOIN releases.activations b ON b.candidate = p.two
+    WHERE NOT EXISTS (SELECT FROM p later WHERE later.id > p.id AND (later.one IN (p.one, p.two) OR later.two IN (p.one, p.two)))`, [site]) ?? [];
+  const history = async (value: Value) => { const all = await switches(value); return { all, line: lineage(all, await twins(value)) }; };
   /** Everyone who had a part in any copy that put a value in one of these fields, among these switches. */
   const wrote = async (value: Value, among: Switch[], included: Part[]) => await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate, unnest(c.contributors) who
     WHERE a.site = $1 AND a.destination || ' ' || a.generation = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))
@@ -502,17 +512,17 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const next = r.part === 'all' ? await contentOf(value, then.content) : { ...content, records: whole(s, built, content.records) };
       if (r.part === 'design') { const wrong = gaps(s, built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
-      const included = changes(s, content, next), graph = await switches(value), its = graph.find(x => x.stage === at && x.release === r.releaseId)!;
+      const included = changes(s, content, next), past = await history(value), its = past.all.find(x => x.stage === at && x.release === r.releaseId)!;
       if (!await sees(value, s, included)) throw denied();
       const drafts = await readDrafts(value, s);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, lineage(graph).ancestors(nodeOf(its)), included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts), included) });
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, past.line.ancestors(nodeOf(its)), included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts), included) });
     }));
   }
 
   // ---- Bringing across what another stage serves ----
 
-  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; graph: Switch[]; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; drops: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
+  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; line: ReturnType<typeof lineage>; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; drops: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
   /** Both sides, what they have in common and what a copy would get. Null when this person takes no part in the source, or can’t see all of either side. Nothing is read from the drafts. */
   async function across(value: Value, s: Structure, fromId: string, choices: BringRequest['choices'], design: BringRequest['design']): Promise<Across | null> {
     const there = fromId === at ? undefined : other(fromId);
@@ -520,7 +530,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const [source, live] = [(await there.serving(value))!, await serving(value)], { label: where } = await place(value);
     if (!live) throw new Unreadable('what is served now is not known');
     const [from, was] = [await manifestOf(value, source.bundle), await manifestOf(value, live.bundle)], content = await contentOf(value, was.content);
-    const graph = await switches(value), line = lineage(graph), bases = line.nearest(nodeOf({ stage: fromId, generation: source.generation }), nodeOf({ stage: at, generation: live.generation }));
+    const { line } = await history(value), bases = line.nearest(nodeOf({ stage: fromId, generation: source.generation }), nodeOf({ stage: at, generation: live.generation }));
     const side = async (m: Manifest): Promise<Side> => ({ design: m.design, content: await contentOf(value, m.content) });
     const links: Links = { target: (f, v) => { const kind = s.links[f]; return kind ? linked(kind, v) : null; }, name: id => s.linked(id)?.schema.titleField ?? null };
     // The start they share was empty, and drawn with whatever each stage began with.
@@ -548,7 +558,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       AND c.fixed #>> '{design,before}' <> c.fixed #>> '{design,after}' ORDER BY a.generation DESC LIMIT 1`, [site, at, String(after)]) : undefined;
     // Every value on the lines, also the ones that stay behind.
     if (!await sees(value, s, [...included, ...parts(lines, mine.content, content)])) return null;
-    return { source, place: await there.place(value), mine: mine.content, live, was, content, from, bases, graph, merged, built, included, removes, drops, wrong, lines, ...(designSince ? { designSince } : {}), heads };
+    return { source, place: await there.place(value), mine: mine.content, live, was, content, from, bases, line, merged, built, included, removes, drops, wrong, lines, ...(designSince ? { designSince } : {}), heads };
   }
   /** Each value on these lines, with a whole entry’s one by one. */
   const parts = (lines: BringLine[], source: Content, target: Content): Part[] => lines.flatMap(({ recordId, recordTitle, fieldId, has, source: before, target: after }) => fieldId !== null ? [{ recordId, recordTitle, fieldId, before, after, differsFromDraft: false }]
@@ -604,7 +614,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       // How far the draft had got when the source got each of these, because someone may have gone on since.
       const heads = { ...headsOf(drafts), ...Object.fromEntries(included.flatMap(({ recordId, fieldId }) => { const k = `${recordId}.${fieldId}`, head = a.heads[k]?.head; return typeof head === 'number' ? [[k, head]] : []; })) };
       return keep(value, s, { operationId: r.operationId, key, live: a.live, was: a.was, content: merged.content, bundle, included, heads, note: r.note, removing: r.removes,
-        contributors: [actor, ...await wrote(value, lineage(a.graph).ancestors(nodeOf({ stage: r.from, generation: source.generation })), included)], leftOut: left(await differences(value, s, merged.content, drafts), included),
+        contributors: [actor, ...await wrote(value, a.line.ancestors(nodeOf({ stage: r.from, generation: source.generation })), included)], leftOut: left(await differences(value, s, merged.content, drafts), included),
         brings: { from: { ...from, releaseId: source.releaseId, generation: source.generation }, base: named(a.bases), exact: merged.exact, kept: a.lines.filter(l => l.take === 'target'), drops } });
     }, true, r.from));
   }
@@ -665,13 +675,15 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
       for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
-      const { given, ended } = await approval(value, s, c, found), live = await serving(value), { schemas: _, brings, ...fixed } = c.fixed;
+      const { given, ended } = await approval(value, s, c, found), live = await serving(value), stopped = await blockers(value, s, c), mine = await mayApprove(value, c), { schemas: _, brings, ...fixed } = c.fixed;
       const shownBrings = brings && await broughtTo(value, s, brings);
       // What a link named before is as the release beneath it has it, not as the draft does now.
       const base = await contentOf(value, (await manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!)).content);
-      return { status: 'ok', candidate: { ...fixed, ...(shownBrings ? { brings: shownBrings } : {}), fields: fieldsOf(s, [...fixed.included, ...leftOut, ...keptOf(shownBrings), ...(shownBrings ? shownBrings.drops.map(fieldId => ({ fieldId, values: [] })) : [])]), names: await namesOf(value, s, [...c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), ...keptOf(shownBrings)], going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
-        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(value, s, c), activation: await activated(value, c),
-        serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: await mayApprove(value, c), publish: await may(value, 'publish') || 'A publisher needs to do this.' } } };
+      let together: Candidate['together'];
+      if (!given && mine === true && !stopped.length && live?.generation === c.baseGeneration) for (const { destination } of all) if (!together && await paired(value, destination)) together = await other(destination)!.alike(value, s, c.bundle) ?? undefined;
+      return { status: 'ok', candidate: { ...fixed, ...(shownBrings ? { brings: shownBrings } : {}), fields: fieldsOf(s, [...fixed.included, ...leftOut, ...keptOf(shownBrings), ...[...shownBrings?.drops ?? [], ...together?.drops ?? []].map(fieldId => ({ fieldId }))]), names: await namesOf(value, s, [...c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), ...keptOf(shownBrings)], going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
+        approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: stopped, activation: await activated(value, c),
+        serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: mine, publish: await may(value, 'publish') || 'A publisher needs to do this.' }, ...(together ? { together } : {}) } };
     }, false);
   }
 
@@ -686,29 +698,70 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       : `${label} is meant to be private, but it shows its pages to anyone. Nothing was published. Ask whoever runs Wiblet to restart ${label}.`;
   }
 
-  async function act(what: 'approve' | 'publish', i: Intent): Promise<ActResult> {
+  /** What both acts ask, in the stage’s turn: whether this is still the copy they saw, on top of what is live, by the same rules. Null for a repeat of a request that was applied. */
+  async function asked(value: Value, s: Structure, what: 'approve' | 'publish', i: Intent, key: string) {
+    const c = await row(value, i.candidateId), found = nothingYet();
+    if (!c || !await may(value, what) || !await opens(value, s, c, found)) throw denied();
+    if (await repeated(value, i.operationId, key)) return null;
+    const live = await serving(value), rules = await policy(value), { label: where } = c.fixed.destination;
+    if (!live) throw changed(`We can’t read what ${where} serves now, so nothing was done.`);
+    if (i.digest !== c.digest || i.expectedGeneration !== c.baseGeneration) throw changed('This isn’t the copy you reviewed.');
+    if (i.policyVersion !== `p${rules.version}`) throw changed('The review rules changed. Look again before going on.');
+    if (canonical(await place(value)) !== canonical(c.fixed.destination)) throw changed(`${where} has another address since this copy was made. Make a new one.`);
+    if (live.generation !== c.baseGeneration) throw changed(`${where} has moved on to ${live.releaseId}.`);
+    const blocked = await blockers(value, s, c);
+    if (blocked.length) throw changed(blocked.map(b => b.message).join(' '));
+    return { c, rules, given: (await approval(value, s, c, found)).given };
+  }
+  async function sign(value: Value, s: Structure, i: Intent, key: string): Promise<Row | null> {
+    const now = await asked(value, s, 'approve', i, key);
+    if (!now) return null;
+    const { c, rules, given } = now;
+    if (given) throw changed('This is already approved.');
+    if (await mayApprove(value, c) !== true) throw denied();
+    await value('INSERT INTO releases.approvals (candidate, digest, policy, actor, name) VALUES ($1, $2, $3::bigint, $4, $5)', [c.id, c.digest, String(rules.version), actor, who.name]);
+    await settle(value, actor, i.operationId, key, c.id);
+    return c;
+  }
+  /** Whether copies for these two stages may be approved in one act: only for one stage and the one before it, unless the later one says otherwise or has to wait for the earlier. */
+  async function paired(value: Value, stage: string): Promise<boolean> {
+    const later = [at, stage].find(x => WITH[x] !== undefined && WITH[x] === (x === at ? stage : at));
+    if (!later || !other(stage)) return false;
+    const { together, after } = await termsFor(value, later);
+    return together !== false && !after;
+  }
+  /** One copy, or two with the very same pages, each for its own stage. Both are approved, or neither. */
+  async function approve({ also, ...i }: ApproveRequest): Promise<ActResult> {
     if (i.destinationId !== at) return { status: 'denied' };
-    const key = intentKey(what, i);
     return answered(run(async (value, s) => {
-      const c = await row(value, i.candidateId), found = nothingYet();
-      if (!c || !await may(value, what) || !await opens(value, s, c, found)) throw denied();
-      if (await repeated(value, i.operationId, key)) return { status: 'applied' };
-      const live = await serving(value), rules = await policy(value), { label: where } = c.fixed.destination;
-      if (!live) throw changed(`We can’t read what ${where} serves now, so nothing was done.`);
-      if (i.digest !== c.digest || i.expectedGeneration !== c.baseGeneration) throw changed('This isn’t the copy you reviewed.');
-      if (i.policyVersion !== `p${rules.version}`) throw changed('The review rules changed. Look again before going on.');
-      if (canonical(await place(value)) !== canonical(c.fixed.destination)) throw changed(`${where} has another address since this copy was made. Make a new one.`);
-      if (live.generation !== c.baseGeneration) throw changed(`${where} has moved on to ${live.releaseId}.`);
-      const blocked = await blockers(value, s, c);
-      if (blocked.length) throw changed(blocked.map(b => b.message).join(' '));
-      const { given } = await approval(value, s, c, found);
-      if (what === 'approve') {
-        if (given) throw changed('This is already approved.');
-        if (await mayApprove(value, c) !== true) throw denied();
-        await value('INSERT INTO releases.approvals (candidate, digest, policy, actor, name) VALUES ($1, $2, $3::bigint, $4, $5)', [c.id, c.digest, String(rules.version), actor, who.name]);
-        await settle(value, actor, i.operationId, key, c.id);
-        return { status: 'applied' };
-      }
+      if (!also) { await sign(value, s, i, intentKey('approve', i)); return { status: 'applied' }; }
+      const there = other(also.destinationId);
+      if (!there) throw denied();
+      const key = canonical(['approve both', ...[i, also].map(x => intentKey('approve', x)).sort()]), one = await sign(value, s, i, key), two = await there.sign(value, s, also, key);
+      if (!one && !two) return { status: 'applied' };
+      if (!one || !two) throw changed('That request was already settled.');
+      if (!await paired(value, also.destinationId)) throw changed(`${one.fixed.destination.label} and ${two.fixed.destination.label} are approved one at a time.`);
+      if (one.bundle !== two.bundle) throw changed(`${one.fixed.destination.label} and ${two.fixed.destination.label} would get different pages. Approve each by itself.`);
+      await value('INSERT INTO releases.pairs (site, one, two) VALUES ($1, $2, $3)', [site, one.id, two.id]);
+      return { status: 'applied' };
+    }, true, also?.destinationId), i.operationId);
+  }
+  async function alike(value: Value, s: Structure, bundle: string): Promise<Candidate['together'] | null> {
+    const live = await serving(value);
+    if (!live || !await may(value, 'approve')) return null;
+    const id = await value(`SELECT id FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint AND bundle = $4
+      AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 1`, [site, at, String(live.generation), bundle]), c = id ? await row(value, id) : undefined, found = nothingYet();
+    if (!c || !await opens(value, s, c, found) || await mayApprove(value, c) !== true || canonical(await place(value)) !== canonical(c.fixed.destination) || (await approval(value, s, c, found)).given || (await blockers(value, s, c)).length) return null;
+    return { id: c.id, digest: c.digest, destination: c.fixed.destination, base: c.fixed.base, policyVersion: `p${(await policy(value)).version}`, changes: c.fixed.included.length, note: c.fixed.note, ...(c.fixed.design.before === c.fixed.design.after ? {} : { design: c.fixed.design }), ...(c.fixed.restores ? { restores: c.fixed.restores } : {}), ...(c.fixed.removes?.length ? { removes: c.fixed.removes } : {}), ...(c.fixed.brings?.drops.length ? { drops: c.fixed.brings.drops } : {}) };
+  }
+
+  async function activate(i: Intent): Promise<ActResult> {
+    if (i.destinationId !== at) return { status: 'denied' };
+    const key = intentKey('publish', i);
+    return answered(run(async (value, s) => {
+      const now = await asked(value, s, 'publish', i, key);
+      if (!now) return { status: 'applied' };
+      const { c, given } = now;
       if (!given) throw changed('This needs approval first.');
       const open = await ajar(value);
       if (open) throw changed(open);
@@ -729,9 +782,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   return {
     freeze, restore, candidate, between, bring,
     /** For a stage that brings something from this one. */
-    neighbour: { reconcile, serving, place, last, inside: async (value: Value, s: Structure) => await involved(value) && !!await serving(value) && await clearNow(value, s) } satisfies Neighbour,
-    approve: (i: Intent) => act('approve', i),
-    activate: (i: Intent) => act('publish', i),
+    neighbour: { reconcile, serving, place, last, sign, alike, inside: async (value: Value, s: Structure) => await involved(value) && !!await serving(value) && await clearNow(value, s) } satisfies Neighbour,
+    approve, activate,
 
     async compare({ destinationId }: { recordId?: string; destinationId: string }): Promise<Comparison | null> {
       if (destinationId !== at) return null;
@@ -759,14 +811,28 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const asked = await run(async (value, s) => {
         const c = await row(value, candidateId);
         if (!c || !await opens(value, s, c) || !await now(value)) return null;
-        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, stage: (await terms(value)).access === 'private' && p.folder ? await readStage(p.folder) : null };
+        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, ...await terms(value).then(async ({ access, fronts }) => access === 'private' ? { fronts: [], stage: p.folder ? await readStage(p.folder) : null } : { fronts: fronts ?? [], stage: null }) };
       }, false);
       if (!asked) return;
       const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file }))];
-      const pages = await Promise.all(wants.map(async ({ path, status, file }): Promise<PageCheck> => {
-        const got = await visit(asked.url, path, p.reach, asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined).catch(() => null);
-        return { path, result: !got || got.status >= 500 ? 'unreachable' : got.status === status && sha256(got.body) === file ? 'matched' : 'different' };
-      }));
+      const cookie = asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined;
+      const all = (await Promise.all([undefined, ...asked.fronts].map(async front => (await look(wants, path => front === undefined ? visit(asked.url, path, p.reach, cookie) : visit(front, path))).map(x => ({ ...x, front }))))).flat();
+      // What each release that was named had, read before the turn is taken, because that can be a lot.
+      const had = await run(async value => {
+        const found = new Map<string, Manifest>();
+        for (const release of new Set(all.flatMap(x => x.matched ? [] : x.got?.release ?? []))) {
+          const bundle = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation <> $4::bigint', [site, at, release, String(generation)]);
+          if (bundle) found.set(release, await manifestOf(value, bundle));
+        }
+        return found;
+      }, false);
+      const files = new Map([...had].map(([release, m]) => [release, new Map([...m.pages, ...m.media].map(x => [x.path, x.file]))]));
+      const pages = all.map(({ path, matched, got, front }): PageCheck => {
+        // A name alone proves nothing: it is an earlier release only if this is exactly what that one had there.
+        const release = got?.release, had_ = release && files.get(release), file = had_ && had_.get(path);
+        const older = !matched && got && had_ && got.status === (file ? 200 : 404) && got.hash === (file ?? had.get(release)!.missing);
+        return { path, result: matched ? 'matched' : !got || got.status >= 500 ? 'unreachable' : older ? 'earlier' : 'different', ...(older ? { release } : {}), ...(front === undefined ? {} : { front }) };
+      });
       await run(async value => {
         // If it moved on meanwhile, this says nothing about either release.
         if (await now(value)) await value('UPDATE releases.activations SET check_state = $4, check_at = clock_timestamp(), check_pages = $5::jsonb WHERE site = $1 AND destination = $2 AND generation = $3::bigint',
@@ -890,7 +956,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     restore: r => on(r.destinationId).restore(r),
     between: r => on(r.to).between(r),
     bring: r => on(r.to).bring(r),
-    approve: (i: Intent) => on(i.destinationId).approve(i),
+    approve: (i: ApproveRequest) => on(i.destinationId).approve(i),
     activate: (i: Intent) => on(i.destinationId).activate(i),
     releases: (destinationId: string) => on(destinationId).releases(destinationId),
     waiting: (destinationId: string) => on(destinationId).waiting(destinationId),
@@ -936,12 +1002,38 @@ function shown({ manifest, files }: Bundle, path: string): string {
   return html;
 }
 
-const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
+/** How long a page may take to give the new release before it is called late, and how many are asked for at once. */
+const LATE = 2000, AT_ONCE = 24;
+interface Got { status: number; /** Of what it gave, by which one is told from another. */ hash: string; release?: string | undefined }
+interface Want { path: string; status: number; file: string }
+/** Asks one address for all of these. What isn’t right yet may be on its way, so it is asked again until the time is up, and whatever answered at least once more. */
+export async function look(wants: Want[], ask: (path: string) => Promise<Got>): Promise<(Want & { got: Got | null; matched: boolean })[]> {
+  const all = wants.map(want => ({ ...want, got: null as Got | null, matched: false })), until = Date.now() + LATE;
+  for (let left = all, round = 0, pause = 50; left.length; round++, pause *= 2) {
+    const waiting = [...left]; let answered = 0, silent = 0;
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      // An address where nobody answers isn’t asked for every page, and one that answers some isn’t waited for without end.
+      for (let x; (x = waiting.shift()) && silent < (answered ? 5 : 1) * AT_ONCE;) {
+        x.got = await ask(x.path).catch(() => null);
+        if (x.got) answered++; else silent++;
+        x.matched = x.got?.status === x.status && x.got.hash === x.file;
+      }
+    }));
+    left = left.filter(x => !x.matched);
+    const late = Date.now() + pause > until;
+    if (late && round) break;
+    if (late) left = left.filter(x => x.got);
+    await new Promise(r => setTimeout(r, pause));
+  }
+  return all;
+}
+/** As a visitor would, so whatever stands in between may answer with what it kept. */
+const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<Got>((ok, no) => {
   const url = new URL(path, origin);
   if (url.origin !== new URL(origin).origin) return no(new Error('another address'));
-  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { 'cache-control': 'no-cache', host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
-    const got: Buffer[] = [];
-    res.on('data', c => got.push(c)).on('end', () => ok({ status: res.statusCode!, body: Buffer.concat(got) })).on('error', no);
+  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
+    const got = createHash('sha256'), release = res.headers['x-wiblet-release'];
+    res.on('data', c => got.update(c)).on('end', () => ok({ status: res.statusCode!, hash: got.digest('hex'), ...(typeof release === 'string' ? { release } : {}) })).on('error', no);
   }).on('error', no);
   req.end();
 });

@@ -179,6 +179,8 @@ A site can have up to three [stages](../../docs/architecture/08a-stages.md), eac
 | `access` | `private`: only for people with a part there who can see all of it. `open`: anyone at the address |
 | `search` | Whether search engines may list its pages |
 | `after` | [A stage that has to serve the same pages first](#from-one-stage-to-another). Left out when there is none |
+| `together` | `false` if [one approval can’t cover it and Test](#two-stages-one-approval). Left out when it can |
+| `fronts` | Other addresses that have to give the same release, as one of a cache in front of it. `check` asks each. Left out when there are none |
 
 ```ts
 const people = releases(host, session, site, [test, dev, production]);   // the first is what a screen that knows one stage shows
@@ -193,7 +195,7 @@ await people.visit('test');                                              // an a
 - **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts, and so do `wiblet stages` and `wiblet stage`. The one it can’t is a test site from before whose first closing was cut short: it stays closed until `wiblet stages` is run again.
 - **Taking a right away makes a new key,** so every open visit there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
 - **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
-- **A test site without terms** is one from before there were stages. It goes on as it was. Each program says which terms it heeds. Once a site has one that a program doesn’t name, that program can read, but can’t make or approve a copy: the trigger `heed_terms` refuses it, also after that older version has been started on the database.
+- **A test site without terms** is one from before there were stages. It goes on as it was. Each program says which terms it heeds. Once a site has one that a program doesn’t name, that program can read, but can’t make or approve a copy: the trigger `heed_terms` refuses it, also after that older version has been started on the database. A newer server that ran on through that has to be started again.
 - **`operation(id)`** names no stage, so every stage has to say that nothing of it can still come.
 
 `release-stages.test.ts` has these, with three real folders and site programs.
@@ -234,6 +236,24 @@ await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to:
 
 `merge.test.ts` has the cases without a database. `release-bring*.test.ts` go through real stages, among them a site’s update that drops a field while Production still shows it.
 
+### Two stages, one approval
+
+If a copy for Test and one for Production have the very same pages, one person can approve both in one act.
+
+```ts
+const { candidate: c } = await people.candidate('c-7');                          // for Test; `c.together` is the one for Production, if there is one
+await people.approve({ ...intentFor(c), also: intentFor(c.together) });          // both, or neither. Each has an operation ID of its own
+```
+
+- **The pages have to be byte for byte the same,** so whoever approves has seen both. Otherwise each is reviewed by itself.
+- **`together` says what is different there:** the release it starts from, its note, how many values change, another page design, whether it goes back a release, and what would go or stop showing. It is left out unless this person could approve that copy now.
+- **Each stage asks its own questions,** of its own rules and this person’s rights there. A no from one leaves both without an approval.
+- **Publishing stays one act for each stage.** What happens to Test’s copy afterwards doesn’t touch Production’s approval. A change of Production’s rules or address, a newer release there, or the approver losing that right ends it.
+- **Only Production with Test,** and not if `wiblet stage production apart` says so, or if Production comes [`after-test`](../../docs/setup.md#three-stages).
+- **Once both are live they count as one release** when stages are compared. A value that went to both and was put back on Test since is then Test’s change, not Production’s.
+
+`release-pairs.test.ts` has these.
+
 ### When an answer is lost
 
 Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching, or once it has landed unrecorded, gets no answer either, never that nothing was done.
@@ -247,6 +267,10 @@ Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even af
 A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
 
 **Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
+
+**A switch is one thing, and visitors having it is another.** So `check` asks as a visitor would, and whatever stands in between may answer with what it kept. For each path it says `matched`, `earlier` with the release it came from, `different`, or `unreachable`. A page is `earlier` only if every byte is what that release had there. One that isn’t right yet is asked again for up to two seconds first, and at least once if it answered. Each address has its own time, 24 pages are asked for at once, and one where nobody answers isn’t asked for all of them. With `fronts`, each address has results of its own, and `after` counts them all.
+
+`release-late.test.ts` has a front that lets go in time, one that doesn’t, one that lies about its release, one shared cache in front of all three stages, and every stage started afresh with the database stopped. `release-races.test.ts` uses real server processes: two that publish at the same moment, and one killed at each step while another stage publishes.
 
 ### Going back
 

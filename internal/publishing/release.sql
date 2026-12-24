@@ -85,6 +85,14 @@ DO $setup$ BEGIN
     name text NOT NULL,
     at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
+  -- Two copies with the same pages, one for each of two stages, that were approved in one act. Each also has an approval of its own.
+  CREATE TABLE IF NOT EXISTS releases.pairs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    site text NOT NULL,
+    one text NOT NULL REFERENCES releases.candidates(id),
+    two text NOT NULL REFERENCES releases.candidates(id),
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
   -- An operation ID means one request for good. 'refused' is a promise that it can never take effect.
   CREATE TABLE IF NOT EXISTS releases.operations (
     site text NOT NULL,
@@ -171,7 +179,7 @@ DO $setup$ BEGIN
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,operations,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,pairs,operations,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;

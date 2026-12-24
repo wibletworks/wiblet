@@ -10,6 +10,10 @@ export interface Terms {
   search: boolean;
   /** A stage that has to serve the same pages first, and to have been checked. Left out when there is none. */
   after?: StageId | null;
+  /** False if a copy for it can’t be approved in one act with one for the stage before it. Left out when it can. */
+  together?: false | null;
+  /** Other addresses that have to give the same release, as one of a cache in front of it. Asked only while it is open. Left out when there are none. */
+  fronts?: string[] | null;
 }
 /** A test site from before there were stages has no terms. It goes on as it was. */
 export const BEFORE: Terms = { access: 'open', search: false };
@@ -21,6 +25,8 @@ export const STAGES = {
   production: { label: 'Production', letter: 'p', terms: { access: 'open', search: true } },
 } as const satisfies { [id: string]: { label: string; letter: string; terms: Terms } };
 export type StageId = keyof typeof STAGES;
+/** The stage that one approval can cover together with this one. */
+export const WITH: { [stage: string]: StageId | undefined } = { production: 'test' };
 export const isStage = (id: string): id is StageId => Object.hasOwn(STAGES, id);
 export const letterOf = (id: string) => isStage(id) ? STAGES[id].letter : 't';
 
@@ -43,10 +49,10 @@ export const hold = async (c: PoolClient, site: string, stage: string) => (await
 export const termsOf = async (c: Pick<PoolClient, 'query'>, site: string, stage: string): Promise<Terms | undefined> => (await c.query(TERMS, [site, stage])).rows[0]?.body;
 
 /** Changes some terms, or gives a stage its first. False if nothing changed. Everything else it was set to stays, and the folder is put right in any case. */
-export async function setTerms(admin: Pool, site: string, stage: string, folder: string, change: Partial<Terms>): Promise<boolean> {
+export async function setTerms(admin: Pool, site: string, stage: string, folder: string, wanted: Partial<Terms> | ((was: Terms) => Partial<Terms>)): Promise<boolean> {
   const next = await within(admin, async c => {
     if (!await hold(c, site, stage)) throw new Error(`there is no ${stage}`);
-    const was = await termsOf(c, site, stage), now = Object.fromEntries(Object.entries({ ...was ?? BEFORE, ...change }).filter(([, v]) => v !== null)) as unknown as Terms;
+    const was = await termsOf(c, site, stage), change = typeof wanted === 'function' ? wanted(was ?? BEFORE) : wanted, now = Object.fromEntries(Object.entries({ ...was ?? BEFORE, ...change }).filter(([, v]) => v !== null)) as unknown as Terms;
     if (was && Object.entries(now).every(([k, v]) => JSON.stringify(was[k as keyof Terms]) === JSON.stringify(v)) && Object.keys(now).length === Object.keys(was).length) return null;
     // Closed before anyone is told so. If this stops half-way the folder is stricter than the record, never the other way.
     if (now.access === 'private') await writeStage(folder, { id: stage, ...now });
