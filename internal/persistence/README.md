@@ -275,7 +275,7 @@ INSERT INTO link_targets (site, kind, id, label, src) VALUES
   ('north', 'asset', 'tide', 'tide.svg', 'data:image/svg+xml,...'), ('north', 'artist', 'alex', 'Alex Lee', NULL);
 INSERT INTO link_grants (site, kind, id, actor) VALUES ('north', 'asset', 'tide', 'ed');
 SELECT choices FROM link_choices('north', 'home', 'ed');
--- {"cover": [{"src": "data:image/svg+xml,...", "label": "tide.svg", "value": "tide"}], "artist": []}
+-- {"cover": [{"label": "tide.svg", "value": "tide"}], "artist": []}
 ```
 
 | Kind | The field holds |
@@ -300,7 +300,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
 - **A `kind` can be a collection.** Then the targets are its entries, and the right to use one is a `read` grant on its name, with no row in `link_grants`. Its label is its name now, or **No name yet**. The same person may be unable to change it. `may_link` answers for both sorts, and every other function asks it.
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
-- **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
+- **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere. A list gives only their names, because hundreds of pictures in one answer are more than a browser, or PostgreSQL’s `jsonb`, can take. The gateway’s `picture` gives the bytes of one, to someone who may use it.
 
 `link_choices` lists what an actor may choose, for each link field they can see. It gives no row when they can see nothing in that draft.
 
@@ -346,7 +346,7 @@ await drafts.save({ draftId: 'home', operationId: 'edit-84', baseRevision: 0, bo
 // { status: 'saved', revision: 1 }, or { status: 'denied' } without a current grant to save
 ```
 
-`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft, or can't see that link field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice matches `Choice` in the admin's `contracts.ts` at `a0d9cb5`, without the optional `archived`. It is advice, like `readOnly`.
+`choices` gives `{ status: 'ok', choices }` with what [`link_choices`](#linking-an-image-or-a-record) lists for that field. It is `denied` when the actor can't see the draft, or can't see that link field, and `unlisted` when they can open the draft but the field is not a declared link. Each choice is `{ value, label }`, as `Choice` in the admin's `contracts.ts`. It is advice, like `readOnly`. `picture` gives `{ id, label, src }` for one image, or `null`, the same for one that isn’t theirs and one that isn’t there.
 
 The gateway asks `load_draft` and `save_draft`, so the [grants](#who-may-read-and-save) decide and it has no rules of its own. Admin, HTTP and MCP must each use it with the actor their own session proved. Only the [local server](../../apps/server/README.md) does so far, for the admin.
 

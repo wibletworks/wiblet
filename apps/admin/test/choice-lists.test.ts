@@ -43,6 +43,28 @@ test('images without a picture are not a list we can use', async () => {
   assert.equal(b.now().phase, 'failed');
 });
 
+test('the bytes of a picture are asked for once a draft names it, and one that doesn’t come is asked for again', async () => {
+  const bare = (value: string): Choice => ({ value, label: `${value}.svg` }), asked: string[] = []; let up = true;
+  const lists = new ChoiceLists({ fields: [cover], gateway: { read: async () => ok(bare('sea'), bare('bank'), bare('dune')), picture: async id => { asked.push(id); if (!up) throw new Error('offline'); return id === 'dune' ? null : src; } } });
+  const settle = () => new Promise(r => setImmediate(r)), now = () => lists.get().cover!.choices.map(c => [c.value, c.src]), states: string[] = [];
+  lists.subscribe(() => states.push(JSON.stringify(now())));
+  lists.see('cover', 'sea'); await lists.read();
+  assert.deepEqual([asked, now()], [['sea'], [['sea', src], ['bank', undefined], ['dune', undefined]]]); assert.equal(states.length, 1, 'the one on screen comes with the list');
+  up = false; lists.see('cover', 'bank'); await settle(); assert.deepEqual(now()[1], ['bank', undefined]); assert.equal(lists.get().cover!.phase, 'ready');
+  up = true; lists.recover(); await settle(); assert.deepEqual(now()[1], ['bank', src]);
+  lists.see('cover', 'bank'); lists.see('cover', 'sea'); await lists.read(); assert.deepEqual([asked, now()[1]], [['sea', 'bank', 'bank'], ['bank', src]], 'and never twice once it is here');
+  lists.see('cover', 'dune'); await settle(); assert.deepEqual(now().map(c => c[0]), ['sea', 'bank'], 'one they may not see can’t be chosen');
+  const before = asked.length; lists.recover(); lists.recover(); await settle(); assert.equal(asked.length, before);
+});
+
+test('a list that is read again while a picture is on its way still gets it', async () => {
+  let send = (_: string) => {}; const coming = new Promise<string>(ok => { send = ok; }), settle = () => new Promise(r => setImmediate(r)); let asked = 0;
+  const lists = new ChoiceLists({ fields: [cover], gateway: { read: async () => ok({ value: 'sea', label: 'sea.svg' }), picture: () => { asked++; return coming; } } });
+  lists.see('cover', 'sea'); const first = lists.read(), second = lists.read(); await settle(); assert.equal(lists.get().cover!.phase, 'reading');
+  send(src); await Promise.all([first, second]);
+  assert.deepEqual([lists.get().cover, asked], [{ phase: 'ready', choices: [{ value: 'sea', label: 'sea.svg', src }] }, 1]);
+});
+
 test('a value the list doesn’t have is looked for once', async () => {
   const b = book(); void b.lists.read();
   b.lists.see('cover', 'new'); assert.equal(b.asks.length, 1, 'the first list is still on its way');

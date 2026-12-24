@@ -16,8 +16,10 @@ export interface Draft {
 export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
-/** One thing a link field can hold, as in the admin's contracts.ts at a0d9cb5. `value` goes in the draft, as `asset` for an image. An image always has `src`, a `data:` URL. */
-export interface Choice { value: string; label: string; src?: string }
+/** One thing a link field can hold, as in the admin's contracts.ts. `value` goes in the draft, as `asset` for an image. Its bytes are `picture`’s to give. */
+export interface Choice { value: string; label: string }
+/** `src` is a `data:` URL. It never changes under one ID. */
+export interface Picture { id: string; label: string; src: string }
 export type ChoicesResult =
   /** `[]` means there is nothing this actor may use. */
   | { status: 'ok'; choices: Choice[] }
@@ -71,6 +73,13 @@ export function draftGateway(host: Host, actor: string, site: string) {
         const { list, link } = found === undefined ? { list: null, link: true } : JSON.parse(found);
         return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };
       });
+    },
+    /** One picture that this actor may use, or null. One answer for a picture that is not theirs and for none. */
+    async picture(id: string): Promise<Picture | null> {
+      if (!isId(id)) return null;
+      return limited(async value => JSON.parse(await value(`SELECT json_build_object('id', t.id, 'label', t.label, 'src', t.src) FROM link_targets t
+        WHERE t.site = $1 AND t.kind = 'asset' AND t.id = $2 AND may_link($1, 'asset', $2, $3)
+        AND NOT EXISTS (SELECT FROM delegations d WHERE d.actor = $3 AND d.expires_at <= clock_timestamp())`, [site, id, actor]) ?? 'null'));
     },
     async save(request: SaveRequest): Promise<SaveResult> {
       // Settle what storage cannot hold before asking it. A database error reaches the client as an

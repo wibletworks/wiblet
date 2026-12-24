@@ -49,12 +49,15 @@ before(async () => {
       made.set(body.operationId, first);
       return createSays === 'lose-reply' ? send({}, 503) : first.title === body.title ? send(first, 201) : send({}, 409);
     }
+    // A list has names only. The bytes of each picture that a draft uses come by themselves.
+    const drawn = shelf && req.url!.startsWith('/api/pictures/') && assets.find(a => `/api/pictures/${a.value}` === req.url);
+    if (drawn) return send({ id: drawn.value, label: drawn.label, src: drawn.src });
     const choosing = shelf && /^\/api\/exhibitions\/([\w-]+)\/choices\/(cover|artist)$/.exec(req.url!);
     if (choosing) {
       if (!email) return send({}, 401);
       const choices = library?.[choosing[1]!]?.[choosing[2] as 'cover' | 'artist'];
       await choicesHeld[choosing[1]!];
-      return choicesSay || !library ? send({}, choicesSay ?? 404) : send(choices ? { status: 'ok', choices } : { status: 'denied' });
+      return choicesSay || !library ? send({}, choicesSay ?? 404) : send(choices ? { status: 'ok', choices: choices.map(({ value, label }) => ({ value, label })) } : { status: 'denied' });
     }
     const entry = shelf && /^\/api\/exhibitions\/([\w-]+)\/draft$/.exec(req.url!)?.[1];
     if (entry) {

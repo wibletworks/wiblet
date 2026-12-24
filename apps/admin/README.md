@@ -241,17 +241,18 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### What a field may choose from
 
-`GET /api/exhibitions/<id>/choices/<field ID>` lists what this person may use for `cover` or `artist`. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. This side matches its version at `e0dc3e9`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
+`GET /api/exhibitions/<id>/choices/<field ID>` lists what this person may use for `cover` or `artist`. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
 
 ```json
-{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }] }
+{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg" }] }
 { "status": "denied" }
 ```
 
 - **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt, crop }`. There is no other request: choosing is an ordinary save.
 - **The list is advice.** The server decides on every save. If something can’t be used, it answers `{ "status": "invalid", "issues": { "cover": "…" } }` and stores nothing from that save. The field shows the reason, and everything typed is kept and sent with the next choice. The session drops a reason that is blank or isn’t text, so the field keeps its own help, and one that is about a field that save didn’t carry, because that would tell of something this person can’t see. The refusal itself still counts, and the screen still says the server refused. The refused retry of a save that may already be stored is `denied` instead: then nothing is sent until **Save again**.
 - **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
-- **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
+- **A picture’s bytes come from `GET /api/pictures/<id>`,** as `{ id, label, src }`, once a draft names it. Those that a draft names when it opens arrive with the list. One chosen later says **Reading the cover image…** on the page until it is here, and one that doesn’t come is asked for again every few seconds. 404 means this person may not see it.
+- **An answer is refused whole** if it repeats a `value` or has a `src` that isn’t a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. A server that sends `src` in the list, as older ones do, isn’t asked for it again.
 - **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
 
 [`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. Lists of names are read every few seconds as well, because a name can be corrected at any time. Pictures never change and can be large, so theirs aren’t. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.

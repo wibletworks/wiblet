@@ -426,7 +426,10 @@ test('each exhibition keeps its own cover, chosen from what this person may use'
   const [a, b] = [(await create(cookie, 'Tides')).json.id, (await create(cookie, 'Banks')).json.id];
   const offered = await pick(cookie, a);
   assert.deepEqual([offered.status, offered.json.status], [200, 'ok']);
-  assert.deepEqual(byValue(offered.json.choices), byValue(options('cover')), 'exactly the shape the editor’s own field uses');
+  const all = options('cover') as { value: string; label: string; src?: string }[];
+  assert.deepEqual(byValue(offered.json.choices), byValue(all.map(({ value, label }) => ({ value, label }))), 'the names without the bytes');
+  for (const { value, label, src } of all) assert.deepEqual((await http('GET', `/api/pictures/${value}`, { cookie })).json, { id: value, label, src });
+  for (const id of ['private', 'theirs', 'nowhere']) assert.deepEqual([(await http('GET', `/api/pictures/${id}`, { cookie })).status, (await http('GET', `/api/pictures/${all[0]!.value}`)).status], [404, 401]);
   const [red, green] = [{ asset: 'tide-lines-red', alt: 'Two dark lines above a red sea.' }, { asset: 'river-banks', alt: 'Two dark lines above a green bank.' }];
   const [one, two] = [{ ...blank, title: 'Tides', cover: red }, { ...blank, title: 'Banks', cover: green }];
   assert.deepEqual((await store(cookie, a, 'cover', 1, one)).json, { status: 'saved', revision: 2 });

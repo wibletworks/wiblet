@@ -6,9 +6,9 @@ import { usable } from './agents.ts';
  * answered it. The database itself records the time of an accepted one. An unknown outcome leaves neither.
  */
 export function personDrafts(host: Host, actor: string, site: string) {
-  const { read, choices } = draftGateway(host, actor, site);
+  const { read, choices, picture } = draftGateway(host, actor, site);
   return {
-    read, choices,
+    read, choices, picture,
     async save(request: SaveRequest): Promise<SaveResult> {
       const sent = Object(request) as { [name: string]: unknown };
       const record = async (value: Value, said: SaveResult) => {
