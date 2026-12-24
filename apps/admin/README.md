@@ -71,6 +71,25 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 **What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
 
+## Merging text
+
+[`src/text-merge.ts`](src/text-merge.ts) puts two people’s edits to one text together, from the text they both started with. It has no state and changes nothing by itself.
+
+| The two edits | What `mergeText` gives |
+| --- | --- |
+| Changed different places | Both |
+| Added words at the same place | Both, with `theirs` first, so the order doesn’t depend on who merges. A space goes between two words that would run together |
+| Are the same, or one holds all of the other | One copy |
+| Changed or removed the same words differently, or added words inside something the other removed | `null`. Ask the person |
+| Texts over 50,000 characters, or over 1,000 changed words and marks between two of them | `null`. Ask the person |
+
+- **It compares whole words.** Two different changes inside one word ask. Spaces and marks stand alone, and so does each character in writing without spaces, such as Japanese or Thai. What a reader sees as one character, such as an emoji or an accented letter, is never cut.
+- **A rewritten sentence counts as one change.** It still shares spaces and small words with the old one, and someone else’s word isn’t put between them.
+- **It can’t judge meaning.** Two edits in different places can still contradict each other. Both are kept, for a person to read.
+- **`base` must be the text both edits began from.** With an older one, words already in both would look new twice. [Saving a draft](#saving-a-draft) says how that is known.
+
+`follow` finds where a place in one text is in the next, so a caret can stay by its words. `test/text-merge.test.ts` holds each row, and 3,000 generated pairs of edits in which no word may be lost, doubled or cut.
+
 ## Wording draft state
 
 [`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
