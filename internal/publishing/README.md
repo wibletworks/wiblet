@@ -134,6 +134,23 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 [`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. **The local server doesn’t route these yet.**
 
+### Try it on this computer
+
+After `pnpm install` and `pnpm local:fixture` from the [server guide](../../apps/server/README.md), with the Workbench stopped:
+
+```sh
+node apps/server/src/releases/local.ts team example   # in a copy with no work in it yet
+node apps/site/src/serve.ts                           # then open http://127.0.0.1:4321/exhibitions
+```
+
+| Argument | Sets up |
+| --- | --- |
+| `solo` (the default) | Jo prepares, approves and publishes alone, as owner of the site |
+| `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/reviewer-login.json` |
+| `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves an unfinished cover and description in the draft |
+
+Repeating it with the other argument switches between the two, which ends earlier approvals. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+
 ### Set it up and test it
 
 `setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
