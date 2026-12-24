@@ -8,7 +8,8 @@ import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
 import { Broken, distance, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem } from './project.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
-import { addTargets, clean, few, short, TYPES, type Plan } from './update.ts';
+import { clean, few, short, TYPES } from './update-words.ts';
+import { addTargets, type Plan } from './update.ts';
 
 /** The file that a folder of content has. */
 export const CONTENT = 'content.json';

@@ -3,7 +3,7 @@ import { SourceMap } from 'node:module';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
-import type { Field, ReadyField, RecordSchema } from '../../admin/src/contracts.ts';
+import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '../../admin/src/site.ts';
 import { embedded } from './embedded.ts';
 import { Stop } from './installation.ts';
@@ -281,10 +281,10 @@ const looksAt = ({ schema, links, targets }: Project): Look => (field, value) =>
 const listed = (given: { path: string; label: string }[]) => Array.isArray(given) && given.every(g => plain(g) && typeof g.path === 'string') ? given : [{ path: '', label: '' }];
 /** The pages of these records and kept entries, and what a template gets beside the records to draw each. Nothing, for a project without `parts`. */
 interface Whole { pages: SitePage[]; at(path: string): { site?: Site; page?: KeptPage | null } }
-const wholeOf = (p: Project, records: Records, kept: Records): Whole => p.schema.parts ? wholeSite({ pages: (r, site) => listed(p.template.pages(r, site)) }, p.schema.parts.pages?.templates ?? [], records as Parameters<typeof wholeSite>[2], kept as Parameters<typeof wholeSite>[3]) : { pages: p.template.pages(records), at: () => ({}) };
+export const wholeOf = (template: Template, parts: SiteParts | null | undefined, records: Records, kept: Records): Whole => parts ? wholeSite({ pages: (r, site) => listed(template.pages(r, site)) }, parts.pages?.templates ?? [], records as Parameters<typeof wholeSite>[2], kept as Parameters<typeof wholeSite>[3]) : { pages: template.pages(records), at: () => ({}) };
 const draw = (p: Project, whole: Whole, path: string, records: Records, purpose: 'preview' | 'public') => p.template.render({ path, records, purpose, look: looksAt(p), ...whole.at(path) });
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
-export const publicPages = (p: Project) => { const whole = wholeOf(p, p.fixtures, p.kept); return whole.pages.map(({ path, label }) => ({ path, label, html: () => draw(p, whole, path, p.fixtures, 'public').html })); };
+export const publicPages = (p: Project) => { const whole = wholeOf(p.template, p.schema.parts, p.fixtures, p.kept); return whole.pages.map(({ path, label }) => ({ path, label, html: () => draw(p, whole, path, p.fixtures, 'public').html })); };
 
 /** Draws every page every way the Workbench and visitors would, on a site as it is imported and on one that has the fields the design is ready for. Gives what is wrong, or nothing. */
 export function check(p: Project): { problems: Problem[]; pages: string[] } {
@@ -304,7 +304,7 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   };
   const { parts } = p.schema, sample = (f: Field) => sampleOf(f, p.links.find(l => l.field === f.id)?.kind, p.targets), starts = tried(parts, p.kept, sample), NONE: Whole = { pages: [], at: () => ({}) };
   const siteOf = (records: Records, kept: Records, fewest = 1): Whole => {
-    const whole = attempt('The list of pages could not be made', () => wholeOf(p, records, kept)), list = whole?.pages;
+    const whole = attempt('The list of pages could not be made', () => wholeOf(p.template, p.schema.parts, records, kept)), list = whole?.pages;
     if (whole && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && (g.entry !== undefined || isWords(g.label))))) {
       const says = `pages() must give ${fewest ? 'at least one { path, label }' : 'a list of { path, label } for a site with no entries too, and it can be an empty one'}.`;
       if (!problems.some(q => q.says.startsWith('pages() must give'))) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
@@ -335,6 +335,8 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     on = more.length ? ` on a site with ${more.map(r => r.id).join(' and ')}` : '';
     const records = given(more), fields = new Set([...own, ...more.map(r => r.id), ...(parts ? [...Object.values(PAGE), ...Object.values(MENU), ...partFields(parts).map(f => f.id)] : [])]), out = new Map<string, string>();
     const site = siteOf(records, starts), pages = site.pages.map(g => g.path), known = new Set(pages);
+    // Where a menu goes is for whoever writes it to say, and no fault of the template.
+    const said = new Set(Object.values(starts).flatMap(b => Array.isArray(b[MENU.items]) ? (b[MENU.items] as { href?: string }[]).map(i => i.href?.replace(/[?#].*/s, '')) : []));
     if (known.size !== pages.length) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${pages.find((path, i) => pages.indexOf(path) !== i)}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
     for (const path of pages) {
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
@@ -349,7 +351,7 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
       const strange = seen.occurrences.map(o => o.entry).find(e => e !== undefined && !Object.hasOwn(records, String(e)) && !Object.hasOwn(starts, String(e)));
       if (strange !== undefined) wrong(path, `has a part of ${String(strange)}, which isn’t an entry here.`, 'give the ID of a record, or of the page, menu, details or design as it came to the template: page.id, menu_ and the menu’s ID, site_details or site_design. Or leave "entry" out.');
       if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
-      for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
+      for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!) && !said.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
       // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
       const whole = Object.fromEntries(Object.entries(records).filter(([, body]) => Object.values(body).every(v => v !== null && v !== '')));
       const filled = siteOf(whole, tried(parts, p.kept, sample, true)), [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, filled, purpose, on));
@@ -379,10 +381,10 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   const without = own.map((f): [Records, Records] => [Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, [f]: null }])), starts]);
   for (const [records, kept] of [[{ [id!]: blank(own) }, emptied(starts)], ...without] as [Records, Records][]) { const site = siteOf(records, kept); for (const { path } of site.pages) try { alone(path, String(draw(p, site, path, records, 'public').html)); } catch { /* An editor's was drawn above. */ } }
   // A release asks for this too, and does without if it stops.
-  try { alone('/not-found', String(draw(p, wholeOf(p, p.fixtures, p.kept), '/not-found', p.fixtures, 'public').html)); } catch { /* A plain page takes its place. */ }
+  try { alone('/not-found', String(draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, p.kept), '/not-found', p.fixtures, 'public').html)); } catch { /* A plain page takes its place. */ }
   // A field that a template lists and never draws would be asked for, and would show nowhere.
   if (parts && !problems.length && !pageProblems.size) {
-    const all = tried(parts, p.kept, sample, true), html = (kept: Records, id: string) => { const path = all[id]![PAGE.path] as string; return attempt(`${path} could not be drawn with one field empty`, () => draw(p, wholeOf(p, p.fixtures, kept), path, p.fixtures, 'public').html); };
+    const all = tried(parts, p.kept, sample, true), html = (kept: Records, id: string) => { const path = all[id]![PAGE.path] as string; return attempt(`${path} could not be drawn with one field empty`, () => draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, kept), path, p.fixtures, 'public').html); };
     for (const t of parts.pages?.templates ?? []) for (const f of t.fields) {
       const id = Object.keys(all).find(id => all[id]![PAGE.template] === t.id)!;
       if (all[id]![f] !== null && html(all, id) === html({ ...all, [id]: { ...all[id], [f]: null } }, id)) problems.push({ file, says: `The template ${t.id} doesn’t show ${f}, which wiblet.json says it does.`, fix: 'draw it from page.values, or take it out of the template’s "fields".' });
