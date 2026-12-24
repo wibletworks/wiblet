@@ -309,7 +309,7 @@ export interface RestoreRequest {
   note: string;
 }
 /** A copy that could still go out: it was built on what is served now and hasn’t been published. */
-export interface WaitingCopy { candidateId: string; preparedBy: string; preparedAt: string; note: string; changes: number; approved: boolean }
+export interface WaitingCopy { candidateId: string; preparedBy: string; preparedAt: string; note: string; changes: number; approved: boolean; /** Whether the person who asks may approve it. Never for one that is approved. */ mayApprove: boolean }
 /** Earlier releases. Restoring makes a fixed copy that needs its own approval. It never touches a draft. */
 export interface ReleaseHistory {
   /** Newest first. Null when this person has nothing to do with the destination. */
