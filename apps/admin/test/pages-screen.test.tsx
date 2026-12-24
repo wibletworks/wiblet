@@ -6,7 +6,7 @@ import { PagesScreen } from '../connected/pages.tsx';
 import type { Connection } from '../connected/connection.ts';
 import { SiteStore } from '../connected/site-content.ts';
 import type { Template } from '../connected/site-preview.ts';
-import * as quarry from '../../../projects/quarry-steps/template/site.ts';
+import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const { collections, content } = exampleSite('quarry-steps');
