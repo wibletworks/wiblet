@@ -178,6 +178,13 @@ test('letters typed faster than the page is drawn are all kept, right up to leav
   await close();
 });
 
+test('a hundred letters that arrive at once, after the admin was busy, don’t stop the editor', async () => {
+  const { page, title, side, until, errors, close } = await open(), text = 'Tides that come and go twice a day, '.repeat(4);
+  await side('Title').click(); await settle(page);
+  await page.evaluate((text: string) => { const { port1, port2 } = new MessageChannel(); port2.onmessage = e => (window as any).session.edit('title', text.slice(0, e.data)); for (let i = 1; i < 121; i++) port1.postMessage(i); }, text);
+  await settle(page); assert.deepEqual(errors, []); await until(text.slice(0, 120)); await title.getByText(text.slice(0, 120), { exact: true }).waitFor(); await close();
+});
+
 test('what is typed while a newer page is on its way to the frame counts, though it was typed on the older one', async () => {
   const { page, title, typed, kit, until, line, side, is, close } = await open();
   // A busy frame: what the admin sends waits, and what the frame says is about the page it still has.
