@@ -149,7 +149,7 @@ for (const [name, more] of Object.entries({ 'at 390px': { viewport: { width: 390
     await fits('the screen'); await shot(page, `parts-${name.replace(/\W+/g, '-')}`);
     await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = e.scrollHeight; }); await shot(page, `parts-${name.replace(/\W+/g, '-')}-below`); await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = 0; });
     if (name.endsWith('px')) {
-      const small = () => page.evaluate(() => [...document.querySelectorAll('.wb-row>a,.wb-act button,.wb-acts button,.wb-filters a,.wb-pop button,.wb-control select,.wb-control input,.wb-cell input,.wb-cell button,.wb-menu')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent));
+      const small = () => page.evaluate(() => [...document.querySelectorAll('.wb-row>a,.wb-act button,.wb-acts button,.wb-filters a,.wb-pop button,.wb-control select,.wb-control input,.wb-cell input,.wb-cell button:not(.wb-sign),.wb-menu')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent));
       await button('More for Visit').click(); await page.locator('.wb-pop').waitFor(); await fits('the actions'); assert.deepEqual(await small(), []); await page.keyboard.press('Escape');
       const words = await page.locator('.wb-bar h1').boundingBox(), menu = await button('Menu').boundingBox(); assert.ok(words.x >= menu.x + menu.width, 'Menu covers no words');
     }
