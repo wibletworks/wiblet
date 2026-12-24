@@ -9,6 +9,8 @@ const mine = { code: 'ABCD-EFGH-JKMN', name: 'Ada', email: 'ada@example.test', p
 test('an installation has an owner, has none, or we can’t tell', async () => {
   assert.deepEqual(await ownership(says(200, { claimed: true })), { claimed: true });
   assert.deepEqual(await ownership(says(200, { claimed: false, command: 'pnpm wiblet claim' })), { claimed: false, command: 'pnpm wiblet claim' });
+  assert.deepEqual(await ownership(says(200, { claimed: true, installation: '3f9a2c1d' })), { claimed: true, installation: '3f9a2c1d' });
+  assert.deepEqual(await ownership(says(200, { claimed: false, command: 'x', installation: 5 })), { claimed: false, command: 'x' }, 'a name we can’t show is no reason to stop a claim');
   for (const odd of [says(503), says(404, { claimed: true }), says(200, { claimed: false }), says(200, null)]) await assert.rejects(ownership(odd));
 });
 

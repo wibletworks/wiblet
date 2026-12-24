@@ -1,13 +1,14 @@
 /* Screens of an installation. Colours, controls and lists come from ../src/ui/admin.css. */
 html,body{height:100%;margin:0}#root{height:100dvh}
-.wb-app.wb-door{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:24px;overflow-y:auto}
+.wb-app.wb-door{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:safe center;padding:24px;overflow-y:auto}
 .wb-door main{width:min(400px,100%);display:grid;gap:14px;padding:32px;border:1px solid var(--rule);border-radius:12px;box-shadow:var(--lift)}.wb-door h1{font:600 24px/30px var(--title);letter-spacing:-.015em}
 .wb-door p{color:var(--ink-2)}.wb-door form{display:grid;gap:14px}.wb-door label{display:grid;gap:4px;color:var(--ink-2)}
 .wb-door input{height:44px;font-size:16px}.wb-door .wb-button{min-height:44px;font-size:14px}
 .wb-door pre,.wb-list pre{margin:0;padding:10px 12px;overflow-x:auto;border:1px solid var(--rule);border-radius:var(--round);background:var(--wash)}.wb-list>pre{max-width:100%;margin-bottom:14px}
 .wb-app :is(.wb-door,.wb-create,.wb-agents) :is(input:not([type=checkbox],[type=radio]),select),.wb-door input{width:100%;padding:0 10px;border:1px solid var(--edge);border-radius:var(--round);background:var(--raise);color:var(--ink)}
 .wb-app :is(.wb-create,.wb-agents) :is(input:not([type=checkbox],[type=radio]),select){height:36px}
-.wb-app :is(.wb-create,.wb-agents) :is(input:not([type=checkbox],[type=radio]),select):focus,.wb-door input:focus{outline:0;border-color:var(--action);box-shadow:0 0 0 3px var(--glow)}
+.wb-app :is(.wb-create,.wb-agents) :is(input:not([type=checkbox],[type=radio]),select):focus,.wb-door input:focus{outline:2px solid transparent;border-color:var(--action);box-shadow:0 0 0 3px var(--glow)}
+.wb-app :is(.wb-create,.wb-agents) :is(input,select):disabled{color:var(--ink-3)}
 .wb-app :is(.wb-create,.wb-agents) [aria-invalid=true]{border-color:var(--stop)}
 .wb-app :is(.wb-door,.wb-create,.wb-agents) [role=alert],.wb-door [role=alert],.wb-list>[role=alert]{padding:9px 14px;border-radius:8px;background:color-mix(in srgb,var(--stop) 8%,var(--sheet));color:var(--ink)}.wb-app [role=alert]:empty{display:none}
 .wb-list>p{margin-bottom:14px;max-width:70ch;color:var(--ink-2)}.wb-list h2{font-weight:600}.wb-list>h2{margin:32px 0 6px}

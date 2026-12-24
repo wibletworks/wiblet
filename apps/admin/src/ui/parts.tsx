@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Icon, type IconName } from './icons.tsx';
 
 // The pieces every screen is made of. ../../ui-guide.md says when to use which. They hold no data and ask no server.
@@ -17,22 +17,63 @@ export type Tone = 'ok' | 'draft' | 'busy' | 'stop' | 'none';
 /** What something is, in words. The dot repeats it for the eye and says nothing by itself. */
 export const Status = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className="wb-word"><i className="wb-dot" data-tone={tone} aria-hidden="true" />{children}</span>;
 
+/** Holds something small above the page beside `anchor`, where it moves nothing, until Escape, a press elsewhere or leaving the window. */
+function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>, side: 'start' | 'end', shut: (byKey: boolean) => void) {
+  const last = useRef(shut);
+  useEffect(() => { last.current = shut; });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = box.current!, from = anchor.current!;
+    el.showPopover();
+    const place = () => {
+      const a = from.getBoundingClientRect(), p = el.getBoundingClientRect(), left = side === 'end' ? a.right - p.width : a.left - 8;
+      el.style.left = `${Math.max(8, Math.min(left, innerWidth - p.width - 8))}px`;
+      el.style.top = `${Math.max(8, a.bottom + 4 + p.height <= innerHeight ? a.bottom + 4 : a.top - p.height - 4)}px`;
+    };
+    // A press on the page being edited doesn’t reach this window, but it takes the window’s focus.
+    const away = () => last.current(false), outside = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !from.contains(e.target as Node)) away(); };
+    // It can be inside a dialog or an editor, and Escape is for this alone.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); last.current(true); } };
+    place();
+    addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('pointerdown', outside); addEventListener('blur', away); addEventListener('keydown', key, true);
+    return () => { removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
+  }, [open]);
+}
+
 /**
- * Beside the one thing that needs attention: what is wrong and what it stops. `caution` is for something still missing, which is
- * saved all the same. `stop` is for something refused. Point the control at `id` with `aria-describedby`. It isn’t announced by
- * itself, because it can come and go while someone types: a host that must interrupt puts it in an alert.
+ * A small sign beside a field’s name, with its words in a tip. `caution` is for something missing or odd, which is saved all the
+ * same. `stop` is for what wasn’t accepted. `help` is for what a field is for. It always keeps its place, so leave it there with
+ * nothing in it when there is nothing to say. Point the control at `id` with `aria-describedby`, so that the words are read out
+ * with it. The tip opens for a pointer, the keyboard and a tap.
  */
-export const Caution = ({ tone = 'caution', id, children, action }: { tone?: 'caution' | 'stop'; id?: string; children: React.ReactNode; action?: React.ReactNode }) =>
-  <div className="wb-caution" data-tone={tone}><Icon name="caution" /><p id={id}>{children}</p>{action}</div>;
+export function Caution({ tone = 'caution', id, about, children }: { tone?: 'caution' | 'stop' | 'help'; id: string; /** The field’s name. */ about: string; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(false), sign = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), says = !!children;
+  useAbove(open && says, sign, tip, 'start', () => setOpen(false));
+  useEffect(() => { if (!says) setOpen(false); }, [says]);
+  return <span className="wb-caution" data-tone={tone} onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse' && document.activeElement !== sign.current) setOpen(false); }}>
+    {says && <><button ref={sign} type="button" className="wb-sign" aria-label={tone === 'help' ? `About ${about}` : `${about} ${tone === 'stop' ? 'wasn’t accepted' : 'needs attention'}`} aria-describedby={id}
+      onClick={() => setOpen(true)} onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setOpen(true); }} onBlur={() => setOpen(false)}><Icon name={tone === 'help' ? 'details' : 'caution'} /></button>
+      <span ref={tip} id={id} role="tooltip" popover="manual" className="wb-tip">{children}</span></>}</span>;
+}
+
+/** The words on a button that change while it works, such as Save and Saving…. It is as wide as the longest, so nothing beside it moves. */
+export const Words = ({ of, show }: { of: string[]; show: number }) => <span className="wb-words">{of.map((words, n) => <span key={words} data-off={n === show ? undefined : ''}>{words}</span>)}</span>;
+
+/** In place of a list that is being read, as tall as its rows will be. It shows only after half a second, because most answers come sooner. */
+export const Waiting = ({ label, rows = 3 }: { label: string; rows?: number }) => <div className="wb-waiting"><p className="wb-vh" role="status">{label}</p>
+  <ul className="wb-rows" aria-hidden="true">{Array.from({ length: rows }, (_, n) => <li key={n} className="wb-row"><div><i className="wb-pic" /><i className="wb-bone" style={{ '--long': `${[220, 150, 190][n % 3]}px` } as React.CSSProperties} /></div></li>)}</ul></div>;
+
+/** For what someone must decide or know before going on. It lies over the foot of the sheet and stays until it is settled. */
+export const Notice = ({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) => <div className="wb-notice" role="alert"><p>{children}</p>{actions}</div>;
 
 /** Ways to see less of a list. Each has its own address. */
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
-  <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a>)}</nav>;
+  <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
 
 /** A list of `Row`s. With a label it is a group, and several can follow each other. */
 export function Rows({ label, count, children }: { label?: string; count?: number; children: React.ReactNode }) {
   const id = useId();
-  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
+  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */
@@ -56,11 +97,12 @@ export function Card({ title, detail, children }: { title?: string; detail?: Rea
   return <section className="wb-set" aria-labelledby={title ? id : undefined}>{title && <h2 id={id}>{title}</h2>}{detail && <p>{detail}</p>}<div className="wb-card">{children}</div></section>;
 }
 
-/** One choice in a `Card`: its name, what it does, and its control. A control takes the two IDs, so that it is read out with both. */
-export function SettingRow({ title, detail, children }: { title: string; detail?: React.ReactNode; children?: React.ReactNode | ((ids: { 'aria-labelledby': string; 'aria-describedby'?: string }) => React.ReactNode) }) {
-  const id = useId();
-  return <div className="wb-setting"><div><b id={id}>{title}</b>{detail && <small id={`${id}-more`}>{detail}</small>}</div>
-    {children !== undefined && <div className="wb-control">{typeof children === 'function' ? children({ 'aria-labelledby': id, ...(detail ? { 'aria-describedby': `${id}-more` } : {}) }) : children}</div>}</div>;
+type Ids = { 'aria-labelledby': string; 'aria-describedby'?: string };
+/** One choice in a `Card`: its name, what it does, and its control. A control takes the IDs, so that it is read out with its name, what it does, and what is wrong with it. */
+export function SettingRow({ title, detail, caution, tone, children }: { title: string; detail?: React.ReactNode; /** What is missing or wrong now. Its sign has a place of its own in every row. */ caution?: React.ReactNode; tone?: 'caution' | 'stop'; children?: React.ReactNode | ((ids: Ids) => React.ReactNode) }) {
+  const id = useId(), about = [caution && `${id}-wrong`, detail && `${id}-more`].filter(Boolean).join(' ');
+  return <div className="wb-setting"><div><span><b id={id}>{title}</b> <Caution id={`${id}-wrong`} about={title} tone={tone}>{caution}</Caution></span>{detail && <small id={`${id}-more`}>{detail}</small>}</div>
+    {children !== undefined && <div className="wb-control">{typeof children === 'function' ? children({ 'aria-labelledby': id, ...(about ? { 'aria-describedby': about } : {}) }) : children}</div>}</div>;
 }
 
 /** In place of a list with nothing in it: what it is for, and how to begin. */
@@ -74,8 +116,11 @@ export const Empty = ({ title, children, action }: { title: string; children?: R
 export function Dialog({ title, detail, onClose, busy, children }: { title: string; detail?: React.ReactNode; onClose(): void; /** While something can’t be stopped, Escape does nothing. */ busy?: boolean; children: React.ReactNode }) {
   const box = useRef<HTMLDialogElement>(null), id = useId();
   useLayoutEffect(() => { const d = box.current!, from = document.activeElement; if (!d.open) d.showModal(); return () => { d.close(); if (from instanceof HTMLElement && from.isConnected) from.focus(); }; }, []);
+  // A browser lets a page refuse Escape only once, so while busy the key itself is stopped. If it closes some other way, it comes back or says so.
   return <dialog ref={box} className="wb-dialog" aria-labelledby={id} aria-describedby={detail ? `${id}-more` : undefined}
-    onCancel={e => { if (e.target !== e.currentTarget) return; e.preventDefault(); if (!busy) onClose(); }}>
+    onKeyDown={e => { if (busy && e.key === 'Escape') e.preventDefault(); }}
+    onCancel={e => { if (e.target !== e.currentTarget) return; e.preventDefault(); if (!busy) onClose(); }}
+    onClose={e => { if (e.target !== e.currentTarget || e.currentTarget.open) return; if (busy) e.currentTarget.showModal(); else onClose(); }}>
     <h2 id={id}>{title}</h2>{detail && <p id={`${id}-more`}>{detail}</p>}{children}</dialog>;
 }
 
@@ -85,32 +130,13 @@ export function More({ label, items, text }: { label: string; items: MoreItem[];
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), id = useId();
   const all = () => [...box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-  useLayoutEffect(() => {
-    if (!open) return;
-    const el = box.current!;
-    el.showPopover();
-    const place = () => {
-      const a = button.current!.getBoundingClientRect(), p = el.getBoundingClientRect();
-      el.style.left = `${Math.max(8, Math.min(a.right - p.width, innerWidth - p.width - 8))}px`;
-      el.style.top = `${Math.max(8, a.bottom + 4 + p.height <= innerHeight ? a.bottom + 4 : a.top - p.height - 4)}px`;
-    };
-    place(); all()[0]?.focus();
-    addEventListener('scroll', place, true); addEventListener('resize', place);
-    return () => { removeEventListener('scroll', place, true); removeEventListener('resize', place); };
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => { if (!box.current!.contains(e.target as Node) && !button.current!.contains(e.target as Node)) setOpen(false); };
-    addEventListener('pointerdown', outside);
-    return () => removeEventListener('pointerdown', outside);
-  }, [open]);
   const shut = () => { setOpen(false); button.current?.focus(); };
+  useAbove(open, button, box, 'end', byKey => byKey ? shut() : setOpen(false));
+  useLayoutEffect(() => { if (open) all()[0]?.focus(); }, [open]);
   const keys = (e: React.KeyboardEvent) => {
     const now = all(), at = now.indexOf(document.activeElement as HTMLButtonElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: now.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); now[(to + now.length) % now.length]?.focus(); }
-    // It is inside whatever screen opened it, and Escape is for this alone.
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); }
   };
   return <span className="wb-more"><button ref={button} type="button" className={text ? 'wb-button' : 'wb-square'} data-quiet={text ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
     {open && <div ref={box} id={id} popover="manual" className="wb-pop" role="group" aria-label={label} onKeyDown={keys} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false); }}>
