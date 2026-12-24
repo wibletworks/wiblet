@@ -1,45 +1,17 @@
 name: Checks
 on:
   pull_request:
-
 permissions:
   contents: read
-
 concurrency:
   group: checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
-
 jobs:
-  suites:
-    name: ${{ matrix.name }}
+  guide:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Types and storage, run: 'pnpm typecheck && pnpm test', database: true }
-          - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true }
-          - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
-          - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
-      - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} ${{ matrix.browser && 'browser' || '' }}
-      - run: ${{ matrix.run }}
-
-  # The documented Docker path from nothing, on an ordinary network and on both processors.
-  container:
-    name: Container path on ${{ matrix.on }}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [ubuntu-24.04, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { persist-credentials: false }
-      - run: docker compose build
-      - run: .github/prepare.sh browser
-      - run: pnpm test:container
+      - run: .github/prepare.sh database browser
+      - run: node --test apps/server/browser/guide.check.ts

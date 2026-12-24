@@ -66,7 +66,7 @@ You need the right to prepare a release. Wait for **Saved to draft** first.
 
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address.
 
-- A copy can’t be made if its picture has no description, or if the exhibition would close before it opens. The screen says why.
+- A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
 - To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
