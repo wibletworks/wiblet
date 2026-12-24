@@ -139,7 +139,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
       </div></Dialog>}
     <Notices>
       {lost && <Notice actions={<button type="button" className="wb-button" {...track} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button>}><strong>The reply was lost,</strong> so the copy may or may not have been made.</Notice>}
-      {trouble && !asking && <Notice actions={button('OK', () => { setTrouble(''); heading.current?.focus(); })}>{trouble}</Notice>}
+      {trouble && !asking && <Notice actions={button('OK', () => { setTrouble(''); heading.current?.focus(); }, track)}>{trouble}</Notice>}
       {unread && <Notice actions={button('Try again', () => void read(), track)}>Can’t read what {place} has served.{list ? ' What you see may be out of date.' : ''}</Notice>}
     </Notices></>;
 }
