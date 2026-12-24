@@ -136,7 +136,7 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 
 - **The owner who asks is the sponsor.** Lending someone else's access has no function. One call covers one draft, with `read` and `save` on each named field, and is stored whole or not at all.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
-- **The token has no end of its own.** It works while its delegation does. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
+- **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.
 - **Losing ownership** stops someone issuing. It does not end agents they sponsor, which are still held to what that person may do. They can still end them, and so can any owner.
 

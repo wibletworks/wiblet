@@ -80,6 +80,27 @@ test('an owner or the delegator ends an agent, at once and for good', async () =
   assert.equal(await end('own2', mine), 'ended');
 });
 
+test('ending waits for a save of that agent already under way, and nothing lands after it', { timeout: 30_000 }, async () => {
+  const agent = (await issue('own'))!, save = 'SELECT save_field($1, $2, $3, $4, $5::bigint, $6, $7::jsonb)';
+  const base = Number(await one('SELECT coalesce(max(revision), 0) FROM edits', [], admin));
+  const saving = await pool.connect();
+  try {
+    await saving.query('BEGIN');
+    assert.equal(await one(save, [SITE, DRAFT, agent, 'under-way', base, 'title', '"Under way"'], saving as unknown as Pool), String(base + 1));
+    let done = false;
+    const ending = end('own', agent).then(said => { done = true; return said; });
+    for (let i = 0; ; i++) {
+      if (Number(await one("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%end_agent%'", [], admin))) break;
+      assert.ok(i < 200, 'ending did not wait'); await delay(20);
+    }
+    assert.equal(done, false);
+    await saving.query('COMMIT');
+    assert.equal(await ending, 'ended');
+  } finally { await saving.query('ROLLBACK'); saving.release(); }
+  assert.equal(await one(save, [SITE, DRAFT, agent, 'after', base + 1, 'title', '"After"']), 'denied');
+  assert.deepEqual((await admin.query('SELECT operation FROM edits WHERE actor = $1', [agent])).rows, [{ operation: 'under-way' }]);
+});
+
 test('proof is one exact hash on one site, and time ends it', async () => {
   const proof = hash(), agent = (await issue('own', { proof, hours: 720 }))!;
   for (const wrong of [hash(), proof.toUpperCase(), proof.slice(0, -1), '', agent]) assert.equal(await proven(wrong), null, wrong);
