@@ -191,6 +191,9 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x) !== before.get(x));
   if (come.length) lines.push(`New: ${list(come)}.`);
   if (go.length) lines.push(`Gone: ${list(go)}.`);
+  // `check` lets these through: the project may link to what it started, and someone has moved it since.
+  const lost = (p.schema.parts?.pages?.start ?? []).map(s => s.path).filter(x => !after.has(x) && [...after.values()].some(html => [...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].some(m => m[1] === x)));
+  if (lost.length) lines.push(`Links lead to ${list(lost)}, where there is no page now. Someone moved it or took it off the site.`);
   lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
   return { problems, lines };
 }

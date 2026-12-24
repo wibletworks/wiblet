@@ -416,9 +416,15 @@ test('a page that people moved stops no update, and two that share an address ar
   const next = version({ template: t => t.replace('No description yet', 'No words so far') });
   await save(owner, 'home', { page_path: '/welcome' });
   try { assert.match(shown(await update(next)).text, /\/welcome/); } finally { await save(owner, 'home', { page_path: '/' }); }
+  const links = version({ template: t => t.replace('Quarry Steps is invented.', '<a href="/about">Who we are</a> Quarry Steps is invented.') });
+  assert.doesNotMatch(shown(await update(links)).text, /Links lead/);
+  await save(owner, 'about', { page_path: '/us' });
+  assert.match(shown(await update(links)).text, /Links lead to \/about, where there is no page now\. Someone moved it or took it off the site\./);
   await save(owner, 'about', { page_path: `/exhibitions/${slow}` });
   try { await assert.rejects(update(next), (e: Error) => /Two pages have the address \/exhibitions\/<[^>]+>: About the quarry and Its own page\. Give one of them another\./.test(e.message) && /To fix it: have someone move one of them, under Pages\. It is nothing in the project’s code\./.test(e.message)); }
   finally { await save(owner, 'about', { page_path: '/about' }); }
+  // Two that the template lists itself are for the developer, also where people keep pages.
+  await assert.rejects(update(version({ template: t => t.replace('`/exhibitions/${id}`', "'/exhibitions/one'") })), (e: Error) => /Two pages have the same address, \/exhibitions\/one\./.test(e.message) && /give each record and page its own path in pages\(\)/.test(e.message));
 });
 
 test('what people wrote can’t steer the operator’s terminal', async () => {
