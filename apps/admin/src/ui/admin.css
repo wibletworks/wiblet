@@ -111,7 +111,7 @@ kbd{font:500 11px/16px var(--mono);border:1px solid var(--rule);border-radius:3p
   .wb-calendar{width:min(348px,calc(100vw - 16px))}.wb-calendar td button{height:44px}.wb-pages button{min-height:44px;border-radius:22px}
   .wb-list{padding:72px 14px 20px}
 }
-@media (max-width:700px){.wb-wide{display:none!important}.wb-tools{flex-wrap:wrap;padding:6px 10px}.wb-tools select{flex:1 1 40%;max-width:none}.wb-status{gap:4px 14px;flex-wrap:wrap}.wb-status i{display:none}.wb-strip{flex-wrap:wrap}}
+@media (max-width:700px){.wb-wide{display:none!important}.wb-act{flex-basis:100%;padding-bottom:8px}.wb-bar:has(.wb-act){flex-wrap:wrap}.wb-tools{flex-wrap:wrap;padding:6px 10px}.wb-tools select{flex:1 1 40%;max-width:none}.wb-status{gap:4px 14px;flex-wrap:wrap}.wb-status i{display:none}.wb-strip{flex-wrap:wrap}}
 @media (prefers-reduced-motion:no-preference){.wb-sheet{scroll-behavior:smooth}}
 @media (forced-colors:active){.wb-segment [aria-pressed=true],.wb-side [aria-current],.wb-pages [aria-current]{outline:2px solid Highlight;outline-offset:-3px}.wb-dot{forced-color-adjust:none}}
 

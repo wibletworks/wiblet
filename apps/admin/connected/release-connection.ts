@@ -40,7 +40,8 @@ export function releaseConnection(line: Line): Releases {
   const html = async (name: string, body: object) => { const v = await ask(name, body); return check<{ html: string | null }>(v, plain(v) && (v.html === null || typeof v.html === 'string')).html; };
   return {
     async places() {
-      const v = await ask('destinations', {});
+      // A server from before publishing has no such address.
+      const v = await ask('destinations', {}).catch(error => { if (error?.status === 404) return []; throw error; });
       return check<Place[]>(v, Array.isArray(v) && v.every(x => destination(x) && Array.isArray((x as unknown as Place).may)));
     },
     async compare(request) {

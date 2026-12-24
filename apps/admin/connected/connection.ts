@@ -9,6 +9,8 @@ export type Cleared = 'none' | 'cleared' | 'failed';
 export type Ending = 'expired' | 'changed';
 
 const KEPT = 'wiblet:draft:';
+/** Which requests are still unanswered. Only their IDs, so clearing them loses no work. */
+const ASKED = 'wiblet:asked:';
 const WAIT = 8000;
 const web: Send = (path, init) => fetch(path, init);
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -46,7 +48,8 @@ const keptUnder = (storage: Storage, prefix: string) => Array.from({ length: sto
 export function forget(storage: Storage, except?: string): Cleared {
   try {
     const keys = keptUnder(storage, KEPT).filter(k => !(except && k.startsWith(`${KEPT}${except}:`)));
-    for (const k of keys) storage.removeItem(k);
+    const asked = keptUnder(storage, ASKED).filter(k => !(except && k.startsWith(`${ASKED}${except}:`)));
+    for (const k of [...keys, ...asked]) storage.removeItem(k);
     return keys.length ? 'cleared' : 'none';
   } catch { return 'failed'; }
 }
@@ -91,7 +94,7 @@ export interface Connection {
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** One other request as this person, such as about a release. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
   request(path: string, body: unknown): Promise<unknown>;
-  /** A corner of this person’s store in this tab. It goes when they sign out. */
+  /** Where this tab keeps the IDs of one kind of request. They go when this person signs out. */
   keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */
   hasKept(): boolean;
@@ -132,7 +135,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   };
   const answered = async (path: string, body?: unknown): Promise<unknown> => {
     const { status, said } = await ask(path, body);
-    if (said === undefined) throw new Error(`${path} answered ${status}`);
+    if (said === undefined) throw Object.assign(new Error(`${path} answered ${status}`), { status });
     return said;
   };
 
@@ -164,7 +167,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       return said;
     },
     keep(name) {
-      const key = (id: string) => `${mine}${name}:${id}`;
+      const key = (id: string) => `${ASKED}${o.person.id}:${name}:${id}`;
       return {
         load: id => stop.signal.aborted ? null : storage.getItem(key(id)),
         store: (id, value) => { if (!stop.signal.aborted) storage.setItem(key(id), value); },

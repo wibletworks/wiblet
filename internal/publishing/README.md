@@ -180,7 +180,8 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 3. Kit publishes, and the server is killed after the switch, before it answers. Visitors have the approved date and nothing newer. Kit is told **Don’t know if it was published**. After a restart and a reload it says **Published and checked**, from one release.
 4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
 5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
-6. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+6. On a phone, a new exhibition’s **Review changes** opens with the keyboard at its start. A field taken away while the review is open leaves the screen within seconds. Kit can’t prepare a copy, even at the right address.
+7. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
 
 It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
 

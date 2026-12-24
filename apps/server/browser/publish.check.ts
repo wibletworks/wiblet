@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { compose, fixtureLogin, localState } from '../src/local.ts';
+import { adminPool } from '../src/database.ts';
 import { reviewerLogin } from '../src/releases/local.ts';
 
 // No doubles: the documented commands, the real server, PostgreSQL, the Workbench, and the test site as a program of its own.
@@ -150,6 +151,40 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await jo.frameLocator('iframe').getByText('1 March').waitFor();
   await jo.frameLocator('iframe').getByText('still being decided').waitFor();
   assert.deepEqual(problems, []);
+});
+
+test('the screens follow what someone may see and do, and keep the keyboard', { timeout: 90_000 }, async () => {
+  const at = (page: any) => page.evaluate('document.activeElement.id || document.activeElement.tagName'), admin = adminPool((await localState(dir)).database);
+  const jo = await person(fixtureLogin(dir), { width: 390, height: 844 }), kit = await person(reviewerLogin(dir));
+  try {
+    // A new exhibition has nothing served yet, so this link is the only way to its review.
+    await jo.getByLabel('Title').fill('Low water'); await button(jo, 'Create exhibition').click();
+    await jo.getByRole('link', { name: 'Review changes' }).waitFor(); await shot(jo, 'publish-phone-new');
+    await jo.getByRole('link', { name: 'Review changes' }).press('Enter');
+    await jo.getByRole('heading', { name: 'Review changes' }).waitFor();
+    assert.equal(await at(jo), 'wb-main');
+    assert.ok(await jo.evaluate('document.documentElement.scrollWidth <= innerWidth'));
+
+    // Taken away while the screen is open. Nothing in the draft changes to say so.
+    await go(jo, '#/review/tides');
+    const words = jo.getByText(/still being decided/); await words.first().waitFor();
+    const gone = (await admin.query("DELETE FROM drafts.draft_grants WHERE name = 'tides' AND field = 'summary' AND actor = (SELECT id FROM identity.\"user\" WHERE email = $1) RETURNING *", [fixtureLogin(dir).email])).rows;
+    assert.equal(gone.length, 2);
+    await words.first().waitFor({ state: 'detached', timeout: 9000 });
+    for (const g of gone) await admin.query('INSERT INTO drafts.draft_grants (site, name, actor, action, field) VALUES ($1, $2, $3, $4, $5)', [g.site, g.name, g.actor, g.action, g.field]);
+    await words.first().waitFor({ timeout: 9000 });
+
+    // By keyboard from the list to a copy. Then an address for something Kit can't do.
+    await jo.getByRole('checkbox', { name: 'Description' }).check();
+    await button(jo, 'Send 1 change for approval').press('Enter');
+    await headline(jo, 'Waiting for approval');
+    assert.equal(await at(jo), 'wb-main');
+    await go(kit, '#/review/tides');
+    await kit.getByText('You can’t prepare a release for Test site.').waitFor();
+    await go(kit, '#/releases/c-999');
+    await kit.getByText('or there is none at this address').waitFor();
+    assert.deepEqual(problems, []);
+  } finally { await admin.end(); }
 });
 
 test('one person alone, on a phone, corrects, approves and publishes when the site’s rules allow it', { timeout: 60_000 }, async () => {

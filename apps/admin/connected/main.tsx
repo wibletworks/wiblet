@@ -169,10 +169,11 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
   const unsaved = !!state?.unsaved.length;
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
-  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
+  const releasing = shown?.id === '' && releaseRoute(hash) ? hash : '';
+  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing]);
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', route = atList && place ? releaseRoute(hash) : null;
+  const atList = shown?.id === '', route = atList ? releaseRoute(hash) : null;
   const servedNow = useServed(releases, shown?.id ?? '', !!place);
   const served = place ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
@@ -199,6 +200,7 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
     sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList && !route }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] },
       ...(place ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : [])]}>
     {content}</Shell>;
+  if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={schema} own={ownPage} open={id => link.open(id, id)} frame={frame} />;
   return frame(<>
     {leaving && state && <Leaving state={state} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}

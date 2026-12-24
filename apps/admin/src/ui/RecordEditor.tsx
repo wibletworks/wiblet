@@ -141,7 +141,7 @@ export function RecordEditor(p: RecordEditorProps) {
         {ready && pages.length > 0 && <div className="wb-segment" role="group" aria-label="View">
           {(['page', 'sheet'] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); p.onView?.(v); if (v === 'page') setFields(room === 'beside'); }}>{v === 'page' ? 'Page' : 'Sheet'}</button>)}
         </div>}
-        {ready && p.actions && <div className="wb-wide">{p.actions}</div>}
+        {ready && p.actions && <div className="wb-act">{p.actions}</div>}
       </div>
       {status.tone === 'stop' && <div className="wb-strip" role="alert"><p><strong>{status.short}.</strong> {status.detail}{state.phase === 'conflict' && ` Find them in ${label(Object.keys(state.conflicts))}.`}</p>
         {status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}</div>}
