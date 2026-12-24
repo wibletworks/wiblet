@@ -165,7 +165,7 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
-If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose where the changes go at the top, beside **To**. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last.
+If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose at the top where the changes go. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last.
 
 To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
 
@@ -202,7 +202,7 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in.
 
-- **What each serves** is at its top, with who published it, when, and whether its pages were checked. **Open** shows it as visitors get it. Development and Test site are only for people who take part, so open them from here.
+- At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, so open them from here.
 - **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
 - **Releases** in a stage has the copies that wait there and its earlier releases. [Approving](#approve-and-publish) and [going back](#go-back-to-an-earlier-release) work the same on each.
 
