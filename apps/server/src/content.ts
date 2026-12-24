@@ -284,10 +284,10 @@ export async function addContent(s: DatabaseSettings, at: string, agreed?: strin
 
 async function store(client: PoolClient, now: Now, { rows, pictures }: Read): Promise<Added> {
   const fresh = rows.filter(r => !now.brought.has(r.from)), ids = new Map<string, string>();
-  for (const [i, x] of pictures.entries()) {
+  for (const x of pictures) {
     const bytes = readFileSync(x.file);
     if (`p-${sha256(bytes).slice(0, 32)}` !== x.id) throw new Stop(`${x.file} changed while this ran. Nothing was changed. Try again.`);
-    await addTargets(client, now.id, [{ kind: 'asset', id: x.id, label: x.label, src: `data:${x.type};base64,${bytes.toString('base64')}` }], !i && ![...now.targets.values()].some(kind => kind.size));
+    await addTargets(client, now.id, [{ kind: 'asset', id: x.id, label: x.label, src: `data:${x.type};base64,${bytes.toString('base64')}` }]);
   }
   // All of them first, because one can link to another that comes later in the file, and that one back to it.
   for (const r of fresh) {
