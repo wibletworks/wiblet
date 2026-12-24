@@ -132,10 +132,11 @@ test('a lost answer is looked up and never sent again', async () => {
 
 test('a notice that a lost answer takes away hands the keyboard on', async () => {
   const s = await open();
-  await s.set('world.late = 1000; world.answer = "lost"; world.operation = { status: "unknown" }');
+  await s.set('world.until = new Promise(ok => { window.answerNow = ok; }); world.answer = "lost"; world.operation = { status: "unknown" }');
   await s.button('Bring back t-2').click(); await s.button('Make a fixed copy for approval').click();
   await s.set('world.releases = [past(4, { current: true }), past(3), past(2), past(1)]; dispatchEvent(new Event("focus"))');
   await s.button('OK').focus(); assert.equal(await s.focus(), 'OK', 'what they chose has changed, before the answer is in');
+  await s.set('answerNow()');
   await s.page.getByText('may or may not have been made').waitFor();
   assert.equal(await s.button('OK').count(), 0); assert.equal(await s.focus(), 'Test site serves t-4');
   await s.close();

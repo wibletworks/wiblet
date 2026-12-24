@@ -1,1 +1,1 @@
-choose-phone
+choose-phone,structure-phone
