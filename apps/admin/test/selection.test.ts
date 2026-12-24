@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
-import { allPartners, include, missingNames, partners } from '../src/selection.ts';
+import { allPartners, include, missingNames, ownWork, partners } from '../src/selection.ts';
 import type { Comparison, Difference } from '../src/release-contracts.ts';
 
 const of = (fieldId: string, draft: string, more: Partial<Difference> = {}): Difference => ({ recordId: 'tides', recordTitle: 'Tides', fieldId, live: null, draft, mine: true, ...more });
@@ -31,4 +31,13 @@ test('a link to an entry that isn’t out yet names what is missing, until it is
   assert.deepEqual(missingNames(given, { 'tides.artist': { value: 'e-1' } }), [name]);
   assert.deepEqual(missingNames(given, { 'tides.artist': { value: 'e-1' }, 'e-1.name': { value: 'Iris Calloway' } }), []);
   assert.deepEqual(missingNames({ comparison: about([link, { ...name, live: 'Iris C.' }]), unsettled: {} }, { 'tides.artist': { value: 'e-1' } }), [], 'one that is out keeps the name it has');
+});
+
+test('someone’s own work is ticked for them, and nobody else’s', () => {
+  const theirs = { mine: undefined, others: ['Ana'] } as Partial<Difference>, unknown = { mine: undefined } as Partial<Difference>;
+  const rows = [of('title', 'Tides'), link, name, of('summary', 'Half a sente', theirs), of('cover', 'x', unknown), of('opens', '2027-02-19', { corrected: { releaseId: 't-2' } }), { ...of('title', 'Banks'), recordId: 'banks' }];
+  assert.deepEqual(Object.keys(ownWork({ comparison: about(rows), unsettled: {} }, 'tides')).sort(), ['e-1.name', 'tides.artist', 'tides.title']);
+  // A name someone else wrote is asked about. It isn’t theirs to send without looking.
+  const written = rows.map(d => d === name ? { ...name, ...theirs } as Difference : d);
+  assert.deepEqual(Object.keys(ownWork({ comparison: about(written), unsettled: {} }, 'tides')), ['tides.title', 'tides.artist']);
 });

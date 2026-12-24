@@ -20,3 +20,12 @@ export function include(given: Given, picks: Picks, rows: Difference[]): Picks {
 /** Names of entries that these picks link to and that aren’t out yet. Without its name such a link can’t go. */
 export const missingNames = ({ comparison }: Given, picks: Picks): Difference[] =>
   comparison.differences.filter(n => n.kind && n.live === null && !picks[keyOf(n)] && comparison.differences.some(d => picks[keyOf(d)]?.value === n.recordId));
+
+/**
+ * What is ticked for someone who came to send one entry: their own work in it, and the names it needs that are theirs too.
+ * Nothing a colleague had a part in, and nothing in another entry: they may not be finished, and this person may not have looked.
+ */
+export function ownWork(given: Given, recordId: string): Picks {
+  const mine = include(given, {}, given.comparison.differences.filter(d => d.recordId === recordId && d.mine));
+  return include(given, mine, missingNames(given, mine).filter(d => d.mine));
+}

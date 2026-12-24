@@ -95,7 +95,7 @@ const corner = (name: string): RecoveryStore => ({ load: k => recovery.load(`${n
 
 function Reviewing({ id, field }: { id: string; field: string | undefined }) {
   const { state, line } = useDraft(id);
-  const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (field ? [{ recordId: id, fieldId: field }] : []); });
+  const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (field ? [{ recordId: id, fieldId: field }] : undefined); });
   const unsettled = { [id]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return <Frame current="review" status={line}>
     {state.phase !== 'loading' ? <ReviewChanges recordId={id} destinationId="test" schema={schema} gateway={release} recovery={corner('review')} initial={initial} unsettled={unsettled}
