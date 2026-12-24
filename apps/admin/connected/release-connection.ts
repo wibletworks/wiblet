@@ -15,6 +15,8 @@ export interface Place extends Destination {
   may: Part[];
   /** One person may prepare, approve and publish here without anyone else, and this is such a person. */
   alone?: true;
+  /** Only for those who take part, who are let in through Wiblet. Left out for a test site from before stages, which has only its address. */
+  private?: boolean;
 }
 export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway {
   /** Where this person takes part in publishing. Empty when this server doesn’t publish at all. */
@@ -48,7 +50,7 @@ export function releaseConnection(line: Line): Releases {
     async places() {
       // A server from before publishing has no such address.
       const v = await ask('destinations', {}).catch(error => { if (error?.status === 404) return []; throw error; });
-      return check<Place[]>(v, Array.isArray(v) && v.every(x => destination(x) && Array.isArray((x as unknown as Place).may)));
+      return check<Place[]>(v, Array.isArray(v) && v.every(x => destination(x) && Array.isArray((x as unknown as Place).may) && ['undefined', 'boolean'].includes(typeof (x as unknown as Place).private)));
     },
     async compare(request) {
       const v = await ask('compare', request);

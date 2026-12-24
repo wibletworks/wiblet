@@ -165,6 +165,8 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
+If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose where the changes go at the top, beside **To**. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last.
+
 To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
 
 ## Approve and publish

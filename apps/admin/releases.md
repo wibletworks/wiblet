@@ -12,6 +12,18 @@ The screens for sending changes out, approving them and going back. They work th
 
 **Ticks and the note wait** when someone leaves **Review changes** to look at something else. They are kept in the page’s memory for each entry, end with the session, a reload or sending, and are never written to the browser’s store, because they hold values from the draft. Coming back, `recall` puts a tick back if the draft still has the value they saw, or if only they have changed it since. A colleague’s newer value has to be ticked again, and the screen says so. A tick they took off stays off. If access to the comparison ends, only the note is kept. **Review just this change** always starts with just that field.
 
+## Where changes go
+
+Someone who may prepare on [several stages](../../docs/architecture/08a-stages.md) chooses where to, under the title: **To: Development, Test site, Production**. Someone with one isn’t asked, and sees what they always saw. [`connected/places.ts`](connected/places.ts) holds the rules. Choosing another place begins the screen again, so on a phone the room for its button is there before the list is.
+
+- **Each place has an address of its own:** `#/changes/to/production`, or `#/review/to/production/tides/opens`. Without a place it is the usual one: the last they chose in this tab, else the test site, else the first where they may prepare. The number beside **Changes** is about that one.
+- **Choosing another compares afresh.** What was ticked and written for one waits there. A copy started again goes to the place it was for.
+- **A copy goes by its own place.** If this page doesn’t know that place yet, it asks once more where this person takes part, and offers nothing for another place meanwhile.
+- **The keyboard stays on the choice,** because nothing else about the screen is new. `screenOf` says what counts as another screen.
+- **The button names the place,** as in **Send 3 changes for approval on Production**, for whoever can’t see the choice above it.
+
+`test/places.test.ts` has the rules, and `browser/stages.check.ts` draws the screens.
+
 ## One row for each entry
 
 An entry is one `TickRow`. Its arrow, **Show changes**, opens a `Both` table: each field with its own tick, what visitors have and what the draft has. The row says how many go out and names what is left out, and whose work that is, so nobody has to open it to know. With more than one entry, **Everything listed** ticks all of them.

@@ -12,7 +12,8 @@ import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
 import { PAGES, PagesScreen, SiteFields, useSite } from './pages.tsx';
 import { codeIn } from './people-access.ts';
-import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed } from './release-area.tsx';
+import { prepares as mayPrepare, releaseRoute, screenOf, usual } from './places.ts';
+import { ReleaseArea, justThis, servedPreview, useChanges, usePlaces, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
@@ -238,8 +239,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   }, [link]);
 
   const releases = useMemo(() => releaseConnection(link), [link]);
-  /** Where this person may publish, if anywhere. */
-  const place = usePlace(releases);
+  /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
+  const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
+  const place = places && usual(places, last);
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** Which list or entry an address of ours means. Null for any other screen. */
@@ -277,14 +279,14 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
   // A field added while this was open. What someone is typing stays.
   useEffect(() => { if (schema) { open.current?.session.merge(longTexts(schema.fields)); open.current?.choices.know(pointing(schema.fields)); } }, [schema, shown]);
-  const releasing = shown?.id === '' && releaseRoute(hash) ? hash : '';
+  const releasing = shown?.id === '' ? screenOf(hash) : '';
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing, !!releasing && !!place]); // The last draws the screen anew once it is known what they may do.
   useEffect(() => { void readList(); return shut; }, [readList]);
 
   const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => isAt(s, shown?.id)), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null || !!kind?.part;
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
-  const prepares = !!place?.may.includes('prepare');
+  const prepares = mayPrepare(place);
   /** For whoever sends changes, and beside each page and menu for whoever else takes part in publishing. */
   const changes = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
   useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
@@ -307,7 +309,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Two with one title are told apart by the start of their IDs. */
   const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: !!changes?.has(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
   /** An entry someone was sent to by its ID alone, such as from a release. */
-  const entryAddress = (id: string) => addressOf(idOf(kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)) ?? main ?? kinds[0]!, id));
+  const entryAddress = (id: string) => { const k = kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)); return k ? addressOf(idOf(k, id)) : siteAddress(id); };
   const titleOf = (id: string) => { for (const k of kinds) { const e = listed(k).find(x => x.id === id); if (e) return titled(k, id, e.title); } return undefined; };
   /** The same, for one that may have been made a moment ago. */
   const siteAddress = useCallback((id: string, collection = content?.entries[id]?.collection) => { const k = kinds.find(k => k.id !== null && k.id === collection) ?? main ?? kinds[0]!; return addressOf(idOf(k, id)); }, [kinds, main, content]);
@@ -362,7 +364,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     status={status} sections={sections} foot={foot}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
-  if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={ownPage} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;
+  if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} places={places!} place={place} onPlace={id => { setLast(id); try { link.keep('place').store('changes', id); } catch { /* It is remembered until this page is gone. */ } }} schema={main.schema} own={ownPage} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;
   const count = kind && listing ? listed(kind).length : 0;
   return frame(<>
     {shown?.session && kind ? <>
