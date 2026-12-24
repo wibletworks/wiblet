@@ -218,6 +218,9 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
 | `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
+| `GET /api/schema` | 200 with [the collections and fields](../server/README.md#collections-and-their-entries) this person has a use for. 404 means there is only the one the entry brings. `POST` makes one change, for an owner |
+| `GET` and `POST /api/collections/<id>/entries` | As for `/api/exhibitions`, for a collection an owner made |
+| `GET /api/entries/<id>/uses` | 200 with `{ status: "ok", uses }`, what links to that entry |
 | `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Once any read has had a list, even one overtaken by a later read, it counts as a failed read |
 | `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
@@ -251,11 +254,11 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 - **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
 - **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
 
-[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. Lists of names are read every few seconds as well, because a name can be corrected at any time. Pictures never change and can be large, so theirs aren’t. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
 
 ### Serve it
 
-[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`, which appear under **Owner** beside the exhibitions. Each has a label, an address starting with `#/` and something to draw. Opening one waits for unsaved work like any other switch.
+[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`, which appear under **Owner** beside the exhibitions. Each has a label, an address starting with `#/` and something to draw. Opening one waits for unsaved work like any other switch.
 
 Bundle the entry, which mounts into `#root` and imports its own styles. From `apps/admin`:
 
@@ -267,6 +270,17 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
 For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
+
+### Collections and Structure
+
+The site’s own collection is at `#/exhibitions`, under whatever name the site gives it. Each one an owner made is at `#/in/<collection>`, with its own list, form and entries. Its entries have no page, so they open as a sheet, with where they are used above.
+
+- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed.
+- **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
+- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks: the database decides. After no clear answer it offers the same request again, with the same operation ID.
+- **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
+
+[`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
 
 ### Use it
 

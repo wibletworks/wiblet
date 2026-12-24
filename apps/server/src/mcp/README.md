@@ -38,23 +38,7 @@ If a setting is missing or wrong, the tools are still listed but every call answ
 | `transport.ts` | `httpSetField` sends one edit to the server, and `httpReadSchema` asks what a draft holds. `readToken` reads the private file |
 | `stdio.ts` | The program. It connects them if both settings are right |
 
-## Reading what a draft holds
-
-`core_schema_read_v1` takes `{ "draftId": "tides" }` and changes nothing:
-
-```json
-{ "status": "ok", "collection": { "id": "exhibition", "label": "Exhibition" }, "fields": [
-  { "id": "title", "label": "Title", "type": "text" },
-  { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
-```
-
-It has only the fields the agent was lent, as the site's owner sees them in the admin, and only the artists or pictures it was lent to choose. A field an owner adds later isn't there, because nothing lends it. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
-
-Any other draft is `denied`, whether or not it exists. `invalid-proof` is as below. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
-
-An agent can't change a site's structure. That stays in the admin, for owners.
-
-## Setting a field
+## The tool
 
 `core_entry_set_field_v1` takes exactly these five arguments, all required:
 
@@ -81,6 +65,22 @@ Each answer has a sentence for the agent in `content`, and `status` and `operati
 All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
 
 It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A message ends only at a newline, so `stdio.ts` doesn't use `node:readline`, which also splits at two characters that JSON allows inside a string. A call sent as a notification is ignored, because its outcome could not be reported.
+
+## Reading what a draft holds
+
+`core_schema_read_v1` takes `{ "draftId": "tides" }` and changes nothing:
+
+```json
+{ "status": "ok", "collection": { "id": "exhibition", "label": "Exhibition" }, "fields": [
+  { "id": "title", "label": "Title", "type": "text" },
+  { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
+```
+
+It has only the fields the agent was lent, as the site's owner sees them in the admin, and only the artists or pictures it was lent to choose. A field an owner adds later isn't there, because nothing lends it. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
+
+Any other draft is `denied`, whether or not it exists. `invalid-proof` is as above. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
+
+An agent can't change a site's structure. That stays in the admin, for owners.
 
 ## Test it
 

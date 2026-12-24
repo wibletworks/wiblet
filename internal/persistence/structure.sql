@@ -287,7 +287,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       OR k.adds AND k.owner = 'project' AND f.id IN (SELECT unnest(c.granted) FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who)
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
   ), seen AS (
-    SELECT k.owner, k.id, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'mayAdd', k.adds,
+    SELECT k.owner, k.id, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'mayAdd', k.adds,
       'nameField', (SELECT f.id FROM fields f WHERE f.id = k.name_field),
       'owner', CASE WHEN me.owns THEN k.owner END, 'revision', CASE WHEN me.owns THEN k.revision END, 'seenBy', CASE WHEN me.owns THEN k.seen_by END, 'keptBy', CASE WHEN me.owns THEN k.kept_by END,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)

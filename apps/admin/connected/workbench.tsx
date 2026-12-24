@@ -2,33 +2,36 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { ReleaseArea, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
-import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Ownership, type Person } from './connection.ts';
+import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
+import { StructureScreen } from './structure.tsx';
+import { a, lower } from './words.ts';
 
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
 export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
-/** The site whose exhibitions these are. Its fields and its page template are its own. */
+/** The site whose entries these are. Its fields and its page template are its own. */
 export interface Project {
   name: string;
   /** The second line under the name. */
   address: string;
-  schema: RecordSchema;
-  /** The pages one exhibition can appear on, its own first. */
+  /** Its own fields, for a server that can’t say which there are. An installation always can. */
+  schema?: RecordSchema;
+  /** The pages one entry of the site’s own collection can appear on, its own first. */
   pagesOf(id: string): PageLink[];
   render(path: string, records: { [id: string]: Body }, purpose: 'preview', look: Look): RenderedPage;
 }
-/** One more screen beside the exhibitions. `href` starts with `#/` and is not under `#/exhibitions`. */
-export interface Screen { label: string; href: string; render(entries: Entry[]): React.ReactNode }
+/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, and its fields. */
+export interface Screen { label: string; href: string; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
 interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership> }
 export interface Inside { person: Person; link: Connection; onSignOut(): void }
 
 /** What an older server’s single draft is called here. */
 export const ONLY = 'tides';
-/** Finds what the draft names in this exhibition’s own lists, and nowhere else. */
+/** Finds what the draft names in this entry’s own lists, and nowhere else. */
 const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
   const { fields } = withChoices(schema, lists);
   return (fieldId, value) => {
@@ -39,9 +42,9 @@ const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
     return phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
   };
 };
-/** Drawn from the selected draft alone, so other exhibitions don’t appear on the site’s own pages. */
-const previewOf = (project: Project, id: string, lists: ChoiceState, releases: Releases): PreviewAdapter => {
-  const look = lookIn(project.schema, lists), links = project.pagesOf(id);
+/** Drawn from the selected draft alone, so other entries don’t appear on the site’s own pages. */
+const previewOf = (project: Project, schema: RecordSchema, id: string, lists: ChoiceState, releases: Releases): PreviewAdapter => {
+  const look = lookIn(schema, lists), links = project.pagesOf(id);
   return {
     pages: () => links,
     async render({ path, source }) {
@@ -129,34 +132,56 @@ function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
     </form></Door>;
 }
 
-const LIST = '#/exhibitions';
+/** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
+const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure';
+const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
 const nothing = { subscribe: () => () => {}, get: () => null };
 const noLists: ChoiceState = {};
 const unlisted = { subscribe: () => () => {}, get: () => noLists };
+/** An entry without pages of its own. */
+const noPages: PreviewAdapter = { pages: () => [], render: () => Promise.reject(new Error('It has no page')), showing: async () => [] };
+
+/** A collection as the screens use it. `id` is null for the site’s own. */
+interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema }
+/** What a field may hold is asked for each entry. The project’s own options stand only where the server has no list. */
+const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, schema: { label: c.label, titleField: c.nameField ?? '',
+  fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
+    const mine = own?.fields.find(o => o.id === f.id);
+    return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
+  }) } });
 
 export function Workbench({ person, link, onSignOut, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
-  const { schema } = project;
-  const untitled = `Untitled ${schema.label.toLowerCase()}`;
-  /** Fields that name something kept elsewhere, so the server says what they may name. */
-  const pointing = schema.fields.filter(f => 'options' in f);
-  /** Undefined until it has been read once, null when the server has only its one draft. */
+  /** Undefined until it has been read once, null when the server can’t say which collections there are. */
+  const [structure, setStructure] = useState<Structure | null | undefined>(undefined);
+  const { kinds, main } = useMemo(() => {
+    const kinds = (structure?.collections ?? []).map(c => kindOf(c, project.schema)), own = project.schema;
+    const main: Kind | null = kinds.find(k => k.id === null) ?? (own ? { id: null, label: own.label, plural: own.plural ?? `${own.label}s`, mayAdd: !structure, schema: own } : null);
+    return { kinds: main ? [main, ...kinds.filter(k => k.id !== null)] : kinds, main };
+  }, [structure, project]);
+  /** The site’s own collection. Undefined until it has been read once, null when the server has only its one draft. */
   const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
-  const screens = entries ? given : [];
+  /** The others, by their ID. */
+  const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
+  const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given] : [];
   const [unread, setUnread] = useState(false);
-  const asked = useRef(0), hasList = useRef(false);
-  /** The title being asked for, or ''. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
-  const [creating, setCreating] = useState('');
+  const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
+  /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
+  const [creating, setCreating] = useState<{ [kind: string]: string }>({});
   /** Titles that had no clear answer, each with the operation ID to ask again with. */
-  const [unclear, setUnclear] = useState<ReadonlyMap<string, string>>(new Map());
+  const [unclear, setUnclear] = useState<{ [kind: string]: ReadonlyMap<string, string> }>({});
   const readList = useCallback(async () => {
     const turn = ++asked.current;
     try {
-      const list = await link.entries();
+      const [now, list] = await Promise.all([link.structure(), link.entries()]);
       if (list) hasList.current = true; // Even a late one says what kind of server this is.
-      if (turn !== asked.current) return list ? setEntries(was => was ?? list) : undefined; // Better than none, until a later read replaces it.
+      const more = Object.fromEntries(await Promise.all((now?.collections ?? []).filter(c => !c.main).map(async c => [c.id, await link.entries(c.id) ?? []] as const)));
+      const late = turn !== asked.current;
+      if (late && !list) return;
       if (!list && hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
-      setEntries(list); setUnread(false);
+      // A late one is better than none, until a later read replaces it.
+      setStructure(was => late && was !== undefined ? was : now); setOthers(was => late ? { ...more, ...was } : more); setEntries(was => late ? was ?? list : list);
+      if (!late) { mark.current = now ? now.mark : null; setUnread(false); }
     }
     catch { if (turn === asked.current) setUnread(true); }
   }, [link]);
@@ -166,20 +191,30 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const place = usePlace(releases);
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
-  /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the list, and '#…' another screen. */
-  const wanted = screens.some(s => s.href === hash) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  /** Which list or entry an address of ours means. Null for any other screen. */
+  const placeOf = (id: string): { kind: Kind; entry: string } | null => {
+    const [, kind, entry = ''] = inside.exec(id) ?? [], found = kind ? kinds.find(k => k.id === kind) : id.startsWith('#') ? null : main;
+    return found ? { kind: found, entry: kind ? entry : id } : null;
+  };
+  /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the site’s own list, and '#…' another screen or an owner’s collection. */
+  const wanted = screens.some(s => s.href === hash) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const [shown, setShown] = useState<{ id: string; session: DraftSession | null; choices: ChoiceLists | null } | null>(null);
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get);
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
   const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
+  /** Where they are. A collection that went out of sight while open keeps its last name here, so what they typed is still on screen. */
+  const kept = useRef<ReturnType<typeof placeOf>>(null), now = shown && (placeOf(shown.id) ?? (shown.session ? kept.current : null));
+  kept.current = now;
+  const kind = now?.kind ?? null, schema = kind?.schema ?? null, record = now?.entry ?? '';
 
   const move = (id: string) => {
     shut(); // Keeps unsent work in this tab and ignores late answers.
-    if (id && !id.startsWith('#')) {
-      const { gateway, recovery, choices } = link.open(entries === null ? null : id, id);
-      open.current = { session: new DraftSession({ draftId: id, gateway, recovery, merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), choices: new ChoiceLists({ fields: pointing, gateway: choices }) };
+    const to = placeOf(id);
+    if (to?.entry) {
+      const { entry, kind: { schema: { fields } } } = to, { gateway, recovery, choices } = link.open(entries === null ? null : entry, entry);
+      open.current = { session: new DraftSession({ draftId: entry, gateway, recovery, merges: longTexts(fields) }), choices: new ChoiceLists({ fields: pointing(fields), gateway: choices }) };
     }
     setShown({ id, session: open.current?.session ?? null, choices: open.current?.choices ?? null });
     void open.current?.session.open(); void open.current?.choices.read();
@@ -188,25 +223,35 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const unsaved = !!state?.unsaved.length;
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
+  // A field added while this was open. What someone is typing stays.
+  useEffect(() => { if (schema) { open.current?.session.merge(longTexts(schema.fields)); open.current?.choices.know(pointing(schema.fields)); } }, [schema, shown]);
   const releasing = shown?.id === '' && releaseRoute(hash) ? hash : '';
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing, !!releasing && !!place]); // The last draws the screen anew once it is known what they may do.
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null;
-  const servedNow = useServed(releases, shown?.session ? shown.id : '', !!place);
-  const served = place ? servedNow : [];
+  const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null;
+  const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
+  const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
   useEffect(() => {
-    const look = () => { if (document.visibilityState !== 'visible') return; void open.current?.session.refresh(); open.current?.choices.recover(); };
-    const back = () => { look(); void open.current?.choices.read(); if (atList && entries !== null) void readList(); };
+    const look = () => {
+      if (document.visibilityState !== 'visible') return;
+      void open.current?.session.refresh(); open.current?.choices.recover(); void open.current?.choices.readNames();
+      // The structure has changed for them, so read everything that depends on it. A server that has none isn’t asked again.
+      if (mark.current) link.structure().then(s => { if (s && mark.current && s.mark !== mark.current) void readList(); }, () => {});
+    };
+    const back = () => { look(); void open.current?.choices.read(); if (listing && entries !== null) void readList(); };
     const every = setInterval(look, 4000);
     addEventListener('focus', back); addEventListener('visibilitychange', look);
     return () => { clearInterval(every); removeEventListener('focus', back); removeEventListener('visibilitychange', look); };
-  }, [atList, entries === null, readList]);
+  }, [listing, entries === null, readList, link]);
 
-  const titled = (id: string, title: string) => (shown?.id === id && state && Object.hasOwn(state.body, schema.titleField) ? String(state.body[schema.titleField] ?? '') : title) || untitled;
-  const listed = entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
-  const preview = useMemo(() => previewOf(project, shown?.id ?? '', lists, releases), [project, shown?.id, lists, releases]);
+  const idOf = (k: Kind, entry = '') => k.id === null ? entry : `${IN}${k.id}${entry && `/${entry}`}`;
+  const titled = (k: Kind, entry: string, title: string) => (shown?.id === idOf(k, entry) && state && Object.hasOwn(state.body, k.schema.titleField) ? String(state.body[k.schema.titleField] ?? '') : title) || `Untitled ${lower(k.label)}`;
+  const listed = (k: Kind) => k.id !== null ? others[k.id] ?? [] : entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
+  /** An entry someone was sent to by its ID alone, such as from a release. */
+  const entryAddress = (id: string) => addressOf(idOf(kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)) ?? main ?? kinds[0]!, id));
+  const preview = useMemo(() => paged && schema ? previewOf(project, schema, record, lists, releases) : noPages, [project, schema, paged, record, lists, releases]);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
@@ -216,27 +261,54 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
       shut(); onSignOut();
     }}>Sign out</button>}
     status={status}
-    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList && !route }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] },
-      ...(place ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
+    sections={[...kinds.map(k => ({ label: k.plural, items: [{ label: `All ${lower(k.plural)}`, href: addressOf(idOf(k)), current: shown?.id === idOf(k) && !route },
+      ...listed(k).map(e => ({ label: titled(k, e.id, e.title), href: addressOf(idOf(k, e.id)), current: shown?.id === idOf(k, e.id) }))] })),
+      ...(place && main ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
       ...(screens.length ? [{ label: 'Owner', items: screens.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
-  if (route && place) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={schema} own={id => project.pagesOf(id)[0]!} open={id => link.open(id, id)} frame={frame} />;
+  if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} open={id => link.open(id, id)} frame={frame} />;
+  const count = kind && listing ? listed(kind).length : 0;
   return frame(<>
-    {leaving && state && <Leaving state={state} schema={schema} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
-    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: 'Exhibitions', href: LIST }}
-      {...(prepares ? { onReview: (field: string) => { location.hash = `#/review/${shown.id}/${field}`; }, actions: <a className="wb-button" href={`#/review/${shown.id}`}>Review changes</a> } : {})} />
-      : screen ? screen.render(entries ?? []) : <div className="wb-list"><h1>Exhibitions</h1>
-        {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
+    {leaving && state && kind && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
+    {shown?.session && kind ? <>
+      {!paged && <Uses key={shown.id} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
+      <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
+        {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
+      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
+        {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
-          {listed.length ? <ul>{listed.map(e => <li key={e.id}><a href={addressOf(e.id)}>{titled(e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no exhibitions yet.</p>}
-          {entries && <Create link={link} busy={creating} onBusy={setCreating} unclear={unclear} onUnclear={setUnclear} onUnsure={() => void readList()} onCreated={entry => {
-            asked.current++; // A list asked for before this may not have it.
-            setEntries(was => [...(was ?? []).filter(e => e.id !== entry.id), entry]);
-            location.hash = addressOf(entry.id);
-          }} />}</>}
-      </div>}
-  </>, state ? <DraftLine state={state} served={served} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>);
+          {count ? <ul>{listed(kind).map(e => <li key={e.id}><a href={addressOf(idOf(kind, e.id))}>{titled(kind, e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no {lower(kind.plural)} yet.</p>}
+          {entries && (kind.mayAdd ? <Create key={kind.id} kind={kind} link={link} busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
+            unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onUnsure={() => void readList()} onCreated={entry => {
+              asked.current++; // A list asked for before this may not have it.
+              const add = (was: Entry[] = []) => [...was.filter(e => e.id !== entry.id), entry];
+              if (kind.id === null) setEntries(was => add(was ?? [])); else setOthers(was => ({ ...was, [kind.id!]: add(was[kind.id!]) }));
+              location.hash = addressOf(idOf(kind, entry.id));
+            }} /> : <p>You can’t add {a(kind.label)}. Ask a site administrator if you need to.</p>)}</>}
+      </div> : <div className="wb-list"><h1>{entries === undefined ? project.name : 'Nothing here yet'}</h1>
+        {unread ? <p role="alert">Can’t read what is here. <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>
+          : <p role="status">{entries === undefined ? 'Reading the list…' : 'Nobody has shared anything on this site with you. Ask a site administrator.'}</p>}</div>}
+  </>, state ? <DraftLine state={state} served={served} /> : <span role="status">{!kind ? '' : kind.id === null && !entries ? (entries === null ? `One ${lower(kind.label)}` : kind.plural) : `${count} ${lower(count === 1 ? kind.label : kind.plural)}`}</span>);
+}
+const pointing = (fields: Field[]) => fields.filter(f => 'options' in f);
+const longTexts = (fields: Field[]) => fields.filter(f => f.type === 'long-text').map(f => f.id);
+
+/** Where something shared is used, as far as this person can see. The server never says that there is more. */
+function Uses({ link, entry, one, addressOf }: { link: Connection; entry: string; one: string; addressOf(use: Use): string }) {
+  const [uses, setUses] = useState<Use[] | null | undefined>(undefined);
+  useEffect(() => {
+    let turn = 0;
+    const look = () => { if (document.visibilityState !== 'visible') return; const mine = ++turn; link.uses(entry).then(u => { if (mine === turn) setUses(u); }, () => {}); };
+    look();
+    const every = setInterval(look, 4000);
+    addEventListener('focus', look);
+    return () => { turn = Infinity; clearInterval(every); removeEventListener('focus', look); };
+  }, [link, entry]);
+  if (!uses) return null;
+  const places = [...new Map(uses.map(u => [u.id, u])).values()];
+  return <section className="wb-uses" aria-label={`Where this ${one} is used`}><p>{places.length ? <>Used in {places.map((u, n) => <Fragment key={u.id}>{n > 0 && ', '}<a href={addressOf(u)}>{u.title || 'one without a title'}</a></Fragment>)}. A change here shows in each draft. Visitors see it once a release includes it.</>
+    : 'Nothing you can see uses this yet.'}</p></section>;
 }
 
 /** Shown while unsaved work holds a switch back. If saving finishes, the switch happens by itself. */
@@ -252,12 +324,15 @@ function Leaving({ state, schema, name, onStay, onLeave }: { state: SessionState
 }
 
 interface Creating {
+  kind: Kind;
   link: Connection;
   busy: string; onBusy(title: string): void;
   unclear: ReadonlyMap<string, string>; onUnclear(change: (was: ReadonlyMap<string, string>) => ReadonlyMap<string, string>): void;
   onCreated(entry: Entry): void; onUnsure(): void;
 }
-function Create({ link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }: Creating) {
+function Create({ kind, link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }: Creating) {
+  /** What its first field is called, such as Title or Name. */
+  const name = kind.schema.fields.find(f => f.id === kind.schema.titleField)?.label ?? 'Title', called = lower(name), one = lower(kind.label);
   const [problem, setProblem] = useState('');
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
@@ -265,7 +340,7 @@ function Create({ link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }:
     if (busy) return;
     const before = unclear.get(title), operationId = before ?? crypto.randomUUID();
     onBusy(title); setProblem('');
-    const said = await link.create(title, operationId).catch(() => null); // Null when the session ended, which has its own screen.
+    const said = await link.create(title, operationId, kind.id ?? undefined).catch(() => null); // Null when the session ended, which has its own screen.
     onBusy('');
     if (!said) return;
     // Being denied a repeat says nothing about the first try.
@@ -274,16 +349,16 @@ function Create({ link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }:
     if (!here.current) return onUnsure(); // They have moved on, so don’t take them anywhere.
     if (said.status === 'created') return onCreated(said.entry);
     if (said.status === 'unknown') return onUnsure();
-    setProblem(said.status === 'refused' ? 'That title wasn’t accepted. Change it and try again.' : 'You don’t have permission to create an exhibition.');
+    setProblem(said.status === 'refused' ? `That ${called} wasn’t accepted. Change it and try again.` : `You don’t have permission to create ${a(kind.label)}.`);
   };
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const title = String(new FormData(e.currentTarget).get('title')).trim();
-    if (title) void create(title); else if (!busy) setProblem('Give it a title first. You can change it later.');
+    if (title) void create(title); else if (!busy) setProblem(`Give it a ${called} first. You can change it later.`);
   };
-  return <form className="wb-create" onSubmit={submit}><h2>New exhibition</h2>
-    <label>Title of the new exhibition<input name="title" autoComplete="off" /></label>
-    <button className="wb-button" data-main aria-disabled={!!busy}>{busy ? 'Creating…' : 'Create exhibition'}</button>
+  return <form className="wb-create" onSubmit={submit}><h2>New {one}</h2>
+    <label>{name} of the new {one}<input name="title" autoComplete="off" /></label>
+    <button className="wb-button" data-main aria-disabled={!!busy}>{busy ? 'Creating…' : `Create ${one}`}</button>
     <p role="alert">{problem}</p>
     {[...unclear.keys()].map(title => <p key={title} role="alert">The server didn’t give a clear answer, so “{title}” may or may not have been created. Trying again can’t make a second one.{' '}
       <button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title)}>{busy === title ? 'Trying again…' : 'Try again'}</button></p>)}</form>;

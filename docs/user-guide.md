@@ -93,6 +93,29 @@ You need the right to prepare a release. This changes what visitors see, not you
 
 If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
 
+## Keep something that several exhibitions share
+
+A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
+
+1. Choose **All venues**. Under **Name of the new venue**, type its name, then choose **Create venue**.
+2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
+3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
+
+Above its fields, the venue says where it is used, as far as you can see. **No name yet** in a list of choices is one whose name is empty.
+
+## Add a collection or a field
+
+For owners of a site. Nothing has to be restarted, and no text or picture changes.
+
+1. Choose **Structure**. Under **New collection**, fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
+3. Choose **Make the collection**. It is on the left now.
+4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
+5. If the page design has a place for such a field, **Where the page shows it** offers it. If not, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
+6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
+
+**Rename Venue** changes only the name. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
+
 ## Let a program change a draft
 
 For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.

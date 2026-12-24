@@ -22,8 +22,8 @@ before(async () => {
 after(async () => { await on?.stop(); stopDatabase(); });
 const inventory = async (cookie?: string) => { const r = await on.http('GET', '/api/installation', { cookie }); return r.status === 200 ? r.json : r.status; };
 
-test('a claimed installation still has no site, exhibition or plugin', async () => {
-  assert.deepEqual(await inventory(owner), { owner: true, site: null, exhibitions: 0, plugins: [], tool: 'pnpm wiblet' });
+test('a claimed installation still has no site, collection or plugin', async () => {
+  assert.deepEqual(await inventory(owner), { owner: true, site: null, collections: [], plugins: [], tool: 'pnpm wiblet' });
   for (const [method, path] of [['GET', '/api/exhibitions'], ['POST', '/api/exhibitions'], ['GET', '/api/agents']] as const) {
     assert.deepEqual((await on.http(method, path, { cookie: owner, ...(method === 'POST' ? { body: { title: 'x' } } : {}) })).json, { error: 'no-site' }, path);
   }

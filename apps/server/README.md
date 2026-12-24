@@ -149,7 +149,7 @@ Only an installation answers these. The local example has no such address.
 | --- | --- |
 | `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-| `GET /api/installation` | `{owner, site, exhibitions, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest, schema}`, and `tool` is what the operator types before a command. `exhibitions`, a count, and `plugins`, a list, are left out for anyone but the owner |
+| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.
 
@@ -473,6 +473,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 `test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
+
+`browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
 `browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 

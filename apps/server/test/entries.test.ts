@@ -46,6 +46,7 @@ test('the owner makes a collection, adds an entry and links to it, with nothing 
   assert.deepEqual((await get(other, `/api/entries/${tides}/choices/${field}`)).json, { status: 'ok', choices: [{ value: iris, label: 'Iris Calloway' }] });
   assert.deepEqual((await post(other, `/api/entries/${tides}/draft`, { draftId: tides, operationId: 'pick', baseRevision: draft.revision, body: { ...draft.body, [field]: iris } })).json, { status: 'saved', revision: draft.revision + 1 });
   assert.deepEqual((await get(other, `/api/entries/${iris}/uses`)).json, { status: 'ok', uses: [{ id: tides, collection: 'exhibition', field, title: 'Tides' }] });
+  assert.deepEqual((await get(owner, '/api/installation')).json.collections.map((c: any) => [c.plural, c.entries]), [['Exhibitions', 1], ['Sculptors', 1]]);
   assert.deepEqual((await get(owner, `/api/entries/${iris}/activity`)).json.activity.map((a: any) => a.what), ['saved']);
 });
 

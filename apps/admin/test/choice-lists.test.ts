@@ -123,3 +123,15 @@ test('fields that came with a comparison go before the schema’s own, and keep 
   const { fields } = withFields(schema, [{ id: 'credit', label: 'Credit', type: 'text' }, { id: 'cover', label: 'Picture', type: 'image', options: [] }]);
   assert.deepEqual(fields, [schema.fields[0], { ...cover, label: 'Picture' }, { id: 'credit', label: 'Credit', type: 'text' }]);
 });
+
+test('a field added while the draft is open gets a list, and only names are read again and again', async () => {
+  const b = book(); void b.lists.read(); await b.say(0, ok(sea));
+  b.lists.know([cover, artist]); b.lists.know([cover, artist]);
+  assert.deepEqual(b.asks.map(a => a.field), ['cover', 'artist'], 'asked about once, and the cover not again');
+  assert.deepEqual([b.lists.get().artist, b.now().phase], [{ phase: 'reading', choices: [] }, 'ready']);
+  void b.lists.readNames(); assert.equal(b.asks.length, 2, 'a question is still out');
+  await b.say(1, ok({ value: 'iris', label: 'Iris Calloway' }));
+  void b.lists.readNames(); await b.say(2, ok({ value: 'iris', label: 'Iris Galloway' }));
+  assert.deepEqual([b.asks.map(a => a.field), b.lists.get().artist!.choices[0]!.label], [['cover', 'artist', 'artist'], 'Iris Galloway']);
+  void b.lists.read('artist'); await b.say(3, { status: 'unlisted' }); void b.lists.readNames(); assert.equal(b.asks.length, 4, 'there is no list to read');
+});

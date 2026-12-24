@@ -63,9 +63,9 @@ test('an import that stops part-way leaves nothing, and works when repeated', as
 test('two imports at once store one site, which the running server then has', async () => {
   const both = await Promise.all([importSite(state.database, gallery), importSite(state.database, gallery)]);
   assert.deepEqual(both.map(r => r.already).sort(), [false, true]);
-  const { digest, schema, code } = both[0]!.project;
+  const { digest, code } = both[0]!.project;
   assert.deepEqual(await counts(), { ...nothing, 'identity."user"': 2, 'installation.sites': 1, 'drafts.link_targets': 6, 'drafts.link_grants': 6, 'drafts.link_fields': 2, 'drafts.site_owners': 1, 'drafts.draft_creators': 1 });
-  assert.deepEqual((await on.http('GET', '/api/installation', { cookie: owner })).json, { owner: true, site: { id: 'ninefold-yard', name: 'Ninefold Yard', digest, schema }, exhibitions: 0, plugins: [], tool: 'pnpm wiblet' });
+  assert.deepEqual((await on.http('GET', '/api/installation', { cookie: owner })).json, { owner: true, site: { id: 'ninefold-yard', name: 'Ninefold Yard', digest }, collections: [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', entries: 0 }], plugins: [], tool: 'pnpm wiblet' });
   const file = await on.http('GET', `/workbench/site/${digest}.js?1`, { cookie: owner });
   assert.deepEqual([file.status, file.text], [200, code]); assert.match(file.headers['content-type'], /^text\/javascript/);
   assert.equal((await on.http('GET', `/workbench/site/${digest}.js`)).status, 401);
@@ -93,14 +93,15 @@ test('the owner creates an exhibition with the site’s own fields and choices',
   const save = (operationId: string, body: object) => on.http('POST', `${at}/draft`, { cookie: owner, body: { draftId: made.json.id, operationId, baseRevision: 1, body: { ...draft.body, ...body } } });
   assert.deepEqual((await save('a', { artist: 'alex-lee' })).json, { status: 'invalid', issues: { artist: 'This isn’t available to you. Choose another.' } }, 'an artist of the local example is not one here');
   assert.deepEqual((await save('b', { artist: 'oona-blyth', room: 'Rope room', cover: { asset: 'lamp-window', alt: 'A lit window.' } })).json, { status: 'saved', revision: 2 });
-  assert.equal((await on.http('GET', '/api/installation', { cookie: owner })).json.exhibitions, 1);
+  assert.equal((await on.http('GET', '/api/installation', { cookie: owner })).json.collections[0].entries, 1);
 });
 
 test('someone else gets no access from the import, and nobody can import over HTTP', async () => {
   assert.deepEqual((await on.http('GET', '/api/exhibitions', { cookie: other })).json, { entries: [] });
   assert.equal((await on.http('POST', '/api/exhibitions', { cookie: other, body: { title: 'x', operationId: 'x' } })).status, 403);
   const theirs = (await on.http('GET', '/api/installation', { cookie: other })).json;
-  assert.deepEqual([theirs.owner, theirs.site.name, theirs.exhibitions, theirs.plugins], [false, 'Ninefold Yard', undefined, undefined]);
+  assert.deepEqual([theirs.owner, theirs.site.name, theirs.collections, theirs.plugins], [false, 'Ninefold Yard', undefined, undefined]);
+  assert.deepEqual((await on.http('GET', '/api/schema', { cookie: other })).json.collections, [], 'nor what its fields are');
   for (const cookie of [owner, other]) for (const path of ['/api/import', '/api/installation', '/api/setup']) assert.equal((await on.http('POST', path, { cookie, body: { project: 'projects/gallery' } })).status, 404, path);
   const drafts = draftsPool(state.database);
   try { await assert.rejects(drafts.query("INSERT INTO installation.sites (id) VALUES ('x')"), /permission denied/); } finally { await drafts.end(); }

@@ -68,7 +68,7 @@ test('an empty installation is claimed with a code from this computer, and is st
   await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
-  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Exhibitions', 'None yet', 'Plugins', 'None installed']);
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-empty');
   // Everyone else now gets sign-in, and no second code exists.
   const other = await visit(390, 844);

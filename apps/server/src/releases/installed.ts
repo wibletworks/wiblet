@@ -40,7 +40,7 @@ export function installedPublishing(folders: Folders, reach?: string): (pool: Po
   let ready: Promise<Publishing> | undefined;
   return async pool => {
     if (ready) return ready;
-    const { rows: [now] } = await pool.query(`SELECT site, installation.template(site ->> 'digest') AS template FROM (SELECT installation.inventory('') -> 'site' AS site) i
+    const { rows: [now] } = await pool.query(`SELECT site || jsonb_build_object('schema', installation.imported_schema(site ->> 'digest')) AS site, installation.template(site ->> 'digest') AS template FROM (SELECT installation.inventory('') -> 'site' AS site) i
       WHERE EXISTS (SELECT FROM releases.activations a WHERE a.site = i.site ->> 'id' AND a.destination = $1)`, [DESTINATION]);
     if (!now) return undefined;
     const site: Imported = JSON.parse(now.site); // This login gets every value as text.

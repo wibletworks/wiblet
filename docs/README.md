@@ -8,7 +8,7 @@ Choose what you came to do. Each guide says what works today and what doesn’t 
 
 For people who look after a site’s words and pictures. You need no technical knowledge.
 
-- [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back.
+- [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back. Owners also add collections, such as artists, and fields.
 - [What a message means](user-messages.md): look up what your screen says.
 - [Set up Wiblet](setup.md): start it on your own computer and claim it. This one needs a terminal.
 
@@ -26,7 +26,7 @@ For people who connect an outside program, such as an AI agent, and for the agen
 
 1. An owner [makes its token](user-guide.md#let-a-program-change-a-draft) on the **Agents** screen.
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
-3. Read [what each answer means](../apps/server/src/mcp/README.md#setting-a-field) before you try again. Without MCP, it is [one HTTP request](../apps/server/README.md#set-a-field).
+3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tool) before you try again. Without MCP, it is [one HTTP request](../apps/server/README.md#set-a-field).
 
 ## Maintain Wiblet
 
