@@ -104,13 +104,16 @@ $fn$;
 
 -- No row: no such draft. Revision 0: nothing saved yet, and the body is empty_body.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
+-- In plpgsql, which keeps its plan. In SQL it was planned again for each draft, and that took longer than reading it.
 CREATE OR REPLACE FUNCTION %1$I.read_draft(target text)
-RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(latest.revision, 0), %1$I.fill(d.id, coalesce(latest.body, %1$I.empty_body(d.id)))
-  FROM %1$I.drafts d LEFT JOIN LATERAL (
-    SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
-  ) latest ON true
-  WHERE d.id = target;
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  RETURN QUERY SELECT coalesce(latest.revision, 0), %1$I.fill(d.id, coalesce(latest.body, %1$I.empty_body(d.id)))
+    FROM %1$I.drafts d LEFT JOIN LATERAL (
+      SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
+    ) latest ON true
+    WHERE d.id = target;
+END;
 $fn$;
 
 -- One stored draft per site and name, and one site and name per stored draft. The stored ID stays

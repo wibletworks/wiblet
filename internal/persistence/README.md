@@ -329,6 +329,8 @@ A read does not wait. One that began before the revocation committed may still r
 
 `granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
 
+For many drafts, ask in one statement: `SELECT id, granted_fields('north', id, 'ed', 'read') FROM …`. A thousand took 0.5 seconds on one computer. It reads each draft once, and no other, and `many.test.ts` counts that too. `read_draft`, which it calls, is in plpgsql because PostgreSQL keeps the plans of that. A function in SQL is planned again in each statement that calls it, and here that took longer than its work: 0.7 seconds.
+
 ### Linking an image or a record
 
 A field can point at something shared, such as a cover image or an artist. Changing one takes two rights: a `save` grant on the field, and a row in `link_grants` for the thing it will point at.

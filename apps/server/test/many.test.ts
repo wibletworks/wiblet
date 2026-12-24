@@ -35,3 +35,8 @@ test('a draft is filled from its own entry and fields, whatever is known of the 
   // PostgreSQL may read a table this small whole to find one row in it, and never more than once.
   assert.ok(read < 2.2 * MANY, `${read} rows for each`);
 });
+
+test('who may read a draft is found out without going through the others either', async () => {
+  const read = await each("SELECT count(*) AS n FROM site_drafts WHERE site = 'ninefold-yard' AND cardinality(granted_fields(site, name, 'jo', 'read')) = 7");
+  assert.ok(read < 2.2 * MANY, `${read} rows for each`);
+});
