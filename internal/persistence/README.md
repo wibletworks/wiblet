@@ -212,6 +212,8 @@ At READ COMMITTED, lock one existing draft before looking up an attempt. A compl
 
 The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs a database driver, field schema validation and migrations. Do not prune receipt rows.
 
+**A receipt outlives putting the old value back.** Undo is an edit of its own, so the first edit and its operation ID stay. The test changes a title, puts the old one back, restarts PostgreSQL and repeats the first request, as a person and as an agent. Each gets the first edit's revision, the old title stays and nothing is added.
+
 ## Reading a draft
 
 `SELECT * FROM read_draft('one')` returns the latest committed revision and its complete body. The function does no authorisation. Outside storage tests, go through the [gateway](#reading-and-saving-for-a-signed-in-actor).
