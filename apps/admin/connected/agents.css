@@ -7,4 +7,4 @@
 .wb-create .wb-tick{display:flex;align-items:center;gap:10px;min-height:var(--tall);color:var(--ink)}
 .wb-token{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px;color:var(--ink-2)}.wb-token>.wb-button{justify-self:start}.wb-token .wb-copy{display:flex;gap:8px}.wb-token .wb-copy input{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:var(--round);background:var(--sheet);color:var(--ink);font:400 12px var(--mono)}
 .wb-token strong{font-weight:600;color:var(--ink)}.wb-token pre{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:var(--round);background:var(--wash);white-space:pre-wrap;overflow-wrap:anywhere;font:400 12px/18px var(--mono)}.wb-token [role=status]{min-height:20px}
-@media (max-width:700px){.wb-agents ul>li:not(.wb-row){flex-direction:column;align-items:stretch}.wb-token .wb-copy input{height:44px}}
+@media (max-width:700px){.wb-agents ul>li:not(.wb-row){flex-direction:column;align-items:stretch}.wb-token .wb-copy input{height:44px}.wb-token [role=status]{min-height:40px}}

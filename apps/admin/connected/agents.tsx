@@ -182,7 +182,7 @@ function TokenOnce({ token, one, contained, what, onDone }: { token: Token; one:
     try { await navigator.clipboard.writeText(text); setCopied({ name, said: `${name} copied.` }); }
     catch {
       if (from instanceof HTMLInputElement) from.select(); else if (from) getSelection()?.selectAllChildren(from);
-      setCopied({ name, said: `This browser didn’t let us copy. ${name} selected, so copy it yourself.` });
+      setCopied({ name, said: 'Couldn’t copy. It is selected, so copy it yourself.' });
     }
   };
   // Escape would lose it for good, so only the button closes this.

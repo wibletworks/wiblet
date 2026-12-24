@@ -240,7 +240,7 @@ test('nothing on the screen or in its windows moves by itself', async () => {
   assert.deepEqual(await moved(page, async () => { await form.getByLabel('Artist').check(); await form.getByLabel('Sam Ray').check(); }), []);
   await form.getByLabel('Name of the agent').fill('Label writer'); says = { 'POST /api/agents': 503 };
   assert.deepEqual(await moved(page, async () => { await make(); await form.getByText(/may have been let in/).waitFor(); }), []);
-  says = {}; await make(); await token.waitFor();
+  says = {}; await make(); await token.waitFor(); await now.getByText('Label writer').waitFor();
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
   assert.deepEqual(await moved(page, async () => { await token.getByRole('button', { name: 'Copy token' }).click(); await token.getByText(/copy it yourself/).waitFor(); }), []);
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
@@ -253,7 +253,7 @@ test('when the browser won’t copy, the token is selected instead', async () =>
   const { page, token, fill, make, close } = await open();
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
   await fill(); await make(); await token.getByRole('button', { name: 'Copy token' }).click();
-  await token.getByText('This browser didn’t let us copy. Token selected, so copy it yourself.').waitFor();
+  await token.getByText('Couldn’t copy. It is selected, so copy it yourself.').waitFor();
   assert.equal(await token.getByLabel('Token', { exact: true }).evaluate((e: any) => e.value.slice(e.selectionStart, e.selectionEnd)), TOKEN);
   await close();
 });

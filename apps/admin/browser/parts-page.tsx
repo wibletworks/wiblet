@@ -8,7 +8,7 @@ import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, Pag
 const square = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#c9553c" d="M0 0h8v8H0z"/></svg>')}`;
 function Page() {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [did, setDid] = useState(''), [state, setState] = useState('');
-  const [alt, setAlt] = useState('A square'), [left, setLeft] = useState(false), [link, setLink] = useState('dune.example'), [read, setRead] = useState(true), [asks, setAsks] = useState(false), [said, setSaid] = useState(''), [two, setTwo] = useState(false);
+  const [alt, setAlt] = useState('A square'), [left, setLeft] = useState(false), [link, setLink] = useState('dune.example'), [read, setRead] = useState(true), [asks, setAsks] = useState(false), [said, setSaid] = useState(''), [two, setTwo] = useState(false), [worked, setWorked] = useState('');
   const say = (what: string) => () => setDid(what);
   return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ name: 'Jo Example', role: 'Owner' }} status={<span role="status">{did}</span>}
     sections={[{ label: 'Content', items: [{ label: 'Pages', href: '#/pages', current: true, count: 3 }, { label: 'Exhibitions', href: '#/exhibitions', count: 12 }] }]}>
@@ -38,11 +38,11 @@ function Page() {
             {f.type === 'date' ? <input id={f.label} aria-describedby="Opens-wrong" defaultValue="12 May 2027" /> : <textarea id={f.label} defaultValue="Four artists, one summer." />}<p className="wb-hint">Under it.</p>
             <More label={f.label} about="Ana changed this last. Visitors have 9 May 2027." items={[{ label: 'Undo my change', onSelect: say('undone') }]} /></div>)}
         </div>
-        <button type="button" className="wb-button" onClick={() => setTwo(true)}>Two values</button> <button type="button" className="wb-button" onClick={() => setRead(r => !r)}>Read again</button> <button type="button" className="wb-button" onClick={() => setAsks(true)}>Leave</button>
+        <button type="button" className="wb-button" onClick={() => setTwo(true)}>Two values</button> <button type="button" className="wb-button" onClick={() => setWorked('Visit is now called Come and see.')}>Rename</button> <button type="button" className="wb-button" onClick={() => setRead(r => !r)}>Read again</button> <button type="button" className="wb-button" onClick={() => setAsks(true)}>Leave</button>
         <Empty title="No menus yet" action={<button type="button" className="wb-button" data-main="">New menu</button>}>A menu is a list of links that every page can show.</Empty>
       </div>
     </div>
-    <Notices>{asks && <Notice actions={<button type="button" className="wb-button" onClick={() => setAsks(false)}>Stay here</button>}><strong>Room isn’t saved.</strong> Leaving loses it.</Notice>}
+    <Notices done={worked} onClose={() => setWorked('')}>{asks && <Notice actions={<button type="button" className="wb-button" onClick={() => setAsks(false)}>Stay here</button>}><strong>Room isn’t saved.</strong> Leaving loses it.</Notice>}
       {two && <Notice choice={{ label: 'Two values for Title', of: [{ value: 'A long evening beside the river, with everyone who came', does: 'Use yours', onSelect: () => setTwo(false) }, { value: 'A long evening', does: 'Keep Ana’s, already in the draft', onSelect: () => setTwo(false) }] }}><strong>Title has two values, choose one.</strong> You and Ana both changed it.</Notice>}</Notices>
     {asking && <Dialog title="New page" detail="You can change all of this later." busy={busy} onClose={() => setAsking(false)}>
       <form className="wb-create" onSubmit={e => { e.preventDefault(); if (!new FormData(e.currentTarget).get('title')) return setSaid('Give it a title first.'); setDid('made'); setAsking(false); }}><label>Title<input name="title" aria-describedby="said" /></label><label><input type="checkbox" onChange={e => setBusy(e.currentTarget.checked)} /> Can’t be stopped now</label>
