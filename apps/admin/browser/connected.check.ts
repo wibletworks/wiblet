@@ -21,7 +21,7 @@ const people: { [email: string]: { id: string; name: string } } = { 'jo@example.
 let db: MemoryDrafts, sessions: Map<string, string>, signOutFails = false, browser: any, url = '', stop = () => {};
 const posts: any[] = [];
 /** Null is the older server with one draft and no list. */
-let shelf: Map<string, MemoryDrafts> | null = null, creates: string[] = [], createSays: number | 'lose-reply' | null = null, listSays: number | null = null, createHeld: Promise<void> | null = null;
+let shelf: Map<string, MemoryDrafts> | null = null, creates: { title: string; operationId: string }[] = [], made = new Map<string, { id: string; title: string }>(), createSays: number | 'lose-reply' | null = null, listSays: number | null = null, createHeld: Promise<void> | null = null;
 /** What this person may point each exhibition’s fields at now. Null is a server without lists. */
 let library: { [entry: string]: { cover: Choice[]; artist: Choice[] } } | null = null, choicesSay: number | null = null, choicesHeld: { [entry: string]: Promise<void> } = {};
 /** Holds an answer after it is worked out, as a slow network does. `refusal` is what every save is told. */
@@ -42,9 +42,11 @@ before(async () => {
     if (shelf && req.url === '/api/exhibitions') {
       if (!email) return send({}, 401);
       if (req.method === 'GET') { const says = listSays, slow = listHeld; listHeld = null; await slow; return says ? send({}, says) : send({ entries: [...shelf].map(([id, d]) => ({ id, title: String(d.current(id).body.title ?? '') })) }); }
-      creates.push(body.title); await createHeld;
-      if (createSays === 'lose-reply') { add(body.title); return send({}, 503); }
-      return createSays ? send({}, createSays) : send(add(body.title), 201);
+      creates.push(body); await createHeld;
+      if (typeof createSays === 'number') return send({}, createSays);
+      const first = made.get(body.operationId) ?? add(body.title); // As the server does: the same request again makes nothing new.
+      made.set(body.operationId, first);
+      return createSays === 'lose-reply' ? send({}, 503) : first.title === body.title ? send(first, 201) : send({}, 409);
     }
     const choosing = shelf && /^\/api\/exhibitions\/([\w-]+)\/choices\/(cover|artist)$/.exec(req.url!);
     if (choosing) {
@@ -108,7 +110,7 @@ async function arriveAtList() {
   return { ...at, row, go, heading, hash: () => new URL(at.page.url()).hash };
 }
 async function arrive(more = {}) {
-  shelf = null; library = null; choicesSay = null; choicesHeld = {}; draftHeld = listHeld = null; refusal = null; creates = []; createSays = null; listSays = null; createHeld = null;
+  shelf = null; library = null; choicesSay = null; choicesHeld = {}; draftHeld = listHeld = null; refusal = null; creates = []; made = new Map(); createSays = null; listSays = null; createHeld = null;
   db = new MemoryDrafts({ tides: served.tides! }); sessions = new Map(); signOutFails = false; posts.length = 0;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...more });
   const page = await context.newPage(); page.setDefaultTimeout(5000);
@@ -277,7 +279,7 @@ test('create an exhibition, then find it by its own identity even when titles ma
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await heading('Tides');
   assert.equal(await words(page).inputValue(), '', 'the new one, not the other Tides');
-  assert.deepEqual(creates, ['Tides']);
+  assert.deepEqual(creates.map(c => c.title), ['Tides']);
   await words(page).fill('The second.'); await page.waitForTimeout(800); await saved(page); await shot(page, 'created');
   assert.equal(shelf!.get('e-1')!.current('e-1').revision, 0);
   await go('All exhibitions');
@@ -302,6 +304,47 @@ test('a create that isn’t confirmed is never shown as done', async () => {
   await page.locator('.wb-list a').getByText('Low water').waitFor(); // The list was read again, and shows that it was.
   assert.equal(creates.length, 3, 'nothing was sent twice');
   assert.notEqual(hash(), '#/exhibitions/e-3');
+  await context.close();
+});
+
+test('after no clear answer, trying again finds the one there or makes it, and never a second', async () => {
+  const { page, row, go, heading, hash, errors, context } = await arriveAtList();
+  const title = page.getByLabel('Title of the new exhibition'), press = () => page.getByRole('button', { name: 'Create exhibition' }).click();
+  const unclear = (name: string) => page.getByRole('alert').filter({ hasText: `“${name}” may or may not have been created` }), again = (name: string) => unclear(name).getByRole('button', { name: 'Try again' });
+  createSays = 503; await title.fill('Low water'); await press(); await unclear('Low water').waitFor(); await shot(page, 'create-unclear');
+  assert.equal(shelf!.size, 2);
+  createSays = 'lose-reply'; await again('Low water').press('Enter');
+  await row('Low water').waitFor(); await again('Low water').waitFor();
+  assert.equal(await again('Low water').evaluate((b: Element) => b === document.activeElement), true, 'the keyboard stays where it was');
+  // The same title in the form is the same request, and another title is another one.
+  await press(); await page.waitForFunction(() => !document.querySelector('.wb-create [aria-disabled=true]'));
+  await title.fill('High water'); await press(); await again('High water').waitFor();
+  const [first, ...rest] = creates.map(c => c.operationId);
+  assert.deepEqual(rest.slice(0, 2), [first, first]); assert.notEqual(rest[2], first);
+  // It outlasts the form. Losing the right to create doesn’t say what became of the first try.
+  await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
+  createSays = 403; await again('Low water').click();
+  await page.getByRole('alert').getByText('You don’t have permission to create an exhibition.').waitFor(); await unclear('Low water').waitFor();
+  createSays = null; await again('Low water').click();
+  await page.waitForFunction(() => location.hash === '#/exhibitions/e-3'); await heading('Low water');
+  assert.deepEqual([shelf!.size, creates.length, creates.at(-1)!.operationId], [4, 6, first]);
+  // Settled, so the same title now means a new one.
+  await go('All exhibitions'); await unclear('High water').waitFor(); assert.equal(await unclear('Low water').count(), 0);
+  await title.fill('Low water'); await press(); await page.waitForFunction(() => location.hash === '#/exhibitions/e-5');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('an answer lost while someone was elsewhere is waiting when they come back', async () => {
+  const { page, row, go, heading, hash, context } = await arriveAtList();
+  let release = () => {}; createHeld = new Promise(r => { release = r; }); createSays = 'lose-reply';
+  await page.getByLabel('Title of the new exhibition').fill('Low water'); await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await row('Tides').click(); await heading('Tides'); release(); createHeld = null;
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Low water', exact: true }).waitFor();
+  assert.equal(hash(), '#/exhibitions/e-1');
+  await go('All exhibitions'); createSays = null;
+  await page.getByRole('alert').filter({ hasText: '“Low water” may or may not' }).getByRole('button', { name: 'Try again' }).click();
+  await heading('Low water'); assert.equal(shelf!.size, 3);
   await context.close();
 });
 
@@ -408,7 +451,7 @@ test('leaving the list while creating can’t start a second one', async () => {
   await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
   await page.getByLabel('Title of the new exhibition').fill('Low water');
   await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-  assert.deepEqual(creates, ['Low water']);
+  assert.deepEqual(creates.map(c => c.title), ['Low water']);
   release();
   await row('Low water').waitFor();
   assert.equal(hash(), '#/exhibitions', 'and nobody is taken somewhere they had left');
