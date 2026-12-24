@@ -57,7 +57,7 @@ Each answer has a sentence for the agent in `content`, and `status` and `operati
 | `saved` with `revision` | The draft was saved. Nothing is published |
 | `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing` | The server's own answers |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
-| `unknown` | Any other reply, a redirect, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
+| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
 
 All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.

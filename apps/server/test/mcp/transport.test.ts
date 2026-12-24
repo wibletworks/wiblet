@@ -47,7 +47,7 @@ test('it passes on each answer of the server, without anything else in it', asyn
   assert.deepEqual(await set(edit), { status: 'invalid-proof' });
 });
 
-test('anything else is unknown, and a redirect is never followed', async () => {
+test('anything else is unknown, and a redirect is never followed', { timeout: 10_000 }, async () => {
   const set = httpSetField({ port, token: TOKEN, timeout: 300 });
   let followed = 0;
   const elsewhere = await listen((_req, res) => { followed++; json({ status: 'saved', revision: 9 })(res); });
@@ -58,6 +58,7 @@ test('anything else is unknown, and a redirect is never followed', async () => {
       .map(value => [JSON.stringify(value), json(value)] as [string, (res: ServerResponse) => void]),
     ['not JSON', res => { res.end('saved'); }], ['too much', json({ status: 'denied', extra: 'x'.repeat(200_000) })],
     ['cut off', res => { res.writeHead(200, { 'content-length': '500' }); res.write('{"status":'); setTimeout(() => res.destroy(), 20); }],
+    ['101', res => { res.socket!.end('HTTP/1.1 101 Switching Protocols\\r\\nConnection: Upgrade\\r\\nUpgrade: x\\r\\n\\r\\n'); }],
     ['no answer', res => { res.destroy(); }], ['too slow', () => {}],
     ['never ends', res => { res.writeHead(200); const drip = setInterval(() => res.write(' '), 50); res.on('close', () => clearInterval(drip)); }],
   ];

@@ -29,6 +29,8 @@ export function httpSetField({ port, token, timeout = 20_000 }: { port: number; 
           ok({ status: res.statusCode, text });
         } catch (error) { no(error); } finally { req.destroy(); }
       });
+      // Without this, a 101 ends the connection with neither an answer nor an error, and the call would never end.
+      req.on('upgrade', (_res, socket) => { socket.destroy(); no(new Error('upgrade')); });
       req.on('error', no).end(body);
     });
   }
