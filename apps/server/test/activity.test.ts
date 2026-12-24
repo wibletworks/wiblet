@@ -111,7 +111,7 @@ test('the list of agents says who lent what, of what this person may see', async
 });
 
 test('the server’s login can add a refusal, and neither read nor change the record', async () => {
-  for (const sql of ['SELECT * FROM refused_saves', 'SELECT * FROM edit_times', "INSERT INTO edit_times VALUES ('a', 1)", 'DELETE FROM edit_times', 'DELETE FROM refused_saves', "UPDATE refused_saves SET actor = 'x'"]) await assert.rejects(pool.query(sql), { code: '42501' }, sql);
+  for (const sql of ['SELECT * FROM refused_saves', 'SELECT * FROM edit_times', "INSERT INTO edit_times VALUES ('a', 1)", 'DELETE FROM edit_times', 'DELETE FROM refused_saves', "UPDATE refused_saves SET actor = 'x'", 'SELECT * FROM issue_requests', 'DELETE FROM issue_requests']) await assert.rejects(pool.query(sql), { code: '42501' }, sql);
   for (const sql of ['DELETE FROM refused_saves', "UPDATE refused_saves SET actor = 'x'", 'TRUNCATE refused_saves', 'DELETE FROM edit_times', 'UPDATE edit_times SET at = now()']) await assert.rejects(admin.query(sql), /cannot change/, sql);
 });
 

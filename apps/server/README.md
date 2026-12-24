@@ -117,7 +117,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
+| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `409` `repeated` if this request already let one in. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
 | `GET /api/agents` | `{owner, agents: [{id, client, yours, by, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
 
@@ -128,6 +128,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 - **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
 - **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
 - **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
+- **`operationId`** is the sender's own ID for this one request, up to 200 characters. Send one from a browser: Chromium sends a `POST` again by itself when a reused connection drops, and without an ID each one lets in another agent. With one, only the first does. The rest are `409`, because the token can't be shown again. A refused request doesn't use it up.
 - **In the list,** `owner` says whether this person owns the site. `by` is who issued that agent. `lent` is `[{draftId, fields}]`, and `choices` names the artists it may use. What this person may not see is left out, and nothing says that it was.
 - **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
 - **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.
