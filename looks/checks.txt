@@ -1,1 +1,1 @@
-browser/release.check.ts browser/releases.check.ts browser/writing.check.ts
+browser/writing.check.ts browser/agents.check.ts
