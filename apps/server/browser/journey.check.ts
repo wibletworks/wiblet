@@ -54,7 +54,8 @@ async function begin(): Promise<string> {
   browser ??= await chromium.launch();
   return url;
 }
-const signIn = async (p: any, who: { email: string; password: string }) => { await p.getByLabel('Email').fill(who.email); await p.getByLabel('Password').fill(who.password); await p.getByRole('button', { name: 'Sign in' }).click(); };
+/** Playwright’s own message about a failed `fill` quotes what was typed. */
+const signIn = async (p: any, who: { email: string; password: string }) => { await p.getByLabel('Email').fill(who.email); await p.getByLabel('Password').fill(who.password).catch(() => { throw new Error('the password could not be typed'); }); await p.getByRole('button', { name: 'Sign in' }).click(); };
 
 test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 200_000 }, async () => {
   const url = await begin(), login = fixtureLogin(dir), stamp = Date.now(), hidden = `hidden-${stamp}`;
@@ -266,22 +267,25 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   await lend(kitId, alex.id, sam.id, mia.id, never.id);
 
   const problems: string[] = [];
+  // Every answer the real server gives Jo, in any browser, is read on its way in and passed on as it was, with when it was asked for.
+  const heard: { asked: number; path: string; text: string }[] = [], sent: any[] = [];
+  /** Answers to what was asked after a moment. One asked for earlier may rightly hold what was still allowed. */
+  const since = (moment: number) => heard.filter(h => h.asked > moment).map(h => h.text).join('\n');
+  let blind = false, held: Promise<void> | null = null;
+  const listen = (p: any) => p.route('**/api/**', async (route: any) => {
+    const q = route.request(), path = new URL(q.url()).pathname, saving = q.method() === 'POST' && path.endsWith('/draft');
+    if (saving) { sent.push(JSON.parse(q.postData()).body.artist); await held; }
+    if (blind && path.includes('/choices/')) return route.abort();
+    const asked = performance.now();
+    try { const r = await route.fetch(); heard.push({ asked, path, text: await r.text() }); await route.fulfill({ response: r }); } catch { await route.abort().catch(() => {}); } // The server is down, or the page was left.
+  });
   const visit = async (who: typeof jo, width: number, height: number) => {
     const p = await (await browser.newContext({ viewport: { width, height } })).newPage();
-    p.setDefaultTimeout(12_000); p.on('pageerror', (e: Error) => problems.push(e.message));
+    p.setDefaultTimeout(12_000); p.on('pageerror', (e: Error) => problems.push(e.message)); if (who === jo) await listen(p);
     await p.goto(url); await signIn(p, who); await p.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
     return p;
   };
   const page = await visit(jo, 1440, 900), other = await visit(kit, 1024, 768);
-  // Every answer the real server gives Jo is read on its way in and passed on as it was.
-  const heard: string[] = [], sent: any[] = [], since = (mark: number) => heard.slice(mark).join('\n');
-  let blind = false, held: Promise<void> | null = null;
-  await page.route('**/api/**', async (route: any) => {
-    const q = route.request(), saving = q.method() === 'POST' && q.url().endsWith('/draft');
-    if (saving) { sent.push(JSON.parse(q.postData()).body.artist); await held; }
-    if (blind && q.url().includes('/choices/')) return route.abort();
-    try { const r = await route.fetch(); heard.push(await r.text()); await route.fulfill({ response: r }); } catch { await route.abort().catch(() => {}); } // The server is down, or the page was left.
-  });
   page.on('dialog', (d: any) => d.accept().catch(() => {}));
 
   const status = page.locator('.wb-status'), strip = page.locator('.wb-strip[role=alert]'), preview = page.frameLocator('iframe');
@@ -323,18 +327,23 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
 
   // 1. Jo’s own choice is withdrawn before Jo settles the conflict with it.
   await race('a', alex.id, sam.id); await both.waitFor(); await unname();
-  await withdraw(alex.id); let mark = heard.length; sent.length = 0;
+  await withdraw(alex.id); let mark = performance.now(); sent.length = 0;
   const base = await stored(); assert.deepEqual([base.actor, base.body.artist], [kitId, sam.id]);
-  await tabTo('A choice we can’t show Use yours'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
-  const words: string[] = []; for (let i = 0; i < 12; i++) { words.push(await status.innerText()); await delay(100); }
-  assert.doesNotMatch(words.join(' | '), /Saved/, 'a refused choice is never called saved');
+  await tabTo('A choice we can’t show Use yours');
+  await page.evaluate(() => { // Every status there is from now on, however briefly.
+    const { document, MutationObserver } = globalThis as any, words: string[] = (globalThis as any).statuses = [];
+    new MutationObserver(() => { words.push(document.querySelector('.wb-status')?.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
   await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await cell.getByText('This isn’t available to you. Choose another.').first().waitFor();
-  assert.ok(heard.slice(mark).includes('{"status":"invalid","issues":{"artist":"This isn’t available to you. Choose another."}}'), 'the real server refused it');
+  assert.ok(heard.some(h => h.asked > mark && h.text === '{"status":"invalid","issues":{"artist":"This isn’t available to you. Choose another."}}'), 'the real server refused it');
   assert.deepEqual([sent, await stored()], [[alex.id], base], 'nothing was stored');
   blind = false; await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
   assert.ok(!(await shown() + await markup()).includes(alex.name)); await shot(page, 'connected-artist-refused');
   // Jo’s browser still knows the ID Jo chose: it is Jo’s unsaved work. The server never repeats it, and it is not shown.
-  assert.ok((await kept()).includes(alex.id)); assert.ok(!(await shown()).includes(alex.id)); none(since(mark), alex);
+  const words: string[] = await page.evaluate(() => (globalThis as any).statuses);
+  assert.match(words.join(' | '), /Not saved/); assert.doesNotMatch(words.join(' | '), /Saved to draft/, 'a refused choice is never called saved');
+  assert.ok((await kept()).includes(alex.id)); assert.ok((await markup()).includes(alex.id)); assert.ok(!(await shown()).includes(alex.id)); none(since(mark), alex);
   // Opened again, it is still unsaved work, still refused and still nameless.
   await page.reload(); await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
   none(since(mark), alex); assert.ok(!(await shown() + await markup()).includes(alex.name)); assert.deepEqual(await stored(), base);
@@ -358,11 +367,12 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   await strip.getByText(/Two values, choose one/).waitFor(); if (await show.isVisible()) await show.click();
   await both.getByText(/^Can’t show either of these now\./).waitFor(); none(await shown() + await markup(), mia, sam);
   const during = await stored(); sent.length = 0;
-  await withdraw(mia.id, sam.id); mark = heard.length; blind = false;
+  await withdraw(mia.id, sam.id); mark = performance.now(); blind = false;
   await cell.getByText('Not available to you').waitFor(); await both.waitFor({ state: 'detached' }); await page.locator('.wb-strip').getByText('You can no longer see Artist.').waitFor();
   none(await shown() + await markup() + await kept(), mia, sam); await shot(page, 'connected-artists-withdrawn');
-  await delay(4500); mark = Math.max(mark, heard.length); await delay(4500); // Whole rounds of asking again, after any answer already on its way.
-  assert.ok(heard.length > mark, 'the page kept asking'); none(since(mark), mia, sam);
+  const reads = () => heard.filter(h => h.asked > mark && h.path.endsWith(`/${id}/draft`)).length;
+  for (const until = Date.now() + 15_000; reads() < 3; await delay(200)) assert.ok(Date.now() < until, 'the page kept asking');
+  none(since(mark), mia, sam);
   assert.deepEqual([sent, await stored()], [[], during], 'nothing was sent, and Kit’s stays in the draft');
   // Other words still save, around a value Jo can’t see.
   await about.fill('Written beside a hidden artist.'); await saved();
@@ -372,17 +382,18 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   assert.deepEqual(sent.filter(a => a !== undefined), [], 'and it was never sent');
 
   // 3. The server and PostgreSQL restart. Opened again it is still hidden, here and in a browser that never knew it.
-  await stop(); assert.equal(await start(new URL(url).port), url); mark = heard.length;
+  await stop(); assert.equal(await start(new URL(url).port), url);
   await page.reload(); await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   await preview.getByText('Written beside a hidden artist.').waitFor();
   none(await shown() + await markup() + await kept() + since(mark), mia, sam);
   const fresh = await visit(jo, 1440, 900), raw = await fresh.evaluate((id: string) => Promise.all(['', `/${id}/draft`, `/${id}/choices/artist`].map(p => fetch(`/api/exhibitions${p}`).then(r => r.text()))), id);
   none(raw.join(), mia, sam); assert.ok(!('artist' in JSON.parse(raw[1]).draft.body));
   assert.deepEqual(JSON.parse(raw[2]), { status: 'denied' }, 'nor what could take its place');
+  none(since(mark), mia, sam); // Not once since they were withdrawn, in either browser.
   assert.deepEqual(await stored(), last);
   // Given back, it is there as Kit left it.
   await lend(joId, sam.id); await fresh.getByRole('link', { name: title }).first().click();
   await fresh.frameLocator('iframe').getByText(sam.name, { exact: true }).first().waitFor();
-  none(heard.join('\n'), never); // In the whole visit, the server never said what Jo was never given.
+  none(since(0), never); // The server never told Jo, in either browser, of one Jo was never given.
   assert.deepEqual(problems, []); assert.ok(![jo.password, kit.password].some(p => said.join('').includes(p)));
 });
