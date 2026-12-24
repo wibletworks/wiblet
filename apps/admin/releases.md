@@ -6,6 +6,7 @@ The screens for sending changes out, approving them and going back. They work th
 | --- | --- | --- |
 | Review changes | [`ReviewChanges`](src/ui/ReviewChanges.tsx) | Choosing what goes in |
 | A fixed copy | [`ReleaseScreen`](src/ui/ReleaseScreen.tsx) | Comparing, approving, publishing and checking |
+| Stages | [`StageList`](src/ui/StageList.tsx) | Seeing what each of several serves, and how it stands to the next |
 | What a destination has served | [`ReleaseList`](src/ui/ReleaseList.tsx) | Finding copies to approve, and going back |
 
 **[Use Wiblet](../../docs/user-guide.md) has the steps** for [sending](../../docs/user-guide.md#send-a-change-for-approval), [approving and publishing](../../docs/user-guide.md#approve-and-publish) and [going back](../../docs/user-guide.md#go-back-to-an-earlier-release), and the rights each needs. This page has what they rely on.
@@ -23,6 +24,21 @@ Someone who may prepare on [several stages](../../docs/architecture/08a-stages.m
 - **The button names the place,** as in **Send 3 changes for approval on Production**, for whoever can’t see the choice above it.
 
 `test/places.test.ts` has the rules, and `browser/stages.check.ts` draws the screens.
+
+## Stages
+
+**Releases** begins with all stages for someone who takes part in several, in the order work moves through them. The releases of one are at `#/releases/at/test`, with a way back. Someone with one stage gets that list at `#/releases`, as before, and nothing there names a stage more than it did.
+
+| Row | Says | Asked |
+| --- | --- | --- |
+| What it serves | The release, who published it and when, and what its last check found | Every four seconds, and on coming back |
+| Waiting to go out | How many copies wait that this person may open | With it |
+| Beside the next one | How many changes the next one doesn’t have, how many of them need a choice, and whether it has corrections of its own | On opening, when either serves something else, and on coming back |
+
+- **Comparing two stages takes up to two seconds on a large site,** so they are compared one after the other. What was said goes as soon as either serves something else. After no answer it is asked again in 15 seconds, each pair by itself. A stage whose last answer is still on its way isn’t read again. [`src/in-turn.ts`](src/in-turn.ts) holds both rules.
+- **A private stage is opened by `/open/<stage>`,** which lets this person in and leads to its address. The server’s `private` says which those are. Without it, as for a test site from before stages, its own address is used.
+- **Only what the server said is there.** A stage this person can’t see now has no release, and what stands beside it says nothing either.
+- Every row has room for the longest it can say. `browser/stages.check.ts` holds back each answer and looks for anything that moves.
 
 ## One row for each entry
 

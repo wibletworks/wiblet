@@ -265,6 +265,29 @@ test('a served page is asked of the stage that was chosen', async () => {
   assert.deepEqual(sent, ['test', 'production'].map(destinationId => ['/api/release/served-page', { path: '/exhibitions/tides', destinationId }]));
 });
 
+/** One answer to every request, or a status that isn’t one. */
+const said = (answer: unknown) => releaseConnection({ request: async () => { if (typeof answer === 'number') throw Object.assign(new Error('no'), { status: answer }); return answer; }, keep: () => ({ load: () => null, store() {}, clear() {} }), keptIn: () => [] });
+const at = (id: string, n: number) => ({ id, label: id, url: '', releaseId: `${id[0]}-${n}`, generation: n });
+const opens = { recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', source: '2027-02-05', target: null, take: 'source' };
+const between = { from: at('test', 4), to: at('production', 11), base: ['p-10', null], goes: [opens], kept: [{ ...opens, fieldId: null, has: 'target', take: 'target', since: 'p-11' }], choose: [{ ...opens, take: null }], design: { source: 'a', target: 'b', verdict: 'choose', take: null }, exact: false, nothing: false,
+  drops: [{ fieldId: 'room', recordId: 'tides', recordTitle: 'Tides' }], removes: [{ path: '/a', label: 'A' }], wrong: ['Because.'] };
+
+test('what is between two stages is taken only whole, and only for the two that were asked about', async () => {
+  const ask = (answer: unknown) => said(answer).between({ from: 'test', to: 'production' });
+  assert.deepEqual(await ask(between), between); assert.equal(await ask(null), null);
+  assert.equal(await ask(404), null, 'a server from before stages'); await assert.rejects(ask(503));
+  const { design: _, ...plain } = between; assert.deepEqual(await ask(plain), plain);
+  for (const odd of [{}, [], 'no', { from: at('dev', 1) }, { to: at('test', 4) }, { to: { ...at('production', 11), generation: '11' } }, { base: 'p-10' }, { goes: undefined }, { kept: [{ ...opens, take: 'both' }] }, { choose: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', take: null }] }, { goes: [{ ...opens, fieldId: 7 }] },
+    { design: {} }, { design: { ...between.design, verdict: 'maybe' } }, { exact: undefined }, { nothing: 'no' }, { drops: [{ fieldId: 'room' }] }, { removes: ['/a'] }, { wrong: [1] }].map(x => typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length ? { ...between, ...x } : x)) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
+test('a release says what its check found, or nothing about it', async () => {
+  const release = { releaseId: 't-4', generation: 4, by: 'Kit', at: '2026-12-24T09:00:00Z', note: '', current: true, otherDesign: false, removes: [] };
+  for (const one of [release, { ...release, check: 'matched' }]) assert.deepEqual(await said({ releases: [one] }).releases('test'), [one]);
+  await assert.rejects(said({ releases: [{ ...release, check: 'fine' }] }).releases('test'));
+  await assert.rejects(said([{ ...at('test', 4), may: [], private: 'yes' }]).places());
+});
+
 test('an entry whose access ended before it was read still loses its kept copy', async () => {
   const kept = storage();
   const first = linked({ 'GET /api/exhibitions/e-1/draft': () => ({ status: 'ok', draft }) }, kept).whole.open('e-1', 'e-1');

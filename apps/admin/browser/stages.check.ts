@@ -78,3 +78,57 @@ test('someone who takes part in one place isn’t asked, and no button says wher
   await s.button('Send 3 changes for approval').waitFor(); assert.equal(await s.page.getByRole('group', { name: 'Where the changes go' }).count(), 0);
   await s.close();
 });
+
+const card = (page: any, name: string) => page.getByRole('region', { name, exact: true });
+for (const width of WIDTHS) test(`at ${width}px, each stage says what it serves and how it stands to the next, and no answer moves anything`, async () => {
+  // Every first answer takes its time, so the empty screen is there to move.
+  const s = await open('#/releases', width, 'world.slow = { releases: [700, 700, 700], between: [900] }');
+  await s.page.getByText('Reading what it serves…').first().waitFor();
+  assert.deepEqual(await moved(s.page, async () => { await card(s.page, 'Test site').getByText('Serves t-4', { exact: true }).waitFor(); await card(s.page, 'Test site').getByText('Comparing with Production…').waitFor(); await card(s.page, 'Test site').getByText(/^Test site has/).waitFor(); }), []);
+  await card(s.page, 'Test site').getByText('Test site has 2 changes that Production doesn’t. 1 of them needs a choice. Production has corrections of its own.', { exact: true }).waitFor();
+  await card(s.page, 'Test site').getByText(/^Kit published it, .*2026.*\. Its pages were checked\.$/).waitFor(); await card(s.page, 'Test site').getByText('1 copy is waiting.').waitFor();
+  await card(s.page, 'Development').getByText('Nothing published yet').waitFor(); await card(s.page, 'Development').getByText('There is nothing here yet that Test site could get.').waitFor();
+  assert.deepEqual(await s.asked('between'), ['test>production'], 'nothing is asked about a stage that serves nothing');
+  // A private one is opened through Wiblet, which lets them in.
+  for (const [name, href] of [['Development', '/open/dev'], ['Test site', '/open/test'], ['Production', 'http://production.example.test']]) assert.equal(await s.page.getByRole('link', { name: `Open ${name}`, exact: true }).getAttribute('href'), href);
+  await card(s.page, 'Test site').getByText('Only for people who take part. This lets you in.').waitFor(); await card(s.page, 'Production').getByText('Anyone at its address can look.').waitFor();
+  await s.fits(); await shot(s.page, `stages-${width}`);
+
+  // Something newer goes live. What was said about the old one goes at once, and it is compared again.
+  assert.deepEqual(await moved(s.page, async () => {
+    await s.set('world.slow = { between: [700] }; world.between["test>production"] = undefined; world.history.production = [past("p", 12, { current: true, check: "not-checked" }), past("p", 11)]; dispatchEvent(new Event("focus"))');
+    await card(s.page, 'Production').getByText('Serves p-12', { exact: true }).waitFor(); await card(s.page, 'Test site').getByText('The same as Production.', { exact: true }).waitFor();
+  }), []);
+  await card(s.page, 'Production').getByText(/Its pages haven’t been checked\.$/).waitFor();
+  await s.close();
+});
+
+test('comparing is asked for rarely, one at a time, and a stage out of sight or without an answer says so', async () => {
+  const s = await open('#/releases', 1280, 'world.history.dev = [past("d", 2, { current: true })]; world.slow = { between: [600, 600] }');
+  await card(s.page, 'Development').getByText('The same as Test site.').waitFor();
+  await card(s.page, 'Test site').getByText(/^Test site has 2 changes/).waitFor();
+  await s.page.waitForTimeout(4500); assert.deepEqual(await s.asked('between'), ['dev>test', 'test>production'], 'reading again asks only what each serves'); assert.equal(await s.get('world.most.between'), 1); assert.ok((await s.asked('releases')).length > 3);
+
+  assert.deepEqual(await moved(s.page, async () => { await s.set('world.down = ["releases dev", "between dev>test"]; dispatchEvent(new Event("focus"))'); await s.page.locator('.wb-notice').getByText('Can’t read what Development serves. What you see of it may be out of date.').waitFor(); await card(s.page, 'Development').getByText('The server didn’t answer.').waitFor(); }), []);
+  await card(s.page, 'Development').getByText('Serves d-2', { exact: true }).waitFor(); // The rest stays.
+  await s.button('Try again').focus(); await s.set('world.down = []; document.activeElement.click()'); await s.page.locator('.wb-notice').waitFor({ state: 'detached' }); assert.equal(await s.on(), 'Stages');
+  await s.set('world.history.dev = null; dispatchEvent(new Event("focus"))');
+  await card(s.page, 'Development').getByText('You can’t see what it serves').waitFor(); assert.equal(await s.page.getByText('d-2').count(), 0);
+  await s.close();
+});
+
+test('the releases of one stage have a way back, and buttons that say which it is', async () => {
+  const s = await open('#/releases');
+  await s.page.getByRole('link', { name: 'Releases of Test site' }).press('Enter');
+  await s.page.getByRole('heading', { name: 'Test site serves t-4' }).waitFor(); assert.equal(await s.get('location.hash'), '#/releases/at/test');
+  await s.page.getByRole('link', { name: 'Open copy c-7' }).waitFor();
+  await s.button('Bring back t-3 on Test site').click(); await s.page.getByRole('dialog').waitFor(); await s.button('Make a copy for Test site').waitFor(); await s.page.keyboard.press('Escape');
+  await s.page.getByRole('navigation', { name: 'Where you are' }).getByRole('link', { name: 'Releases' }).click(); await s.page.getByRole('heading', { name: 'Stages' }).waitFor();
+  await s.set('location.hash = "#/releases/at/nowhere"'); await s.page.getByText('You don’t take part there').waitFor();
+  await s.close();
+  // With one place there is one list, as before.
+  const one = await open('#/releases', 1280, 'world.places = world.places.filter(p => p.id === "test")');
+  await one.page.getByRole('heading', { name: 'Test site serves t-4' }).waitFor(); await one.button('Bring back t-3').waitFor();
+  assert.equal(await one.page.getByRole('navigation', { name: 'Where you are' }).getByRole('link').count(), 0);
+  await one.close();
+});

@@ -14,6 +14,8 @@ export interface ReleaseScreenProps {
   schema: RecordSchema;
   preview: PreviewAdapter;
   back: { label: string; href: string };
+  /** Where its destination is opened, if not at its own address: the link that lets this person into a private one. */
+  open?: string | undefined;
   /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
   onRebuild?: (changes: Change[], design: string | undefined) => void;
 }
@@ -28,7 +30,7 @@ const redesigned = (c: Candidate) => !!c.design && c.design.before !== c.design.
 const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? `This brings back ${c.restores.releaseId} as it was.` : `This puts today’s content in the page design of ${c.restores.releaseId}.`
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema: fields, preview, back, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
   const status = describeRelease(state), can = session.can();
@@ -67,7 +69,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const open = (step: 'approve' | 'publish') => uncertain?.what === step, unknown = <Status tone="stop">Not known</Status>, waits = 'The reply was lost, so this may or may not have happened.';
 
   return <>
-    <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}><span>Open<span className="wb-wide"> {place}</span></span></a>} />
+    <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={opened ?? c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}><span>Open<span className="wb-wide"> {place}</span></span></a>} />
     <div className="wb-body"><div className="wb-column">
       <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 500) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 4))}</p></div>
       <Said>{state.refusal}</Said>
