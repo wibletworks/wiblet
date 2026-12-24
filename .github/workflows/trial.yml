@@ -1,0 +1,23 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/page-long-text']
+permissions:
+  contents: read
+concurrency: { group: trial-page-long-text, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: writing, run: 'mkdir -p /tmp/shots; cd apps/admin; WIBLET_SHOTS=/tmp/shots node --import tsx --test browser/writing.check.ts || code=1; node ../../walk/say.mts /tmp/shots; exit ${code:-0}' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh browser
+      - run: ${{ matrix.run }}
+        shell: bash

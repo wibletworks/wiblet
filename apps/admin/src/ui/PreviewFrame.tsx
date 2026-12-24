@@ -159,10 +159,10 @@ export function PreviewFrame(p: PreviewFrameProps) {
   // Someone else’s words in what is being typed. The field at the side has its sign once they are done, and may be out of sight.
   const arrival = typing && p.draft ? p.draft.session.get().arrivals[typing.fieldId] : undefined;
   useEffect(() => {
-    if (!typing) return;
-    if (arrival) writing.current?.share(typing.fieldId);
-    const count = arrival?.count ?? 0;
-    if (count > arrived.current && arrival!.how !== 'apart') setNews(`${arrival!.by ?? 'Someone else'} ${arrival!.how === 'joined' ? 'also changed this. Both edits were put together here.' : 'changed this. The text here was updated.'}`);
+    if (!typing || !arrival) return; // Nothing has come into it, or it is a short one, where two values are asked about instead.
+    writing.current?.share(typing.fieldId);
+    const { count, how, by } = arrival;
+    if (count > arrived.current && how !== 'apart') setNews(`${by ?? 'Someone else'} ${how === 'joined' ? 'also changed this. Both edits were put together here.' : 'changed this. The text here was updated.'}`);
     arrived.current = count;
   }, [typing?.fieldId, arrival]);
 

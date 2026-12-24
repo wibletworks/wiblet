@@ -185,7 +185,11 @@ test('what is typed while a newer page is on its way to the frame counts, though
   await hold(); await kit('opens', '2027-03-01'); await settle(page);
   await title.click(); await page.keyboard.press('End'); await page.keyboard.type(' out'); await line.click(); await typed.waitFor(); await page.keyboard.type('Low'); await until('Tides out'); await until('Low', 'line'); await is('Low|');
   await page.evaluate(() => (window as any).free()); await settle(page); await is('Low|'); await page.keyboard.type(' water'); await until('Low water', 'line');
-  await page.keyboard.press('Escape'); await settle(page); assert.equal(await title.innerText(), 'Tides out'); assert.equal(await side('Title').inputValue(), 'Tides out');
+  await page.keyboard.press('Escape'); await settle(page);
+  // The title they begin on has just been replaced by someone else’s.
+  await hold(); await kit('title', 'High tides out'); await settle(page); await title.click(); await page.keyboard.press('End'); await page.keyboard.type('!'); await page.evaluate(() => (window as any).free());
+  await page.getByRole('group', { name: 'Two values for Title' }).waitFor(); await page.getByRole('group', { name: 'Values for Title' }).getByRole('button').first().click(); await until('Tides out!');
+  await page.keyboard.press('Escape'); await settle(page); assert.equal(await title.innerText(), 'Tides out!'); assert.equal(await side('Title').inputValue(), 'Tides out!');
   await close();
 });
 
@@ -386,6 +390,14 @@ test('lines are joined, split, and taken out across paragraphs, and all of it ca
   }
 });
 
+test('Shift+Enter keeps to its paragraph, and a start changes nothing even in a text of spaces', async () => {
+  const one = await long('both', 'One.||Two.'); await one.text.click(); await one.typed.waitFor(); await behind(one.inner, 'One.');
+  await one.page.keyboard.press('Shift+Enter'); await one.page.keyboard.type('z'); await one.is(said('One.', 'z|', '', 'Two.')); await one.until(said('One.', 'z', '', 'Two.'), 'summary');
+  await behind(one.inner, 'z'); await one.page.keyboard.press('Enter'); await one.page.keyboard.type('y'); await one.is(said('One.', 'z', '', 'y|', '', 'Two.')); await one.close();
+  const two = await long('kept', ' |'); await two.text.click(); await two.typed.waitFor(); await settle(two.page); assert.deepEqual(await two.page.evaluate(() => (window as any).session.get().unsaved), []); assert.equal(await two.stored('summary'), ' \n');
+  await two.page.keyboard.type('One'); await two.until('One', 'summary'); await two.close();
+});
+
 test('a pasted text keeps the lines that the page can show', async () => {
   for (const [way, want] of [['kept', said('One', 'two', '', '', 'three')], ['both', said('One', 'two', '', '', 'three')], ['paragraphs', said('One two', '', 'three')]] as const) {
     const { page, text, is, inner, typed, close } = await long(way, 'Here:');
@@ -418,7 +430,9 @@ for (const way of ['kept', 'paragraphs']) test(`a colleague’s words join a des
   await is(said('New work.', '', 'Pencil and ink| on card.', '', 'Forty sheets.')); await shot(page, `typing-joined-${way}`);
   await page.keyboard.type(' wash'); await until(said('New work.', '', 'Pencil and ink wash on card.', '', 'Forty sheets.'), 'summary');
   // The sign waits until they are done, as it does for someone in the field itself.
-  const read = page.locator('[data-field=summary] .wb-tip').getByText('Read it through.'); assert.equal(await read.count(), 0); await page.keyboard.press('Escape'); await read.waitFor({ state: 'attached' }); await close();
+  const read = page.locator('[data-field=summary] .wb-tip').getByText('Read it through.'); assert.equal(await read.count(), 0); await page.keyboard.press('Escape'); await read.waitFor({ state: 'attached' });
+  // Nor does it come while they go on in the field itself.
+  await text.click(); await typed.waitFor(); await kit('summary', said('Older work.', '', 'New work.')); await settle(page); await page.keyboard.type('x'); await kit('summary', said('Oldest work.', '', 'New work.')); await settle(page); const box = page.locator('[data-field=summary] textarea'); await box.click(); await typed.waitFor({ state: 'detached' }); await settle(page); assert.equal(await read.count(), 0); await close();
 });
 
 test('on a phone, a colleague’s words are announced over the page while a description is typed', async () => {

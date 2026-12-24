@@ -217,7 +217,7 @@ export function RecordEditor(p: RecordEditorProps) {
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
-              draft={draft} onType={to => { type(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={setRefusedUndo} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              draft={draft} onType={to => { type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href);
                 if (target) { setPath(href); setNotice(''); } else setNotice(`${href} isn’t part of this preview.`);

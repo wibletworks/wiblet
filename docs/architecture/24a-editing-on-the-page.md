@@ -36,7 +36,7 @@ A mark still says **which** field an area is. Comparing the words only answers w
 
 | Do this | It does |
 | --- | --- |
-| Click or tap | Starts, with the caret there. Dragging selects words. The side field is marked but doesn’t take the keyboard, and the page doesn’t scroll |
+| Click or tap | Starts, with the caret there. Dragging selects words, except where the template’s own spacing has to be put aside first. The side field is marked but doesn’t take the keyboard, and the page doesn’t scroll |
 | Enter, on an area reached with Tab | Starts, with the caret at the end |
 | Type | The page and the side field change at once. The draft is saved half a second after you stop, as at the side |
 | Enter | In a short text, finishes. In a long one, a new paragraph where the page has paragraphs, and a new line where it shows lines. Nothing where neither would be seen |

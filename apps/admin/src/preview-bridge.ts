@@ -76,7 +76,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   let latest: Drawing | null = null, pressed: EventTarget | null = null, due = false;
   /** The one text being typed. Its element stays put until that is over. */
   let writing: { n: number; e: HTMLElement; occurrence: string; part: string | null; field: string; drawn: string; text: string; composing: boolean; ghost: string; before: Map<string, string | null>;
-    way: Way; /** Whether the page shows a line break. */ lines: boolean; /** Spaces and lines at its ends, which the page doesn’t show. */ head: string; tail: string;
+    way: Way; /** Whether the page shows a line break. */ lines: boolean; /** Spaces and lines at its ends, which the page doesn’t show. */ head: string; tail: string; /** All of it, if that is only spaces or lines and nothing else has been typed yet. */ blank: string;
     now: Moment; past: Moment[]; future: Moment[]; last: { kind: string; at: number }; shared: boolean; /** Keeps the height of an empty one. */ floor: string } | null = null;
   interface Moment { text: string; from: number; to: number }
   let begins = 0;
@@ -136,7 +136,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (!text) return e.replaceChildren(); // Its own words show in its place.
     if (!way.like) return fill(e, text);
     const old = paragraphs(e, way) ?? [], one = { ...way, like: null };
-    e.replaceChildren(...text.split(way.sep).map((t, i) => {
+    // Of three line breaks between two paragraphs, the first is a line at the end of the one before, where someone is typing it.
+    e.replaceChildren(...text.split(way.sep === '\n\n' ? /\n\n(?=(?:\n\n)*(?!\n))/ : way.sep).map((t, i) => {
       const p = old[i] ?? document.importNode((i && way.tried?.lastElementChild) || way.like!, false) as HTMLElement; // A template may print the first one differently.
       if (!p.firstChild || textOf(p, one) !== t || !tidy(p, one)) fill(p, t);
       return p;
@@ -224,7 +225,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
   /** What is typed now, whole. */
   const read = (w: NonNullable<typeof writing>) => {
     const text = textOf(w.e, w.way);
-    return text ? w.head + (long.includes(w.field) ? text : text.replace(/\s*[\n\r\t\f]\s*/g, ' ')) + w.tail : '';
+    if (text) w.blank = '';
+    return text ? w.head + (long.includes(w.field) ? text : text.replace(/\s*[\n\r\t\f]\s*/g, ' ')) + w.tail : w.blank;
   };
   /** Where the caret or selection is in what is being typed. */
   const caret = (w: NonNullable<typeof writing>): [number, number] | null => {
@@ -263,6 +265,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   const set = (w: NonNullable<typeof writing>, m: Moment) => {
     const keep = m.text.startsWith(w.head) && m.text.endsWith(w.tail) && m.text.length >= w.head.length + w.tail.length;
     if (!keep) w.head = w.tail = '';
+    w.blank = '';
     print(w.e, w.way, m.text.slice(w.head.length, m.text.length - w.tail.length));
     if (document.activeElement === w.e) put(w, m.from, m.to);
   };
@@ -316,7 +319,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     const { e } = s, text = texts[s.field]!, before = new Map(OURS.map(n => [n, n === 'aria-description' ? null : e.getAttribute(n)]));
     const inner = text.trim(), shown = textOf(e, s.way), kept = getSelection()?.rangeCount && e.contains(getSelection()!.anchorNode) && !getSelection()!.isCollapsed;
     const w = { n: ++begins, e, occurrence: s.zone.dataset.wbOccurrence!, part: s.part, field: s.field, drawn: text, text, composing: false, ghost: inner ? '' : e.textContent!.trim(), before,
-      way: s.way, lines: s.lines, head: inner ? text.slice(0, text.indexOf(inner)) : '', tail: inner ? text.slice(text.indexOf(inner) + inner.length) : '',
+      way: s.way, lines: s.lines, head: inner ? text.slice(0, text.indexOf(inner)) : '', tail: inner ? text.slice(text.indexOf(inner) + inner.length) : '', blank: inner ? '' : text,
       now: { text, from: 0, to: 0 }, past: [], future: [], last: { kind: '', at: 0 }, shared: false, floor: '' };
     const asItIs = !!inner && shown === inner && tidy(e, s.way);
     if (!inner) w.floor = `;min-height:${e.offsetHeight}px`;
