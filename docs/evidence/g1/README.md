@@ -44,7 +44,7 @@ The server’s checks are in `apps/server/test`, on a real PostgreSQL. The journ
 
 ## Review
 
-Reviewers who hadn’t written it read it: two read `c4ba54b`, one the storage, permissions and server, the other the screens, releases and guides, and a third read what came after. They found no way to lose or leak content through a release. What they found was fixed before merging: access that could stay behind when it ended beside a new entry, a date that named a field out of sight, three mistakes in the browser checks, an artist’s **Used in** line that stayed when someone went to another entry, a stop to someone’s access that could deadlock with a new field, and in **Structure** two buttons with one name, a lost keyboard position, a page’s only place offered to the wrong field and a form too wide for a phone.
+Reviewers who hadn’t written it read it: two read `c4ba54b`, one the storage, permissions and server, the other the screens, releases and guides, and a third read what came after. They found no way to lose or leak content through a release. What they found, and what the pictures of the journey showed, was fixed before merging: access that could stay behind when it ended beside a new entry, a date that named a field out of sight, three mistakes in the browser checks, an artist’s **Used in** line that stayed when someone went to another entry, and lay under **Menu** on a phone, a stop to someone’s access that could deadlock with a new field, and in **Structure** two buttons with one name, a lost keyboard position, a page’s only place offered to the wrong field and a form too wide for a phone.
 
 ## Not covered
 

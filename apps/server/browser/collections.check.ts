@@ -132,7 +132,9 @@ test('a second person has the same collections, sees a rename and a new field wh
   await page.getByRole('button', { name: 'Menu' }).click(); await page.getByRole('link', { name: 'All artists' }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Structure' }).count(), 0);
   await page.getByRole('link', { name: 'Iris Galloway', exact: true }).click(); await heading(page, 'Iris Galloway');
-  assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone'); await shot(page, 'artist-phone');
+  assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone');
+  const [words, button] = await Promise.all([page.locator('.wb-uses p'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
+  assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');
 
   await nav(owner, 'Structure').click(); await press(owner, 'Rename the field Artist of exhibitions');
   await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
