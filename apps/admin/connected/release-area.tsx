@@ -80,6 +80,8 @@ export interface ReleaseAreaProps {
   schema: RecordSchema;
   /** The record’s own page. */
   own(recordId: string): PageLink;
+  /** Where one entry is edited. Left out, that is an exhibition’s address. An entry of another collection has its own. */
+  address?(recordId: string): string;
   open(recordId: string): { gateway: DraftGateway; recovery: RecoveryStore };
   /** Where the status line goes. */
   frame(content: React.ReactNode, status: React.ReactNode): React.ReactNode;
@@ -88,6 +90,7 @@ export interface ReleaseAreaProps {
 /** What an outdated copy hands to the next comparison. */
 type Again = { current: { changes: Change[]; design: string | undefined } | null };
 const go = (hash: string) => { location.hash = hash; };
+const addressOf = (address: ReleaseAreaProps['address'], recordId: string) => address?.(recordId) ?? `#/exhibitions/${recordId}`;
 const toCopy = (id: string) => go(`#/releases/${id}`);
 
 export function ReleaseArea(p: ReleaseAreaProps) {
@@ -100,7 +103,7 @@ export function ReleaseArea(p: ReleaseAreaProps) {
   }
 }
 
-function Reviewing({ again, recordId, fieldId, releases, line, place, schema, open, frame }: ReleaseAreaProps & { again: Again; recordId: string; fieldId: string | undefined }) {
+function Reviewing({ again, recordId, fieldId, releases, line, place, schema, address, open, frame }: ReleaseAreaProps & { again: Again; recordId: string; fieldId: string | undefined }) {
   const session = useMemo(() => new DraftSession({ draftId: recordId, ...open(recordId), merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), [recordId]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   const served = useServed(releases, recordId, true);
@@ -117,10 +120,10 @@ function Reviewing({ again, recordId, fieldId, releases, line, place, schema, op
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
     : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
-      back={{ label: 'Back to the draft', href: `#/exhibitions/${recordId}` }} onFrozen={toCopy} />, <DraftLine state={state} served={served} />);
+      back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={toCopy} />, <DraftLine state={state} served={served} />);
 }
 
-function Releasing({ again, candidateId, releases, line, place, schema, own, frame }: ReleaseAreaProps & { again: Again; candidateId: string }) {
+function Releasing({ again, candidateId, releases, line, place, schema, own, address, frame }: ReleaseAreaProps & { again: Again; candidateId: string }) {
   const session = useMemo(() => new ReleaseSession({ candidateId, gateway: releases, recovery: line.keep('copy') }), [candidateId, releases, line]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   useEffect(() => {
@@ -140,8 +143,8 @@ function Releasing({ again, candidateId, releases, line, place, schema, own, fra
     },
     showing: async () => [],
   }), [releases, own]);
-  const c = state.candidate, from = c?.included[0]?.recordId;
-  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} back={from ? { label: 'Back to the draft', href: `#/exhibitions/${from}` } : { label: 'Releases', href: '#/releases' }}
-    {...(place.may.includes('prepare') ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(`#/review/${changes[0]!.recordId}`); } } : {})} />,
+  const c = state.candidate, from = c?.included.find(i => !i.kind)?.recordId; // One with pages, if there is any.
+  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} back={from ? { label: 'Back to the draft', href: addressOf(address, from) } : { label: 'Releases', href: '#/releases' }}
+    {...(place.may.includes('prepare') ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(`#/review/${from ?? changes[0]!.recordId}`); } } : {})} />,
     c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>);
 }

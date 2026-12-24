@@ -44,7 +44,7 @@ async function untilWaiting() {
 test('an agent reads and sets only what it was lent, as itself', async () => {
   const agent = await lend(['title']), bot = agentDrafts(pool, agent, SITE), base = await head();
   // No whole-body save, no list and no way to create.
-  assert.deepEqual(Object.keys(bot).sort(), ['choices', 'read', 'setField']);
+  assert.deepEqual(Object.keys(bot).sort(), ['choices', 'read', 'readSchema', 'setField']);
   assert.deepEqual(await bot.setField(title('a', base, 'From an agent')), { status: 'saved', revision: base + 1 });
   assert.deepEqual(await bot.read(DRAFT), { status: 'ok', draft: { draftId: DRAFT, revision: base + 1, body: { title: 'From an agent' }, readOnly: [] } });
   assert.deepEqual((await admin.query('SELECT actor FROM edits WHERE revision = $1', [base + 1])).rows, [{ actor: agent }]);

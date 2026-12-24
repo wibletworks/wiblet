@@ -3,7 +3,7 @@ import { SourceMap } from 'node:module';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
-import type { RecordSchema } from '../../admin/src/contracts.ts';
+import type { ReadyField, RecordSchema } from '../../admin/src/contracts.ts';
 import { Stop } from './installation.ts';
 
 /** Something wrong in a project, and what to do about it. */
@@ -119,10 +119,11 @@ export async function load(at: string): Promise<Project> {
     else known(kind, list, kind, []);
   }
 
-  const s = m.schema, fields: RecordSchema['fields'] = [], taken = new Set<string>();
+  const s = m.schema, fields: RecordSchema['fields'] = [], ready: ReadyField[] = [], taken = new Set<string>();
   if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');
   else {
-    only(s, ['label', 'titleField', 'fields'], 'The schema');
+    only(s, ['label', 'plural', 'titleField', 'fields', 'ready'], 'The schema');
+    if (s.plural !== undefined && !isWords(s.plural)) wrong('"plural" isn’t one line of text.', 'say what several of them are called, such as "Exhibitions", or remove it.', 'plural');
     for (const f of s.fields) {
       if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); continue; }
       const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
@@ -142,10 +143,26 @@ export async function load(at: string): Promise<Project> {
       } else wrong(`The field ${id} has no type Wiblet knows.`, 'use text, long-text, date, choice or image.', id);
     }
     for (const f of fields) if (f.type === 'date' && f.notBefore !== undefined && !fields.some(o => o.id === f.notBefore && o.type === 'date')) wrong(`${f.id} can’t come after ${f.notBefore}, which isn’t a date field.`, 'name a date field in "notBefore", or remove it.', f.notBefore);
+    if (s.ready !== undefined && !(Array.isArray(s.ready) && s.ready.length)) wrong('"ready" must be a list.', 'write it in square brackets, or remove it.', 'ready');
+    // Every ID on a site is used once, for collections, fields and lists alike. The database makes the collection’s own from the label.
+    const itself = s.label.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+    for (const r of Array.isArray(s.ready) ? s.ready : []) {
+      if (!plain(r) || typeof r.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(r.id) || !isWords(r.label)) { wrong('Everything in "ready" needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(r) && typeof r.id === 'string' ? r.id : 'ready'); continue; }
+      const { id, label, type, sample } = r as { id: string; label: string; type: unknown; sample: unknown };
+      only(r, ['id', 'label', 'type', 'sample'], `The ready field ${id}`);
+      if (taken.has(id)) wrong(`${id} is a field already, or is in "ready" twice.`, 'give it an ID of its own. A site has a field once it is in "fields", so don’t list it as ready too.', id);
+      else if (id === 'asset' || id === itself || !/^[a-z]/.test(itself) && id === 'entry' || plain(m.records) && Object.hasOwn(m.records, id)) wrong(`A ready field can’t have the ID ${id}.`, 'choose another. A list in "records", the collection itself and pictures have IDs of their own, and each is used once on a site.', id);
+      taken.add(id);
+      if (type !== 'text' && type !== 'long-text' && type !== 'date' && type !== 'choice') wrong(`The ready field ${id} has no type an owner can add.`, 'use text, long-text, date or choice.', id);
+      else if (type === 'date' ? !isDay(sample) : type === 'long-text' ? typeof sample !== 'string' || !sample.trim() : !isWords(sample)) wrong(`The ready field ${id} needs a "sample" to try its pages with.`, type === 'date' ? 'write a date as 2027-03-06.' : type === 'choice' ? 'write the name of something it could link to, such as an invented person.' : 'write some invented text.', id);
+      else ready.push({ id, label, type, sample: sample as string });
+    }
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   stop();
-  const schema = { label: (s as { label: string }).label, titleField: (s as { titleField: string }).titleField, fields } satisfies RecordSchema;
+  // Left out when absent, so a project without it keeps the digest it was imported under.
+  const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
+  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}) };
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
   const { code, map, template } = await compile(dir, at, entry!);
   const id = m.id as string, name = m.name as string;
@@ -157,7 +174,7 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (!plain(value) || !Object.values(value).every(plain)) { wrong('Fixtures must be records by ID.', 'write { "paper-weather": { "title": … } }.'); throw new Broken(problems); }
   for (const [id, body] of Object.entries(value as Records)) {
     if (!/^[\w-]{1,100}$/.test(id)) wrong(`${id} can’t be an ID.`, 'use letters, digits, _ and -.', id);
-    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, 'correct its name, or add it to the schema in wiblet.json.', k);
+    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, schema.ready?.some(r => r.id === k) ? 'leave it out. The pages are tried with its "sample" in wiblet.json.' : 'correct its name, or add it to the schema in wiblet.json.', k);
     for (const f of schema.fields) {
       const v = body[f.id], kind = links.find(l => l.field === f.id)?.kind;
       if (v === undefined) { wrong(`${id} leaves out ${f.id}.`, 'add it. Use null when it is empty.', id); continue; }
@@ -241,7 +258,11 @@ function thrown({ at, entry, map }: Pick<Project, 'at' | 'entry' | 'map'>, what:
   return { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
 }
 
+/** What a record holds in a field its site has only once an owner adds it. A choice holds an ID, as a real one would. */
+const sampled = (r: ReadyField) => r.type === 'choice' ? `sample-${r.id}` : r.sample;
 const looksAt = ({ schema, links, targets }: Project): Look => (field, value) => {
+  const ready = schema.ready?.find(r => r.id === field && r.type === 'choice');
+  if (ready) return value === sampled(ready) ? { label: ready.sample } : `This ${ready.label.toLowerCase()} isn’t available to you`;
   const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value);
   return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : `This ${schema.fields.find(f => f.id === field)?.label.toLowerCase() ?? field} isn’t available to you`;
 };
@@ -249,12 +270,14 @@ const draw = (p: Project, path: string, records: Records, purpose: 'preview' | '
 /** Every page of the fixtures, as visitors would get it. */
 export const publicPages = (p: Project) => p.template.pages(p.fixtures).map(({ path, label }) => ({ path, label, html: () => draw(p, path, p.fixtures, 'public').html }));
 
-/** Draws every page every way the Workbench and visitors would. Gives what is wrong, or nothing. */
+/** Draws every page every way the Workbench and visitors would, on a site as it is imported and on one that has the fields the design is ready for. Gives what is wrong, or nothing. */
 export function check(p: Project): { problems: Problem[]; pages: string[] } {
   const problems: Problem[] = [], faults = new Set<string>(), file = join(p.at, p.entry);
   /** The same thing wrong on several pages is one problem. */
-  const pageProblems = new Map<string, { paths: Set<string>; fix: string }>();
-  const wrong = (path: string, says: string, fix: string) => { const known = pageProblems.get(says); if (known) known.paths.add(path); else pageProblems.set(says, { paths: new Set([path]), fix }); };
+  const pageProblems = new Map<string, { paths: Set<string>; fix: string; on: string }>();
+  /** The kind of site being tried, for the messages. Empty for one as it is imported. */
+  let on = '';
+  const wrong = (path: string, says: string, fix: string) => { const known = pageProblems.get(says); if (known) known.paths.add(path); else pageProblems.set(says, { paths: new Set([path]), fix, on }); };
   const attempt = <T>(what: string, run: () => T): T | undefined => {
     try { return run(); }
     catch (error) { // One fault can stop many pages. The first is enough to find it.
@@ -268,9 +291,8 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     if (list && (!Array.isArray(list) || !list.length || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) { problems.push({ file, says: 'pages() must give at least one { path, label }.', fix: 'start each path with / and use letters, digits, _, - and / in it.' }); return []; }
     return list ?? [];
   };
-  const pages = pagesOf(p.fixtures).map(g => g.path), known = new Set(pages);
-  if (known.size !== pages.length) problems.push({ file, says: 'Two pages have the same address.', fix: 'give each record and page its own path in pages().' });
-  const fields = new Set(p.schema.fields.map(f => f.id)), empty = Object.fromEntries(p.schema.fields.map(f => [f.id, null]));
+  const ready = p.schema.ready ?? [], own = p.schema.fields.map(f => f.id), blank = (ids: string[]) => Object.fromEntries(ids.map(f => [f, null]));
+  const given = (more: ReadyField[]): Records => Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, ...Object.fromEntries(more.map(r => [r.id, sampled(r)])) }]));
 
   const one = (path: string, records: Records, purpose: 'preview' | 'public', when: string) => {
     const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, path, records, purpose));
@@ -280,25 +302,40 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     if (purpose === 'public' && made.html.includes('data-wb-')) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
   };
-  for (const path of pages) {
-    const seen = one(path, p.fixtures, 'preview', ''), visitors = one(path, p.fixtures, 'public', '');
-    if (!seen || !visitors) continue;
-    const ids = seen.occurrences.map(o => o.id), marked = [...seen.html.matchAll(/ data-wb-occurrence="([^"]*)"/g)].map(m => m[1]!);
-    if (new Set(ids).size !== ids.length || !ids.every(id => /^[\w:.-]+$/.test(id))) wrong(path, 'has an occurrence ID that is used twice or isn’t plain.', 'build each from its place on the page and the record, such as cover:paper-weather.');
-    if (marked.length !== ids.length || !ids.every(id => marked.includes(id))) wrong(path, 'marks other parts than it lists.', 'give every marked part an entry in occurrences, and the other way round.');
-    if (seen.occurrences.some(o => !Array.isArray(o.fieldIds) || !o.fieldIds.length || o.fieldIds.some(f => !fields.has(f)))) wrong(path, 'has a part that leads to no field in the schema.', 'list field IDs from wiblet.json in fieldIds.');
-    if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
-    for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
-    // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
-    const whole = Object.fromEntries(Object.entries(p.fixtures).filter(([, body]) => Object.values(body).every(v => v !== null && v !== '')));
-    const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, purpose, ''));
-    if (mine && theirs && mine.html.replace(/ data-wb-(occurrence|part)="[^"]*"/g, '') !== theirs.html) wrong(path, 'isn’t the same page for an editor and for visitors.', 'draw both the same way and add only the marks for "preview".');
-  }
+  /** Every page of a site whose owner has added these. Gives each as visitors get it. */
+  const drawAll = (more: ReadyField[]): Map<string, string> => {
+    on = more.length ? ` on a site with ${more.map(r => r.id).join(' and ')}` : '';
+    const records = given(more), fields = new Set([...own, ...more.map(r => r.id)]), out = new Map<string, string>();
+    const pages = pagesOf(records).map(g => g.path), known = new Set(pages);
+    if (known.size !== pages.length) problems.push({ file, says: `Two pages have the same address${on}.`, fix: 'give each record and page its own path in pages().' });
+    for (const path of pages) {
+      const seen = one(path, records, 'preview', on), visitors = one(path, records, 'public', on);
+      out.set(path, visitors?.html ?? '');
+      if (!seen || !visitors) continue;
+      const ids = seen.occurrences.map(o => o.id), marked = [...seen.html.matchAll(/ data-wb-occurrence="([^"]*)"/g)].map(m => m[1]!);
+      if (new Set(ids).size !== ids.length || !ids.every(id => /^[\w:.-]+$/.test(id))) wrong(path, 'has an occurrence ID that is used twice or isn’t plain.', 'build each from its place on the page and the record, such as cover:paper-weather.');
+      if (marked.length !== ids.length || !ids.every(id => marked.includes(id))) wrong(path, 'marks other parts than it lists.', 'give every marked part an entry in occurrences, and the other way round.');
+      const nowhere = seen.occurrences.flatMap(o => Array.isArray(o.fieldIds) && o.fieldIds.length ? o.fieldIds.filter(f => !fields.has(f)) : ['']);
+      if (nowhere.length) wrong(path, 'has a part that leads to no field in the schema.', ready.some(r => nowhere.includes(r.id)) ? 'mark a field from "ready" only when the record has it. Most sites won’t.' : 'list field IDs from wiblet.json in fieldIds.');
+      if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
+      for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
+      // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
+      const whole = Object.fromEntries(Object.entries(records).filter(([, body]) => Object.values(body).every(v => v !== null && v !== '')));
+      const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, purpose, on));
+      if (mine && theirs && mine.html.replace(/ data-wb-(occurrence|part)="[^"]*"/g, '') !== theirs.html) wrong(path, 'isn’t the same page for an editor and for visitors.', 'draw both the same way and add only the marks for "preview".');
+    }
+    return out;
+  };
+  const plainly = drawAll([]), pages = [...plainly.keys()];
+  // Each by itself as well: an owner may add one and never the other.
+  for (const r of ready) if (![...drawAll([r])].some(([path, html]) => html !== plainly.get(path)) && !problems.length) problems.push({ file, says: `No page shows ${r.id}, which this design is said to be ready for.`, fix: 'draw it when a record has it, or take it out of "ready" in wiblet.json.' });
+  if (ready.length > 1) drawAll(ready);
+  on = '';
   // A new entry has nothing in it, and an editor may not see every field.
   const [id] = Object.keys(p.fixtures);
-  for (const [body, when] of [[empty, ' while it is empty'], [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
+  for (const [body, when] of [[blank(own), ' while it is empty'], ...(ready.length ? [[blank([...own, ...ready.map(r => r.id)]), ' while it is empty'] as const] : []), [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
   for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) one(path, {}, 'public', ' with nothing to show');
-  for (const [says, { paths, fix }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
+  for (const [says, { paths, fix, on }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${on && ` That is${on}.`}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
   return { problems, pages };
 }
 

@@ -79,7 +79,7 @@ test('search works by keyboard and goes to the right heading', async () => {
   assert.match(await status.textContent(), /^Try a task/);
   await page.keyboard.type('no answer from the server');
   await page.locator('dialog li mark').first().waitFor();
-  assert.match(await status.textContent(), /^\d+ results\./);
+  assert.match(await status.textContent(), /^(\d+|The best \d+ of \d+) results\./);
   assert.match(await page.locator('dialog li').first().textContent(), /Use Wiblet.*If the connection drops/);
   await picture(page, 'search');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');

@@ -1,6 +1,6 @@
 # Wiblet · Delivery plan
 
-[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [Handover](g1a-handoff.md). Neither slice of G1 is accepted. The gates below remain requirements.
+[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [Handover](g1a-handoff.md). Neither slice of G1 is accepted. The gates below remain requirements.
 
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
@@ -54,6 +54,12 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 4. Verify conflicts and draft-only dependencies block freezing. Resolve both, then freeze a named candidate. After approval, change a field, artist and image. Release to test. Match the public HTML and assets to the frozen versions and show newer draft work separately.
 5. Stop management. Load an uncached route successfully. Restore a preceding compatible release with management available again and confirm the newer draft survives. Check a build-only rollback keeps the content ID.
 6. A fresh participant repeats the journey with the guides. Retain observations, access results, candidate identity, delivered revision, recovery evidence and timing measurements.
+
+#### Collections made in the admin
+
+**Decided by the owner, 24/12/2026: this is part of G1, and is built once G1A and G1B are joined on `main`.** Neither slice includes it, and G1 isn’t complete without it. **It is built, and waits for people to try it** [with the rest](evidence/g1/README.md). [The design](architecture/01a-collections.md) says how, and what shows that it works.
+
+7. A site’s owner makes an Artist collection in the admin and links it to exhibitions, with no rebuild. An editor picks an artist at once. An external agent reads the same structure through MCP. Two exhibitions share one artist through a rename, a field added later, a refused hidden or stale write, a lost answer, a release and the return of an earlier one.
 
 **Stop** on data loss, silent conflict, privilege mismatch, draft leakage, different preview and release render paths, hidden manual repair or an exceeded timebox. Review the evidence before expanding scope.
 

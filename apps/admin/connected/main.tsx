@@ -9,4 +9,4 @@ const project: Project = {
   // The site’s home page names only its first exhibition.
   pagesOf: id => [{ path: `/exhibitions/${id}`, label: 'Its own page' }, ...pages.filter(p => p.path === '/exhibitions' || (p.path === '/' && id === ONLY))],
 };
-start({ inside: p => <Workbench {...p} project={project} screens={[{ label: 'Agents', href: '#/agents', render: entries => <Agents person={p.person} link={p.link} entries={entries} schema={schema} /> }]} /> });
+start({ inside: p => <Workbench {...p} project={project} screens={[{ label: 'Agents', href: '#/agents', render: (entries, schema) => <Agents person={p.person} link={p.link} entries={entries} schema={schema} /> }]} /> });

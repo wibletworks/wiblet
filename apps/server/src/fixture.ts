@@ -8,8 +8,8 @@ export const SITE = 'alder-street';
 export const DRAFT = 'tides';
 
 const FIELDS = schema.fields.map(f => f.id);
-const permit = (db: Pool | PoolClient, actor: string) => db.query(`INSERT INTO draft_creators (site, actor, declared, granted) VALUES ($1, $2, $3, $3)
-  ON CONFLICT (site, actor) DO UPDATE SET declared = excluded.declared, granted = excluded.granted, expires_at = NULL`, [SITE, actor, FIELDS]);
+/** With the fields exhibitions have now, which an owner may have added to. */
+const permit = (db: Pool | PoolClient, actor: string) => db.query('SELECT let_create($1, $2)', [SITE, actor]);
 
 const own = (db: Pool | PoolClient, actor: string) => db.query('INSERT INTO site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [SITE, actor]);
 
@@ -24,6 +24,13 @@ async function offer(db: Pool | PoolClient, actor: string) {
     // Last, so no stored choice is ever without its target.
     await db.query('INSERT INTO link_fields VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [SITE, f.id, kind]);
   }
+}
+
+const record = (db: Pool | PoolClient) => db.query('SELECT record_project($1, $2::jsonb)', [SITE, JSON.stringify(schema)]);
+/** Puts the example's own fields in the database, once. A copy made before that was done has drafts to put with them. */
+export async function recordExample(s: DatabaseSettings): Promise<void> {
+  const admin = adminPool(s);
+  try { await record(admin); } finally { await admin.end(); }
 }
 
 /** Lets a synthetic person who exists already choose every picture and artist, or lets them again. Only ever on request. */
@@ -55,9 +62,10 @@ export async function addFixture(s: DatabaseSettings, secret: string, login: { e
         await client.query('SELECT create_draft($1, $2, $3::text[])', [SITE, DRAFT, FIELDS]);
         await client.query(`INSERT INTO draft_grants (site, name, actor, action, field)
           SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest($4::text[]) field`, [SITE, DRAFT, actor, FIELDS]);
-        await permit(client, actor);
         await own(client, actor);
         await offer(client, actor);
+        await record(client);
+        await permit(client, actor);
       }
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; } finally { client.release(); }

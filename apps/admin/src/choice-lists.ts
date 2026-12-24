@@ -28,12 +28,26 @@ export class ChoiceLists {
   #closed = false;
 
   constructor(o: { fields: Field[]; gateway: ChoicesGateway }) {
-    this.#o = o;
+    this.#o = { ...o };
     this.#state = Object.fromEntries(o.fields.map(f => [f.id, { phase: 'reading', choices: [] }]));
   }
   get = () => this.#state;
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   close(): void { this.#closed = true; }
+
+  /** Fields that weren’t there when the draft was opened. Each is asked about once, now. */
+  know(fields: Field[]): void {
+    const fresh = fields.filter(f => !this.#o.fields.some(x => x.id === f.id));
+    if (!fresh.length || this.#closed) return;
+    this.#o.fields = [...this.#o.fields, ...fresh];
+    this.#state = { ...this.#state, ...Object.fromEntries(fresh.map(f => [f.id, { phase: 'reading' as const, choices: [] }])) };
+    for (const l of [...this.#listeners]) l();
+    for (const f of fresh) void this.#read(f);
+  }
+  /** Ask again about names, which can be corrected at any time. Pictures never change, and can be large. */
+  async readNames(): Promise<void> {
+    await Promise.all(this.#o.fields.filter(f => f.type === 'choice' && this.#state[f.id]!.phase !== 'unlisted' && this.#asked.get(f.id) === this.#answered.get(f.id)).map(f => this.#read(f)));
+  }
 
   /** Ask again, for one field or all of them. What is on screen stays until the answer. Done when the newest question is, not only this one. */
   async read(fieldId?: string): Promise<void> {
@@ -81,6 +95,12 @@ export function withChoices(schema: RecordSchema, lists: ChoiceState): RecordSch
     const list = lists[f.id];
     return !list || list.phase === 'unlisted' || !('options' in f) ? f : { ...f, options: list.choices } as Field;
   }) };
+}
+
+/** The schema with these fields as they are now, and at its end any it lacked. Its own lists stay: a field comes without one. */
+export function withFields(schema: RecordSchema, given: Field[] = []): RecordSchema {
+  const now = (f: Field): Field => { const g = given.find(x => x.id === f.id); return !g ? f : 'options' in f && 'options' in g ? { ...g, options: f.options } as Field : g; };
+  return { ...schema, fields: [...schema.fields.map(now), ...given.filter(g => !schema.fields.some(f => f.id === g.id))] };
 }
 
 /** The schema with the names a comparison or a fixed copy came with, before any of its own. */

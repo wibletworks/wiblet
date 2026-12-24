@@ -160,3 +160,11 @@ test('nothing arrives in a text while a character is being composed in it, but a
   jo.session.compose('summary'); await kit.session.refresh(); kit.type('Other.'); await kit.tick(); db.limits.set('Jo', { hidden: ['title'] }); await jo.session.refresh();
   assert.deepEqual(['title' in jo.now().body, jo.now().body.summary], [false, 'Other.']);
 });
+
+test('a long text added while the draft is open is put together too, once the session is told', async () => {
+  const db = new MemoryDrafts({ tides: { ...start, notes: text } }), jo = await person(db.as('Jo')), kit = await person(db.as('Kit'));
+  jo.session.merge(['notes']);
+  kit.session.edit('notes', `New. ${text}`); await kit.tick();
+  jo.session.edit('notes', `${text} More.`); await jo.session.refresh();
+  assert.deepEqual([jo.now().body.notes, jo.now().conflicts], [`New. ${text} More.`, {}]);
+});

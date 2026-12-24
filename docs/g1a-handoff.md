@@ -6,8 +6,8 @@
 
 1. **Hold the sessions.** The scripts say who, how to prepare, what to ask, what to write down and when to stop: [new editor](evidence/g1a/session-editor.md), [new developer](evidence/g1a/session-developer.md), [screen-reader user](evidence/g1a/session-screen-reader.md) and the [first-site interviews](evidence/g1a/first-site-interviews.md) left from G0. Put the results in the evidence page. Don’t mark a person’s check from an automated run.
 2. **Try it on a Mac** with Docker Desktop, following [the setup guide](setup.md), and with the network unplugged. Only Linux has been tried.
-3. **Build [collections made in the admin](roadmap.md).** Publishing reaches only [the test site](../apps/site/README.md), from the local example and from an installation. Never put the latest draft in place of an approved copy.
-4. **Ask the owner** who builds the linked Artist collection that [G1 also asks for](roadmap.md), and whether a site’s owner should be able to open what a colleague creates.
+3. **Let someone try [collections made in the admin](evidence/g1/README.md),** the last part of G1. No session has them yet. Publishing reaches only [the test site](../apps/site/README.md), from the local example and from an installation. Never put the latest draft in place of an approved copy.
+4. **Ask the owner** whether a site’s owner should be able to open what a colleague creates.
 
 ## Take over without losing work
 

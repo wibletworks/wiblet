@@ -118,7 +118,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   check: { needs: [1, 1], how: 'check <project folder>', async run(at) {
     const p = await sound(at!);
-    console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\nNot checked: types, how it looks, accessibility.`);
+    console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}Not checked: types, how it looks, accessibility.`);
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {
     const made = await build(at!, to);

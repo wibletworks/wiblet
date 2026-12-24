@@ -69,6 +69,7 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
 }
 
 const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+const structureSql = readFileSync(new URL('../../../internal/persistence/structure.sql', import.meta.url), 'utf8');
 const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
@@ -98,10 +99,12 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
     // UPDATE (id) is what PostgreSQL asks for to lock a draft.
     await admin.query(`
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
-      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations TO wiblet_drafts;
+      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations,
+        drafts.collections, drafts.collection_fields, drafts.schema_revisions, drafts.entry_collections, drafts.edit_schemas, drafts.entry_links TO wiblet_drafts;
       GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
     await admin.query(activitySql);
+    await admin.query(structureSql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }

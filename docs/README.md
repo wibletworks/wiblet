@@ -8,7 +8,7 @@ Choose what you came to do. Each guide says what works today and what doesn’t 
 
 For people who look after a site’s words and pictures. You need no technical knowledge.
 
-- [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back.
+- [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back. Owners also add collections, such as artists, and fields.
 - [What a message means](user-messages.md): look up what your screen says.
 - [Set up Wiblet](setup.md): start it on your own computer and claim it. This one needs a terminal.
 

@@ -32,6 +32,10 @@ const copy = new ReleaseSession({ candidateId: 'c-7', gateway, recovery: { load:
 Object.assign(window, { copy });
 if (location.search.startsWith('?copy')) void copy.open();
 const differs = async (): Promise<Comparison> => ({ ...await compare(), differences: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', live: '2027-02-05', draft: '2027-02-12' }] });
+/** An owner’s own collection, and a field added since the screen was opened. The site calls them Maker, Full name and Made by. */
+const linked = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], records: { tides: served.tides!, 'e-1': { 'full-name': null } }, names: { maker: { 'e-1': 'Iris Calloway' } },
+  fields: [{ id: 'maker', label: 'Made by', type: 'choice', options: [] }, { id: 'full-name', label: 'Full name', type: 'text' }],
+  differences: [{ recordId: 'e-1', recordTitle: 'Iris Calloway', kind: 'Maker', fieldId: 'full-name', live: null, draft: 'Iris Calloway' }, { recordId: 'tides', recordTitle: 'Tides', fieldId: 'maker', live: null, draft: 'e-1' }] });
 
 function Harness() {
   const [revision, setRevision] = useState(1);
@@ -39,6 +43,7 @@ function Harness() {
   return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'auto' }}>{location.search.startsWith('?copy')
     ? <ReleaseScreen session={copy} schema={schema} preview={{ pages: () => [], render: async () => ({ html: '', occurrences: [] }), showing: async () => [] }} back={{ label: 'Back', href: '#' }}
       {...(location.search === '?copy' ? { onRebuild: (changes: Change[], design: string | undefined) => { world.again = { changes, design }; } } : {})} />
+    : location.search === '?linked' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: linked }} initial={[{ recordId: 'tides', fieldId: 'maker' }]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?again' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: differs }} initial={[{ recordId: 'tides', fieldId: 'opens' }]} initialDesign="d2" unsettled={{ tides: { closes: 'unsaved' } }} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?review'
     ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={gateway} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />

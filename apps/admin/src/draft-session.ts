@@ -152,6 +152,8 @@ export class DraftSession {
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
 
   open(): Promise<void> { return this.#begin(false); }
+  /** Long texts added to the site since this draft was opened. Two people’s edits are put together in them too. */
+  merge(fields: string[]): void { this.#o.merges = [...new Set([...this.#o.merges, ...fields])]; }
   /** The first read. Asked quietly, it says nothing until there is an answer, so a screen that retries doesn’t flicker or repeat its alert. */
   async #begin(quiet: boolean): Promise<void> {
     if (this.#closed || (this.#halt !== 'loading' && this.#halt !== 'unavailable')) return;

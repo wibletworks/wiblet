@@ -63,6 +63,17 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
   const { read, choices } = draftGateway(host, agent, site);
   return {
     read, choices,
+    /** What one draft it was lent holds and may link to, in the site's own words. Nothing else of the site's structure. Anything but {draftId} is refused. */
+    async readSchema(sent: unknown): Promise<{ status: 'denied' | 'invalid' } | { status: 'ok'; collection: object; fields: object[] }> {
+      const given = Object(sent) as { [name: string]: unknown }, draftId = usable(given.draftId);
+      if (!draftId || Object.keys(given).join() !== 'draftId') return { status: 'invalid' };
+      // Not of an entry it may only choose by name.
+      const found = await host.transact(value => value("SELECT read_entry_schema($1, $2, $3) WHERE cardinality(granted_fields($1, $2, $3, 'save')) > 0", [site, draftId, agent]));
+      if (!found) return { status: 'denied' };
+      const { collection, fields } = JSON.parse(found) as { collection: object; fields: { choices?: { value: string; label: string }[] }[] };
+      // A picture's bytes help nobody choose by name, and can be large.
+      return { status: 'ok', collection, fields: fields.map(f => f.choices ? { ...f, choices: f.choices.map(({ value, label }) => ({ value, label })) } : f) };
+    },
     /** Takes what the agent sent as it came. Anything but the five fields of a SetFieldRequest is refused. */
     async setField(sent: unknown): Promise<SaveResult> {
       const given = Object(sent) as { [name: string]: unknown };

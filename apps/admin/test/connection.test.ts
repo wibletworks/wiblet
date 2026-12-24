@@ -350,3 +350,29 @@ test('a 401 to any other request also shuts a draft that is reopening by itself'
   await answer();
   assert.deepEqual([session.get().phase, session.get().body, posts, ended, kept.length], ['unavailable', {}, [], [['expired', 'cleared']], 0]);
 });
+
+test('the structure is the server’s answer, null where it has none, and anything odd is no answer', async () => {
+  const exhibition = { id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, nameField: 'title', mayAdd: true, fields: [{ id: 'title', label: 'Title', type: 'text' }] };
+  const ask = (a: unknown) => linked({ 'GET /api/schema': () => a }).whole.structure();
+  assert.deepEqual(await ask({ mayChange: false, mark: 'm', collections: [exhibition], more: 1 }), { mayChange: false, mark: 'm', collections: [exhibition] });
+  assert.equal(await ask(404), null);
+  for (const odd of [503, {}, { mayChange: true, mark: 'm', collections: [{ ...exhibition, id: '../x' }] }, { mayChange: true, mark: 'm', collections: [{ ...exhibition, fields: [{ id: 'x', label: 'X', type: 'video' }] }] }]) await assert.rejects(ask(odd));
+});
+
+test('a change to the structure is asked once, and only a clear answer counts', async () => {
+  const change = { make: 'label', collection: 'artist', base: 1, label: 'Maker', plural: 'Makers' } as const;
+  const said = async (a: unknown) => { const w = linked({ 'POST /api/schema': () => a }); return [await w.whole.change('op', change), w.calls.filter(c => c.method === 'POST').map(c => c.body)]; };
+  assert.deepEqual(await said({ status: 'saved', collection: 'artist', revision: 2 }), [{ status: 'saved', collection: 'artist' }, [{ operationId: 'op', change }]]);
+  assert.deepEqual((await said({ status: 'invalid', issues: { label: 'Taken', odd: 7 } }))[0], { status: 'invalid', issues: { label: 'Taken' } });
+  for (const status of ['stale', 'mismatch', 'denied']) assert.deepEqual((await said({ status }))[0], { status });
+  for (const lost of [503, {}, { status: 'saved' }, { status: 'odd' }]) assert.deepEqual((await said(lost))[0], { status: 'unknown' });
+});
+
+test('an owner’s collection has its own list, and its entries are opened like any other', async () => {
+  const w = linked({ 'GET /api/collections/artist/entries': () => ({ entries: [{ id: 'iris', title: 'Iris' }] }), 'POST /api/collections/artist/entries': () => ({ id: 'oona', title: 'Oona' }),
+    'GET /api/entries/iris/uses': () => ({ status: 'ok', uses: [{ id: 'tides', collection: 'exhibition', field: 'artist', title: 'Tides' }] }), 'GET /api/entries/gone/uses': () => ({ status: 'denied' }), 'GET /api/entries/odd/uses': () => ({ status: 'ok', uses: [{ id: 'x' }] }) });
+  assert.deepEqual(await w.whole.entries('artist'), [{ id: 'iris', title: 'Iris' }]);
+  assert.deepEqual(await w.whole.create('Oona', 'op', 'artist'), { status: 'created', entry: { id: 'oona', title: 'Oona' } });
+  assert.deepEqual([(await w.whole.uses('iris'))!.map(u => u.title), await w.whole.uses('gone')], [['Tides'], null]);
+  await assert.rejects(w.whole.uses('odd'));
+});

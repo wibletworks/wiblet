@@ -30,7 +30,7 @@ export function Shell({ site, sections, person, account, status, children }: She
         onClick={e => { if ((e.target as Element).closest('a')) setMenu(false); }}>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.map(s => (
-          <div key={s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
+          <div key={s.items[0]?.href ?? s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
             <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
         </nav>
         <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
@@ -47,7 +47,7 @@ export function DraftLine({ state, served }: { state: SessionState; served: Serv
   const now = served?.[0]?.body;
   // Without a draft on screen there is nothing to compare, and zero or “all” would both be untrue. A field left out isn’t known to differ.
   const known = now && Object.keys(state.body).length > 0;
-  const notServed = known ? Object.keys(state.body).filter(f => !same(state.body[f], now[f])).length : 0;
+  const notServed = known ? Object.keys(state.body).filter(f => Object.hasOwn(now, f) && !same(state.body[f], now[f])).length : 0;
   return <>
     <span role="status"><Dot tone={d.tone === 'ok' ? 'draft' : d.tone} /><b>Draft</b> {d.short}{state.phase === 'saved' ? `, r${state.revision}` : ''}</span>
     {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {served?.[0]?.destination.label}</span>}

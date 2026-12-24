@@ -14,7 +14,7 @@ pnpm local           # then open http://127.0.0.1:4320/workbench/
 
 The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
 
-`pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
+`pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. In a collection that the owner made, Kit gets what its two choices give someone who isn’t an owner. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
 
 Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
 
@@ -48,7 +48,11 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
-| `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
+| `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
+| `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
+| `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
+| `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
@@ -71,6 +75,29 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
 - **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
+
+### Collections and their entries
+
+An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are:
+
+```json
+{ "mayChange": false, "mark": "5b0c…", "collections": [
+  { "id": "exhibition", "label": "Exhibition", "plural": "Exhibitions", "nameField": "title", "mayAdd": true, "fields": [
+    { "id": "title", "label": "Title", "type": "text", "display": "title" },
+    { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "target": "artist" } ] },
+  { "id": "artist", "label": "Artist", "plural": "Artists", "nameField": "name", "mayAdd": true, "fields": [
+    { "id": "name", "label": "Name", "type": "text", "display": "title" } ] } ] }
+```
+
+- **Each person gets their own.** It has the fields they can read in some entry now, or would get in one they make. Nothing says that something was left out. `mark` changes when their answer does.
+- **An owner also gets** each collection's `revision`, `seenBy`, `keptBy` and `owner`, each field's `owner` and `shared`, and the fields the page design is `ready` for.
+- **A field can be here and not in one entry's draft.** The draft decides what they see there.
+
+`POST /api/schema` with `{operationId, change}` makes one change. [`change_structure`](../../internal/persistence/README.md#changing-the-structure) has the changes and the answers. Every answer is `200`, as for a save, also for something that is no change at all, or lists nested thousands deep. After no answer or a `503`, repeat it exactly.
+
+A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
+
+`src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
 
 #### Creating one, once
 
@@ -122,7 +149,7 @@ Only an installation answers these. The local example has no such address.
 | --- | --- |
 | `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
-| `GET /api/installation` | `{owner, site, exhibitions, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest, schema}`, and `tool` is what the operator types before a command. `exhibitions`, a count, and `plugins`, a list, are left out for anyone but the owner |
+| `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
 
 Until there is a site, every other request that needs one is `404` `no-site`. `installation.plugins` is what an installer would fill. Nothing in Wiblet writes to it yet.
 
@@ -293,7 +320,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | The same request again after its answer was lost, with someone else’s edit between | The first revision, and one edit |
 | The same request again after its value was put back, as Undo does, and PostgreSQL restarted | The first revision. The draft keeps the old value, and nothing is added |
 | An operation ID used again for something else | `mismatch` |
-| A value that can’t be stored | `invalid` |
+| A value that can’t be stored, or of the wrong kind | `invalid`, with the same words for the wrong kind |
 | After the person, or the agent’s sponsor, loses the field while connected | `denied`, a repeat of what was stored too. Given back, `saved` |
 
 They differ in these places, and the table in the test states each one:
@@ -309,6 +336,8 @@ They differ in these places, and the table in the test states each one:
 **Ending access is on record for all three.** The operator ends the person’s live session with the code behind `end-sessions`, and an owner ends each agent. The next edit and a repeat get the answers above for an ended session or token, and nothing more is stored. The owner then reads `signed-in` and `ended` for the person in [`/api/sign-ins`](#who-signed-in-and-out), and `issued` and `ended` for the agent in the exhibition’s activity. A session shortened or deleted by hand in the database is `removed`. An agent shortened that way leaves no entry.
 
 **The record differs too.** A save without a session has nobody to name, so it isn’t recorded, but one with an ended token is recorded against that agent. What the adapter refuses never reaches the server. An agent’s repeat is recorded as `repeated`, and a person’s isn’t.
+
+The last test does the same with a **Credit** field and a link to **Makers** that the owner made in the admin: a number as the credit, a maker who wasn’t given and one who doesn’t exist, then a credit that is stored, repeated and changed.
 
 It covers one field at a time. Only an agent is limited to that: a person’s save can hold several, and is stored whole or refused whole.
 ## The containers
@@ -326,6 +355,8 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 `pnpm wiblet preview`, `check` and `build` work on a folder such as [`projects/gallery`](../../projects/gallery/README.md), whose guide has the steps and the messages. They need no database.
 
 - **`src/project.ts`** reads the manifest and fixtures, and bundles the template with `esbuild` from the project’s own files alone. The result is one JavaScript module and a digest of the name, fields, pictures, records and template. Fixtures aren’t in it. Neither is the folder’s path, so the digest is the same anywhere.
+- **`schema.plural`** says what several entries are called. Without it that is the label and an s. It is in the stored schema and the digest only when the manifest has it, so a project without one keeps the digest it was imported under and can still be imported again unchanged. Anything else optional has to be added the same way.
+- **`schema.ready`** lists the fields the page design could show once an owner adds them, as [Quarry Steps](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) explains. It is stored whole, like `plural`, and `change_structure` offers exactly those IDs. `check` draws each page without them, with each alone and with all. A ready ID can’t be one that is used on the site already, because the database would never give it to the field.
 - **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
 - **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports: `installation.sites` holds one row, for good.
@@ -444,6 +475,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 `test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
+
+`browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
 `browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 

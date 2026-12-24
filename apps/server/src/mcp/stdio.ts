@@ -1,20 +1,22 @@
 /** One MCP server on standard input and output, for one agent of one Wiblet server on this computer. */
-import { mcpHandler, type SetField } from './handler.ts';
-import { httpSetField, readToken } from './transport.ts';
+import { mcpHandler, type ReadSchema, type SetField } from './handler.ts';
+import { httpReadSchema, httpSetField, readToken } from './transport.ts';
 
-/** Undefined unless everything is right. The program then still answers, and refuses every call. */
-function connect({ WIBLET_AGENT_PORT: port = '', WIBLET_AGENT_TOKEN_FILE: path }: NodeJS.ProcessEnv): SetField | undefined {
+/** Neither unless everything is right. The program then still answers, and refuses every call. */
+function connect({ WIBLET_AGENT_PORT: port = '', WIBLET_AGENT_TOKEN_FILE: path }: NodeJS.ProcessEnv): [SetField, ReadSchema] | [] {
   try {
     if (!port || !path) throw new Error('set WIBLET_AGENT_PORT and WIBLET_AGENT_TOKEN_FILE');
     if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) throw new Error('WIBLET_AGENT_PORT must be a port number');
-    return httpSetField({ port: Number(port), token: readToken(path) });
+    const to = { port: Number(port), token: readToken(path) };
+    return [httpSetField(to), httpReadSchema(to)];
   } catch (error) {
     // For the person setting this up. Never what was in either setting.
     console.error(`Not connected: ${(error as Error).message}`);
+    return [];
   }
 }
 
-const handle = mcpHandler(connect(process.env));
+const handle = mcpHandler(...connect(process.env) as [SetField?, ReadSchema?]);
 async function answer(line: string) {
   const said = await handle(line);
   if (said) process.stdout.write(`${said}\n`);

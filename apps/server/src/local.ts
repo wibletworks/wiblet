@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { COLLEAGUE, colleagueLogin, compose, fixtureLogin, localCopy, localState, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { forServing, setUp } from './database.ts';
-import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from './fixture.ts';
+import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, recordExample, SITE } from './fixture.ts';
 import { localPublishing } from './releases/local.ts';
 import { serve } from './serve.ts';
 
@@ -20,6 +20,7 @@ async function main(command: string | undefined) {
     console.log(`Synthetic person and empty exhibition ready. Sign-in details: ${join(dir, 'fixture-login.json')}`);
     return;
   }
+  await recordExample(state.database);
   if (command === 'allow-create') {
     await allowCreating(state.database, fixtureLogin(dir).email);
     console.log('The synthetic person can create exhibitions.');

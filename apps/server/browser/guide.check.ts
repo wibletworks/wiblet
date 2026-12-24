@@ -33,6 +33,8 @@ const ELSEWHERE: { [words: string]: string } = {
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
+  'Where the page shows it': 'apps/server/browser/collections.check.ts',
+  'No name yet': 'apps/server/test/collections.test.ts',
 };
 /** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
 const PARTS = ['Saved to draft', 'Both edits were put together here.', 'Start again'];
@@ -198,6 +200,15 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await saved(kit, () => box(kit, 'Title').fill('Two banks'));
   await jo.context().setOffline(false); await jo.getByRole('group', { name: 'Two values for Title' }).waitFor({ timeout: 65_000 }); await shot(jo, 'guide-two-values');
   await button(jo, /Use yours/).click(); await box(jo, 'Title').waitFor(); await kit.locator('.wb-bar h1').getByText('Banks and beds').waitFor();
+
+  // Keep something that several exhibitions share, and add a collection or a field
+  await nav(jo, 'Structure').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await nav(jo, 'All venues').waitFor();
+  await jo.getByText('Add a field to exhibitions', { exact: true }).click();
+  const adding = jo.getByRole('region', { name: 'Exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
+  await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo);
+  await nav(jo, 'All venues').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
+  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
+  await nav(jo, 'Upper loft').click(); await opened(jo, 'Upper loft'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 
   // Let a program change a draft
   await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');

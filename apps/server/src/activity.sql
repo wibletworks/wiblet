@@ -46,7 +46,7 @@ CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON d
 
 -- The newest 100, or the 100 before the one named. Null unless this person owns the site and may see
 -- something of that exhibition: one answer for hidden and absent. It holds no value and no field name.
--- A refused link is only 'invalid' here, because save_draft's own word for it names the field.
+-- A refused link or value is only 'invalid' here, because save_draft's own word for it names the field.
 CREATE OR REPLACE FUNCTION drafts.read_activity(place text, label text, who text, before text)
 RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -66,12 +66,12 @@ BEGIN
       SELECT 'agent', s.id, s.at, d.sponsor, s.actor,
           CASE WHEN s.outcome !~ '^\d+$' THEN 'refused' WHEN row_number() OVER (PARTITION BY s.actor, s.operation, s.outcome ORDER BY s.id) = 1 THEN 'saved' ELSE 'repeated' END,
           CASE WHEN s.outcome ~ '^\d+$' THEN s.outcome::bigint END,
-          CASE WHEN s.outcome LIKE 'link %' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
+          CASE WHEN s.outcome ~ '^(link|type) ' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
         FROM drafts.delegated_saves s JOIN drafts.delegations d ON d.actor = s.actor WHERE s.site = place AND s.name = label
       UNION ALL
       SELECT 'event', v.id, v.at, v.who, v.actor, v.what, NULL, NULL, NULL
         FROM drafts.delegation_events v JOIN drafts.delegations d ON d.actor = v.actor
-        WHERE d.site = place AND EXISTS (SELECT FROM drafts.draft_grants g WHERE g.site = place AND g.name = label AND g.actor = v.actor)
+        WHERE d.site = place AND EXISTS (SELECT FROM drafts.draft_grants g WHERE g.site = place AND g.name = label AND g.actor = v.actor AND g.action = 'save') -- not one that may only choose it
     ), page AS (
       -- The mark orders the list. It ends in a hash, since a count would tell of work on other exhibitions.
       SELECT coalesce(to_char(d.at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS'), '0' || lpad(d.id::text, 19, '0')) || '-' || left(md5(d.source || d.id), 8) COLLATE "C" AS mark, d.* FROM did d
@@ -97,9 +97,11 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
       'lent', coalesce((SELECT jsonb_agg(jsonb_build_object('draftId', l.name, 'fields', l.fields) ORDER BY l.name) FROM (
         SELECT g.name, jsonb_agg(g.field ORDER BY g.field) AS fields FROM drafts.draft_grants g
         WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'save' AND g.field = ANY (drafts.granted_fields(place, g.name, who, 'read')) GROUP BY g.name) l), '[]'),
-      'choices', coalesce((SELECT jsonb_agg(t.label ORDER BY t.label, t.id) FROM drafts.link_grants g JOIN drafts.link_targets t ON t.site = g.site AND t.kind = g.kind AND t.id = g.id
-        WHERE g.site = place AND g.actor = a.one ->> 'id' AND EXISTS (SELECT FROM drafts.link_grants mine WHERE mine.site = g.site AND mine.kind = g.kind AND mine.id = g.id AND mine.actor = who
-          AND (mine.expires_at IS NULL OR mine.expires_at > clock_timestamp()))), '[]')) ORDER BY a.nth), '[]'))
+      'choices', coalesce((SELECT jsonb_agg(t.label ORDER BY t.label, t.id) FROM (
+        SELECT i.kind, i.id, i.label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
+        UNION ALL SELECT e.collection, e.name, drafts.entry_name(place, e.name) FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
+          WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'read' AND NOT EXISTS (SELECT FROM drafts.draft_grants s WHERE s.site = g.site AND s.name = g.name AND s.actor = g.actor AND s.action = 'save')) t
+        WHERE drafts.may_link(place, t.kind, t.id, who)), '[]')) ORDER BY a.nth), '[]'))
   FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
 $fn$;
 
@@ -133,9 +135,10 @@ CREATE TABLE IF NOT EXISTS drafts.create_requests (
 );
 CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.create_requests
   FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
--- create_own_draft, once for each request: 'new ' or 'again ' and the name, or null if this person may not
--- create now. A repeat needs that right too, as the repeat of a save does.
-CREATE OR REPLACE FUNCTION drafts.create_once(place text, who text, attempt text)
+-- create_entry, once for each request: 'new ' or 'again ' and the name, 'mismatch' if it was for another collection,
+-- or null if this person may not create one now. A repeat needs that right too, as the repeat of a save does.
+DROP FUNCTION IF EXISTS drafts.create_once(text, text, text); -- it made exhibitions only
+CREATE OR REPLACE FUNCTION drafts.create_once(place text, who text, attempt text, what text DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   made text;
@@ -144,10 +147,12 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('create', place, who, attempt)::text, 0));
   SELECT r.name INTO made FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt;
   IF FOUND THEN
-    PERFORM 1 FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) FOR SHARE;
-    RETURN CASE WHEN FOUND THEN 'again ' || made END;
+    PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place)); -- before the row that lets them, as when it is new
+    IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
+    RETURN CASE WHEN EXISTS (SELECT FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
+      WHERE e.site = place AND e.name = made AND CASE WHEN what IS NULL THEN c.owner <> 'project' ELSE c.id <> what END) THEN 'mismatch' ELSE 'again ' || made END;
   END IF;
-  made := drafts.create_own_draft(place, who);
+  made := drafts.create_entry(place, who, what);
   IF made IS NOT NULL THEN INSERT INTO drafts.create_requests VALUES (place, who, attempt, made); END IF;
   RETURN 'new ' || made;
 END;

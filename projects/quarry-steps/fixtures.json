@@ -1,0 +1,23 @@
+{
+  "slow-granite": {
+    "title": "Slow granite",
+    "opens": "2027-04-03",
+    "closes": "2027-06-12",
+    "cover": { "asset": "cut-stone", "alt": "Three pale steps cut into a grey rock face." },
+    "summary": "Forty blocks, split by hand along lines the quarry left.\n\nPlease touch them."
+  },
+  "a-ladder-for-rain": {
+    "title": "A ladder for rain",
+    "opens": "2027-06-19",
+    "closes": "2027-09-04",
+    "cover": { "asset": "rain-ladder", "alt": "A thin ladder leaning on a dark wall streaked with water." },
+    "summary": "Water comes down the north face all year. This gives it somewhere to stand."
+  },
+  "not-written-yet": {
+    "title": "An exhibition whose title runs on and on, as far as the path goes down to the old weighbridge and back",
+    "opens": null,
+    "closes": null,
+    "cover": null,
+    "summary": ""
+  }
+}

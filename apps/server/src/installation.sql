@@ -92,13 +92,16 @@ BEGIN
   DELETE FROM installation.claim_code;
 END;
 $fn$;
--- What is here. Everyone signed in needs the site to work in it. Only the owner gets the counts and the plugins.
+-- What is here. Everyone signed in needs the site's name and its code. Its fields are drafts.read_schema's to give, to each
+-- person their own. Only the owner gets the counts and the plugins.
 CREATE OR REPLACE FUNCTION installation.inventory(who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_strip_nulls(json_build_object('owner', i.owner IS NOT DISTINCT FROM who,
-    'exhibitions', CASE WHEN i.owner = who THEN (SELECT count(*) FROM drafts.site_drafts d WHERE d.site = s.id) END,
+    'collections', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
+        'entries', (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = c.site AND e.collection = c.id)) ORDER BY c.owner, lower(n.definition ->> 'label'), c.id), '[]')
+      FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id) END,
     'plugins', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
-    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'schema', s.schema) END)
+    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
 $fn$;
 CREATE OR REPLACE FUNCTION installation.site()
@@ -115,7 +118,12 @@ CREATE OR REPLACE FUNCTION installation.template(sum text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT template FROM installation.sites WHERE digest = sum;
 $fn$;
-REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+-- The fields the project brought, which its page design was built for. For the server itself. A person's own are in read_schema.
+CREATE OR REPLACE FUNCTION installation.imported_schema(sum text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT schema::jsonb FROM installation.sites WHERE digest = sum;
+$fn$;
+REVOKE ALL ON FUNCTION installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

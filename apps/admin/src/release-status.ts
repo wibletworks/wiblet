@@ -2,6 +2,11 @@ import type { PageLink } from './contracts.ts';
 import type { Activation, PageCheck } from './release-contracts.ts';
 import type { ReleaseState } from './release-session.ts';
 
+/** An entry in a list: “Artist: Iris Calloway” for one that only others show, in the site’s own words, and otherwise its title. */
+export const entryName = (r: { recordTitle: string; kind?: string | undefined }) => r.kind ? `${r.kind}: ${r.recordTitle}` : r.recordTitle;
+/** The same with one of its fields. */
+export const valueName = (r: { recordTitle: string; kind?: string | undefined }, field: string) => r.kind ? `${entryName(r)}, ${field}` : `${r.recordTitle}: ${field}`;
+
 export interface ReleaseStatus { tone: 'ok' | 'busy' | 'stop'; short: string; detail: string }
 
 const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what === 'publish' ? 'published' : 'approved'}`;

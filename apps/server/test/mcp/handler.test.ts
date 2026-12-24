@@ -83,6 +83,20 @@ test('it agrees a version it speaks, and answers a batch in order', async () => 
   assert.equal((await say(hello('1999-01-01'))).result.protocolVersion, '2025-11-25');
   const batch = await say('[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":"b","method":"tools/list"}]');
   assert.deepEqual(batch.map((r: any) => r.id), ['a', 'b']);
-  assert.deepEqual(batch[1].result.tools.map((t: any) => t.name), ['core_entry_set_field_v1']);
+  assert.deepEqual(batch[1].result.tools.map((t: any) => t.name), ['core_entry_set_field_v1', 'core_schema_read_v1']);
   assert.deepEqual([...batch[1].result.tools[0].inputSchema.required].sort(), Object.keys(edit).sort());
+});
+
+test('reading what a draft holds takes a draft ID and nothing else, and passes on what the server says', async () => {
+  const ok = { status: 'ok', collection: { id: 'exhibition', label: 'Exhibition' }, fields: [{ id: 'title', label: 'Title', type: 'text' }] };
+  const ask = async (args: unknown, answer: () => any = () => ok) => {
+    const got: unknown[] = [], handle = mcpHandler(undefined, async request => { got.push(request); return answer(); });
+    return { got, ...JSON.parse((await handle(call(args, 1, 'core_schema_read_v1')))!).result };
+  };
+  const said = await ask({ draftId: 'tides' });
+  assert.deepEqual([said.got, said.isError, said.structuredContent, JSON.parse(said.content[0].text.slice(4))], [[{ draftId: 'tides' }], false, ok, { collection: ok.collection, fields: ok.fields }]);
+  for (const args of [undefined, null, [], {}, { draftId: 1 }, { draftId: 'tides', site: 'other' }]) assert.deepEqual([(await ask(args)).got, (await ask(args)).structuredContent], [[], { status: 'invalid-arguments' }]);
+  for (const status of ['denied', 'invalid', 'invalid-proof']) { const { isError, structuredContent } = await ask({ draftId: 'x' }, () => ({ status })); assert.deepEqual([isError, structuredContent], [true, { status }]); }
+  for (const answer of [() => { throw new Error('secret'); }, () => undefined, () => ({ status: 'odd', secret: 1 })]) assert.deepEqual((await ask({ draftId: 'x' }, answer)).structuredContent, { status: 'unavailable' });
+  assert.equal(JSON.parse((await mcpHandler()(call({ draftId: 'x' }, 1, 'core_schema_read_v1')))!).result.content[0].text, 'authority-unavailable');
 });

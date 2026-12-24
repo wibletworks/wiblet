@@ -67,6 +67,7 @@ You need the right to prepare a release. Wait for **Saved to draft** first.
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
+- An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, tick the name together with the link. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
 - To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
@@ -91,6 +92,29 @@ You need the right to prepare a release. This changes what visitors see, not you
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
 If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
+
+## Keep something that several exhibitions share
+
+A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
+
+1. Choose **All venues**. Under **Name of the new venue**, type its name, then choose **Create venue**.
+2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
+3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
+
+Above its fields, the venue says where it is used, as far as you can see. **No name yet** in a list of choices is one whose name is empty.
+
+## Add a collection or a field
+
+For owners of a site. Nothing has to be restarted, and no text or picture changes.
+
+1. Choose **Structure**. Under **New collection**, fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
+3. Choose **Make the collection**. It is on the left now.
+4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
+5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
+6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
+
+**Rename Venue** changes only the name of the collection. A field has a button of its own. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
 
 ## Let a program change a draft
 

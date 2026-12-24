@@ -36,6 +36,13 @@ test('a missing or different field is named together with the design', async () 
   assert.match(mismatches(design, { ...schema, fields: schema.fields.filter(f => f.id !== 'opens') })[0]!, /“alder-street-gallery” needs a field “opens”/);
 });
 
+test('a design can be ready for a field the site may not have, and it has to fit once it is there', async () => {
+  const { design } = await buildDesign(gallery, folder), ready = { ...design, contract: { ...design.contract, fields: { ...design.contract.fields, credit: { type: 'text', ready: true as const } } } };
+  assert.deepEqual(mismatches(ready, schema), []);
+  assert.deepEqual(mismatches(ready, { ...schema, fields: [...schema.fields, { id: 'credit', label: 'Credit', type: 'text' }] }), []);
+  assert.match(mismatches(ready, { ...schema, fields: [...schema.fields, { id: 'credit', label: 'Credit', type: 'date' }] })[0]!, /needs “credit” to be text, but on this site it is date/);
+});
+
 test('a kept design that was changed is refused', async () => {
   const file = join(folder, 'plain.ts');
   writeFileSync(file, 'export default { contract: { id: "x", fields: {} }, pages: () => [], render: () => null, missing: () => "" };');

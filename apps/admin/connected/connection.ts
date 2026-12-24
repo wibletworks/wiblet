@@ -1,4 +1,4 @@
-import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecordSchema, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, Field, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
 export interface Person { id: string; name: string; email: string }
@@ -12,6 +12,9 @@ const KEPT = 'wiblet:draft:';
 /** Which requests are still unanswered. Only their IDs, so clearing them loses no work. */
 const ASKED = 'wiblet:asked:';
 const WAIT = 8000;
+/** The server’s first addresses, from when a site had one collection. An entry of any collection has its draft there too. */
+const AT = '/api/exhibitions/';
+const listOf = (collection?: string) => collection === undefined ? '/api/exhibitions' : `/api/collections/${encodeURIComponent(collection)}/entries`;
 const web: Send = (path, init) => fetch(path, init);
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
 const options = (body?: unknown, signal: AbortSignal = AbortSignal.timeout(WAIT)): RequestInit => ({
@@ -96,7 +99,7 @@ function choicesResult(v: unknown): ChoicesResult {
   throw new Error('Unexpected choices answer');
 }
 
-/** One exhibition in the list. The ID never changes; the title can, and need not be unique. */
+/** One entry in a collection’s list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
 /** `unknown`: it may exist. Repeating the same title with the same operation ID can’t make a second one. */
 export type Created = { status: 'created'; entry: Entry } | { status: 'refused' | 'denied' | 'unknown' };
@@ -104,12 +107,46 @@ export type Created = { status: 'created'; entry: Entry } | { status: 'refused' 
 /** An ID becomes part of an address, so anything else is not one. */
 const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
 
+/** A field as the server describes it. What a choice or an image may hold is asked for each entry. */
+export interface CollectionField {
+  id: string; label: string; type: Field['type']; help?: string; display?: 'title'; notBefore?: string;
+  /** The collection it links to, if this person can see that. */
+  target?: string;
+  /** Only for someone who may change it: whether the site’s project or an owner made it, and whether everyone with the entry’s name gets it. */
+  owner?: 'project' | 'site'; shared?: boolean;
+}
+/** A kind of entry on this site, such as Exhibition or Artist, with the fields this person has a use for. */
+export interface Collection {
+  id: string; label: string; plural: string;
+  /** The one the site’s project brought, whose entries have pages. */
+  main?: true;
+  /** Left out when this person may not see what an entry is called. */
+  nameField?: string;
+  mayAdd: boolean;
+  fields: CollectionField[];
+  /** The rest is only for someone who may change it. `ready` lists fields the page design can show once they exist. */
+  owner?: 'project' | 'site'; revision?: number; seenBy?: 'everyone' | 'owners'; keptBy?: 'creators' | 'owners'; ready?: { id: string; label: string; type: Field['type'] }[];
+}
+export interface Structure { mayChange: boolean; /** Changes when this answer does. */ mark: string; collections: Collection[] }
+/** One change to it. `base` is the collection’s revision it was decided on. */
+export type StructureChange =
+  | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners' }
+  | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice'; target?: string; ready?: string; shared: boolean }
+  | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string };
+export type Changed = { status: 'saved'; collection: string; field?: string } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
+/** An entry that links to another one, and through which field. */
+export interface Use { id: string; collection: string; field: string; title: string }
+const TYPES = ['text', 'long-text', 'date', 'choice', 'image'];
+const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type));
+const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.label === 'string' && typeof v.plural === 'string'
+  && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField);
+
 /** What an installation holds. */
 export interface Installation {
   owner: boolean;
-  site: { id: string; name: string; digest: string; schema: RecordSchema } | null;
-  /** Only for the owner: how many exhibitions there are, who can open them or not, and the plugins. */
-  exhibitions?: number;
+  site: { id: string; name: string; digest: string } | null;
+  /** Only for the owner: how many entries each collection has, whoever can open them, and the plugins. */
+  collections?: { id: string; label: string; plural: string; entries: number }[];
   plugins?: { id: string; name: string; version: string }[];
   /** What the operator types before a command. */
   tool: string;
@@ -126,13 +163,19 @@ export interface Connection {
   installation(): Promise<Installation>;
   /** The newest first, or those before one. Rejects when we can’t tell. */
   signIns(before?: number): Promise<SignIns>;
-  /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
-  entries(): Promise<Entry[] | null>;
+  /** The collections and fields this person has a use for. Null when the server has none to give. Rejects when we can’t tell. */
+  structure(): Promise<Structure | null>;
+  /** Asks once. After `unknown` it may have been done, and the same change with the same operation ID can’t do it twice. */
+  change(operationId: string, change: StructureChange): Promise<Changed>;
+  /** Without a collection, the one the site’s project brought. Null when the server has no list, only its one draft. Rejects when we can’t tell. */
+  entries(collection?: string): Promise<Entry[] | null>;
+  /** What links to this entry now, in fields this person can read. Null when they can’t see this one. Rejects when we can’t tell. */
+  uses(entry: string): Promise<Use[] | null>;
   /**
    * Asks once. Only `created` means it exists. After `unknown`, ask with the same title and operation ID. A repeat
    * that is `denied` says nothing about the first one.
    */
-  create(title: string, operationId: string): Promise<Created>;
+  create(title: string, operationId: string, collection?: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** One other request as this person, such as about a release. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
@@ -189,8 +232,8 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const said = await answered('/api/installation');
       await stillUs();
       const site = plain(said) ? said.site : undefined;
-      if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Number.isInteger(said.exhibitions) && Array.isArray(said.plugins)))
-        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && plain(site.schema)))) return said as unknown as Installation;
+      if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Array.isArray(said.collections) && Array.isArray(said.plugins)))
+        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string')))) return said as unknown as Installation;
       throw new Error('Unexpected installation answer');
     },
     async signIns(before) {
@@ -200,19 +243,46 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (!plain(said) || said.status !== 'ok' || typeof said.more !== 'boolean' || !Array.isArray(said.signIns) || !said.signIns.every(isSignIn)) throw new Error('Unexpected sign-in list');
       return { status: 'ok', signIns: said.signIns, more: said.more };
     },
-    async entries() {
-      const { status, said } = await ask('/api/exhibitions');
+    async structure() {
+      const { status, said } = await ask('/api/schema');
+      await stillUs();
+      if (status === 404) return null;
+      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !Array.isArray(said.collections) || !said.collections.every(isCollection)) throw new Error('Unexpected structure answer');
+      return { mayChange: said.mayChange, mark: said.mark, collections: said.collections };
+    },
+    async change(operationId, change) {
+      live();
+      try {
+        await stillUs(); // Before, so nothing is changed in someone else’s name.
+        const said = await answered('/api/schema', { operationId, change });
+        if (plain(said)) switch (said.status) {
+          case 'saved': if (typeof said.collection === 'string') return { status: 'saved', collection: said.collection, ...(typeof said.field === 'string' ? { field: said.field } : {}) }; break;
+          case 'stale': case 'mismatch': case 'denied': return { status: said.status };
+          case 'invalid': return { status: 'invalid', issues: Object.fromEntries(Object.entries(Object(said.issues)).filter((e): e is [string, string] => typeof e[1] === 'string')) };
+        }
+        return { status: 'unknown' };
+      } catch { live(); return { status: 'unknown' }; }
+    },
+    async uses(entry) {
+      const said = await answered(`/api/entries/${encodeURIComponent(entry)}/uses`);
+      await stillUs();
+      if (plain(said) && said.status === 'denied') return null;
+      if (!plain(said) || !Array.isArray(said.uses) || !said.uses.every((u: unknown) => isEntry(u) && typeof (u as unknown as Use).collection === 'string' && typeof (u as unknown as Use).field === 'string')) throw new Error('Unexpected list of uses');
+      return said.uses as Use[];
+    },
+    async entries(collection) {
+      const { status, said } = await ask(listOf(collection));
       await stillUs();
       if (status === 404) return null;
       const list = plain(said) ? said.entries : undefined;
       if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
       return list.map(({ id, title }) => ({ id, title }));
     },
-    async create(title, operationId) {
+    async create(title, operationId, collection) {
       live();
       try {
         await stillUs();
-        const { status, said } = await ask('/api/exhibitions', { title, operationId });
+        const { status, said } = await ask(listOf(collection), { title, operationId });
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
         return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
@@ -233,7 +303,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       };
     },
     open(entry, recordId) {
-      const path = entry === null ? '/api/draft' : `/api/exhibitions/${encodeURIComponent(entry)}/draft`;
+      const path = entry === null ? '/api/draft' : `${AT}${encodeURIComponent(entry)}/draft`;
       const here = `${mine}${entry ?? ''}:`;
       /** What the server calls this draft. */
       let name: string | null = null;
@@ -259,7 +329,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
           async read(fieldId) {
             live();
             if (entry === null) return { status: 'unlisted' };
-            const { status, said } = await ask(`/api/exhibitions/${encodeURIComponent(entry)}/choices/${encodeURIComponent(fieldId)}`);
+            const { status, said } = await ask(`${AT}${encodeURIComponent(entry)}/choices/${encodeURIComponent(fieldId)}`);
             await stillUs();
             if (status === 404 && !hasList.has(fieldId)) return { status: 'unlisted' };
             const result = choicesResult(said);

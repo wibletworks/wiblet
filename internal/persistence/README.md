@@ -37,7 +37,7 @@ Pass every field ID in the entry's schema, including those some people may not s
 - **It takes names only.** No title, default or sample content can be supplied, and Wiblet ships no list of its own. The IDs above are synthetic.
 - **It gives nobody access.** Add [grants](#who-may-read-and-save) in the same transaction. A field without a `read` grant is never named in a read.
 - **It is not an edit.** There is no edit row or receipt until someone saves, and the first save uses base revision `0`. That save also stores `null` for fields its sender could not see. `save_edit` does not: it stores exactly the body it is given, so server code calling it directly must send every declared field.
-- **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field added to the schema later is not added to existing drafts. That needs a migration, which does not exist yet.
+- **The list never changes.** The database refuses, because the first edit and its retries are checked against it. A field [added to the draft’s collection later](#a-sites-structure) isn’t in this list. It reads as `null` until someone fills it in.
 - **Mistakes create nothing.** A `NULL`, empty or nested list is refused. So is an empty or `NULL` name in it, and so is a name the site already uses. If the reply is lost, repeating the call says `duplicate key` when the draft was created, and creates it when it was not.
 
 `create_draft` does not check who is asking or whether an ID belongs to a schema. The server must do both, and take the IDs from its own copy of the schema, never from a request.
@@ -64,6 +64,84 @@ SELECT create_own_draft('north', 'jo'); -- a new random name, or NULL without th
 `create_own_draft` runs with its owner's rights, and `PUBLIC` cannot call it. Give `EXECUTE` to the server's login and nothing more: not the table, not `create_draft`. The caller must pass the signed-in actor and its own site.
 
 A draft without a mapping cannot be reached through the gateway. Storage tests add such drafts, and so did every schema set up before the mapping existed. Setup keeps those drafts but does not map them, and there is no migration for it. Those schemas hold synthetic data only: start a new one.
+
+## A site's structure
+
+A **collection** is a kind of entry, such as Exhibition. A site's project brings one, with its fields. [An owner makes others](#changing-the-structure), such as Artist. The tables are in [`draft.sql`](draft.sql), beside the drafts that use them. [`structure.sql`](structure.sql) has the functions that fill them, and runs after it.
+
+| Table | Holds |
+| --- | --- |
+| `collections` | One row for each, with a permanent ID and the field that names an entry |
+| `collection_fields` | Every field, by an ID used once on the whole site, with its type and what it links to |
+| `schema_revisions` | Labels, order and help, as one whole definition for each change. The newest counts |
+| `entry_collections` | Which collection a draft is in |
+| `edit_schemas` | Which revision each edit was checked against |
+| `entry_links` | Which entries each edit links to, once a field can link to an entry |
+
+All of them are only added to. The server's login can read them and write none. The last two are written by a trigger on `edits`, so no way of saving leaves them out.
+
+```sql
+SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [{"id": "title", "label": "Title", "type": "text"}]}');
+```
+
+**`record_project` runs once for each site.** It writes the project's fields down as revision 1 and puts the drafts there are in that collection. Repeating it changes nothing, whatever it is given. It gives and takes no right and touches no edit. An import calls it, and so does every start, for a site imported before this existed. From then on `create_draft` puts new drafts there by itself. An edit from before has no row in `edit_schemas`, because nobody wrote down what it was checked against.
+
+**A field added later reads as `null` in older entries,** for everyone who may read it. No edit is changed. `fill` does this in one place, and reads, saves and both kinds of repeat ask it:
+
+- Someone who can only read the new field can still save the others.
+- A save that got no answer before the field was added can be repeated after it.
+- A page opened before then leaves the field out, so its save is `stale` and it reads again.
+
+A draft on a site with no collection stays exactly as it was. Storage tests use such drafts.
+
+`apps/server/test/structure.test.ts` checks all this through the gateway and the server's login.
+
+### Changing the structure
+
+`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. Nothing else writes these tables after the import.
+
+```sql
+SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
+  "nameLabel": "Name", "seenBy": "everyone", "keptBy": "creators"}');
+-- {"status": "saved", "collection": "artist", "revision": 1}
+SELECT change_structure('north', 'ana', 'op-2', '{"make": "field", "collection": "exhibition", "base": 1,
+  "label": "Artist", "type": "choice", "target": "artist", "shared": true}');
+-- {"status": "saved", "collection": "exhibition", "revision": 2, "field": "artist-k3f9a"}
+SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection": "artist", "base": 1, "label": "Maker", "plural": "Makers"}');
+```
+
+| Answer | Means |
+| --- | --- |
+| `saved` | Done, or done already by this same request |
+| `stale` | `base` isn't the collection's newest revision. Read it again |
+| `mismatch` | This person used the operation ID for something else |
+| `invalid` | Nothing changed. `issues` names each part that is wrong |
+| `denied` | They don't own the site, or this is an agent |
+
+- **An ID is made from the first label and never changes.** If a collection, a field or a kind of link on the site has it, a few random letters follow. That goes for the project's own collection too. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
+- **A field's type and target can't change,** and nothing can be removed. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
+- **`ready`** gives a field exactly the ID that the site's page design is waiting for. The design's list is part of what the project brought.
+- **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
+- **A refusal is on record** in `refused_saves`, without what was asked.
+
+**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts).
+
+**End someone's access with `end_access`, not a `DELETE`,** as soon as a site has an owner who can add fields:
+
+```sql
+SELECT end_access('north', 'ed', '{home}'); -- leave out the list for every entry on the site
+
+BEGIN; -- everything there, and the right to make entries
+SELECT end_access('north', 'ed');
+DELETE FROM draft_creators WHERE site = 'north' AND actor = 'ed';
+COMMIT;
+```
+
+It waits for a change to the structure or a new entry that is under way, locks the drafts in order, then removes the grants. A `DELETE` beside a field being added leaves that field's grants behind, and one beside a new entry leaves that entry's. To stop someone making entries too, delete their `draft_creators` row after it in the same transaction. The other way round can deadlock with a change to the structure, and apart from each other they leave a gap.
+
+**Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
+
+`apps/server/test/collections.test.ts` checks these, with changes, saves and ends of access that wait for each other.
 
 ## Who may read and save
 
@@ -193,6 +271,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is refused in the same words, and nothing in that save is stored. `save_draft` answers `link cover`, and the gateway turns that into `invalid` with an issue for that field, so the screen can point at it. A retry of a save that was stored is `denied` instead.
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
+- **A `kind` can be a collection.** Then the targets are its entries, and the right to use one is a `read` grant on its name, with no row in `link_grants`. Its label is its name now, or **No name yet**. The same person may be unable to change it. `may_link` answers for both sorts, and every other function asks it.
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
 - **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
 
@@ -202,7 +281,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions, a separate crop for small screens, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
+Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
@@ -264,6 +343,18 @@ A draft with nothing saved reads as revision `0`, with `null` in each declared f
 **Two sites can use the same names.** One actor may use the same draft ID and operation ID on both. Each save, receipt and retry belongs to one site's stored draft, so an identical request on the second site is new work there. An operation stored only on the other site counts as unknown: it saves if its base revision is current here and is `stale` if not. It is never a `mismatch` or a replay.
 
 If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every test that existed before the two-site one.
+
+### What each type takes
+
+`fits` in `draft.sql` has the rule for each built-in type. `save_draft` asks it about every value a request changes, so the admin, HTTP and MCP can't differ.
+
+| Type | Takes |
+| --- | --- |
+| `text`, `long-text` | `null` or text |
+| `date` | `null`, empty text, or a real date such as `2027-03-06` |
+| `choice`, `image` | What [a link or an image](#linking-an-image-or-a-record) takes |
+
+Anything else is `invalid`, with an issue that names the field, and stores nothing. The site's owner reads only `invalid`. **A value already stored stays** until someone changes that field, and repeating a stored save gets its first answer. A draft in no [collection](#a-sites-structure) isn't checked, because nothing says what its fields hold. `save_edit` checks nothing.
 
 ### Setting one field
 

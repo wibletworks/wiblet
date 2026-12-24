@@ -25,9 +25,9 @@ export async function importSite(s: DatabaseSettings, at: string): Promise<{ pro
         await client.query('INSERT INTO link_grants (site, kind, id, actor) VALUES ($1, $2, $3, $4)', [p.id, t.kind, t.id, owner]);
       }
       for (const l of p.links) await client.query('INSERT INTO link_fields (site, field, kind) VALUES ($1, $2, $3)', [p.id, l.field, l.kind]);
+      await client.query('SELECT record_project($1, $2::jsonb)', [p.id, JSON.stringify(p.schema)]);
       await client.query('INSERT INTO site_owners (site, actor) VALUES ($1, $2)', [p.id, owner]);
-      const fields = p.schema.fields.map(f => f.id);
-      await client.query('INSERT INTO draft_creators (site, actor, declared, granted) VALUES ($1, $2, $3, $3)', [p.id, owner, fields]);
+      await client.query('SELECT let_create($1, $2)', [p.id, owner]);
       await client.query('INSERT INTO installation.sites (id, name, digest, schema, template) VALUES ($1, $2, $3, $4, $5)', [p.id, p.name, p.digest, JSON.stringify(p.schema), p.code]);
       if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the import did not commit');
       return { project: p, already: false };

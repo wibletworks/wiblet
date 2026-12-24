@@ -94,7 +94,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
   const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
-  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Exhibitions', 'None yet', 'Plugins', 'None installed']);
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
 
   await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");
   const broken = await main.wiblet('import', '/tmp/broken');

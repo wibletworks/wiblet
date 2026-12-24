@@ -7,14 +7,17 @@ import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../.
 
 /** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
 export interface Pinned { label: string; file?: string; type?: string }
-/** Everything the pages are drawn from. No drafts, people or history. */
-export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } } }
+/**
+ * Everything the pages are drawn from. No drafts, people or history. `linked` has the entries these records link to, such as artists, each
+ * with its name and nothing else. It is left out when there are none, so content from before there could be any keeps its digest.
+ */
+export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } }; linked?: { [recordId: string]: Body } }
 export type Look = (fieldId: string, id: string) => { label: string; src?: string } | string;
 
 /** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
 export interface SiteDesign {
-  /** What it needs. A copy is refused if the site’s fields don’t provide this. */
-  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true } } };
+  /** What it uses. A copy is refused if the site’s fields don’t provide this. A site may still lack a field marked `ready`, and the design draws it once it is there. */
+  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true; ready?: true } } };
   pages(content: Content['records']): PageLink[];
   /** Null for a page there isn’t. */
   render(path: string, content: Content['records'], look: Look): string | null;
@@ -29,14 +32,18 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 /** Compiles the site’s code once and keeps the result under the SHA-256 of its bytes, so any release can be drawn again. */
 export const buildDesign = (entry: string, folder: string): Promise<Built> => keep({ entryPoints: [entry] }, folder);
 
-/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. */
-export const templateDesign = (site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> => keep({
-  stdin: { contents: `import { designOf } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default designOf(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: schema.fields.map(({ id, type }) => ({ id, type })) })}, template);`, resolveDir: root, sourcefile: 'imported.ts' },
-  plugins: [{ name: 'template', setup(b) {
-    b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
-    b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
-  } }],
-}, folder);
+/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. A site whose project is ready for nothing gets the very design it had before that existed. */
+export function templateDesign(site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> {
+  const plain = (fields: { id: string; type: string }[]) => fields.map(({ id, type }) => ({ id, type })), ready = schema.ready ?? [];
+  const made = `designOf(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: plain([...schema.fields, ...ready]) })}, template)`;
+  return keep({
+    stdin: { contents: `import { designOf${ready.length ? ', readyFor' : ''} } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default ${ready.length ? `readyFor(${made}, ${JSON.stringify(ready.map(r => r.id))})` : made};`, resolveDir: root, sourcefile: 'imported.ts' },
+    plugins: [{ name: 'template', setup(b) {
+      b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
+      b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
+    } }],
+  }, folder);
+}
 
 async function keep(what: BuildOptions, folder: string): Promise<Built> {
   const { outputFiles } = await build({ ...what, absWorkingDir: root, bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'node24', logLevel: 'warning' });
@@ -60,7 +67,7 @@ export async function loadDesign(id: string, folder: string): Promise<Built> {
 export function mismatches({ contract }: SiteDesign, schema: RecordSchema): string[] {
   return Object.entries(contract.fields).flatMap(([id, wants]) => {
     const has = schema.fields.find(f => f.id === id);
-    return !has ? [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
+    return !has ? wants.ready ? [] : [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
       : has.type !== wants.type ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
   });
 }
@@ -92,7 +99,8 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
-    const found = content.links[fieldId]?.[linked];
+    // A name from the copy itself, or one pinned beside it. The design can’t tell which.
+    const [name] = Object.values(content.linked?.[linked] ?? {}), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
     if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
     if (!found.file) return { label: found.label };
     const path = addressOf(found);
