@@ -15,15 +15,14 @@ const words = (more: object = {}) => {
 test('what is said about publishing fits what this person may do', () => {
   assert.match(words(), /Ready to publish Test site has everything\. What you change next/); assert.match(words({ place: { ...may('prepare'), alone: true } }), /Review and publish/);
   assert.match(words({ place: may('approve', 'publish') }), /Others make the copies that go out\. One that needs you is in the list below\./);
-  assert.match(words({ place: may() }), /Someone else publishes to Test site\. What you save waits/);
-  assert.doesNotMatch(words({ place: may(), owns: false, collections: collections.map(c => ({ ...c, mayAdd: false })) }), /What you save/);
-  assert.doesNotMatch(words({ place: null }), /publish|visitors/i, 'nobody publishes this site yet');
+  assert.doesNotMatch(words({ place: null }), /publish|visitors/i, 'they have no part in it, or nobody publishes yet');
 });
 
 test('nothing is called empty, equal or done before it is known, and what fails says so', () => {
   assert.match(words({ changes: undefined, compared: undefined }), /Comparing the draft with Test site…/); assert.match(words({ changes: undefined, compared: { lost: true, design: false } }), /Can’t compare the draft with Test site now\./);
   assert.match(words({ place: undefined }), /Reading what is published….*Looking for what needs you…/); assert.doesNotMatch(words({ place: undefined }), /Nothing needs you/);
   assert.match(words({ place: undefined, late: true }), /The server didn’t say what is published\..*Can’t tell all that needs you now\./);
-  assert.doesNotMatch(words(), /Nothing is at its front page|Nothing needs you/, 'neither has been asked yet');
+  for (const late of [false, true]) assert.match(words({ late }), /Looking for what needs you…/, 'also for someone who comes back to Home');
   assert.match(words({ compared: { lost: false, design: true } }), /has a newer page design\. Test site has everything else\..*Review changes/);
+  assert.match(words({ changes: new Map([['about', 'changed']]), compared: { lost: false, design: true } }), /has a newer page design too\. About the quarry\./);
 });
