@@ -23,8 +23,8 @@ export interface ServerSettings {
   listen?: string;
   /** The port people use, where a container's own is published under another number. */
   publicPort?: number;
-  /** What the operator types to get a claim code here. */
-  claimCommand?: string;
+  /** What the operator types before a command, as in `pnpm wiblet claim`. */
+  tool?: string;
 }
 
 const LIMIT = 200_000;
@@ -40,6 +40,9 @@ class Refused extends Error { status: number; constructor(status: number, reason
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
+  const { tool = 'pnpm wiblet' } = settings;
+  let site = settings.site; // An imported one never changes, so ask only until there is one.
+  const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
   const server = createServer((req, res) => {
@@ -71,7 +74,7 @@ export async function serve(settings: ServerSettings) {
     if (route === 'POST /api/agent/draft/set-field') {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
-      const site = settings.site;
+      const site = await siteNow();
       const proof = site && await proveAgent(pool, req.headers.authorization, site);
       if (!proof) throw new Refused(401, 'invalid-proof');
       jsonOnly(req);
@@ -85,12 +88,17 @@ export async function serve(settings: ServerSettings) {
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
     if (!settings.site) switch (route) {
-      case 'GET /api/setup': return reply(await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: settings.claimCommand ?? 'pnpm wiblet claim' });
+      case 'GET /api/setup': return reply(await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` });
       case 'POST /api/claim': {
         jsonOnly(req);
         const said = await claim(accounts, settings.secret, parse(await body(req)));
         if (said !== 'claimed') throw new Refused(said === 'closed' ? 409 : said === 'code' ? 403 : 422, said);
         return reply({ status: said }, 201);
+      }
+      case 'GET /api/installation': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool });
       }
     }
     switch (route) {
@@ -176,7 +184,7 @@ export async function serve(settings: ServerSettings) {
   async function signedIn(req: IncomingMessage) {
     const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
-    const host = sessionHost(pool, session), site = settings.site;
+    const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
     return { drafts: draftGateway(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site) };
   }

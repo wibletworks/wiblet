@@ -1,4 +1,4 @@
--- What this installation is and who claimed it. Run as the administrator, after the draft and identity tables.
+-- What this installation is, who claimed it and what was imported into it. Run as the administrator, after the draft and identity tables.
 -- It creates what is absent and never alters a table. One request, so it applies completely or not at all.
 CREATE SCHEMA IF NOT EXISTS installation;
 
@@ -27,6 +27,30 @@ CREATE TABLE IF NOT EXISTS installation.claim_code (
   hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
   expires_at timestamptz NOT NULL CHECK (isfinite(expires_at)),
   wrong int NOT NULL DEFAULT 0
+);
+
+-- The one site it has, put there whole by a local import. Its fields and its template don't change.
+CREATE TABLE IF NOT EXISTS installation.sites (
+  single boolean PRIMARY KEY DEFAULT true CHECK (single),
+  id text NOT NULL CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'),
+  name text NOT NULL CHECK (name <> ''),
+  digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'), -- of everything that was imported
+  schema jsonb NOT NULL CHECK (jsonb_typeof(schema) = 'object'),
+  template text NOT NULL CHECK (template <> ''), -- one JavaScript module
+  imported_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE OR REPLACE FUNCTION installation.keep_site() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'an imported site cannot be replaced or removed';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_site BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.sites
+  FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site();
+-- What an installer will record. There isn't one yet, so nothing in Wiblet writes here.
+CREATE TABLE IF NOT EXISTS installation.plugins (
+  id text PRIMARY KEY CHECK (id <> ''),
+  name text NOT NULL CHECK (name <> ''),
+  version text NOT NULL CHECK (version <> '')
 );
 
 -- These run with their owner's rights, so the server's own logins can't read the hash, issue a code or
@@ -68,6 +92,20 @@ BEGIN
   DELETE FROM installation.claim_code;
 END;
 $fn$;
-REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim FROM PUBLIC;
-GRANT USAGE ON SCHEMA installation TO wiblet_identity;
+-- What is here. Everyone signed in needs the site to work in it. Only the owner gets the counts and the plugins.
+CREATE OR REPLACE FUNCTION installation.inventory(who text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_strip_nulls(json_build_object('owner', i.owner IS NOT DISTINCT FROM who,
+    'exhibitions', CASE WHEN i.owner = who THEN (SELECT count(*) FROM drafts.site_drafts d WHERE d.site = s.id) END,
+    'plugins', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
+    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'schema', s.schema) END)
+  FROM installation.installation i LEFT JOIN installation.sites s ON true;
+$fn$;
+CREATE OR REPLACE FUNCTION installation.site()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT id FROM installation.sites;
+$fn$;
+REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site FROM PUBLIC;
+GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.inventory, installation.site TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

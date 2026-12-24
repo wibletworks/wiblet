@@ -21,6 +21,8 @@ Open <http://127.0.0.1:4320/workbench/>. `localhost` is refused. Ctrl+C stops Wi
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
 
+**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. The screen reads this from the server when you open it, when you return to the window and every few seconds. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+
 | It says | Do this |
 | --- | --- |
 | **That code isn’t right, or it has ended** | Check it. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |

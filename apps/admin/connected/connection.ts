@@ -1,4 +1,4 @@
-import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecordSchema, RecoveryStore, SaveResult } from '../src/contracts.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
 export interface Person { id: string; name: string; email: string }
@@ -101,7 +101,20 @@ export type Created = { status: 'created'; entry: Entry } | { status: 'refused' 
 /** An ID becomes part of an address, so anything else is not one. */
 const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
 
+/** What an installation holds. */
+export interface Installation {
+  owner: boolean;
+  site: { id: string; name: string; digest: string; schema: RecordSchema } | null;
+  /** Only for the owner: how many exhibitions there are, who can open them or not, and the plugins. */
+  exhibitions?: number;
+  plugins?: { id: string; name: string; version: string }[];
+  /** What the operator types before a command. */
+  tool: string;
+}
+
 export interface Connection {
+  /** Rejects when we can’t tell, and on a server that isn’t an installation. */
+  installation(): Promise<Installation>;
   /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(): Promise<Entry[] | null>;
   /** Asks once. Only `created` means it exists. */
@@ -154,6 +167,14 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   return {
     leave,
     hasKept: () => { try { return keptUnder(storage, mine).length > 0; } catch { return false; } },
+    async installation() {
+      const said = await answered('/api/installation');
+      await stillUs();
+      const site = plain(said) ? said.site : undefined;
+      if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Number.isInteger(said.exhibitions) && Array.isArray(said.plugins)))
+        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && plain(site.schema)))) return said as unknown as Installation;
+      throw new Error('Unexpected installation answer');
+    },
     async entries() {
       const { status, said } = await ask('/api/exhibitions');
       await stillUs();

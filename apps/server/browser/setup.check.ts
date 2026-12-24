@@ -53,7 +53,9 @@ const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthet
 /** Playwright’s own message about a failed `fill` quotes what was typed. */
 const type = (p: any, label: string, text: string) => p.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 
-test('an empty installation is claimed with a code from this computer', async () => {
+const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+
+test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
   await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
   await page.getByText('pnpm wiblet claim', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).count(), 0);
@@ -65,6 +67,8 @@ test('an empty installation is claimed with a code from this computer', async ()
   await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'This installation', level: 1 }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Exhibitions', 'None yet', 'Plugins', 'None installed']);
+  await shot(page, 'setup-empty');
   // Everyone else now gets sign-in, and no second code exists.
   const other = await visit(390, 844);
   await other.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();

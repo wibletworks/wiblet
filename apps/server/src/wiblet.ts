@@ -31,7 +31,7 @@ async function ready(): Promise<Here> {
 const commands: { [name: string]: () => Promise<void> } = {
   async start() {
     const { state, stopDatabase } = await ready();
-    const running = await serve({ port: PORT, secret: state.secret, database: state.database, claimCommand: 'pnpm wiblet claim' });
+    const running = await serve({ port: PORT, secret: state.secret, database: state.database, tool: 'pnpm wiblet' });
     console.log(`Wiblet: ${running.origin}/workbench/\nStop with Ctrl+C. Everything is kept.`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
