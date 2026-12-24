@@ -8,6 +8,17 @@ The screens for sending changes out, approving them and going back. They work th
 | A fixed copy | [`ReleaseScreen`](src/ui/ReleaseScreen.tsx) | Comparing, approving, publishing and checking |
 | What a destination has served | [`ReleaseList`](src/ui/ReleaseList.tsx) | Finding copies to approve, and going back |
 
+## Include a new page design
+
+When a developer has changed the site’s pages, **Review changes** shows **Page design**. It is never ticked for you, because it can change every page.
+
+1. Tick **Use the new page design**. It counts as one change, and can go out by itself.
+2. Choose **Send 1 change for approval**. The copy says **This also uses the new page design**, and lists every page that changes.
+
+If an even newer design arrives before you send, the tick comes off. Left out, the copy keeps the design visitors have now.
+
+**For developers:** `Comparison.design` offers it, and `FreezeRequest.design` names the one that was ticked, so the server can refuse a different one. A choice about a corrected value goes with its change as `replaces`.
+
 ## Find a copy to approve
 
 **Waiting to go out** lists the copies you can open that were made from what is served now, newest first, with who made them and their note. Choose one to compare and approve it. A copy made from an older release isn’t listed, because it can’t go out any more.
@@ -36,4 +47,4 @@ pnpm --filter @wiblet-internal/admin test
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/releases.check.ts
 ```
 
-`releases.check.ts` draws the real screens with answers kept in the page. It covers the keyboard, a phone width, a lost answer, lost access and a release that changes underneath. It does not cover a screen reader or whether someone new understands the words.
+`releases.check.ts` draws the real screens with answers kept in the page. It covers a new page design, the keyboard, a phone width, a lost answer, lost access and a release that changes underneath. It does not cover a screen reader or whether someone new understands the words.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-/** Finding a copy to approve, and going back to an earlier release. The rest of a release is in release.check.ts. */
+/** Including a new page design, and going back to an earlier release. The rest of a release is in release.check.ts. */
 const { chromium } = createRequire(join(process.env.WIBLET_PLAYWRIGHT!, 'package.json'))('playwright');
 let browser: any, url = '', stop = () => {};
 before(async () => {
@@ -32,6 +32,21 @@ async function open(which = '', size = { width: 1280, height: 900 }) {
   return { page, button: (name: string) => page.getByRole('button', { name, exact: true }), close: async () => { assert.deepEqual(errors, []); await context.close(); },
     set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what), focus: () => page.evaluate('document.activeElement.textContent') };
 }
+
+test('a new page design is offered unticked, can go out by itself, and a still newer one isn’t covered by that tick', async () => {
+  const s = await open('?review'), box = s.page.getByRole('checkbox', { name: 'Use the new page design' });
+  assert.equal(await box.isChecked(), false);
+  assert.equal(await s.button('Send 0 changes for approval').getAttribute('aria-disabled'), 'true');
+  await box.focus(); await s.page.keyboard.press('Space');
+  await s.button('Send 1 change for approval').waitFor();
+  await s.set('world.design = "d3"; again()');
+  await s.button('Send 0 changes for approval').waitFor();
+  assert.equal(await box.isChecked(), false);
+  await box.check(); await s.button('Send 1 change for approval').click();
+  await s.page.waitForFunction('world.went === "c-9"');
+  assert.deepEqual(await s.get('(({ design, changes }) => ({ design, changes }))(world.sent[0])'), { design: 'd3', changes: [] });
+  await s.close();
+});
 
 test('copies waiting to go out are listed, so a reviewer needs no address', async () => {
   const s = await open('?reader');

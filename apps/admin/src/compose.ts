@@ -13,6 +13,8 @@ export interface ComposeInput {
   schema: RecordSchema;
   /** Fields with unsent work or two values, by record. */
   unsettled: { [recordId: string]: { [fieldId: string]: 'unsaved' | 'conflict' } };
+  /** The new page design goes in too, which is enough to send by itself. */
+  design?: boolean;
 }
 export interface Composed { changes: Change[]; leftOut: Difference[]; problems: { key: string | null; message: string }[] }
 
@@ -33,7 +35,7 @@ export function carry(was: Comparison, now: Comparison, picks: ComposeInput['pic
 }
 
 /** Builds a release from what is live plus the ticked values. Catches early what the server will refuse anyway. */
-export function compose({ comparison, picks, schema, unsettled }: ComposeInput): Composed {
+export function compose({ comparison, picks, schema, unsettled, design = false }: ComposeInput): Composed {
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const problems: Composed['problems'] = [];
   const changes: Change[] = [];
@@ -60,6 +62,6 @@ export function compose({ comparison, picks, schema, unsettled }: ComposeInput):
       if (touched && isDate(start) && isDate(end) && end < start) problems.push({ key: keyOf(touched), message: `${f.label} would be before ${label(f.notBefore)} on ${place}.` });
     }
   }
-  if (!changes.length) problems.push({ key: null, message: 'Choose at least one change.' });
+  if (!changes.length && !design) problems.push({ key: null, message: 'Choose at least one change.' });
   return { changes, leftOut, problems };
 }

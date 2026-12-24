@@ -23,6 +23,7 @@ test('only what is ticked goes in, with the value shown', () => {
 });
 
 test('nothing ticked is not a release', () => assert.match(messages(run({})), /Choose at least one/));
+test('a new page design is enough by itself', () => assert.deepEqual(compose({ comparison, picks: {}, schema, unsettled: {}, design: true }).problems, []));
 
 test('unsent or conflicting work stops only the field it is on', () => {
   const picks = { 'tides.opens': { value: '2027-02-12' } };
