@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RecoveryStore } from '../contracts.ts';
 import type { Destination, PastRelease, ReleaseGateway, ReleaseHistory, RestorePart, RestoreRequest, WaitingCopy } from '../release-contracts.ts';
 import { Dot } from './FieldSheet.tsx';
@@ -13,7 +13,8 @@ export interface ReleaseListProps {
   recovery?: RecoveryStore;
   newId?: () => string;
 }
-type Choice = { release: PastRelease; part: RestorePart };
+/** `over` is the release served when it was chosen, which it would replace. */
+type Choice = { release: PastRelease; part: RestorePart; over: number };
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); };
 
@@ -30,7 +31,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState('');
   const [lost, setLost] = useState<string | null>(null);
-  const here = useRef(true), asked = useRef(0), panel = useRef<HTMLHeadingElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  const here = useRef(true), asked = useRef(0), shown = useRef(0), panel = useRef<HTMLHeadingElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const chosen = useRef(choice);
   chosen.current = choice;
   const noteId = useId(), agreeId = useId();
@@ -38,13 +39,14 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
   const read = useCallback(async () => {
     const turn = ++asked.current;
     const [next, copies] = await Promise.all([gateway.releases(destination.id), gateway.waiting(destination.id)]).catch(() => [undefined, null] as const);
-    if (turn !== asked.current || !here.current) return;
-    setUnread(next === undefined);
-    if (next === undefined) return;
+    // A slow answer still counts, unless a newer one is already shown.
+    if (turn < shown.current || !here.current) return;
+    if (next === undefined) return setUnread(turn === asked.current);
+    shown.current = turn; setUnread(false);
     setList(next); setWaiting(copies ?? []);
     // The choice was about what is served now. If that moved on, it has to be looked at again.
     const was = chosen.current;
-    if (was && !next?.some(r => JSON.stringify(r) === JSON.stringify(was.release))) { setChoice(null); setAgreed(false); setTrouble(`${destination.label} has changed since you chose. Look again.`); heading.current?.focus(); }
+    if (was && !(next?.some(r => r.current && r.generation === was.over) && next.some(r => JSON.stringify(r) === JSON.stringify(was.release)))) { setChoice(null); setAgreed(false); setTrouble(`${destination.label} has changed since you chose. Look again.`); heading.current?.focus(); }
   }, [gateway, destination]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
@@ -69,13 +71,20 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     return () => { here.current = false; clearInterval(every); removeEventListener('focus', look); };
   }, [read]);
   useEffect(() => { if (choice) panel.current?.focus(); }, [choice]);
+  // A button can go once it is answered. If it had the keyboard, hand that to the heading.
+  const held = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!held.current || held.current.isConnected) return;
+    held.current = null;
+    if (document.activeElement === document.body) heading.current?.focus();
+  });
 
   const now = list?.find(r => r.current);
   const removes = choice?.part === 'all' ? choice.release.removes : [];
   const pick = (next: Choice | null) => { setChoice(next); setAgreed(false); setNote(''); setTrouble(''); if (!next) heading.current?.focus(); };
   const make = async () => {
     if (!choice || !now || busy) return;
-    const request: RestoreRequest = { operationId: (newId ?? (() => crypto.randomUUID()))(), destinationId: destination.id, expectedGeneration: now.generation, releaseId: choice.release.releaseId, part: choice.part, removes: removes.map(r => r.path), note };
+    const request: RestoreRequest = { operationId: (newId ?? (() => crypto.randomUUID()))(), destinationId: destination.id, expectedGeneration: choice.over, releaseId: choice.release.releaseId, part: choice.part, removes: removes.map(r => r.path), note };
     try { recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     setBusy(true); setTrouble('');
     const r = await gateway.restore(request).catch(() => null);
@@ -88,7 +97,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
     void read();
   };
 
-  return <div className="wb-release"><div className="wb-bar"><nav aria-label="Where you are"><h1>What {place} has served</h1></nav></div>
+  return <div className="wb-release" onFocus={e => { held.current = e.target; }} onBlur={e => { if (document.activeElement !== e.target) held.current = null; }}><div className="wb-bar"><nav aria-label="Where you are"><h1>What {place} has served</h1></nav></div>
     <div className="wb-columns"><div className="wb-main">
       <h2 className="wb-heading" tabIndex={-1} ref={heading}>{now ? `${place} serves ${now.releaseId}` : 'Releases'}</h2>
       {waiting.length > 0 && <section aria-label="Copies waiting"><h3>Waiting to go out</h3><ul className="wb-changes">{waiting.map(c => <li key={c.candidateId}><span><Dot tone={c.approved ? 'ok' : 'busy'} /></span><div>
@@ -101,8 +110,8 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
       {list === undefined ? !unread && <p role="status">Reading the releases…</p> : list === null ? <p>You can’t see the releases of {place}.</p> : !list.length ? <p>Nothing has been published to {place} yet.</p>
         : <ul className="wb-changes">{list.map(r => <li key={r.generation}><span>{r.current && <Dot tone="ok" />}</span><div><h3>{r.releaseId}{r.current ? ', served now' : ''}</h3>
           <p>{r.by} published it, {when(r.at)}.{r.otherDesign ? ' It has another page design.' : ''}</p>{r.note && <blockquote>{r.note}</blockquote>}
-          {mayPrepare && !r.current && !lost && <div className="wb-actions"><button type="button" className="wb-button" disabled={busy} onClick={() => pick({ release: r, part: 'all' })}>Bring back {r.releaseId}</button>
-            {r.otherDesign && <button type="button" className="wb-button" disabled={busy} onClick={() => pick({ release: r, part: 'design' })}>Use only the page design of {r.releaseId}</button>}</div>}</div></li>)}</ul>}
+          {mayPrepare && now && !r.current && !lost && <div className="wb-actions"><button type="button" className="wb-button" disabled={busy} onClick={() => pick({ release: r, part: 'all', over: now!.generation })}>Bring back {r.releaseId}</button>
+            {r.otherDesign && <button type="button" className="wb-button" disabled={busy} onClick={() => pick({ release: r, part: 'design', over: now!.generation })}>Use only the page design of {r.releaseId}</button>}</div>}</div></li>)}</ul>}
     </div>
     {choice && now && <aside className="wb-rail" aria-label="Bring back a release"><section>
       <h2 tabIndex={-1} ref={panel}>{choice.part === 'all' ? `Bring back ${choice.release.releaseId}` : `Use the page design of ${choice.release.releaseId}`}</h2>

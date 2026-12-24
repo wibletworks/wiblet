@@ -15,7 +15,7 @@ When a developer has changed the site’s pages, **Review changes** shows **Page
 1. Tick **Use the new page design**. It counts as one change, and can go out by itself.
 2. Choose **Send 1 change for approval**. The copy says **This also uses the new page design**, and lists every page that changes.
 
-If an even newer design arrives before you send, the tick comes off. Left out, the copy keeps the design visitors have now.
+If an even newer design arrives before you send, the tick comes off. **Start again** on an outdated copy ticks it for you, unless the design has changed since. Left out, the copy keeps the design visitors have now.
 
 **For developers:** `Comparison.design` offers it, and `FreezeRequest.design` names the one that was ticked, so the server can refuse a different one. A choice about a corrected value goes with its change as `replaces`.
 
@@ -38,7 +38,7 @@ You need the right to prepare a release. Someone still has to approve and publis
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works |
 
-By keyboard, choosing a release moves you to its details, and **Cancel** takes you back to the heading. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
+By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
 ## Run the checks
 

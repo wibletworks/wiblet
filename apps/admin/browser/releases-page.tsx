@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import { schema, served } from '../example/fixture.ts';
-import { ReleaseList, ReviewChanges, type Comparison, type FreezeResult, type PastRelease, type ReleaseGateway, type WaitingCopy } from '../src/index.ts';
+import { ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Candidate, type Change, type Comparison, type FreezeResult, type PastRelease, type ReleaseGateway, type WaitingCopy } from '../src/index.ts';
 
 /** For releases.check.ts only. The real screens with answers a test sets. Everything is in this page’s memory. */
 const destination = { id: 'test', label: 'Test site', url: '' };
@@ -14,17 +14,33 @@ const world = {
   answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
   operation: { status: 'applied', candidateId: 'c-9' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   sent: [] as unknown[], went: '',
+  /** Holds back the next list, once for each number of milliseconds. */
+  slow: [] as number[],
+  copy: { id: 'c-7', digest: 'sha256:0', destination, base: { releaseId: 't-2', generation: 2 }, serving: { releaseId: 't-3', generation: 3 }, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1',
+    included: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', before: '2027-02-05', after: '2027-02-12', differsFromDraft: false }], leftOut: [], pages: [], removes: [], design: { before: 'd1', after: 'd2' },
+    approval: null, blockers: [], activation: null, may: { approve: true, publish: true } } as Candidate,
+  asked: 0, kept: null as string | null, again: null as unknown,
 };
 Object.assign(window, { world, past });
 const reply = async (r: unknown): Promise<FreezeResult> => { world.sent.push(structuredClone(r)); if (world.answer === 'lost') throw new Error('lost'); return world.answer; };
 const compare = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], differences: [], records: { tides: served.tides! }, ...(world.design ? { design: { live: 'd1', next: world.design } } : {}) });
-const gateway = { compare, freeze: reply, restore: reply, operation: async () => world.operation, releases: async () => world.releases, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];
+const gateway = { compare, freeze: reply, restore: reply, operation: async () => { world.asked++; return world.operation; }, candidate: async () => ({ status: 'ok', candidate: structuredClone(world.copy) }),
+  releases: async () => { const said = world.releases, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, wait)); return said; }, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];
 const went = (id: string) => { world.went = id; };
+
+const copy = new ReleaseSession({ candidateId: 'c-7', gateway, recovery: { load: () => world.kept, store: (_k, v) => { world.kept = v; }, clear: () => { world.kept = null; } } });
+Object.assign(window, { copy });
+if (location.search.startsWith('?copy')) void copy.open();
+const differs = async (): Promise<Comparison> => ({ ...await compare(), differences: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', live: '2027-02-05', draft: '2027-02-12' }] });
 
 function Harness() {
   const [revision, setRevision] = useState(1);
   Object.assign(window, { again: () => setRevision(r => r + 1) });
-  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'auto' }}>{location.search === '?review'
+  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'auto' }}>{location.search.startsWith('?copy')
+    ? <ReleaseScreen session={copy} schema={schema} preview={{ pages: () => [], render: async () => ({ html: '', occurrences: [] }), showing: async () => [] }} back={{ label: 'Back', href: '#' }}
+      {...(location.search === '?copy' ? { onRebuild: (changes: Change[], design: string | undefined) => { world.again = { changes, design }; } } : {})} />
+    : location.search === '?again' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: differs }} initial={[{ recordId: 'tides', fieldId: 'opens' }]} initialDesign="d2" unsettled={{ tides: { closes: 'unsaved' } }} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
+    : location.search === '?review'
     ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={gateway} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : <ReleaseList destination={destination} gateway={gateway} mayPrepare={location.search !== '?reader'} onFrozen={went} />}</main></div>;
 }

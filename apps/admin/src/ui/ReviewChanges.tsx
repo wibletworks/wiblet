@@ -12,6 +12,8 @@ export interface ReviewChangesProps {
   gateway: ReleaseGateway;
   /** Changes to tick at the start. Usually one field, or the contents of a copy being rebuilt. */
   initial: { recordId: string; fieldId: string; value?: Change['value'] }[];
+  /** The page design of a copy being rebuilt. */
+  initialDesign?: string | undefined;
   unsettled: ComposeInput['unsettled'];
   /** Changes whenever the draft is saved, so the comparison is read again. */
   draftRevision: number;
@@ -54,7 +56,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   now.current = { picks, typing, unticked };
   const [note, setNote] = useState('');
   /** The design someone chose to include. A still newer one isn’t covered by that. */
-  const [design, setDesign] = useState<string | null>(null);
+  const [design, setDesign] = useState<string | null>(p.initialDesign ?? null);
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
   const noteId = useId(), problemsId = useId(), designId = useId();
@@ -157,6 +159,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, design: redesign });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
+  /** Not in the draft, so nothing else here would mention them. One that is ticked says so itself. */
+  const unsent = Object.keys(p.unsettled[recordId] ?? {}).filter(f => !picks[keyOf({ recordId, fieldId: f })]);
   const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
   const freeze = async () => {
@@ -183,11 +187,12 @@ export function ReviewChanges(p: ReviewChangesProps) {
         <div className="wb-main">
           <h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2>
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
+          {unsent.length > 0 && <p className="wb-alert">{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</p>}
           <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => `${d.recordTitle}: ${label(d.fieldId)}`).join(', ')}. Look again and tick what should go.</p>}
             {missing.length > 0 && <p>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
           {comparison.design && <section aria-label="Page design"><h3>Page design</h3><ul className="wb-changes"><li data-picked={redesign ? '' : undefined}>
             <input id={designId} type="checkbox" checked={redesign} disabled={busy || !!lost} aria-describedby={`${designId}-help`} onChange={e => setDesign(e.currentTarget.checked ? comparison.design!.next : null)} />
-            <div><label htmlFor={designId}>Use the new page design</label><p id={`${designId}-help`} className="wb-small">The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.</p></div></li></ul></section>}
+            <div><label htmlFor={designId}>Use the new page design</label><p id={`${designId}-help`} className="wb-small">The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.{p.initialDesign && p.initialDesign !== comparison.design.next ? ' It has changed again since the copy you started from.' : ''}</p></div></li></ul></section>}
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
           {records.map(id => {
             const rows = comparison.differences.filter(d => d.recordId === id);

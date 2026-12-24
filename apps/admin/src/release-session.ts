@@ -94,13 +94,21 @@ export class ReleaseSession {
     this.#set({ doing: null, refusal: done ? null : 'The check didn’t finish. The copy is still published; only the check needs doing again.' });
   }
 
+  /** Reads the copy again now and then, and asks about a lost reply, without anything on screen moving until there is news. */
+  async look(): Promise<void> {
+    if (this.#state.doing) return;
+    await this.refresh();
+    if (this.#state.phase === 'ready') await this.settle(true);
+  }
+
   /** Finds out what happened to an action whose reply was lost. */
-  async settle(): Promise<void> {
+  async settle(quietly = false): Promise<void> {
     const { uncertain, doing } = this.#state;
     if (!uncertain || doing) return;
-    this.#set({ doing: 'settle' });
+    if (!quietly) this.#set({ doing: 'settle' }); // Someone waits for this answer, so say that it is being asked.
     const r = await this.#o.gateway.operation(uncertain.operationId).catch(() => null);
-    if (!r || r.status === 'unknown') return this.#set({ doing: null });
+    if (this.#state.uncertain !== uncertain) return; // Another question about it was answered first.
+    if (!r || r.status === 'unknown') return quietly ? undefined : this.#set({ doing: null });
     this.#forget();
     await this.refresh();
     this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
