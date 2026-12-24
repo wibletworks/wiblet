@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { schema, served } from '../example/fixture.ts';
 import { compose } from '../src/compose.ts';
-import { ReleaseScreen, ReleaseSession, type Candidate, type Comparison, type Difference, type ReleaseGateway } from '../src/index.ts';
+import { DraftLine, ReleaseScreen, ReleaseSession, type Candidate, type Comparison, type Difference, type ReleaseGateway, type SessionState } from '../src/index.ts';
 import { entryName, valueName } from '../src/release-status.ts';
 
 // An entry that only others show, such as someone an exhibition links to. The site says what it is called: here a Maker with a Full name.
@@ -44,4 +44,11 @@ test('a link to something that isn’t out yet asks for its name before anything
   assert.deepEqual(run([link]), [{ key: 'tides.maker', message: 'Iris Calloway isn’t on Test site yet. Tick that name too, or leave Made by out.' }]);
   assert.deepEqual(run([link, own]), []);
   assert.deepEqual(run([link], [link, { ...own, live: 'Iris Calloway', draft: 'Iris Galloway' }]), [], 'one that is out keeps the name it has there');
+});
+
+test('a field that never goes out isn’t counted as different from what is served', () => {
+  const state = { phase: 'saved', revision: 3, body: { 'full-name': 'Iris Galloway', 'born-in': 'Somewhere' }, unsaved: [], conflicts: {}, unsure: {}, typed: {}, issues: {}, lost: {} } as unknown as SessionState;
+  const line = (body: { [f: string]: string }) => renderToStaticMarkup(<DraftLine state={state} served={[{ destination, releaseId: 't-3', activatedAt: '2026-12-24T10:00:00Z', check: 'matched', body }]} />);
+  assert.match(line({ 'full-name': 'Iris Calloway' }), /1 field differs from Test site/);
+  assert.doesNotMatch(line({ 'full-name': 'Iris Galloway' }), /differ/);
 });

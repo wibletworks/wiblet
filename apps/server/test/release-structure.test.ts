@@ -20,6 +20,8 @@ test('a site’s first release is made under its recorded fields, which only the
 test('a field added since is known at once, and stays in the draft if the page design has no place for it', async () => {
   const people = w.as('jo'); // Opened before the change.
   const { field } = await w.structure(CREDIT);
+  const [served] = await w.as('kit').served('slow-granite'), draft = await w.editor('kit').read('slow-granite');
+  assert.deepEqual(served!.body, draft.status === 'ok' && draft.draft.body, 'it is empty in both, so nothing differs yet');
   await w.edit('ana', 'slow-granite', { [field]: 'Photo by Oona Blyth', title: 'Slower granite' });
   const seen = (await people.compare({ recordId: 'slow-granite', destinationId: 'test' }))!, words = 'The page design doesn’t show Credit, so this stays in the draft.';
   assert.deepEqual(seen.differences.map(d => [d.fieldId, d.live, d.draft]), [['title', 'Slow granite', 'Slower granite'], ['credit', null, 'Photo by Oona Blyth']]);

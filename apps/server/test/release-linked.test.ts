@@ -60,7 +60,7 @@ test('one artist goes out with two exhibitions, on every page that shows them, a
   shared = (await w.publish(c)).activation!.releaseId;
   assert.deepEqual(await shown(), { '/': ['Iris Calloway', 'Iris Calloway'], '/exhibitions/granite': ['Iris Calloway'], '/exhibitions/rain': ['Iris Calloway'] });
   assert.doesNotMatch(JSON.stringify([await stored(c.id), await w.copy(c.id), ...await Promise.all(pages.map(w.visit))]), /Secret Town|Hidden Teacher/);
-  // What is live of the artist, for whoever may read the name.
+  // What is live of the artist, for whoever may read the name. The other fields aren’t in it, because they never go out.
   assert.deepEqual((await w.as('kit').served(iris)).map(x => x.body), [{ name: 'Iris Calloway' }]);
 });
 
