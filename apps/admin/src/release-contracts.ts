@@ -1,7 +1,7 @@
 import type { Body, Json, PageLink } from './contracts.ts';
 
 export interface Destination { id: string; label: string; url: string }
-/** `generation` rises on every switch, including a return to an earlier release. */
+/** `generation` rises on every switch, including a return to an earlier release, which gets a new `releaseId` too. Generation 0 is an empty site. */
 export interface Serving { releaseId: string; generation: number }
 
 export interface Difference {
@@ -25,10 +25,18 @@ export interface Comparison {
   blockers: Blocker[];
   /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
   records: { [recordId: string]: Body };
+  /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
+  design?: { live: string; next: string };
 }
 
 /** What to change about the release being served now. The value is explicit, so it may differ from the draft. */
-export interface Change { recordId: string; fieldId: string; value: Json }
+export interface Change {
+  recordId: string;
+  fieldId: string;
+  value: Json;
+  /** The release whose correction this replaces, when `Difference.corrected` named one. Without it the server refuses. */
+  replaces?: string;
+}
 
 export interface FreezeRequest {
   operationId: string;
@@ -36,6 +44,8 @@ export interface FreezeRequest {
   expectedGeneration: number;
   changes: Change[];
   note: string;
+  /** Also draw the pages with this newer design. Left out, the copy keeps the design being served. */
+  design?: string;
 }
 
 export interface PageCheck { path: string; result: 'matched' | 'different' | 'unreachable' }
@@ -64,6 +74,10 @@ export interface Candidate {
   leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];
   /** Every page whose output differs from the base, worked out from the rendered pages. */
   pages: PageLink[];
+  /** Pages served now that this copy takes away. */
+  removes?: PageLink[];
+  /** The page design before and after. The same unless this copy changes it. */
+  design?: { before: string; after: string };
   policyVersion: string;
   /** Null when there is none or when it no longer counts; then `approvalEnded` says why. */
   approval: { by: string; at: string } | null;

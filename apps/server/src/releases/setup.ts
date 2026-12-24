@@ -1,0 +1,70 @@
+import { readFileSync } from 'node:fs';
+import { adminPool, identityPool, type DatabaseSettings } from '../database.ts';
+import { canonical, writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { assemble, type Built, type Content } from './design.ts';
+
+const releaseSql = readFileSync(new URL('../../../../internal/publishing/release.sql', import.meta.url), 'utf8');
+
+/** Run after `setUp`. Safe to repeat. No destination, people or content. */
+export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
+  const admin = adminPool(s), identity = identityPool(s);
+  try {
+    await admin.query(releaseSql);
+    // Reviewers see who did what by name. The draft login still can't read accounts.
+    await identity.query(`
+      CREATE OR REPLACE FUNCTION identity.person_name(who text) RETURNS text
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$ SELECT name FROM identity."user" WHERE id = who $fn$;
+      REVOKE ALL ON FUNCTION identity.person_name FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION identity.person_name TO wiblet_drafts`);
+    // It adds to the record and can't rewrite it, set a policy or give anyone a right. UPDATE (id) is what locking a destination takes.
+    await admin.query(`
+      GRANT USAGE ON SCHEMA releases TO wiblet_drafts;
+      GRANT SELECT ON ALL TABLES IN SCHEMA releases TO wiblet_drafts;
+      GRANT INSERT ON releases.files, releases.contents, releases.bundles, releases.candidates, releases.approvals, releases.operations, releases.attempts, releases.activations TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION releases.owns TO wiblet_drafts;
+      GRANT UPDATE (id) ON releases.destinations TO wiblet_drafts;
+      GRANT UPDATE (check_state, check_at, check_pages) ON releases.activations TO wiblet_drafts`);
+  } finally { await Promise.all([admin.end(), identity.end()]); }
+}
+
+export interface Destination { id: string; label: string; url: string }
+
+/** Creates a destination that serves an empty site, so every release has something before it. Repeating it changes nothing. */
+export async function addDestination(s: DatabaseSettings, site: string, to: Destination, folder: string, design: Built): Promise<void> {
+  const admin = adminPool(s);
+  try {
+    await admin.query('INSERT INTO releases.destinations (site, id, label, url) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [site, to.id, to.label, to.url]);
+    await admin.query('INSERT INTO releases.policies (site, destination, version, independent) SELECT $1, $2, 1, true WHERE NOT EXISTS (SELECT FROM releases.policies WHERE site = $1 AND destination = $2)', [site, to.id]);
+    const recorded = (await admin.query('SELECT FROM releases.activations WHERE site = $1 AND destination = $2', [site, to.id])).rowCount;
+    const delivery = writeDelivery(folder), live = await delivery.live();
+    if (live && recorded) return;
+    // One without the other is a lost folder or a lost database. Starting afresh would hide which.
+    if (recorded) throw new Error(`${to.label} has a history in the database, but its delivery folder is empty. Put the folder back.`);
+    if (live && live.generation > 0) throw new Error(`The delivery folder already serves ${live.releaseId}, which this database doesn’t know. Use another folder.`);
+    const content: Content = { records: {}, links: {} }, empty = await assemble(design, content, async () => { throw new Error('an empty site has no pictures'); });
+    for (const [hash, bytes] of empty.files) await admin.query('INSERT INTO releases.files VALUES ($1, $2) ON CONFLICT DO NOTHING', [hash, bytes]);
+    await admin.query('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.manifest.content, canonical(content)]);
+    await admin.query('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.digest, canonical(empty.manifest)]);
+    const first = live ?? await delivery.activate(empty, { expected: -1, bundle: empty.digest, approved: null, operationId: 'setup', actor: 'setup', by: 'Setup', at: new Date().toISOString() }, async () => {});
+    await admin.query(`INSERT INTO releases.activations (site, destination, generation, release, bundle, operation, actor, name, at, heads) VALUES ($1, $2, 0, $3, $4, $5, $6, $7, $8, '{}')`,
+      [site, to.id, first.releaseId, first.bundle, first.operationId, first.actor, first.by, first.at]);
+  } finally { await admin.end(); }
+}
+
+/** Whether someone who worked on a change may approve it. A new version ends the approvals given under the old one. */
+export async function setPolicy(s: DatabaseSettings, site: string, destination: string, independent: boolean): Promise<void> {
+  const admin = adminPool(s);
+  try {
+    await admin.query(`INSERT INTO releases.policies (site, destination, version, independent)
+      SELECT site, destination, version + 1, $3 FROM (SELECT * FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1) now WHERE independent <> $3`, [site, destination, independent]);
+  } finally { await admin.end(); }
+}
+
+/** Gives a person these release rights for good, on top of any they have. */
+export async function allowReleasing(s: DatabaseSettings, site: string, destination: string, actor: string, actions: ('prepare' | 'approve' | 'publish')[]): Promise<void> {
+  const admin = adminPool(s);
+  try {
+    await admin.query(`INSERT INTO releases.grants (site, destination, actor, action) SELECT $1, $2, $3, unnest($4::text[])
+      ON CONFLICT (site, destination, actor, action) DO UPDATE SET expires_at = NULL`, [site, destination, actor, actions]);
+  } finally { await admin.end(); }
+}
