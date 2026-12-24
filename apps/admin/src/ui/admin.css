@@ -147,16 +147,16 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-app input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--action)}.wb-changes dl,.wb-facts{margin:6px 0;display:grid;gap:4px}.wb-changes dl div,.wb-facts div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px}.wb-app dt{color:var(--ink-3)}.wb-app dd{margin:0;overflow-wrap:anywhere}
 .wb-changes fieldset{margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:var(--round)}.wb-changes fieldset label{display:flex;align-items:center;gap:8px;min-height:var(--tall)}
 .wb-other{max-width:300px;margin-top:6px}.wb-other .wb-date input[type=text]{width:100%;height:auto;min-height:32px;padding:2px 9px;border:1px solid var(--edge);border-radius:var(--round);background:var(--raise)}
-.wb-steps{counter-reset:step}.wb-steps>li{counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:0;padding:14px 16px}.wb-steps>li::before{content:counter(step);color:var(--ink-3)}.wb-steps>[data-done]::before{content:"✓" / "";color:var(--ok)}
-/* As tall as two lines, so that what a step says next moves nothing. */
-.wb-steps>li>:first-child{min-height:64px}.wb-steps h3{font-weight:600}.wb-steps p{color:var(--ink-2);max-width:68ch}.wb-steps .wb-facts{margin:0}.wb-steps blockquote{margin:4px 0;padding-left:10px;border-left:2px solid var(--line)}
-.wb-do{display:grid;align-content:center;justify-items:end;gap:6px;padding-left:20px}.wb-steps>:last-child>.wb-do{min-height:70px}
+.wb-steps{counter-reset:step}.wb-steps>li{counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr) minmax(240px,auto);padding:14px 16px}.wb-steps>li::before{content:counter(step);color:var(--ink-3)}.wb-steps>[data-done]::before{content:"✓" / "";color:var(--ok)}
+/* As tall as two lines and as wide as its longest button, so that what a step says next moves nothing. */
+.wb-steps>li>*{min-height:64px}.wb-steps h3{font-weight:600}.wb-steps p{color:var(--ink-2);max-width:68ch}.wb-steps .wb-facts{margin:0}.wb-steps blockquote{margin:4px 0;padding-left:10px;border-left:2px solid var(--line)}
+.wb-do{display:grid;align-content:center;justify-items:end;gap:6px;padding-left:20px}.wb-steps>:last-child>*{min-height:72px}
 .wb-differs+.wb-differs{margin-top:20px}.wb-differs h4{font-weight:500}.wb-both td small{display:block;color:var(--ink-3)}
 .wb-whole .wb-lede{min-height:42px}.wb-pagelist li{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px}.wb-pagelist.wb-pagelist .wb-word{display:inline-flex}
 .wb-compare{margin-top:28px;border:1px solid var(--rule);border-radius:8px;overflow:hidden}.wb-main>.wb-compare{max-width:none}.wb-compare .wb-preview{height:460px}
 @media (max-width:1000px){.wb-columns{grid-template-columns:minmax(0,1fr);align-content:start}.wb-rail{border:0;border-top:1px solid var(--rule)}}
 @media (max-width:700px){.wb-main{padding:20px 14px}.wb-rail{padding:20px 14px}.wb-changes dl div,.wb-facts div{grid-template-columns:86px minmax(0,1fr)}.wb-app input[type=checkbox]{width:24px;height:24px}.wb-changes>li{grid-template-columns:24px minmax(0,1fr)}.wb-rail textarea{font-size:16px}.wb-other .wb-date input[type=text]{min-height:44px;font-size:16px}
-  .wb-steps>li{grid-template-columns:28px minmax(0,1fr)}.wb-steps .wb-do{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;min-height:52px;padding:8px 0 0}.wb-steps .wb-button{min-height:44px}}
+  .wb-steps>li{grid-template-columns:28px minmax(0,1fr)}.wb-steps>li>.wb-do{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;min-height:52px;padding:8px 0 0}.wb-steps>:last-child>.wb-do{min-height:52px}.wb-steps .wb-button{min-height:44px}}
 
 /* Framing one use of a picture */
 .wb-thumb{display:block;width:84px;height:105px;overflow:hidden;border-radius:4px;background:var(--wash);flex:none}
