@@ -11,8 +11,8 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
 
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
-- **Content** has each kind of thing you write, such as **Exhibitions**, and **Pictures**.
-- **Site** has **Releases**: what waits to go out, and what went out.
+- **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Pictures**.
+- **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
@@ -67,7 +67,7 @@ This changes the picture in this exhibition only. Others that use the same pictu
 
 **Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here.
 
-Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose any of it on a page to see where it is changed, then **Open it**.
+Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose a menu or a detail on a page to see where it is changed, then **Open it**.
 
 As with everything, visitors get none of this until [it is published](#publish-by-yourself).
 

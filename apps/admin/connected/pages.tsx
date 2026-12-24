@@ -41,7 +41,7 @@ const FEW = 20;
 function PageList(p: PagesProps) {
   const { collections, state: { content, failed }, address } = p, pages = pagesOf(collections), main = collections.find(c => c.main);
   const all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]), rows = useMemo(() => all && listed(all), [all]);
-  const { changes } = p, [making, setMaking] = useState(false), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
+  const { changes } = p, [making, setMaking] = useState(false), [unclear, setUnclear] = useState<string | null>(null), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const status = (r: Listed) => <span className="wb-slot">{r.twice ? <Status tone="stop">Address used twice</Status> : r.entry === undefined ? <Status tone="none">In the site’s code</Status>
     : !r.template ? <Status tone="stop">Needs a template</Status> : !r.path || rows?.off.includes(r) ? <Status tone="none">Off the site</Status>
       : standing(changes, r.entry)}</span>;
@@ -59,8 +59,9 @@ function PageList(p: PagesProps) {
               {rows.records.length > FEW && <Row title={`All ${rows.records.length} ${lower(main.plural)}`} icon="entries" href={address('')} />}</Rows>}
             {rows.site.some(r => r.entry === undefined) && <p className="wb-after">The words of a page in the site’s code are changed by a developer. Open one to see it as it is now.</p>}</>}
     </div>
-    <Notices>{failed && content && <Notice actions={again}>Can’t read the pages. What you see may be out of date.</Notice>}</Notices>
-    {making && pages && all && <NewPage link={p.link} pages={pages} all={all} onClose={() => setMaking(false)} onUnsure={() => void p.store.read()} onMade={id => { void p.store.read(); location.hash = address(id, pages.id); }} />}
+    <Notices>{failed && content && <Notice actions={again}>Can’t read the pages. What you see may be out of date.</Notice>}
+      {unclear && <Notice actions={<button type="button" className="wb-button" onClick={() => setUnclear(null)}>OK</button>}>The server gave no clear answer, so “{unclear}” may or may not have been made. If it was, it is in this list.</Notice>}</Notices>
+    {making && pages && all && <NewPage link={p.link} pages={pages} all={all} onClose={name => { setMaking(false); setUnclear(name ?? null); }} onUnsure={() => void p.store.read()} onMade={id => { void p.store.read(); location.hash = address(id, pages.id); }} />}
   </>;
 }
 
@@ -70,9 +71,9 @@ const taken = (all: Everything, path: string, except?: string): string | null =>
   return !other ? null : other.entry ? `${titleOf(all, other.entry)} has the address ${path} already.` : `The site’s code has a page at ${path} already.`;
 };
 
-function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connection; pages: Collection; all: Everything; onClose(): void; onMade(id: string): void; /** It may have been made, so the list is worth reading again. */ onUnsure(): void }) {
+function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connection; pages: Collection; all: Everything; /** With the title of one that may or may not have been made. */ onClose(unclear?: string): void; onMade(id: string): void; /** It may have been made, so the list is worth reading again. */ onUnsure(): void }) {
   const templates = pages.templates ?? [], id = useId();
-  const [template, setTemplate] = useState(templates[0]?.id ?? ''), [title, setTitle] = useState(''), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState('');
+  const [template, setTemplate] = useState(templates[0]?.id ?? ''), [title, setTitle] = useState(''), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), unclear = useRef<string | undefined>(undefined), close = () => onClose(unclear.current);
   /** One request for each thing asked, so that asking again after no clear answer can’t make a second page. */
   const asked = useRef(new Map<string, string>()), address = typed ?? addressFor(title);
   const here = useRef(true);
@@ -93,17 +94,17 @@ function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connec
     setBusy(false);
     if (!here.current) return onUnsure(); // They have gone elsewhere, so don’t take them anywhere.
     if (now.status === 'created') return onMade(now.entry.id);
-    if (now.status === 'unknown') onUnsure();
+    if (now.status === 'unknown') { unclear.current = name; onUnsure(); }
     setSaid(now.status === 'unknown' || (now.status === 'denied' && before) ? 'The server gave no clear answer, so the page may or may not be there. Trying again can’t make a second one.'
       : now.status === 'denied' ? 'You don’t have permission to make a page.' : now.about === 'address' ? `Another page has the address ${path} already.` : now.about === 'values' ? 'That template isn’t offered any more. Choose another.' : 'That title wasn’t accepted. Change it and try again.');
   };
-  return <Dialog title="New page" detail="Only people who work on this site see it until it is published." onClose={onClose} busy={busy}>
+  return <Dialog title="New page" detail="Only people who work on this site see it until it is published." onClose={close} busy={busy}>
     <form className="wb-create wb-newpage" onSubmit={e => void make(e)}>
       {templates.length > 1 && <fieldset><legend>Template</legend>{templates.map(t => <label key={t.id} className="wb-pick"><input type="radio" name="template" checked={template === t.id} onChange={() => setTemplate(t.id)} /><span><b>{t.label}</b>{t.help && <small>{t.help}</small>}</span></label>)}</fieldset>}
       <label>Title<input name="title" autoComplete="off" autoFocus value={title} aria-describedby={`${id}-said`} onChange={e => setTitle(e.currentTarget.value)} /></label>
       <label>Address<input name="address" autoComplete="off" autoCapitalize="none" spellCheck={false} value={address} placeholder="/find-us" aria-describedby={`${id}-said`} onChange={e => setTyped(e.currentTarget.value)} onBlur={() => { if (typed !== null) setTyped(typed.trim() ? tidyAddress(typed) : null); }} /></label>
       <Said id={`${id}-said`}>{said}</Said>
-      <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make the page', 'Making it…']} show={busy ? 1 : 0} /></button></div>
+      <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) close(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make the page', 'Making it…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;
 }
 
@@ -143,8 +144,8 @@ const CONTROLS = { [PAGE.template]: TemplateControl };
 
 export interface SiteFieldsProps extends Site {
   entry: string; schema: RecordSchema; session: DraftSession; draft: SessionState; preview: PreviewAdapter;
-  /** The address visitors have the page at now, if any. */
-  servedAt: string | null;
+  /** The address visitors have the page at now, and where, if any. */
+  servedAt: { path: string; place: string } | null;
   /** Gets what else can be done with this entry, for the menu in its top row. */
   children(more: MoreItem[]): React.ReactNode;
 }
@@ -154,23 +155,24 @@ export function SiteFields({ entry, schema, session, draft, preview, servedAt, c
   const pages = pagesOf(collections), main = collections.find(c => c.main), kept = !!content && content.entries[entry]?.collection === pages?.id || schema.fields.some(f => f.id === PAGE.template);
   const changing = useMemo<Changing>(() => ({ templates: pages?.templates ?? [], ask }), [pages]);
   const tools = useMemo<FieldTools>(() => {
-    const of = (id: string | undefined) => !all || !id ? [] : Object.keys(all.entries).filter(e => all.entries[e]!.collection === id).map(value => ({ value, label: titleOf(all, value) })).sort((a, b) => a.label < b.label ? -1 : 1);
+    const entries = content?.entries ?? {}, of = (id: string | undefined) => !id ? [] : Object.keys(entries).filter(e => entries[e]!.collection === id).map(value => ({ value, label: titleOf({ entries, collections }, value) })).sort((a, b) => a.label < b.label ? -1 : 1);
     return {
-      controls: CONTROLS, targets: [{ label: 'Pages', of: of(pages?.id) }, { label: main?.plural ?? '', of: of(main?.id) }].filter(g => g.of.length), onEmpty: () => ask('off'),
+      controls: CONTROLS, unread: !content, targets: [{ label: 'Pages', of: of(pages?.id) }, { label: main?.plural ?? '', of: of(main?.id) }].filter(g => g.of.length), onEmpty: () => ask('off'),
       warn(fieldId, body) {
         const path = body[PAGE.path];
-        if (fieldId === PAGE.path && typeof path === 'string' && path) return (all && taken(all, path, entry)) ?? (servedAt !== null && servedAt !== path ? `Visitors have this page at ${servedAt}. That address stops working once this is published.` : null);
+        if (fieldId === PAGE.path && typeof path === 'string' && path) return (all && taken(all, path, entry)) ?? (servedAt !== null && servedAt.path !== path ? `${servedAt.place} has this page at ${servedAt.path}. That address stops working there once this is published.` : null);
         if (fieldId !== MENU.items || !all) return null;
         const lost = itemsOf(body[MENU.items]).filter(i => 'entry' in i && i.entry && !all.pages.some(x => x.entry === i.entry || x.path.split('/').includes(i.entry))).map(i => i.label);
-        return lost.length ? `Visitors don’t get ${lost.join(' and ')}, because ${lost.length === 1 ? 'that page is' : 'those pages are'} off the site.` : null;
+        return lost.length ? `${lost.join(' and ')} ${lost.length === 1 ? 'goes to a page that is' : 'go to pages that are'} off the site. The menu can’t be published like this.` : null;
       },
     };
-  }, [all, pages, main, entry, servedAt]);
+  }, [all, content, collections, pages, main, entry, servedAt?.path, servedAt?.place]);
+  const inMenus = Object.keys(content?.entries ?? {}).filter(id => itemsOf(content!.entries[id]!.body[MENU.items]).some(i => 'entry' in i && i.entry === entry)).map(id => titleOf({ entries: content!.entries, collections }, id));
   const path = draft.body[PAGE.path], title = String(draft.body[PAGE.title] ?? '') || 'this page', may = kept && accessOf(draft, PAGE.path) === 'edit' && Object.hasOwn(draft.body, PAGE.path);
   return <ChangingContext value={changing}><FieldToolsContext value={tools}>
     {children(may ? [{ label: 'Take off the site', stop: true, disabled: !path, onSelect: () => ask('off') }] : [])}
     {asking === 'off' && <Dialog title={`Take ${title} off the site?`} onClose={() => ask(null)}
-      detail={`${servedAt ? `Once this is published, visitors get “Page not found” at ${servedAt}, and nothing sends them on. ` : ''}Menus leave it out. Its words stay here, and it comes back when you give it an address.`}>
+      detail={`${servedAt ? `Once this is published, visitors get “Page not found” at ${servedAt.path}, and nothing sends them on. ` : ''}${inMenus.length ? `${inMenus.join(' and ')} still ${inMenus.length === 1 ? 'goes' : 'go'} to it. Take it out there too before you publish this. ` : ''}Its words stay here, and it comes back when you give it an address.`}>
       <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => ask(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" onClick={() => { ask(null); session.hold(PAGE.path, null); session.edit(PAGE.path, null); }}>Take it off the site</button></div></Dialog>}
     {asking === 'template' && <ChangeTemplate templates={pages?.templates ?? []} fields={schemaOf(pages)} entry={entry} title={title} body={draft.body} preview={preview} onClose={() => ask(null)} onUse={to => { ask(null); session.edit(PAGE.template, to); }} />}
   </FieldToolsContext></ChangingContext>;
@@ -188,7 +190,7 @@ function ChangeTemplate({ templates, fields, entry, title, body, preview, onClos
   return <Dialog title={`Change the template of ${title}`} detail="Nothing changes until you choose the button at the end. You can come back to this template later." onClose={onClose}>
     <div className="wb-switch">
       <fieldset><legend className="wb-vh">Template</legend>{templates.map(t => <label key={t.id} className="wb-pick"><input type="radio" name="to" checked={to === t.id} autoFocus={to === t.id} onChange={() => setTo(t.id)} /><span><b>{t.label}{t === now && <small> · in use</small>}</b>{t.help && <small>{t.help}</small>}</span></label>)}</fieldset>
-      <div className="wb-sides">{sides.map(([label, source], n) => <figure key={n}><figcaption>{label}</figcaption><PreviewFrame adapter={preview} recordId={entry} path={path} source={source} mode="browse" fit="desktop" pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={(k: 'Escape' | 'p') => { if (k === 'Escape') onClose(); }} onBrowse={nothing} /></figure>)}</div>
+      <div className="wb-sides">{sides.map(([label, source], n) => <figure key={n}><figcaption>{label}</figcaption><PreviewFrame adapter={preview} recordId={entry} path={path} source={source} mode="browse" fit="desktop" title={label} pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={(k: 'Escape' | 'p') => { if (k === 'Escape') onClose(); }} onBrowse={nothing} /></figure>)}</div>
       <div className="wb-fate" style={{ minHeight: room(tall[0]!, tall[1]! + 2) }}>{list('Kept', kept, 'Nothing filled in is on both.')}{list('Not shown, but kept in the draft', hidden, 'Nothing.')}{list('Still needed', needed, 'Nothing. It is all filled in.')}</div>
     </div>
     <div className="wb-actions"><button type="button" className="wb-button" onClick={onClose}>Cancel</button><button type="button" className="wb-button" data-main="" aria-disabled={!next || next === now} onClick={() => { if (next && next !== now) onUse(to); }}><Words of={templates.map(t => `Use ${t.label}`)} show={templates.findIndex(t => t.id === to)} /></button></div>

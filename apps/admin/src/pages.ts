@@ -27,6 +27,8 @@ export function tidyColour(text: string): string | null {
   return hex ? `#${hex.length === 3 ? [...hex].map(c => c + c).join('') : hex}`.toLowerCase() : null;
 }
 
+/** Which part of an item that is about. */
+export const itemFault = (item: MenuItem): 'label' | 'where' | 'href' | null => !itemIssue(item) ? null : !item.label.trim() ? 'label' : 'entry' in item ? 'where' : 'href';
 /** What is still missing from one item of a menu, for the person writing it, or null. */
 export function itemIssue(item: MenuItem): string | null {
   if (!item.label.trim()) return 'Write what the menu says.';

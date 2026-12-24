@@ -19,6 +19,8 @@ export interface PreviewFrameProps {
   fit: Fit;
   pointing: Pointing | null;
   label: string;
+  /** What tells it from another preview on the same screen. */
+  title?: string;
   /** Names fields for people who can’t see the outlines. */
   nameFields(fieldIds: string[]): string;
   /** Changes when the page should bring the chosen part into view, or take keyboard focus. */
@@ -209,7 +211,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const nothing = p.mode === 'edit' && told?.length === 0;
   return (
     <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
-      <iframe key={session} ref={frame} title="Page preview" sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
+      <iframe key={session} ref={frame} title={p.title ?? 'Page preview'} sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
         style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />

@@ -187,7 +187,7 @@ test('a page is taken off the site: first the menu that goes to it, then a quest
   await page.getByRole('alert').getByText('Main menu: Find us goes to Find us, which wouldn’t be on Test site.', { exact: false }).waitFor(); await shot(page, 'menu-stops');
   assert.equal((await quarry.visit('/find-us')).status, 200);
   await nav(page, 'Menus').click(); await page.getByText('1 item goes nowhere').waitFor(); await shot(page, 'menus-lost'); await row(page, 'Main menu').click();
-  await sign(page, 'menu_items', 'Visitors don’t get Find us, because that page is off the site.');
+  await sign(page, 'menu_items', 'Find us goes to a page that is off the site. The menu can’t be published like this.');
   await change(page, () => button(items, 'Remove Find us').click());
   await publish(page, async () => {
     await dialog.getByRole('heading', { name: 'Take this page off Test site?' }).waitFor(); await dialog.getByText('/find-us').waitFor(); await shot(page, 'asks', true);

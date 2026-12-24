@@ -106,7 +106,11 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its
   await address.fill('https://example.test/find-us'); await make.click(); await dialog.getByText(/^Use letters, digits and dashes/).waitFor();
   await address.fill('/find-us'); await dialog.getByRole('radio', { name: /^Visit/ }).check();
   quarry.says['POST /api/collections/pages/entries'] = 'done, then lost';
-  await make.click(); await dialog.getByText('Trying again can’t make a second one.').waitFor(); quarry.says = {}; await make.click();
+  await make.click(); await dialog.getByText('Trying again can’t make a second one.').waitFor(); quarry.says = {};
+  if (size === PHONE) { // Closed instead, it is said where they are now.
+    await dialog.getByRole('button', { name: 'Cancel' }).click(); await page.getByText('“Find us” may or may not have been made. If it was, it is in this list.', { exact: false }).waitFor(); await row('Find us').waitFor(); return close();
+  }
+  await make.click();
   await page.getByRole('heading', { name: 'Find us', level: 1 }).waitFor(); await field('Address').waitFor({ state: 'attached' });
   assert.deepEqual(Object.values(quarry.content.entries).filter(e => e.body.page_path === '/find-us').map(e => [e.body.page_title, e.body.page_template]), [['Find us', 'visit']]);
   await go('#/pages'); await row('Find us').waitFor(); await page.getByText('Not published yet').waitFor();
@@ -137,7 +141,7 @@ test('clearing the address asks first, and then the page is off the site and out
   const { page, dialog, field, frame, row, go, saved, sign, close } = await open('#/in/pages/about'), address = field('Address').locator('input');
   await frame.getByRole('navigation').getByRole('link', { name: 'About' }).waitFor();
   await address.fill(''); await address.press('Enter');
-  await dialog.getByRole('heading', { name: 'Take About the quarry off the site?' }).waitFor();
+  await dialog.getByRole('heading', { name: 'Take About the quarry off the site?' }).waitFor(); await dialog.getByText('Main menu still goes to it. Take it out there too before you publish this.', { exact: false }).waitFor();
   await shot(page, 'take-off');
   await dialog.getByRole('button', { name: 'Cancel' }).click(); assert.equal(await address.inputValue(), '/about'); assert.equal(body('about').page_path, '/about');
   await page.getByRole('button', { name: 'More for this page' }).click(); await page.getByRole('button', { name: 'Take off the site' }).click();
@@ -147,7 +151,7 @@ test('clearing the address asks first, and then the page is off the site and out
   await frame.getByText('Nobody has cut stone here since 1961.').waitFor();
   await shot(page, 'off-site');
   await go('#/in/menus/menu_main'); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor();
-  await sign('Items', /^Visitors don’t get About, because that page is off the site\.$/);
+  await sign('Items', /^About goes to a page that is off the site\. The menu can’t be published like this\.$/);
   await go('#/pages'); await row('About the quarry').waitFor();
   assert.deepEqual(await rows(page, 'Off the site'), ['About the quarry | Off the site | Words']);
   await shot(page, 'pages-off');
@@ -162,7 +166,7 @@ test('an address that can’t be right isn’t saved, and one that another page 
   await sign('Address', /^Not saved\. Use letters, digits and dashes/); await shot(page, 'address-wrong');
   await address.fill('The quarry/'); await address.press('Enter'); assert.equal(await address.inputValue(), '/the-quarry'); await saved();
   assert.equal(body('about').page_path, '/the-quarry');
-  await address.blur(); await sign('Address', /^Visitors have this page at \/about\./);
+  await address.blur(); await sign('Address', /^Test site has this page at \/about\. That address stops working there once this is published\.$/);
   await address.fill('/visit'); await address.press('Enter'); await address.blur(); await sign('Address', /^Not saved\. Another page has this address already\./); assert.equal(body('about').page_path, '/the-quarry');
   await close();
 });
@@ -178,21 +182,17 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a menu is put in ord
   if (size === WIDE) assert.deepEqual(await frame.getByRole('navigation').getByRole('link').allTextContents(), ['About', 'Exhibitions', 'Visit']);
   await items.getByRole('button', { name: 'Remove Exhibitions' }).click(); assert.equal(await here(), 'Remove Visit');
   await items.getByRole('button', { name: 'Add an item' }).click(); assert.equal(await here(), 'What item 3 says');
+  assert.equal(await items.locator('li .wb-sign').count(), 0, 'nothing is wrong with one that someone is still writing');
   await page.keyboard.type('Write to us'); await items.getByLabel('Where Write to us goes').selectOption({ label: 'Another address…' });
   await until(() => (body('menu_main').menu_items as unknown[]).length === 2, 'it was saved without Exhibitions, and nothing unfinished is saved');
+  await items.getByLabel('What item 1 says').focus(); await items.getByRole('button', { name: 'Write to us wasn’t accepted' }).waitFor();
+  assert.deepEqual(await items.locator('[data-wrong]').evaluateAll((all: any[]) => all.map(e => e.getAttribute('aria-label'))), ['Address of Write to us'], 'and only what is wrong has a line round it');
   await shot(page, `menu-unfinished${name}`);
   await items.getByLabel('Address of Write to us').fill('mailto:steps@example.test'); await saved();
   assert.deepEqual((body('menu_main').menu_items as unknown[])[2], { label: 'Write to us', href: 'mailto:steps@example.test' });
   await close();
 });
 
-test('a colour and a choice of the design show on the page at once', async () => {
-  const { page, field, frame, saved, close } = await open('#/in/design/site_design');
-  await frame.locator('header > a').waitFor();
-  const accent = field('Accent colour').locator('input[type=text]');
-  await accent.fill('1d4ed8'); await accent.press('Enter'); assert.equal(await accent.inputValue(), '#1d4ed8');
-  await field('Letters').locator('select').selectOption('plain'); await saved();
-  assert.deepEqual([body('site_design').accent, body('site_design').letters], ['#1d4ed8', 'plain']);
 test('a menu that a colleague changed while an item was unfinished is never replaced unasked', async () => {
   const { page, field, frame, saved, close } = await open('#/in/menus/menu_main'), items = field('Items'), labels = () => items.locator('[data-what=label]').evaluateAll((all: any[]) => all.map(e => e.value)), kept = () => (body('menu_main').menu_items as { label: string }[]).map(i => i.label);
   const theirs = (label: string) => { const e = quarry.content.entries.menu_main!; e.body = { ...e.body, menu_items: [...(e.body.menu_items as object[]), { label, href: '/visit' }] } as typeof e.body; e.revision++; quarry.content.mark = label; };
@@ -207,6 +207,13 @@ test('a menu that a colleague changed while an item was unfinished is never repl
   await close();
 });
 
+test('a colour and a choice of the design show on the page at once', async () => {
+  const { page, field, frame, saved, close } = await open('#/in/design/site_design');
+  await frame.locator('header > a').waitFor();
+  const accent = field('Accent colour').locator('input[type=text]');
+  await accent.fill('1d4ed8'); await accent.press('Enter'); assert.equal(await accent.inputValue(), '#1d4ed8');
+  await field('Letters').locator('select').selectOption('plain'); await saved();
+  assert.deepEqual([body('site_design').accent, body('site_design').letters], ['#1d4ed8', 'plain']);
   await page.waitForTimeout(300); assert.equal(await frame.locator('header > a').evaluate((e: any) => getComputedStyle(e).color), 'rgb(29, 78, 216)');
   const still = await moved(page, async () => { await accent.fill('blueish'); await accent.press('Enter'); });
   assert.deepEqual(still, []); assert.equal(await accent.getAttribute('aria-invalid'), 'true'); assert.equal(body('site_design').accent, '#1d4ed8');

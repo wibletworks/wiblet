@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Field, MenuItem } from '../contracts.ts';
-import { isAddress, isColour, itemIssue, itemsOf, MOST_ITEMS, tidyAddress, tidyColour } from '../pages.ts';
+import { isAddress, isColour, itemFault, itemIssue, itemsOf, MOST_ITEMS, tidyAddress, tidyColour } from '../pages.ts';
 import { FieldToolsContext, type ControlProps, type FieldTools } from './field-tools.ts';
 import { Icon } from './icons.tsx';
 import { Caution } from './parts.tsx';
@@ -54,7 +54,7 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
   const { targets, unread } = useContext(FieldToolsContext), id = useId(), list = useRef<HTMLOListElement>(null), empty = useRef<HTMLButtonElement>(null);
   const items = typed === undefined ? itemsOf(value) : itemsOf(parsed(typed));
   /** Which item and which of its controls gets the keyboard once the list is drawn again. */
-  const next = useRef<{ at: number; what: string } | null>(null), [said, setSaid] = useState('');
+  const next = useRef<{ at: number; what: string } | null>(null), [said, setSaid] = useState(''), [inside, setInside] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!next.current) return;
     const { at, what } = next.current, row = list.current?.children[at];
@@ -69,22 +69,23 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
   const nameOf = (entry: string) => targets.flatMap(g => g.of).find(t => t.value === entry)?.label;
   return <div className="wb-items" onKeyDown={e => { if (e.key === 'Escape') common.onKeyDown(e); }}>
     {items.length > 0 && <ol ref={list} aria-labelledby={common['aria-labelledby']}>{items.map((item, n) => {
-      const name = item.label || `Item ${n + 1}`, wrong = itemIssue(item), wrongId = `${id}-${n}`, known = !('entry' in item) || !item.entry || nameOf(item.entry) !== undefined;
-      return <li key={n}>
-        <input data-what="label" {...(n ? {} : { 'data-focus': '' })} type="text" aria-label={`What item ${n + 1} says`} aria-describedby={wrong ? wrongId : undefined} placeholder="What it says" readOnly={locked} value={item.label} onChange={e => put(n, { ...item, label: e.currentTarget.value })} />
-        <span className="wb-order"><Caution id={wrongId} about={name}>{wrong && `${wrong} The menu isn’t saved until then.`}</Caution>
+      const name = item.label || `Item ${n + 1}`, wrong = inside === n ? null : itemIssue(item), at = wrong && itemFault(item), wrongId = `${id}-${n}`, known = !('entry' in item) || !item.entry || nameOf(item.entry) !== undefined;
+      // Nothing is said of an item while someone is still writing it.
+      return <li key={n} onFocus={() => setInside(n)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInside(was => was === n ? null : was); }}>
+        <input data-what="label" {...(n ? {} : { 'data-focus': '' })} type="text" aria-label={`What item ${n + 1} says`} aria-describedby={at === 'label' ? wrongId : undefined} placeholder="What it says" readOnly={locked} value={item.label} onChange={e => put(n, { ...item, label: e.currentTarget.value })} />
+        <span className="wb-order"><Caution id={wrongId} about={name} tone="stop">{wrong && `${wrong} The menu isn’t saved until then.`}</Caution>
           <button type="button" className="wb-square" data-what="up" aria-label={`Move ${name} up`} disabled={locked || n === 0} onClick={() => move(n, -1)}><Icon name="down" /></button>
           <button type="button" className="wb-square" data-what="down" aria-label={`Move ${name} down`} disabled={locked || n === items.length - 1} onClick={() => move(n, 1)}><Icon name="down" /></button>
           <button type="button" className="wb-square" data-what="remove" aria-label={`Remove ${name}`} disabled={locked} onClick={() => remove(n)}><Icon name="close" /></button></span>
-        <select data-what="where" aria-label={`Where ${name} goes`} aria-describedby={wrong ? wrongId : undefined} disabled={locked} value={'entry' in item ? item.entry : ELSEWHERE} onChange={e => {
+        <select data-what="where" aria-label={`Where ${name} goes`} aria-describedby={at === 'where' ? wrongId : undefined} disabled={locked} value={'entry' in item ? item.entry : ELSEWHERE} onChange={e => {
           const to = e.currentTarget.value;
           put(n, to === ELSEWHERE ? { label: item.label, href: '' } : { label: item.label || nameOf(to) || '', entry: to });
         }}>
           {'entry' in item && !item.entry && <option value="">Choose a page</option>}
-          {!known && <option value={(item as { entry: string }).entry}>A page you can’t see</option>}
+          {!known && <option value={(item as { entry: string }).entry}>{unread ? 'Can’t show it now' : 'A page you can’t see'}</option>}
           {targets.map(g => <optgroup key={g.label} label={g.label}>{g.of.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</optgroup>)}
           <option value={ELSEWHERE}>Another address…</option></select>
-        {'href' in item && <input data-what="href" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-label={`Address of ${name}`} aria-describedby={wrong ? wrongId : undefined} placeholder="https://" readOnly={locked} value={item.href} onChange={e => put(n, { label: item.label, href: e.currentTarget.value.trim() })} />}
+        {'href' in item && <input data-what="href" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-label={`Address of ${name}`} aria-describedby={at === 'href' ? wrongId : undefined} placeholder="https://" readOnly={locked} value={item.href} onChange={e => put(n, { label: item.label, href: e.currentTarget.value.trim() })} />}
       </li>;
     })}</ol>}
     {!items.length && <p>Nothing in this menu yet.</p>}
