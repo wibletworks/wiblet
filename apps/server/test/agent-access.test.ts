@@ -97,9 +97,10 @@ test('only a signed-in owner issues, from this site’s own page', async () => {
   // Hidden and absent are one answer.
   const no = [await issue(owner, wish({ draftId: 'nowhere' })), await issue(owner, wish({ fields: ['nothing'] })), await issue(owner, wish({ fields: ['artist'], links: { artist: ['nobody'] } }))];
   assert.deepEqual(no.map(r => [r.status, r.text]), Array(3).fill([403, '{"error":"denied"}']));
-  for (const wrong of [{ hours: 0 }, { hours: 721 }, { hours: 1.5 }, { hours: '24' }, { hours: null }, { client: '' }, { client: 'a\nb' }, { client: 'x'.repeat(101) }, { client: 7 }, { fields: [] }, { fields: 'title' }, { fields: [7] }, { fields: ['a\0b'] },
+  for (const wrong of [{ hours: 0 }, { hours: 721 }, { hours: 1.5 }, { hours: '24' }, { hours: null }, { client: '' }, { client: 'a\nb' }, { client: 'a\u2028b' }, { client: '\u200b' }, { client: 'x'.repeat(101) }, { client: 7 }, { fields: [] }, { fields: 'title' }, { fields: [7] }, { fields: ['a\0b'] },
     { links: [] }, { links: { artist: 'alex-lee' } }, { draftId: 7 }, { site: 'elsewhere' }, { sponsor: samId }, { permissions: ['publish'] }, { token: 'mine' }]) assert.equal((await issue(owner, wish(wrong))).status, 422, JSON.stringify(wrong));
   for (const wrong of ['null', '[]', '7']) assert.equal((await issue(owner, wrong)).status, 422, wrong);
+  assert.deepEqual([(await issue(owner, 'not json')).status, (await issue(owner, wish({ client: 'x'.repeat(200_001) }))).status], [400, 413]);
   assert.equal((await list(owner)).length, before + 1);
   assert.deepEqual(await list(other), []);
 });

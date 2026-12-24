@@ -116,7 +116,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used |
+| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
 | `GET /api/agents` | `{agents: [{id, client, yours, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
 
@@ -125,6 +125,7 @@ These three are for signed-in people and use their cookie. The two `POST`s must 
 ```
 
 - **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
+- **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
 - **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
 - **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
 - **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.

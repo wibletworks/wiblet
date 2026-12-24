@@ -25,7 +25,7 @@ export function agentAccess(host: Host, person: string, site: string) {
     async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid'> {
       const { client, draftId, fields, links = {}, hours = 24, ...more } = Object(asked) as { [name: string]: unknown };
       // One line that can be seen, and nothing hidden in it.
-      if (Object.keys(more).length || typeof client !== 'string' || !/^\P{C}{1,100}$/u.test(client) || !/[\p{L}\p{N}]/u.test(client)) return 'invalid';
+      if (Object.keys(more).length || typeof client !== 'string' || !/^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u.test(client) || !/[\p{L}\p{N}]/u.test(client)) return 'invalid';
       if (!name(draftId) || !names(fields) || !Number.isInteger(hours) || (hours as number) < 1 || (hours as number) > 720) return 'invalid';
       if (typeof links !== 'object' || links === null || Array.isArray(links) || !Object.entries(links).every(([field, ids]) => name(field) && names(ids))) return 'invalid';
       const token = `wiblet_agent_${randomBytes(32).toString('base64url')}`;
