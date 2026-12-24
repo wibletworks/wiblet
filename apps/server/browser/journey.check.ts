@@ -584,12 +584,13 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     if (keepsEverything) await page.addInitScript(() => { (globalThis as any).Storage.prototype.removeItem = () => {}; });
     page.setDefaultTimeout(12_000); page.on('pageerror', (e: Error) => problems.push(e.message));
-    const calls: { at: number; path: string; save: boolean; text: Promise<string | Error> }[] = [], asked = new Map<unknown, number>();
-    page.on('request', (q: any) => { asked.set(q, performance.now()); });
-    // The page never reads these two answers, so Chromium drops them. They are read here and passed on as they came.
-    await page.route('**/api/auth/sign-*/**', signs); await page.route('**/api/auth/sign-out', signs);
-    async function signs(route: any) { const at = performance.now(), r = await route.fetch(); calls.push({ at, path: new URL(r.url()).pathname, save: false, text: Promise.resolve(JSON.stringify(r.headersArray()) + await r.text()) }); await route.fulfill({ response: r }); }
-    page.on('response', (r: any) => { const q = r.request(), path = new URL(q.url()).pathname; if (path.startsWith('/api/') && !path.startsWith('/api/auth/sign-')) calls.push({ at: asked.get(q)!, path, save: q.method() === 'POST' && path.endsWith('/draft'), text: r.text().catch((e: Error) => e) }); });
+    const calls: { at: number; path: string; save: boolean; text: Promise<string | Error> }[] = [];
+    // Every answer is read here and passed on as it came. Chromium drops one the page doesn't read, or stops waiting for.
+    await page.route('**/api/**', async (route: any) => {
+      const q = route.request(), path = new URL(q.url()).pathname, r = route.fetch();
+      calls.push({ at: performance.now(), path, save: q.method() === 'POST' && path.endsWith('/draft'), text: r.then(async (r: any) => JSON.stringify(r.headersArray()) + await r.text()).catch((e: Error) => e) });
+      await r.then((response: any) => route.fulfill({ response }), () => route.abort()).catch(() => {}); // The page has gone, or stopped waiting.
+    });
     await page.goto(url);
     return { page, calls, artist: page.getByRole('combobox', { name: 'Artist' }), about: page.getByRole('textbox', { name: 'Description', exact: true }), strip: page.locator('.wb-strip[role=alert]'), status: page.locator('.wb-status') };
   };

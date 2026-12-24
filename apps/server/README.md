@@ -401,7 +401,7 @@ In the fourth, one tab is shared. A person’s artist choice and new description
 2. Someone else signs in at the same address. They get **No access**. No answer to anything asked from the moment of signing out, and nothing on the page, has the first person’s words, choice or stored draft.
 3. The first person signs in again. The draft is as it was stored, the refused work is gone, and nothing was sent after signing out. The artist given back is only a name in the list.
 
-It first runs a browser that quietly keeps what it is told to remove, and requires that the checks find it. **Every answer is read to its end.** An answer that can’t be read fails the check within five seconds, because one left unread once held this journey until its time ran out.
+It first runs a browser that quietly keeps what it is told to remove, and requires that the checks find it. **Every answer is read to its end.** The check stands between the browser and the server to do so, and passes each one on unchanged, because the browser forgets an answer that the page didn’t wait for. One that can’t be read fails the check within five seconds.
 
 ### Two people, one description
 
