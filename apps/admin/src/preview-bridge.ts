@@ -210,14 +210,39 @@ function bridge(session: string, standIn: string, standInLines: string) {
         p.toggleAttribute('data-wb-on', e.hasAttribute('data-wb-on') && p.dataset.wbPart === selection.part);
       }
     }
-    const first = front();
-    if (!first || !selection.label || mode !== 'edit') return tag.remove();
-    document.body.append(tag);
-    tag.textContent = selection.label;
-    const r = first.getBoundingClientRect();
-    const beside = r.right + 6 + tag.offsetWidth <= innerWidth;
-    tag.style.left = `${scrollX + (beside ? r.right + 6 : Math.max(0, r.left))}px`;
-    tag.style.top = `${scrollY + (beside ? r.top : Math.max(0, r.top - tag.offsetHeight - 4))}px`;
+    named();
+  }
+  let naming = 0;
+  /** Puts the label where it belongs, once for all that happens before the next drawing. */
+  function named() {
+    naming ||= requestAnimationFrame(() => {
+      naming = 0;
+      const first = front();
+      if (!first || !selection.label || mode !== 'edit') return tag.remove();
+      document.body.append(tag);
+      tag.textContent = selection.label; tag.style.left = tag.style.top = '0'; // So that it doesn’t count in how tall the page is, and shows where the page counts from.
+      const [x, y] = clearOf(first.getBoundingClientRect(), tag.offsetWidth, tag.offsetHeight), from = tag.getBoundingClientRect();
+      tag.style.left = `${x - from.left}px`; tag.style.top = `${y - from.top}px`;
+    });
+  }
+  /** Where the label covers the least: right of the area, over it or under it, at its left or its right end. No words come first, then being in sight, then no picture. */
+  function clearOf(r: DOMRect, w: number, h: number): [number, number] {
+    const { clientWidth: wide, scrollHeight: tall } = document.documentElement, words: DOMRect[] = [], pictures: DOMRect[] = [], range = document.createRange();
+    for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); walk.nextNode();) {
+      const n = walk.currentNode;
+      if (n instanceof Text) { if (n.data.trim() && !tag.contains(n)) { range.selectNodeContents(n); words.push(...range.getClientRects()); } }
+      else if ((n as Element).matches('input,select,textarea,button')) words.push((n as Element).getBoundingClientRect());
+      else if ((n as Element).matches('img,svg,video,canvas')) pictures.push((n as Element).getBoundingClientRect());
+    }
+    const left = Math.max(0, r.left), right = Math.max(0, Math.min(r.right, wide) - w), over = r.top - h - 4, under = r.bottom + 4;
+    const covered = (all: DOMRect[], x: number, y: number) => all.reduce((sum, s) => sum + Math.max(0, Math.min(s.right, x + w) - Math.max(s.left, x)) * Math.max(0, Math.min(s.bottom, y + h) - Math.max(s.top, y)), 0);
+    let best: [number, number] = [right, Math.max(-scrollY, over)], least = Infinity;
+    for (const [x, y] of [[r.right + 6, r.top], [left, over], [right, over], [left, under], [right, under]] as const) {
+      if (x + w > wide && x > 0 || y + scrollY < 0 || y + scrollY + h > tall) continue; // Not on the page, or it would make it longer.
+      const cost = covered(words, x, y) * 1000 + (y < 0 || y + h > innerHeight ? 2 : 0) + (covered(pictures, x, y) ? 1 : 0);
+      if (cost < least) { best = [x, y]; least = cost; }
+    }
+    return best;
   }
 
   const listed = (html: string) => {
@@ -288,6 +313,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   };
   /** Notes what was there before a change, so that it can be undone. What is typed in one go is undone in one go. */
   const change = (kind: string) => {
+    named(); // The area can have grown to where the label is.
     const w = writing!, at = performance.now(), was = w.now;
     if (w.composing) return tell();
     const text = read(w), [from, to] = caret(w) ?? [text.length, text.length];

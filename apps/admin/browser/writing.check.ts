@@ -102,6 +102,26 @@ test('one click puts the caret in the title, and what is typed is on the page, a
   await close();
 });
 
+test('the name over the page covers no words, however close the lines are, and stays in sight', async () => {
+  const lies = (inner: any) => inner.evaluate(async () => {
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const tag = document.querySelector('#wb-tag')!, t = tag.getBoundingClientRect(), r = document.querySelector('[data-wb-occurrence^="title:"]')!.getBoundingClientRect(), covers: string[] = [], range = document.createRange();
+    for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) { const n = walk.currentNode; if (tag.contains(n) || !n.textContent!.trim()) continue; range.selectNodeContents(n); if ([...range.getClientRects()].some(s => s.width && s.left < t.right && s.right > t.left && s.top < t.bottom && s.bottom > t.top)) covers.push(n.textContent!); }
+    return [covers.join(), t.bottom <= r.top ? `over ${Math.round(r.top - t.bottom)}` : t.top >= r.bottom ? `under ${Math.round(t.top - r.bottom)}` : 'beside', t.top >= 0 && t.bottom <= innerHeight];
+  });
+  for (const [way, where] of [['plain', 'over 4'], ['close', 'over 4'], ['crowded', 'under 4']]) for (const phone of way === 'crowded' ? [false] : [false, true]) {
+    const { page, title, typed, frame, inner, places, close } = await open(way), before = await places();
+    if (phone) await page.getByRole('button', { name: 'Phone', exact: true }).click();
+    await title.click(); await typed.waitFor(); await frame.locator('#wb-tag').waitFor(); assert.deepEqual(await lies(inner), ['', where, true], `${way} ${phone}`);
+    if (!phone) assert.deepEqual(await places(), before, 'nothing moved');
+    await page.evaluate(() => (window as any).slow(5000)); await page.keyboard.type(' in the long room and out in the yard, until the end of the summer'); // It wraps, and the page isn’t drawn again yet.
+    assert.deepEqual(await lies(inner), ['', where, true], `${way} ${phone}, grown`); await close();
+  }
+  const { title, typed, frame, inner, close } = await open(); // With the start of the title at the top of the window, there is no room to see it over that.
+  await inner.evaluate(() => scrollTo(0, scrollY + document.querySelector('h1')!.getBoundingClientRect().top - 10)); await title.click(); await typed.waitFor(); await frame.locator('#wb-tag').waitFor();
+  assert.deepEqual(await lies(inner), ['', 'under 4', true]); await close();
+});
+
 test('by keyboard: Enter begins at the end, Escape keeps what was typed, and Tab goes on to the next area', async () => {
   const { page, title, frame, typed, is, until, close } = await open();
   await title.focus(); await page.keyboard.press('Enter'); await is('Tides|');
