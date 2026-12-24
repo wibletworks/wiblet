@@ -1,0 +1,27 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/calm-editor']
+permissions:
+  contents: read
+concurrency: { group: trial-editor, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: looks, run: 'cd apps/admin && node --import tsx ../../walk/looks.mts $PWD/../..' }
+          - { name: admin editor, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/editor.check.ts browser/crop.check.ts browser/mapping.check.ts' }
+          - { name: admin text, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/text.check.ts browser/labels.check.ts browser/parts.check.ts browser/agents.check.ts' }
+          - { name: admin connected, run: 'cd apps/admin && node --import tsx --test browser/connected.check.ts' }
+          - { name: admin release, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/release.check.ts browser/releases.check.ts' }
+          - { name: journeys, run: 'pnpm test:journey' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - run: ${{ matrix.run }}
