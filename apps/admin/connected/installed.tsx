@@ -1,7 +1,8 @@
 // An installation. Its site, with its own fields and page template, is whatever was imported into it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Shell, type Body, type PageLink, type RenderedPage } from '../src/index.ts';
-import { ownership, type Installation } from './connection.ts';
+import { Agents } from './agents.tsx';
+import { ownership, type Entry, type Installation } from './connection.ts';
 import { Door } from './door.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { start, Workbench, type Inside, type Look, type Project, type Screen } from './workbench.tsx';
@@ -43,13 +44,14 @@ function Installed({ person, link, onSignOut }: Inside) {
 
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
-  /** Only for the owner. Another owner screen goes here too. */
-  const screens: Screen[] = here.owner ? [{ label: 'This installation', href: HERE, render: () => <InstallationScreen here={here} old={old} onRead={() => void read()} /> }] : [];
+  /** Only for the owner. */
+  const screens: Screen[] = here.owner ? [{ label: 'This installation', href: HERE, render: () => <InstallationScreen here={here} old={old} onRead={() => void read()} /> },
+    ...(project ? [{ label: 'Agents', href: '#/agents', render: (entries: Entry[]) => <Agents person={person} link={link} entries={entries} schema={project.schema} /> }] : [])] : [];
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} project={project} screens={screens} />;
   return <Shell site={{ name: 'Wiblet', address: 'No site yet' }} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
     account={<button type="button" className="wb-button" onClick={onSignOut}>Sign out</button>} status={<span role="status">No site yet</span>}
     sections={screens.length ? [{ label: 'Owner', items: [{ label: 'This installation', href: HERE, current: true }] }] : []}>
-    {screens[0]?.render() ?? <div className="wb-list"><h1>Nothing here yet</h1><p>The owner hasn’t imported a site.</p></div>}
+    {screens[0]?.render([]) ?? <div className="wb-list"><h1>Nothing here yet</h1><p>The owner hasn’t imported a site.</p></div>}
   </Shell>;
 }
 

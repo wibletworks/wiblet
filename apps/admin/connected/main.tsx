@@ -1,6 +1,7 @@
 // The local example. Only `pnpm local` serves it. An installation’s entry is installed.tsx, which has no site of its own.
 import { schema } from '../example/fixture.ts';
 import { pages, renderSite } from '../example/site.ts';
+import { Agents } from './agents.tsx';
 import { ONLY, start, Workbench, type Project } from './workbench.tsx';
 
 const project: Project = {
@@ -8,4 +9,4 @@ const project: Project = {
   // The site’s home page names only its first exhibition.
   pagesOf: id => [{ path: `/exhibitions/${id}`, label: 'Its own page' }, ...pages.filter(p => p.path === '/exhibitions' || (p.path === '/' && id === ONLY))],
 };
-start({ inside: p => <Workbench {...p} project={project} /> });
+start({ inside: p => <Workbench {...p} project={project} screens={[{ label: 'Agents', href: '#/agents', render: entries => <Agents person={p.person} link={p.link} entries={entries} schema={schema} /> }]} /> });

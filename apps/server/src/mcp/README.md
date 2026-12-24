@@ -2,7 +2,7 @@
 
 Lets an external agent set one field of one draft through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-An owner of the site issues a token for one agent and one draft. The [server guide](../../README.md) says how. Use the same integrated checkout for both components. See the [G1A handover](../../../../docs/g1a-handoff.md). The server decides who is calling and what they may do. This program only carries the call.
+An owner of the site issues a token for one agent and one draft, under [**Agents**](../../../admin/README.md#let-an-agent-in) in the Workbench. That screen also gives the settings below, with the right port. Use the same integrated checkout for both components. See the [G1A handover](../../../../docs/g1a-handoff.md). The server decides who is calling and what they may do. This program only carries the call.
 
 ## Connect it
 

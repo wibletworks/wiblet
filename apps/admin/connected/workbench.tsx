@@ -20,7 +20,7 @@ export interface Project {
   render(path: string, records: { [id: string]: Body }, purpose: 'preview', look: Look): RenderedPage;
 }
 /** One more screen beside the exhibitions. `href` starts with `#/` and is not under `#/exhibitions`. */
-export interface Screen { label: string; href: string; render(): React.ReactNode }
+export interface Screen { label: string; href: string; render(entries: Entry[]): React.ReactNode }
 interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership> }
 export interface Inside { person: Person; link: Connection; onSignOut(): void }
 
@@ -132,13 +132,14 @@ const nothing = { subscribe: () => () => {}, get: () => null };
 const noLists: ChoiceState = {};
 const unlisted = { subscribe: () => () => {}, get: () => noLists };
 
-export function Workbench({ person, link, onSignOut, project, screens = [] }: Inside & { project: Project; screens?: Screen[] }) {
+export function Workbench({ person, link, onSignOut, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
   const { schema } = project;
   const untitled = `Untitled ${schema.label.toLowerCase()}`;
   /** Fields that name something kept elsewhere, so the server says what they may name. */
   const pointing = schema.fields.filter(f => 'options' in f);
   /** Undefined until it has been read once, null when the server has only its one draft. */
   const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
+  const screens = entries ? given : [];
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false);
   /** Outlives the form, so leaving the list and coming back can’t send a second request. */
@@ -208,7 +209,7 @@ export function Workbench({ person, link, onSignOut, project, screens = [] }: In
     {leaving && state && <Leaving state={state} schema={schema} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
     {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
       // Nothing is published from here yet, so there is no served version to compare with.
-      : screen ? screen.render() : <div className="wb-list"><h1>Exhibitions</h1>
+      : screen ? screen.render(entries ?? []) : <div className="wb-list"><h1>Exhibitions</h1>
         {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
           {listed.length ? <ul>{listed.map(e => <li key={e.id}><a href={addressOf(e.id)}>{titled(e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no exhibitions yet.</p>}

@@ -369,7 +369,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Let an agent in
 
-[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. The workbench doesn’t show it yet.
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. In the workbench choose **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
 
 1. Give the agent a name, choose the exhibition and tick the fields. For **Artist**, tick which ones it may choose. Only what you can change now is offered, and never a picture, because an agent sets one plain value.
 2. Choose how long, from an hour to 30 days, then **Make its token**.
@@ -390,7 +390,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
 - **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.
 
-`browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows.
+`browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
 
 ### Check it against the real server
 
