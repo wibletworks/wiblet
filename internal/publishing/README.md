@@ -104,6 +104,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 
 **The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see. `served` gives a field added since the release as empty, and leaves out what never goes out, such as an artist’s other fields.
 
+**Whose work a difference is.** `mine` on a difference means that everything done to that value, since the draft last matched what is served, was done by the person asking. `others` names everyone else with a part in it, newest first. Typing over a colleague’s words doesn’t make them one’s own, and neither does having lent an agent the right, or putting back what is served and then undoing that. It asks who ever had a part in exactly that value, as a copy does when it is made. Exactly is meant: a colleague’s sentence brought back with one character changed counts as the work of whoever changed it. A difference with neither has no known author.
+
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
 ### Entries that exhibitions link to

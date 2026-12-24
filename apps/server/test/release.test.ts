@@ -21,6 +21,7 @@ test('correcting a date sends out only the date, on the page and in the list, an
   await w.edit('jo', 'tides', { opens: '2027-02-12' });
   const all = (await w.as('jo').compare({ recordId: 'tides', destinationId: 'test' }))!;
   assert.deepEqual(all.differences.map(d => [d.fieldId, d.changedBy]), [['opens', 'Jo'], ['cover', 'Ana'], ['summary', 'Ana']]);
+  assert.deepEqual(all.differences.map(d => [d.mine, d.others]), [[true, undefined], [undefined, ['Ana']], [undefined, ['Ana']]], 'only what is wholly theirs counts as their own');
   const c = await w.frozen([w.change('tides', 'opens', '2027-02-12')], { note: 'New date' });
   assert.deepEqual(c.included.map(i => [i.fieldId, i.before, i.after, i.differsFromDraft]), [['opens', '2027-02-05', '2027-02-12', false]]);
   assert.deepEqual(c.leftOut.map(l => l.fieldId), ['cover', 'summary']);
@@ -312,6 +313,29 @@ test('an agent counts with the person behind it, and can’t take part in publis
   assert.equal(await w.as(agent).compare({ recordId: 'banks', destinationId: 'test' }), null);
   assert.deepEqual([await w.as(agent).approve(w.intent(c)), await w.freeze([w.change('banks', 'summary', 'x')], {}, agent)], [{ status: 'denied' }, { status: 'denied' }]);
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana'");
+});
+
+test('a change is someone’s own only if nobody else had a part in that value', async () => {
+  const live = (await w.as('jo').served('banks'))[0]!.body;
+  const whose = async (field: string, who = 'jo') => { const d = (await w.as(who).compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === field)!; return [d.changedBy, d.mine, d.others]; };
+  // Typing over someone’s work doesn’t make it one person’s own, and neither does having lent an agent the right.
+  await w.edit('jo', 'banks', { summary: 'Written by a program, and read by Jo.' });
+  assert.deepEqual(await whose('summary'), ['Jo', undefined, ['Example agent, for Ana']]);
+  await w.allow('ana', ['prepare']);
+  assert.deepEqual(await whose('summary', 'ana'), ['Jo', undefined, ['Jo', 'Example agent, for Ana']]);
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana'");
+  // Nor does putting back what visitors have and then undoing that, which brings the other person’s words back.
+  await w.edit('jo', 'banks', { summary: live.summary! }); await w.edit('jo', 'banks', { summary: 'Written by a program.' });
+  assert.deepEqual(await whose('summary'), ['Jo', undefined, ['Example agent, for Ana']]);
+  await w.edit('ana', 'banks', { title: 'Banks and beds, half do' }); await w.edit('jo', 'banks', { title: live.title! }); await w.edit('jo', 'banks', { title: 'Banks and beds, half do' });
+  assert.deepEqual(await whose('title'), ['Jo', undefined, ['Ana']]);
+  // Nor does cutting it short, having that go out, and then bringing the rest back.
+  await w.edit('ana', 'banks', { title: 'Banks. More to come' }); await w.edit('jo', 'banks', { title: 'Banks.' });
+  await w.publish(await w.frozen([w.change('banks', 'title', 'Banks.')]));
+  await w.edit('jo', 'banks', { title: 'Banks. More to come' });
+  assert.deepEqual(await whose('title'), ['Jo', undefined, ['Ana']]);
+  await w.edit('jo', 'banks', { title: 'Banks, in Jo’s own words' });
+  assert.deepEqual(await whose('title'), ['Jo', true, undefined]);
 });
 
 test('the record of releases can’t be rewritten by the server’s login or by accident', async () => {
