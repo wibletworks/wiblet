@@ -430,6 +430,9 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 | [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
 | [`picture-library.tsx`](connected/picture-library.tsx) | What is on screen while the pictures are read, a thumbnail in a box that is there before it is, search, and the dialog that takes files |
 | [`picture-words.ts`](connected/picture-words.ts) | Puts together the words two people wrote about one picture, and says which ones clash |
+| [`replace.ts`](connected/replace.ts) | Puts one picture in another’s place in one draft, through the ordinary draft gateway |
+| [`picture-dialog.tsx`](connected/picture-dialog.tsx) | The same grid over whatever someone was doing |
+| [`picture-replace.tsx`](connected/picture-replace.tsx) | The places a picture is used, with a tick and an answer for each |
 
 - **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original.
 - **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
@@ -437,6 +440,8 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Words are sent with the revision they were read at.** They go when someone leaves a field. After `stale`, words that only one of the two changed are put together and sent again. If both changed the same ones, the person chooses.
 - **Focus** goes to the name of the picture that opened, and back to that picture in the grid when it closes.
 - **Nothing moves the pictures.** One opens beside the grid, or over it from below on a narrow screen, and every thumbnail has the same box. One that no longer fits a filter, because it was just described, stays while it is open.
+- **Replacing is an edit of each draft by this person.** `swap` reads the draft, changes that one field and saves with a new operation ID. When it is `stale` it looks again, up to three times, and stops if another picture is there by then. A lost answer is repeated exactly. Places go one after another, because one entry can have the picture twice.
+- **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
 
 `test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 

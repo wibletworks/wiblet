@@ -61,6 +61,7 @@ export function found(pictures: Picture[], words: string, show?: Show): Picture[
 }
 export const Search = ({ words, onWords }: { words: string; onWords(words: string): void }) =>
   <input type="search" className="wb-search" aria-label="Search by name, credit or description" placeholder="Search" autoComplete="off" value={words} onChange={e => onWords(e.currentTarget.value)} />;
+export const many = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
 const STATES: { [state in Upload['state']]: [Tone, string] } = { waiting: ['none', 'Waiting'], preparing: ['busy', 'Getting it ready'], sending: ['busy', 'Sending'], added: ['ok', 'Added'], refused: ['stop', 'Not added'], unclear: ['stop', 'Not certain'] };
 export const under = (list: readonly Upload[]) => { const open = list.filter(u => ['waiting', 'preparing', 'sending'].includes(u.state)).length; return { open, now: list.length - open + 1, added: list.filter(u => u.state === 'added').length }; };
@@ -88,4 +89,18 @@ export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose():
     <p role="status" className="wb-said">{!list.length ? '' : open ? `Adding ${now} of ${list.length}. Keep this tab open. You can close this and go on.` : `${added} of ${list.length} added.${added < list.length ? ' The rest say why.' : ''}`}</p>
     <div className="wb-actions"><button type="button" className="wb-button" onClick={shut}>Close</button><button type="button" className="wb-button" data-main="" autoFocus onClick={() => input.current!.click()}>Choose files</button></div>
   </Dialog>;
+}
+
+/** Adds one picture for the place someone is choosing it for, and hands it over once it is there. */
+export function AddOne({ uploads, onOne, onSaid }: { uploads: Uploads; onOne(id: string, name: string): void; /** What to say about it, and what it says is wrong. */ onSaid(said: { words: string; wrong: boolean }): void }) {
+  const queue = useSyncExternalStore(uploads.subscribe, uploads.get, uploads.get), input = useRef<HTMLInputElement>(null), used = useRef(false), [mine, setMine] = useState('');
+  const u = queue.find(u => u.key === mine);
+  useEffect(() => {
+    if (!u) return;
+    if (u.state === 'added' && !used.current) { used.current = true; onOne(u.id!, u.name); }
+    onSaid(u.state === 'refused' ? { words: `${u.name} wasn’t added. ${u.problem}`, wrong: true } : u.state === 'unclear' ? { words: 'The server didn’t give a clear answer, so this may or may not have been added. Trying again can’t add it twice.', wrong: true } : { words: u.state === 'added' ? '' : `Adding ${u.name}…`, wrong: false });
+  }, [u?.state]);
+  const take = (files: File[]) => { if (files[0]) setMine(uploads.add([files[0]])[0]!); };
+  return <><input ref={input} type="file" accept="image/*" hidden aria-label="Picture to add" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; take(files); }} />
+    <button type="button" className="wb-button" title={HOW} onClick={() => u?.state === 'unclear' ? uploads.again(u.key) : input.current!.click()}>{u?.state === 'unclear' ? 'Try again' : 'Add a new picture'}</button></>;
 }

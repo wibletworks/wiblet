@@ -244,7 +244,9 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
   await box(jo, 'Name').fill('Low water'); await box(jo, 'Suggested description').fill('Boats at low water.'); await jo.keyboard.press('Tab'); await jo.locator('.wb-bar').getByRole('status').getByText('Saved', { exact: true }).waitFor(); await headline(jo, 'Low water'); await look(jo);
   for (const title of ['Salt paper', 'Banks and beds']) { await entry(jo, title); await saved(jo, () => jo.locator('[data-field=cover] select').selectOption({ label: 'Low water' })); }
-  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await jo.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Salt paper/ }).waitFor(); await look(jo);
+  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await button(jo, 'Put another in its place').waitFor(); await look(jo); await button(jo, 'Put another in its place').click(); await button(jo, 'Add a new picture').waitFor(); await look(jo);
+  await jo.getByRole('dialog').getByRole('button', { name: 'tide-lines.svg' }).click(); await button(jo, 'Replace in 2 places').waitFor(); await look(jo); await button(jo, 'Replace in 2 places').click();
+  await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced'); await button(jo, 'Close').click();
 
   // Your account
   await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');

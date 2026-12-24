@@ -14,7 +14,7 @@ import { png } from '../test/picture-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
 import { saved } from './editor.ts';
 
-// Pictures in Chromium, on an imported site: added from files, described, found and chosen in an entry’s list. The real
+// Pictures in Chromium, on an imported site: added from files, described, found, chosen in an entry’s list and replaced. The real
 // server and a new database. Nothing is a double but one lost answer.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
@@ -125,13 +125,18 @@ test('a picture that was added is in the list of every entry', async () => {
     await cover(owner).locator('select').selectOption({ label: 'Port' }); await cover(owner).getByLabel('Description for people who can’t see it').fill('Red above blue.');
     await owner.frameLocator('iframe').getByRole('img', { name: 'Red above blue.' }).waitFor(); await saved(owner);
   }
+  await cover(owner).getByLabel('Description for people who can’t see it').fill('Two colours, for this page.'); await cover(owner).getByRole('slider', { name: 'Zoom' }).fill('150'); await owner.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith('/draft')); await saved(owner);
   assert.equal(await cover(owner).locator('select').inputValue(), (await listed('Port')).id); assert.deepEqual(problems, []);
 });
 
-test('a picture says where it is used, and it all fits a phone', async () => {
+test('it is replaced where someone wants it, with each description kept, and it all fits a phone', async () => {
   await nav(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await heading(owner, 'Port', 2);
   await owner.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Slow granite/ }).waitFor();
-  await owner.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^A ladder for rain/ }).waitFor();
+  await press(owner, 'Put another in its place'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click(); await owner.getByRole('dialog', { name: 'Replace Port with Wide wall' }).waitFor(); await shot(owner, 'replace-before');
+  await owner.getByRole('checkbox', { name: /Slow granite/ }).uncheck(); assert.deepEqual(await moved(owner, async () => { await press(owner, 'Replace in 1 place'); await status(owner, 'Replaced in 1 of 1.'); }), []); await shot(owner, 'replace'); await press(owner, 'Close');
+  const body = async (title: string) => (await asked(`/api/entries/${ids[title]}/draft`)).draft.body, wide = (await listed('Wide wall')).id, port = (await listed('Port')).id;
+  assert.deepEqual((await body('A ladder for rain')).cover, { asset: wide, alt: 'Two colours, for this page.' }, 'the words stay and the framing goes');
+  assert.equal((await body('Slow granite')).cover.asset, port, 'the one that was unticked is as it was');
 
   await addColleague(state.database, state.secret, 'ninefold-yard', kit); const phone = await enter(kit, 390);
   await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Pictures'); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');

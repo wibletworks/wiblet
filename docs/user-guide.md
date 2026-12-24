@@ -85,7 +85,16 @@ Choose the picture. What is said about it opens beside the others, or from below
 
 If a colleague corrected the same words while you were writing, you choose between the two.
 
-**Used in** lists the drafts that have it, as far as you can see. A picture never changes once it is here. A better version is another picture, so add that one and choose it in each draft.
+### Replace one
+
+A picture never changes once it is here. A better version is another picture, which you put in its place.
+
+1. Choose the old picture. **Used in** lists the drafts that have it, as far as you can see.
+2. Choose **Put another in its place** and pick one, or add it there with **Add a new picture**.
+3. Take the tick off any place that should keep the old one. Then choose **Replace in 2 places**. The number is how many are ticked.
+4. Read the answer under each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
+
+Visitors see the new one once [a release includes it](#send-a-change-for-approval).
 
 ## Work on it together
 
