@@ -155,9 +155,13 @@ export interface RestoreRequest {
   removes: string[];
   note: string;
 }
+/** A copy that could still go out: it was built on what is served now and hasn’t been published. */
+export interface WaitingCopy { candidateId: string; preparedBy: string; preparedAt: string; note: string; changes: number; approved: boolean }
 /** Earlier releases. Restoring makes a fixed copy that needs its own approval. It never touches a draft. */
 export interface ReleaseHistory {
   /** Newest first. Null when this person has nothing to do with the destination. */
   releases(destinationId: string): Promise<PastRelease[] | null>;
+  /** Newest first, only copies this person may open. Null as above. */
+  waiting(destinationId: string): Promise<WaitingCopy[] | null>;
   restore(request: RestoreRequest): Promise<FreezeResult>;
 }

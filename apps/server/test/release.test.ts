@@ -29,6 +29,8 @@ test('correcting a date sends out only the date, on the page and in the list, an
 
   const before = new Map(await Promise.all(c.pages.map(async x => [x.path, (await w.visit(x.path)).text] as const)));
 
+  assert.deepEqual((await w.as('kit').waiting('test'))!.map(x => [x.candidateId, x.changes, x.note, x.approved]), [[c.id, 1, 'New date', false]]);
+
   // Everything moves on after the approval: a field, the artist and the picture.
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
   await w.edit('jo', 'tides', { title: 'Tides, again', artist: 'sam-ray', opens: '2027-03-01', cover: { asset: 'river-banks', alt: 'Something else.' } });
@@ -36,6 +38,7 @@ test('correcting a date sends out only the date, on the page and in the list, an
   assert.equal(approved.digest, c.digest);
   const out = await w.publish(approved);
   assert.equal(out.activation!.check.state, 'matched');
+  assert.deepEqual(await w.as('kit').waiting('test'), []);
   // Byte for byte the pages visitors had, with Tides' new date and nothing else. The list goes by opening date, so Tides moves below Banks.
   const dated = (html: string) => html.replaceAll('>5 February', '>12 February'), cards = (html: string) => html.split(/(?=<li>)|(?<=<\/li>)/);
   for (const path of ['/', '/exhibitions/tides']) assert.equal((await w.visit(path)).text, dated(before.get(path)!), path);
@@ -144,6 +147,7 @@ test('someone who can’t see a value in a copy can’t open or approve it, and 
   assert.deepEqual(await w.as('kit').candidate(c.id), { status: 'denied' });
   assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'denied' });
   assert.equal(await w.as('kit').page(c.id, 'after', '/exhibitions/tides'), null);
+  assert.ok(!(await w.as('kit').waiting('test'))!.some(x => x.candidateId === c.id) && (await w.as('jo').waiting('test'))!.some(x => x.candidateId === c.id));
   const list = (await w.as('kit').compare({ recordId: 'tides', destinationId: 'test' }))!;
   assert.doesNotMatch(JSON.stringify(list), /sam-ray|Sam Ray/);
   await w.admin.query("INSERT INTO link_grants VALUES ($1, 'artist', 'sam-ray', 'kit')", [SITE]);

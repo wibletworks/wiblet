@@ -2,7 +2,7 @@ import { request as httpRequest } from 'node:http';
 import type { Body, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
-import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest } from '../../../admin/src/release-contracts.ts';
+import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { assemble, loadDesign, mismatches, picture, type Built, type Content, type Pinned } from './design.ts';
@@ -459,6 +459,20 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (!record || !fields.size) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
         return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body: Object.fromEntries(Object.entries(record).filter(([f]) => fields.has(f))) }];
+      }, false);
+    },
+    async waiting(destinationId: string): Promise<WaitingCopy[] | null> {
+      if (destinationId !== at) return null;
+      return run(async value => {
+        if (!await involved(value)) return null;
+        const live = await serving(value), list: WaitingCopy[] = [];
+        const ids = live && await json<string[]>(value, `SELECT coalesce(json_agg(id ORDER BY n DESC), '[]') FROM (SELECT id, n FROM releases.candidates c WHERE site = $1 AND destination = $2 AND base_generation = $3::bigint
+          AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = c.id) ORDER BY n DESC LIMIT 50) c`, [site, at, String(live.generation)]);
+        for (const id of ids ?? []) {
+          const c = (await row(value, id))!;
+          if (await sees(value, c.fixed.included)) list.push({ candidateId: id, preparedBy: c.fixed.preparedBy, preparedAt: c.fixed.preparedAt, note: c.fixed.note, changes: c.fixed.included.length, approved: !!(await approval(value, c)).given });
+        }
+        return list;
       }, false);
     },
     async releases(destinationId: string): Promise<PastRelease[] | null> {
