@@ -292,7 +292,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     const was = await manifestOf(value, live.bundle);
     return { live, was, content: await contentOf(value, was.content) };
   }
-  const usable = (s: Structure, built: Built) => { const wrong = mismatches(built.design, s.schema); if (wrong.length) throw changed(wrong.join(' ')); return built; };
+  /** A design needs every field it was made for in every record, if only empty. One made under another design can lack some. */
+  const whole = (s: Structure, { design: { contract: { fields } } }: Built, records: Content['records']): Content['records'] => Object.fromEntries(Object.entries(records).map(([id, body]) =>
+    [id, { ...Object.fromEntries(Object.entries(fields).filter(([f, { ready }]) => !ready && !Object.hasOwn(body, f) && s.field(f)).map(([f]) => [f, null])), ...body }]));
+  const usable = (s: Structure, built: Built) => { const wrong = mismatches(built.design, s.schema, s.retired); if (wrong.length) throw changed(wrong.join(' ')); return built; };
   const designed = (id: string) => id === p.design.id ? Promise.resolve(p.design) : loadDesign(id, p.builds);
 
   async function freeze(r: FreezeRequest): Promise<FreezeResult> {
@@ -306,12 +309,12 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const built = usable(s, await designed(r.design ?? was.design));
 
       const drafts = await readDrafts(value, s), all = await differences(value, s, content, drafts);
-      const savable = fieldsFor(value, 'save'), records = structuredClone(content.records), names = { ...content.linked };
+      const savable = fieldsFor(value, 'save'), records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...content.linked };
       const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [];
       for (const c of r.changes) {
         const draft = drafts[c.recordId]?.body, id = `${c.recordId}.${c.fieldId}`;
         // One answer for a field out of sight and one that isn’t there.
-        if (!draft || !Object.hasOwn(draft, c.fieldId) || !s.field(c.fieldId)) throw denied();
+        if (!draft || !Object.hasOwn(draft, c.fieldId) || !s.field(c.fieldId) || s.retired.some(f => f.id === c.fieldId)) throw denied();
         if (seen.has(id)) throw changed(`${s.label(c.fieldId)} is in this request twice.`);
         seen.add(id);
         if (!shows(s, built, c.recordId, c.fieldId)) throw changed(notShown(s, c.recordId, c.fieldId));
@@ -327,7 +330,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         else if (entry && blank(c.value)) wrong.push(`${title} needs ${s.label(c.fieldId)} before it can go out.`);
         if (same(before, c.value)) continue;
         if (entry) names[c.recordId] = { [c.fieldId]: c.value };
-        else (records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).filter(f => s.schema.fields.some(x => x.id === f)).map(f => [f, null])))[c.fieldId] = c.value;
+        else (records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).filter(f => [...s.schema.fields, ...s.retired].some(x => x.id === f)).map(f => [f, null])))[c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: title, fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever had a part in exactly this value
         // before, because the draft can have gone back to what is live in between, or what is live have moved to something it once held: so counted from
@@ -375,11 +378,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const old = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation > 0', [site, at, r.releaseId]);
       if (!old) throw changed('That release isn’t in the history of this destination.');
       const then = await manifestOf(value, old), built = usable(s, await designed(then.design));
-      const next = r.part === 'all' ? await contentOf(value, then.content) : content;
+      const next = r.part === 'all' ? await contentOf(value, then.content) : { ...content, records: whole(s, built, content.records) };
       if (r.part === 'design') { const wrong = gaps(s, built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
       const included: Part[] = [];
-      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of s.schema.fields) {
+      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of [...s.schema.fields, ...s.retired]) {
         const before = content.records[recordId]?.[f.id] ?? null, after = next.records[recordId]?.[f.id] ?? null;
         if (!same(before, after)) included.push({ recordId, recordTitle: s.title(recordId, content.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
       }
@@ -416,7 +419,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   }
   /** What would stop this copy although nothing about it changed: the site’s fields no longer fit its page design. */
   async function blockers(s: Structure, c: Row): Promise<Blocker[]> {
-    return mismatches((await designed(c.fixed.design.after)).design, s.schema).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
+    return mismatches((await designed(c.fixed.design.after)).design, s.schema, s.retired).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
   }
 
   async function candidate(id: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }> {
@@ -560,7 +563,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (!live) throw new Unreadable('what is served now is not known');
         const record = bodyIn(await contentOf(value, (await manifestOf(value, live.bundle)).content), recordId), may = visible(value, s), body: Body = {};
         // A field added since that release is empty in it. Without it here, the draft would seem to differ.
-        if (record) for (const f of new Set([...s.counted(recordId).map(x => x.id), ...Object.keys(record)])) if (await may(recordId, f, record[f] ?? null)) body[f] = record[f] ?? null;
+        if (record) for (const f of new Set([...s.counted(recordId), ...(s.linked(recordId) ? [] : s.retired)].map(x => x.id).concat(Object.keys(record)))) if (await may(recordId, f, record[f] ?? null)) body[f] = record[f] ?? null;
         if (!Object.keys(body).length) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
         return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body }];

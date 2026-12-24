@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from '
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
-import type { Body, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
 /** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
@@ -63,12 +63,14 @@ export async function loadDesign(id: string, folder: string): Promise<Built> {
   return { id, design: (await import(pathToFileURL(file).href)).default as SiteDesign };
 }
 
-/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. */
-export function mismatches({ contract }: SiteDesign, schema: RecordSchema): string[] {
+/** Text and long text hold the same thing. A project can change its mind about which one a field is. */
+const holds = (type: string) => type === 'long-text' ? 'text' : type;
+/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. `retired` are fields the site’s project no longer has, which its records still hold. */
+export function mismatches({ contract }: SiteDesign, schema: RecordSchema, retired: Field[] = []): string[] {
   return Object.entries(contract.fields).flatMap(([id, wants]) => {
-    const has = schema.fields.find(f => f.id === id);
+    const has = [...schema.fields, ...retired].find(f => f.id === id);
     return !has ? wants.ready ? [] : [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
-      : has.type !== wants.type ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
+      : holds(has.type) !== holds(wants.type) ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
   });
 }
 

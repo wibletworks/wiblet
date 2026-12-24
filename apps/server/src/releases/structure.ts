@@ -7,6 +7,8 @@ export interface Kind { id: string; revision: number; schema: RecordSchema }
 export interface Structure {
   /** The collection whose entries have pages. */
   schema: RecordSchema;
+  /** Fields the site’s project no longer has. Drafts and releases keep what is in them, so an earlier design can still be drawn. No new copy takes a change to one. */
+  retired: Field[];
   /** Every collection by ID. None on a site from before they were recorded. */
   kinds: { [id: string]: Kind };
   /** What each link field names: pictures, a list that came with the project, or a collection. */
@@ -25,7 +27,7 @@ export interface Structure {
   revisions(recordIds: string[]): { [collection: string]: number };
 }
 
-interface Stored { id: string; own: boolean; nameField: string; revision: number; definition: Omit<RecordSchema, 'titleField'> }
+interface Stored { id: string; own: boolean; nameField: string; revision: number; definition: Omit<RecordSchema, 'titleField'> & { retired?: Field[] } }
 
 /** `otherwise` is what the site came with, for one whose fields were never put in the database. */
 export async function structureOf(value: Value, site: string, otherwise: RecordSchema): Promise<Structure> {
@@ -34,13 +36,14 @@ export async function structureOf(value: Value, site: string, otherwise: RecordS
     'collections', (SELECT coalesce(json_agg(json_build_object('id', c.id, 'own', c.owner = 'project', 'nameField', c.name_field, 'revision', n.revision, 'definition', n.definition)), '[]') FROM collections c CROSS JOIN LATERAL newest(c.site, c.id) n WHERE c.site = $1),
     'entries', (SELECT coalesce(json_object_agg(e.name, e.collection), '{}') FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection WHERE e.site = $1 AND c.owner = 'site'))`, [site]))!) as { links: Structure['links']; collections: Stored[]; entries: { [recordId: string]: string } };
   // The Workbench’s lists come from the server one draft at a time, so a stored field has none.
+  const plain = (fields: Field[]) => fields.map(f => f.type === 'choice' || f.type === 'image' ? { ...f, options: [] } : f);
   const kinds = Object.fromEntries(collections.map(({ id, revision, nameField, definition: { label, plural, fields } }): [string, Kind] => [id, { id, revision, schema: { label, ...(plural ? { plural } : {}), titleField: nameField,
-    fields: fields.map(f => f.type === 'choice' || f.type === 'image' ? { ...f, options: [] } : f) } }]));
-  const own = collections.find(c => c.own)?.id, schema = own === undefined ? otherwise : kinds[own]!.schema;
-  const fields = new Map([...schema.fields, ...Object.values(kinds).flatMap(k => k.schema.fields)].map(f => [f.id, f]));
+    fields: plain(fields) } }]));
+  const main = collections.find(c => c.own), own = main?.id, schema = own === undefined ? otherwise : kinds[own]!.schema, retired = plain(main?.definition.retired ?? []);
+  const fields = new Map([...retired, ...schema.fields, ...Object.values(kinds).flatMap(k => k.schema.fields)].map(f => [f.id, f]));
   const linked = (id: string) => Object.hasOwn(entries, id) ? kinds[entries[id]!] : undefined, titleField = (id: string) => (linked(id)?.schema ?? schema).titleField;
   return {
-    schema, kinds, links, linked, titleField, counted: id => { const k = linked(id); return k ? k.schema.fields.filter(f => f.id === k.schema.titleField) : schema.fields; }, field: id => fields.get(id), label: id => fields.get(id)?.label ?? id,
+    schema, retired, kinds, links, linked, titleField, counted: id => { const k = linked(id); return k ? k.schema.fields.filter(f => f.id === k.schema.titleField) : schema.fields; }, field: id => fields.get(id), label: id => fields.get(id)?.label ?? id,
     title: (id, ...bodies) => bodies.map(b => b?.[titleField(id)]).find((t): t is string => typeof t === 'string' && t.trim() !== '') ?? linked(id)?.schema.label ?? id,
     revisions: ids => Object.fromEntries([...(own === undefined ? [] : [kinds[own]!]), ...ids.flatMap(id => linked(id) ?? [])].map(k => [k.id, k.revision])),
   };
