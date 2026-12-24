@@ -193,6 +193,7 @@ test('a newer project adds what is missing and changes nothing that someone wrot
   await put('newer'); // The field comes back with what was in it.
   assert.deepEqual((await schema('newer', 'kit')).collections.find(c => c.part === 'pages').fields.map((f: any) => f.id), ['page_template', 'page_title', 'page_path', 'lead', 'words', 'poster']);
   assert.deepEqual(await everything('newer'), now); assert.deepEqual(await menus(), ['menu_main'], 'the other is still there, and no page has a place for it');
+  const { menus: _, ...none } = PARTS; await put('newer', none); assert.deepEqual(await menus(), []); await put('newer'); assert.deepEqual(await menus(), ['menu_main']);
   await assert.rejects(put('newer', { ...PARTS, details: { fields: [field('phone', 'colour')], start: { phone: null } } }), /the field phone cannot become another/);
 });
 

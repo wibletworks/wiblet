@@ -323,11 +323,11 @@ async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
   await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)));
   const links = JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])));
   await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), links]);
-  if (!p.schema.parts) return;
+  if (!p.schema.parts && !Object.keys(now.parts).length) return;
   // Whoever claimed the installation, or else another owner. What is new starts as an edit of theirs.
   const { rows: [who] } = await client.query('SELECT o.actor FROM site_owners o CROSS JOIN installation.installation i WHERE o.site = $1 ORDER BY o.actor <> i.owner, o.actor LIMIT 1', [p.id]);
   if (!who) throw new Stop('Nobody owns this site any more, so nobody could have what is new. Nothing was changed.');
-  await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, who.actor, JSON.stringify(p.schema.parts), links]);
+  await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, who.actor, JSON.stringify(p.schema.parts ?? {}), links]);
 }
 
 /** The plan as the terminal shows it. */
