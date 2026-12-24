@@ -58,12 +58,15 @@ test('pictures come out of their data URLs byte for byte, and other things don�
   for (const url of ['data:text/html,<script>', 'https://example.test/a.png', '']) assert.throws(() => picture(url));
 });
 
-test('a page with a picture or a font written into it is refused, because visitors wouldn’t get that', async () => {
+test('a picture or a font of the design goes out as a file, and one that can’t is refused, because visitors wouldn’t get that', async () => {
   const draw = (html: string, missing = '') => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => missing } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
-  await assert.rejects(draw('<img src="data:image/png;base64,AAAA">'), /wrote a picture into \/ that visitors wouldn’t see/);
+  await assert.rejects(draw('<img src="data:image/avif;base64,AAAA">'), /wrote a picture into \/ that visitors wouldn’t see/);
   await assert.rejects(draw('<style>@font-face{font-family:a;src:url(data:font/woff2,x)}</style>'), /wrote a font into \//);
-  await assert.rejects(draw('', '<img src="data:image/png;base64,AAAA">'), /wrote a picture into its “not found” page/);
+  await assert.rejects(draw('', '<img src="data:image/avif;base64,AAAA">'), /wrote a picture into its “not found” page/);
   await draw('<img src="/media/a.png"><svg><path d="M0 0"/></svg>');
+  const font = Buffer.from('wOF2 and the rest'), page = `<style>@font-face{font-family:a;src:url(data:font/woff2;base64,${font.toString('base64')})}</style>`, { manifest, files } = await draw(page, page), path = `/media/${sha256(font)}.woff2`;
+  assert.deepEqual(manifest.media, [{ path, type: 'font/woff2', file: sha256(font) }], 'once, however many pages have it'); assert.ok(files.get(sha256(font))!.equals(font));
+  assert.equal(files.get(manifest.missing)!.toString(), `<style>@font-face{font-family:a;src:url(${path})}</style>`); assert.equal(manifest.pages[0]!.file, manifest.missing);
 });
 
 test('editing marks are found however a browser would read them, and words about them aren’t marks', async () => {

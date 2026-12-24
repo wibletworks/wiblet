@@ -5,10 +5,11 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '../../admin/src/site.ts';
-import { embedded } from './embedded.ts';
+import { asFiles, embedded, ENDINGS, fontType, LARGEST_FILE, type OwnFile } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { emptied, partFields, readParts, RESERVED, sampleOf, startsOf, tried } from './parts.ts';
 import { marked, sharing } from './releases/design.ts';
+import { inspect } from './pictures.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
 /** Something wrong in a project, and what to do about it. */
@@ -223,6 +224,15 @@ export function distance(a: string, b: string): number {
   return row[b.length]!;
 }
 
+/** Files a template can import beside code: a font, or a picture that belongs to no record. */
+const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
+function typeOf(file: string, bytes: Buffer): string | undefined {
+  const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
+  if (named?.startsWith('font/') || font) return font === named ? font : undefined;
+  const seen = inspect(bytes), is = typeof seen === 'object' ? seen.type : seen === 'svg' ? 'image/svg+xml' : bytes.toString('latin1', 0, 4) === 'GIF8' ? 'image/gif' : undefined;
+  return is === named ? is : undefined;
+}
+
 /** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
 const ownFiles = (dir: string, at: string): Plugin => ({
   name: 'own-files',
@@ -235,8 +245,15 @@ const ownFiles = (dir: string, at: string): Plugin => ({
       if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
       if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
       if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
+      if (BROUGHT.test(file)) {
+        const bytes = readFileSync(file);
+        if (bytes.length > LARGEST_FILE) return refuse(`${path} is larger than 1 MB.`, 'make it smaller. Every page is drawn with it. For a font, WOFF2 with only the letters that you need is the smallest.');
+        if (!typeOf(file, bytes)) return refuse(`${path} isn’t the kind of file its name says.`, 'save it again as that kind, or give it the right ending.');
+      }
       return { path: file };
     });
+    // The template gets its address. That is the file itself while someone edits, and a file of its own on the published site.
+    b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
   },
 });
 async function compile(dir: string, at: string, entry: string): Promise<{ code: string; map: SourceMap; template: Template }> {
@@ -317,12 +334,12 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
   const ready = p.schema.ready ?? [], own = p.schema.fields.map(f => f.id), blank = (ids: string[]) => Object.fromEntries(ids.map(f => [f, null]));
   const given = (more: ReadyField[]): Records => Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, ...Object.fromEntries(more.map(r => [r.id, sampled(r)])) }]));
 
-  const pictures = new Set(p.targets.flatMap(t => t.src ?? []));
-  /** Visitors get files of the published site and nothing written into its pages. An editor would still see it. */
+  const brought = new Map<string, OwnFile | null>();
+  /** A picture or a font in a page goes out as a file of the published site. An editor would still see one that can’t. */
   const alone = (path: string, html: string) => {
-    const has = embedded(html, pictures);
-    if (has.has('picture')) wrong(path, 'has a picture written into it as a data: address. An editor would see it and visitors wouldn’t.', 'give the picture to a record: list it under "pictures", and draw it with the src that look() gives. A drawing can be an <svg> in the page itself, as for a logo. A photograph that belongs to no record can’t be published yet, and neither can an icon for the browser’s tab: take out a <link rel="icon"> of that kind.');
-    if (has.has('font')) wrong(path, 'has a font written into it as a data: address. An editor would see it and visitors wouldn’t.', 'take out the @font-face and name fonts that people have, such as system-ui or Georgia. A site can’t bring its own yet.');
+    const has = embedded(asFiles(html, brought).html);
+    if (has.has('picture')) wrong(path, 'has a picture written into it that can’t be published. An editor would see it and visitors wouldn’t.', 'keep it as a file in the project, an SVG, PNG, JPEG, WebP or GIF of at most 1 MB, import it in the template, and use what the import gives as its address.');
+    if (has.has('font')) wrong(path, 'has a font written into it that can’t be published. An editor would see it and visitors wouldn’t.', 'keep it as a file in the project, a WOFF2, WOFF, TTF or OTF of at most 1 MB, import it in the template, and use what the import gives as its address.');
   };
   const one = (path: string, records: Records, site: Whole, purpose: 'preview' | 'public', when: string) => {
     const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, site, path, records, purpose));
@@ -332,7 +349,7 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     if (purpose === 'public' && marked(made.html)) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
   };
-  /** Every page of a site whose owner has added these. Gives each as visitors get it. */
+  /** Every page of a site whose owner has added these. Gives the digest of each as visitors get it. */
   const drawAll = (more: ReadyField[]): Map<string, string> => {
     on = more.length ? ` on a site with ${more.map(r => r.id).join(' and ')}` : '';
     const records = given(more), fields = new Set([...own, ...more.map(r => r.id), ...(parts ? [...Object.values(PAGE), ...Object.values(MENU), ...partFields(parts).map(f => f.id)] : [])]), out = new Map<string, string>();
@@ -345,7 +362,7 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
     for (const path of pages) {
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
-      out.set(path, visitors?.html ?? '');
+      out.set(path, sha256(visitors?.html ?? '')); // Whole pages would fill the memory of a small computer: a font is in each.
       if (visitors) alone(path, visitors.html);
       if (!seen || !visitors) continue;
       const ids = seen.occurrences.map(o => o.id), marked = [...seen.html.matchAll(/ data-wb-occurrence="([^"]*)"/g)].map(m => m[1]!);
@@ -366,7 +383,7 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
   };
   const plainly = drawAll([]), pages = [...plainly.keys()];
   // Each by itself as well: an owner may add one and never the other.
-  for (const r of ready) if (![...drawAll([r])].some(([path, html]) => html !== plainly.get(path)) && !problems.length) problems.push({ file, says: `No page shows ${r.id}, which this design is said to be ready for.`, fix: 'draw it when a record has it, or take it out of "ready" in wiblet.json.' });
+  for (const r of ready) if (![...drawAll([r])].some(([path, drawn]) => drawn !== plainly.get(path)) && !problems.length) problems.push({ file, says: `No page shows ${r.id}, which this design is said to be ready for.`, fix: 'draw it when a record has it, or take it out of "ready" in wiblet.json.' });
   if (ready.length > 1) drawAll(ready);
   on = '';
   // A new entry has nothing in it, and an editor may not see every field.

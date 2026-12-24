@@ -60,13 +60,14 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 | It says | Why |
 | --- | --- |
+| `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
 | `… is a link` | The same. Put the file itself there |
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |
 | `… has editing marks in what visitors get` | Write `data-wb-` attributes for `"preview"` only |
-| `… has a picture written into it as a data: address`, or a font | The editor and the preview would show it, and the published site loads only files of its own. [What to do instead](#pictures-and-fonts) |
+| `… has a picture written into it that can’t be published`, or a font | The editor and the preview would show it, and the published site couldn’t. [What to do instead](#pictures-and-fonts) |
 
 `check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, with fields hidden, and for visitors without each field in turn. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
@@ -83,14 +84,22 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 ### Pictures and fonts
 
-**`check` refuses a page with a picture or a font that the editor and the preview would show and the published site would lose.** The published site loads only files that it was given, so a page can’t bring anything else along:
+The published site gives visitors only files of its own. So everything a page shows has to be one of these:
 
-- **A picture of a record** is listed under `pictures`, chosen in an `image` field and drawn with the `src` from `look`. That is a `data:` address in the editor and a file on the published site. Use it as it comes.
-- **A drawing of the site’s own,** such as a logo, can be an `<svg>` in the page. A `data:` picture in the template is refused, also in a style, and so is one on your `/not-found` page.
-- **A photograph that belongs to no record,** and a font file, have no place yet. Name fonts that people have, such as `system-ui` or `Georgia`.
-- **`<link rel="icon" href="data:,">`** is allowed. It only stops the browser asking for an icon. A site can’t have one of its own yet.
+| What | Where it is | How the template gets it |
+| --- | --- | --- |
+| A picture of a record | Listed under `pictures`, or added in the admin, and chosen in an `image` field | `look` gives its `src` |
+| A font, a logo, a photograph that belongs to no record, or the icon in the browser’s tab | A file in this project, wherever you like | Import it: `import letters from '../brand/letters.woff';` |
+| A small drawing | An `<svg>` in the page itself | |
 
-A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. Correct the template, and [bring it in with `wiblet update`](../../docs/setup.md#update-a-site). Everything people made stays, and new copies work again.
+**An import gives an address, and the template puts it where one goes:** `<img src="${mark}">`, `url("${letters}")`, or `<link rel="icon" href="${mark}">`. [Quarry Steps](../quarry-steps/README.md#a-font-and-a-mark-of-its-own) does all three.
+
+- **WOFF2, WOFF, TTF and OTF** for fonts, and **SVG, PNG, JPEG, WebP and GIF** for pictures, at most 1 MB each. `check` refuses a file that isn’t what its name says.
+- **Keep them small.** While someone edits, the address is the whole file, and each page is drawn with it. A font as WOFF2 with only the letters you need is often under 30 KB.
+- **On the published site** each is one file with an address that comes from its contents. Browsers keep it, however many pages use it. A new version gets a new address.
+- **Use a font you may put on a website.** Wiblet doesn’t look at its licence.
+- **A picture or font written into the template by hand,** as a `data:` address, goes out as such a file too. A site that was imported with some needs no correction any more. One that can’t be read, is of another kind, or has a backslash in it is refused, on the `/not-found` page as well.
+- **`<link rel="icon" href="data:,">`** only stops the browser asking for an icon.
 
 ## Pages that only a developer changes
 
