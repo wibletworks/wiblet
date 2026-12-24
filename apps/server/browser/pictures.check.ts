@@ -114,6 +114,17 @@ test('two people who correct the same picture both keep their words, and settle 
   assert.deepEqual(await moved(owner, async () => { await credit.fill('I. Calloway'); await credit.press('Enter'); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor(); }), [], 'the question lies over the page'); await shot(owner, 'picture-two-values');
   await owner.getByRole('button', { name: /Keep what a colleague wrote/ }).click(); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor({ state: 'detached' }); assert.equal(await credit.inputValue(), 'Oona Blyth');
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.deepEqual([now.credit, now.alt], ['Iris Calloway', 'Red above blue.']);
+
+  // What couldn't be saved waits while they look at another, asks before they leave, and goes with what a colleague did meanwhile.
+  await owner.route('**/api/pictures/*', (route: any) => route.request().method() === 'POST' ? route.abort('connectionreset') : route.continue());
+  await name.fill('Old port'); await name.press('Enter'); await owner.getByText('Your words may not be saved.').waitFor();
+  await tile(owner, 'Wide wall').click(); await heading(owner, 'Wide wall', 2); await tile(owner, 'Port').getByText('Your words aren’t saved', { exact: true }).waitFor(); await shot(owner, 'pictures-not-saved');
+  let question = ''; owner.once('dialog', (d: any) => { question = d.message(); void d.dismiss(); }); await press(owner, 'Sign out'); assert.match(question, /aren’t saved yet/); await heading(owner, 'Pictures');
+  await owner.unroute('**/api/pictures/*'); assert.equal((await colleague({ base: now.revision, label: 'Harbour', credit: 'Iris Calloway', alt: 'Red above blue, at dawn.' })).status, 'saved');
+  await owner.evaluate("void dispatchEvent(new Event('focus'))"); await tile(owner, 'Harbour').click(); await owner.getByRole('group', { name: 'Two values for Name' }).waitFor(); now = await listed('Harbour'); assert.equal(now.alt, 'Red above blue, at dawn.', 'nothing of theirs was undone');
+  // The question is still there after looking away again.
+  await tile(owner, 'Wide wall').click(); await heading(owner, 'Wide wall', 2); await tile(owner, 'Harbour').click(); await owner.getByRole('button', { name: /Use yours/ }).click(); await tells(owner, 'Saved'); now = await listed('Old port'); assert.equal(now.alt, 'Red above blue, at dawn.');
+  await name.fill('Port'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.equal(now.alt, 'Red above blue.');
 });
 
 const cover = (page: any) => page.locator('[data-field=cover]');

@@ -2,18 +2,27 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { Dialog, Said, Status, type Tone } from '../src/index.ts';
 import type { Connection } from './connection.ts';
 import { pictureConnection, type Library, type Picture, type Pictures, type Words } from './picture-connection.ts';
+import type { Part } from './picture-words.ts';
 import { prepare } from './shrink.ts';
 import { Uploads, type Upload } from './uploads.ts';
 
 export const PICTURES = '#/pictures';
-/** `typed` is what someone wrote about a picture and that isn’t saved. It waits here while they look at something else. */
-interface Held { pictures: Pictures; uploads: Uploads; typed: Map<string, Words> }
+/** What someone wrote about a picture and that isn’t saved, with what it was written over. That goes along, or saving it later would undo what a colleague did meanwhile. */
+export interface Typed { words: Words; base: Words & { revision: number }; /** What a colleague wrote too, for this person to decide. */ clash: Part[] }
+/** `typed` waits here while they look at something else. */
+interface Held { pictures: Pictures; uploads: Uploads; typed: Map<string, Typed> }
 /** One for each connection, so what is on its way stays while someone looks at another screen. */
 const libraries = new WeakMap<Connection, Held>();
 export function libraryOf(link: Connection): Held {
   let found = libraries.get(link);
   if (!found) { const pictures = pictureConnection(link); libraries.set(link, found = { pictures, uploads: new Uploads({ pictures, prepare }), typed: new Map() }); }
   return found;
+}
+
+/** Whether pictures are still on their way, or words about one aren’t saved. Signing out or closing the tab would lose those. */
+export function unfinished(link: Connection): boolean {
+  const held = libraries.get(link);
+  return !!held && (held.typed.size > 0 || held.uploads.get().some(u => u.state !== 'added' && u.state !== 'refused'));
 }
 
 /** What this person may use, read again on coming back and whenever one was added. */

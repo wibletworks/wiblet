@@ -14,7 +14,7 @@ import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
 import { ChoosePicture } from './picture-dialog.tsx';
-import { PICTURES } from './picture-library.tsx';
+import { PICTURES, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
@@ -305,6 +305,12 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
+  useEffect(() => { // An entry asks for itself.
+    const ask = (e: BeforeUnloadEvent) => { if (unfinished(link)) e.preventDefault(); };
+    addEventListener('beforeunload', ask);
+    return () => removeEventListener('beforeunload', ask);
+  }, [link]);
+
   /** Which list of places is beside the screen. The settings have their own. Until it is known what someone may do here, there is none: a place that comes later would push the others down. */
   const set = screen?.under === 'settings', known = structure !== undefined && entries !== undefined && (place !== undefined || waited);
   const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under).map(item);
@@ -324,7 +330,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];
   const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ role: person.email }}
     account={<button type="button" className="wb-button" onClick={() => {
-      if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
+      if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); onSignOut();
     }}>Sign out</button>}
     status={status} sections={sections} foot={foot}>

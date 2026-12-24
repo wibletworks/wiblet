@@ -135,6 +135,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
 | **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. Close or reload the tab and the words are lost |
 | **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
 | **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
 | **Can’t read the pictures** | The server didn’t answer | **Try again** |

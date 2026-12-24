@@ -4,7 +4,7 @@ import { Caution, Empty, Filters, Icon, Notice, Notices, PageHead, Row, Rows } f
 import type { Connection } from './connection.ts';
 import type { Library, Picture, Pictures, PictureUse, Words } from './picture-connection.ts';
 import { PictureDialog, type Picked } from './picture-dialog.tsx';
-import { AddPictures, found, PICTURES, Search, Thumb, under, useDrop, useLibrary, type Show } from './picture-library.tsx';
+import { AddPictures, found, PICTURES, Search, Thumb, under, useDrop, useLibrary, type Show, type Typed } from './picture-library.tsx';
 import { ReplaceDialog, titled } from './picture-replace.tsx';
 import { PARTS, sameWords, settleWords, trimmed, wordsOf, type Part } from './picture-words.ts';
 import { when } from './when.ts';
@@ -28,7 +28,7 @@ type State = '' | 'Saving' | 'Saved' | 'Not saved';
 /** Every picture this person may use on the site, with the one that the address names beside them. The server decides everything. This only asks. */
 export function PicturesScreen({ link, at, adds, place }: { link: Connection; at: string; /** Whether they can likely add some, for the room it takes until the server has said. */ adds: boolean; place: Place }) {
   const { pictures, uploads, queue, typed, library, unread, read } = useLibrary(link), { show, id, base } = pictureRoute(at);
-  const [words, setWords] = useState(''), [adding, setAdding] = useState(false), [state, setState] = useState<State>(''), last = useRef(''), side = useRef<HTMLHeadingElement>(null), order = useRef(new Map<string, number>()), mayAdd = library?.mayAdd ?? adds;
+  const [words, setWords] = useState(''), [adding, setAdding] = useState(false), [state, setState] = useState<State>(''), [, setKept] = useState(0), last = useRef(''), side = useRef<HTMLHeadingElement>(null), order = useRef(new Map<string, number>()), mayAdd = library?.mayAdd ?? adds;
   // Each keeps its place while this is open, also when a new name would put it elsewhere. New ones come after the rest.
   const all = useMemo(() => { const at = order.current, now = library?.pictures ?? []; for (const p of now) if (!at.has(p.id)) at.set(p.id, at.size); return [...now].sort((a, b) => at.get(a.id)! - at.get(b.id)!); }, [library]), one = all.find(p => p.id === id);
   // One that no longer belongs in this list, because someone just described it, stays while it is open.
@@ -53,8 +53,8 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
     <div className="wb-library" data-one={id ? '' : undefined}>
       <div className="wb-shots-in" {...drop}>{!library ? unread ? <Empty title="Can’t read the pictures" action={again}>The server didn’t answer. Nothing was changed.</Empty> : <ul className="wb-shots wb-waiting" aria-hidden="true">{Array.from({ length: 6 }, (_, n) => <li key={n}><span className="wb-tile" /><i className="wb-bone" /></li>)}</ul>
         : shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><a id={`wb-picture-${p.id}`} href={`${base}/${p.id}`} aria-current={p.id === id ? 'true' : undefined}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b>{!p.alt && <span className="wb-vh">, no description</span>}
-          <small>{p.uses.length ? `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}` : 'Not used'}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
-      <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ link, pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} />
+          <small>{p.id !== id && typed.has(p.id) ? 'Your words aren’t saved' : p.uses.length ? `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}` : 'Not used'}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
+      <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ link, pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} onKept={() => setKept(n => n + 1)} />
         : <p className="wb-after">{!id || !library ? all.length ? 'Choose a picture to see where it is used and what is said about it.' : '' : <>You can’t see a picture at this address. It may not be there. <a href={base}>Close</a></>}</p>}</aside>
     </div>
     <Notices>{unread && library && <Notice actions={again}><strong>Can’t read the pictures.</strong> What you see may be out of date.</Notice>}</Notices>
@@ -63,7 +63,7 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
 }
 
 interface About { link: Connection; pictures: Pictures; picture: Picture; place: Place; read(): Promise<Library | null> }
-function One({ link, pictures, typed, picture, place, read, base, heading, mayCorrect, onState }: About & { typed: Map<string, Words>; base: string; heading: React.RefObject<HTMLHeadingElement | null>; mayCorrect: boolean; onState(s: State): void }) {
+function One({ link, pictures, typed, picture, place, read, base, heading, mayCorrect, onState, onKept }: About & { typed: Map<string, Typed>; onKept(): void; base: string; heading: React.RefObject<HTMLHeadingElement | null>; mayCorrect: boolean; onState(s: State): void }) {
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(0), [seen, setSeen] = useState<{ width: number; height: number } | null>(null), [choosing, setChoosing] = useState(false), [plan, setPlan] = useState<{ to: Picked; uses: PictureUse[] } | null>(null);
   useEffect(() => { let here = true; pictures.read(picture.id).then(s => { if (here) setSrc(s); }, () => { if (here) setSrc(''); }); return () => { here = false; }; }, [pictures, picture.id, failed]);
   // One that came with the project has no facts of its own, so measure what is on screen. A drawing has no size in pixels.
@@ -73,7 +73,7 @@ function One({ link, pictures, typed, picture, place, read, base, heading, mayCo
     <header><h2 ref={heading} tabIndex={-1}>{picture.label}</h2><a className="wb-square" href={base} aria-label={`Close ${picture.label}`}><Icon name="close" /></a></header>
     <div className="wb-picture">{src ? <img src={src} alt={picture.alt} onLoad={e => setSeen({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
       : src === '' ? <p role="alert">Can’t show it now. <button type="button" className="wb-button" onClick={() => { setSrc(null); setFailed(n => n + 1); }}>Try again</button></p> : null}</div>
-    {mayCorrect && <Correct {...{ pictures, typed, picture, read, onState }} />}
+    {mayCorrect && <Correct {...{ pictures, typed, picture, read, onState, onKept }} />}
     <dl className="wb-facts">{!mayCorrect && <><div><dt>Credit</dt><dd>{picture.credit || 'None'}</dd></div><div><dt>Description</dt><dd>{picture.alt || 'None'}</dd></div></>}
       <div><dt>File</dt><dd>{facts || 'Not known'}</dd></div><div><dt>Added</dt><dd>{picture.at ? `${when(picture.at)}${picture.by ? `, by ${picture.by}` : ''}` : FROM_A_FILE.test(picture.id) ? 'From a file, with its entry' : 'With the site’s project'}</dd></div></dl>
     {picture.uses.length ? <Rows label="Used in" count={picture.uses.length}>{picture.uses.map(u => { const { href, field, kind } = place(u); return <Row key={`${u.id} ${u.field}`} title={titled(u)} detail={`${field}, ${kind}`} href={href} />; })}</Rows> : <p className="wb-after">Nothing you can see uses it now.</p>}
@@ -87,13 +87,22 @@ const FIELDS: { [part in Part]: { label: string; hint: string } } = {
   label: { label: 'Name', hint: 'What it is called here. Visitors don’t see it.' }, credit: { label: 'Credit', hint: 'Who made it, or who has to be named.' },
   alt: { label: 'Suggested description', hint: 'For people who can’t see it. A page starts with these words, and each can have its own.' },
 };
-/** The words about a picture, saved when someone leaves a field. What they type stays, also when a colleague corrects the same picture meanwhile. */
-function Correct({ pictures, typed, picture, read, onState }: Pick<About, 'pictures' | 'picture' | 'read'> & { typed: Map<string, Words>; onState(s: State): void }) {
-  const [now, setNow] = useState<Words>(() => typed.get(picture.id) ?? wordsOf(picture)), [issues, setIssues] = useState<{ [part: string]: string }>({}), [trouble, setTrouble] = useState<'denied' | 'unknown' | ''>(''), [clash, setClash] = useState<Part[]>([]);
+/** The words about a picture, saved when someone leaves a field. What they type stays, also when a colleague corrects the same picture meanwhile or they look at something else before it is saved. */
+function Correct({ pictures, typed, picture, read, onState, onKept }: Pick<About, 'pictures' | 'picture' | 'read'> & { typed: Map<string, Typed>; onState(s: State): void; /** What waits to be saved began or ended. */ onKept(): void }) {
+  const kept = useRef(typed.get(picture.id)), [now, setNow] = useState<Words>(() => kept.current?.words ?? wordsOf(picture)), [issues, setIssues] = useState<{ [part: string]: string }>({}), [trouble, setTrouble] = useState<'denied' | 'unknown' | ''>(''), [clash, setClash] = useState<Part[]>(kept.current?.clash ?? []);
   /** What `now` was made from, with its revision. */
-  const base = useRef(picture), latest = useRef(now), saving = useRef(false), here = useRef(true), id = useId();
-  const put = (words: Words) => { latest.current = words; if (sameWords(words, base.current)) typed.delete(picture.id); else typed.set(picture.id, words); if (here.current) setNow(words); };
-  useEffect(() => { here.current = true; if (typed.has(picture.id)) onState('Not saved'); return () => { here.current = false; }; }, []);
+  const base = useRef<Typed['base']>(kept.current?.base ?? picture), latest = useRef(now), saving = useRef(false), here = useRef(true), id = useId();
+  const put = (words: Words, apart = clash) => {
+    latest.current = words;
+    if (!here.current && typed.get(picture.id) !== kept.current) return; // They are back here already, and typed on.
+    const had = typed.has(picture.id);
+    kept.current = sameWords(words, base.current) ? undefined : { words, base: base.current, clash: apart };
+    if (kept.current) typed.set(picture.id, kept.current); else typed.delete(picture.id);
+    if (had !== typed.has(picture.id)) onKept();
+    if (here.current) setNow(words);
+  };
+  // What wasn’t saved when they left is saved now, after a look at what a colleague did meanwhile.
+  useEffect(() => { here.current = true; if (kept.current) { onState('Not saved'); void again.current(); } return () => { here.current = false; }; }, []);
   // A colleague’s words come in where this person has typed nothing.
   useEffect(() => { if (picture.revision > base.current.revision && !saving.current && sameWords(latest.current, base.current)) { base.current = picture; put(wordsOf(picture)); } }, [picture]);
   const tell = (s: State) => { if (here.current) onState(s); };
@@ -111,9 +120,9 @@ function Correct({ pictures, typed, picture, read, onState }: Pick<About, 'pictu
         tell('Saved'); if (more) continue; break;
       }
       tell('Not saved');
-      if (said.status === 'stale' && fresh) { // Someone corrected it meanwhile. Both are kept, unless they are about the same words.
+      if (said.status === 'stale' && fresh) { // A colleague corrected it meanwhile. Both are kept, unless they are about the same words.
         const { words: both, clash: apart } = settleWords(base.current, trimmed(latest.current), fresh);
-        base.current = fresh; put(both);
+        base.current = fresh; put(both, apart);
         if (!apart.length) continue;
         if (here.current) setClash(apart);
       } else if (here.current) { if (said.status === 'invalid' && Object.keys(said.issues).length) setIssues(said.issues); else setTrouble(said.status === 'denied' ? 'denied' : 'unknown'); }
@@ -121,7 +130,7 @@ function Correct({ pictures, typed, picture, read, onState }: Pick<About, 'pictu
     }
     saving.current = false;
   };
-  const decide = (part: Part, value: string) => { put({ ...latest.current, [part]: value }); const left = clash.filter(p => p !== part); setClash(left); if (!left.length) setTimeout(() => again.current()); };
+  const decide = (part: Part, value: string) => { const left = clash.filter(p => p !== part); put({ ...latest.current, [part]: value }, left); setClash(left); if (!left.length) setTimeout(() => again.current()); };
   const again = useRef(save); again.current = save;
   const field = (part: Part) => { const { label, hint } = FIELDS[part], wrong = issues[part] && `Not saved. ${issues[part]}`, bare = part === 'alt' && !now.alt.trim() && !base.current.alt;
     const props = { id: `${id}-${part}`, value: now[part], autoComplete: 'off', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { put({ ...latest.current, [part]: e.currentTarget.value.replace(/\n/g, ' ') }); onState(''); }, onBlur: () => void save(),

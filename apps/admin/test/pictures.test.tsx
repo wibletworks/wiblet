@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Connection } from '../connected/connection.ts';
 import { pictureConnection, type Added, type Library, type Picture } from '../connected/picture-connection.ts';
-import { found, type Show } from '../connected/picture-library.tsx';
+import { found, libraryOf, unfinished, type Show } from '../connected/picture-library.tsx';
 import { settleWords } from '../connected/picture-words.ts';
 import { pictureRoute, PicturesScreen } from '../connected/pictures.tsx';
 import { swap } from '../connected/replace.ts';
@@ -141,6 +141,13 @@ test('each refusal and each lost answer is told apart, and a repeat is the same 
   // It was never stored, and the draft has moved on: then it is done afresh. Being denied the repeat settles nothing.
   const late = draft({ cover }, ['lost', { status: 'stale' }]), lost = await swap(late.gateway, SWAP) as { again: SaveRequest }; assert.deepEqual(await swap(late.gateway, SWAP, lost.again), { status: 'saved' }); assert.notEqual(late.saves[2]!.operationId, lost.again.operationId);
   assert.deepEqual(await swap(draft({ cover }, [{ status: 'denied' }]).gateway, SWAP, lost.again), { status: 'unknown', again: lost.again });
+});
+
+test('leaving asks about pictures on their way and words that aren’t saved, and about nothing else', () => {
+  const link = { exchange: () => new Promise(() => {}) } as unknown as Connection;
+  assert.equal(unfinished(link), false); const { typed, uploads } = libraryOf(link); assert.equal(unfinished(link), false);
+  typed.set('sea', { words: { label: 'Sea', credit: '', alt: '' }, base: picture(), clash: [] }); assert.equal(unfinished(link), true); typed.delete('sea'); assert.equal(unfinished(link), false);
+  uploads.add([new File(['x'], 'sea.png', { type: 'image/png' })]); assert.equal(unfinished(link), true);
 });
 
 // ---- What is drawn before anything has been read ----
