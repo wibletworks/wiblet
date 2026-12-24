@@ -194,6 +194,8 @@ const cases: Case[] = [
   { name: 'values that can’t be stored', does: async w => [await w.save('a', 1, 'title', 'a\0b'), await w.save('b', 1, 'artist', 7), await w.save('c', 1, 'artist', { name: 'Sam Ray' })],
     answers: { person: Array(3).fill({ status: 'invalid' }), http: Array(3).fill({ status: 'invalid' }), mcp: [{ status: 'invalid' }, { status: 'invalid' }, { status: 'invalid-arguments' }] },
     stored: { all: none }, record: { person: Array(3).fill('refused invalid'), http: Array(3).fill('refused invalid'), mcp: Array(2).fill('refused invalid') } },
+  { name: 'a value of the wrong kind', does: async w => [await w.save('a', 1, 'title', 42), await w.save('b', 1, 'title', true)],
+    answers: { all: Array(2).fill({ status: 'invalid', issues: { title: 'This has to be text.' } }) }, stored: { all: none }, record: { all: Array(2).fill('refused invalid') } },
   { name: 'access that ends while connected, and is given back', does: async w => {
     const said = [await w.save('a', 1, 'title', 'While allowed')];
     await change("DELETE FROM draft_grants WHERE name = $1 AND actor = $2 AND field = 'title' AND action = 'save'", w.draft, w.behind);

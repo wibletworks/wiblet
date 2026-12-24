@@ -559,6 +559,17 @@ CREATE TABLE IF NOT EXISTS %1$I.edit_requests (
   FOREIGN KEY (draft, revision) REFERENCES %1$I.edits(draft, revision)
 );
 
+-- Whether a field of this type can hold a value. The one rule for each built-in type (core@1), for every way of
+-- saving. What a link or an image takes is link_shaped's to say.
+CREATE OR REPLACE FUNCTION %1$I.fits(type text, value jsonb)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN type IN ('text', 'long-text') THEN jsonb_typeof(value) IN ('null', 'string')
+    -- An error here would look like an unknown outcome, which the sender repeats. So ask, and never cast.
+    WHEN type = 'date' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND (value #>> '{}' = ''
+      OR value #>> '{}' ~ '^\d{4}-\d\d-\d\d$' AND pg_input_is_valid(value #>> '{}', 'date'))
+    ELSE true END;
+$fn$;
+
 -- The body is everything the actor can see, with their changes. What they cannot see is kept.
 -- Call save_draft, never this: it is the part that decides, without the record.
 CREATE OR REPLACE FUNCTION %1$I.decide_save(place text, label text, who text, attempt text, base bigint, value jsonb)
@@ -613,6 +624,14 @@ BEGIN
   current := coalesce(current, '{}');
   IF EXISTS (SELECT FROM jsonb_each(value) f WHERE f.value IS DISTINCT FROM current -> f.key AND f.key <> ALL (savable)) THEN
     RETURN 'denied';
+  END IF;
+  -- What is stored already stays, and so does its answer.
+  IF prior.revision IS NULL THEN
+    SELECT 'type ' || c.type || ' ' || c.id INTO reply FROM jsonb_each(value) f
+      JOIN %1$I.collection_fields c ON c.site = place AND c.id = f.key
+      JOIN %1$I.entry_collections e ON e.site = place AND e.name = label AND e.collection = c.collection
+      WHERE f.value IS DISTINCT FROM current -> f.key AND NOT %1$I.fits(c.type, f.value) ORDER BY c.id LIMIT 1;
+    IF FOUND THEN RETURN reply; END IF;
   END IF;
   -- Each link this request changes, a retry too. Hidden, absent and another site's are one answer, which
   -- names the field the sender chose for. A retry may have been stored, so it is not told to choose again.

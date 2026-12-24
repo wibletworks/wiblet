@@ -296,6 +296,18 @@ A draft with nothing saved reads as revision `0`, with `null` in each declared f
 
 If you ever cache replies, include the site in the key. A copy of the gateway with a cache keyed on the actor and the whole request, but not the site, passed every test that existed before the two-site one.
 
+### What each type takes
+
+`fits` in `draft.sql` has the rule for each built-in type. `save_draft` asks it about every value a request changes, so the admin, HTTP and MCP can't differ.
+
+| Type | Takes |
+| --- | --- |
+| `text`, `long-text` | `null` or text |
+| `date` | `null`, empty text, or a real date such as `2027-03-06` |
+| `choice`, `image` | What [a link or an image](#linking-an-image-or-a-record) takes |
+
+Anything else is `invalid`, with an issue that names the field, and stores nothing. The site's owner reads only `invalid`. **A value already stored stays** until someone changes that field, and repeating a stored save gets its first answer. A draft in no [collection](#a-sites-structure) isn't checked, because nothing says what its fields hold. `save_edit` checks nothing.
+
 ### Setting one field
 
 `setField({ draftId, operationId, baseRevision, field, value })` is for a caller that changes one field, such as a tool. `value` is one string, number, boolean or `null`. The answers are those of `save`, decided by `save_draft` in the same way.

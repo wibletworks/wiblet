@@ -88,6 +88,25 @@ test('a field added later is empty in older entries, for whoever reads, saves or
   assert.equal(await one("SELECT count(*)::int FROM edits e JOIN site_drafts m USING (draft) WHERE site = 'grown'"), 4);
 });
 
+test('a value of the wrong kind is refused by its field, and nothing is stored', async () => {
+  await record('kinds'); await exhibition('kinds', 'tides', { jo: FIELDS });
+  await exhibition('unknown', 'tides', { jo: FIELDS }); // A site with no collection yet.
+  const issue = (field: string, says: string) => ({ status: 'invalid', issues: { [field]: says } }), text = 'This has to be text.', date = 'This has to be a real date, such as 2027-03-06.';
+  for (const wrong of [42, true, ['Tides'], { text: 'Tides' }]) for (const field of ['title', 'summary']) assert.deepEqual(await save('kinds', 'tides', 'jo', 'wrong', { [field]: wrong }), issue(field, text));
+  for (const wrong of ['today', '2027-02-30', '6 March 2027', '2027-03-06T10:00', '0000-01-01', 'infinity', 20270306]) assert.deepEqual(await save('kinds', 'tides', 'jo', 'wrong', { opens: wrong }), issue('opens', date), String(wrong));
+  assert.deepEqual(await as('jo', 'kinds').setField({ draftId: 'tides', operationId: 'wrong', baseRevision: 0, field: 'title', value: 7 }), issue('title', text));
+  assert.equal(await one("SELECT count(*)::int FROM edits e JOIN site_drafts m USING (draft) WHERE site = 'kinds'"), 0);
+  let revision = 0;
+  for (const right of [{ title: 'Tides', opens: '2028-02-29' }, { title: '', opens: '' }, { title: null, opens: null }]) assert.deepEqual(await save('kinds', 'tides', 'jo', `right-${revision}`, right), { status: 'saved', revision: ++revision });
+
+  // What was stored before anyone checked stays, and its request can still be repeated.
+  assert.equal((await save('unknown', 'tides', 'jo', 'early', { title: 42 })).status, 'saved');
+  await record('unknown');
+  assert.deepEqual(await as('jo', 'unknown').save({ draftId: 'tides', operationId: 'early', baseRevision: 0, body: { title: 42, opens: null, cover: null, summary: null } }), { status: 'saved', revision: 1 });
+  assert.deepEqual(await save('unknown', 'tides', 'jo', 'beside', { summary: 'Words' }), { status: 'saved', revision: 2 });
+  assert.deepEqual(await save('unknown', 'tides', 'jo', 'again', { title: 43 }), issue('title', text));
+});
+
 test('the server’s login can read the structure and never write it', async () => {
   for (const table of ['collections', 'collection_fields', 'schema_revisions', 'entry_collections', 'edit_schemas', 'entry_links']) {
     await pool.query(`SELECT FROM ${table}`);

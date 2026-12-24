@@ -98,6 +98,8 @@ function settled(reply: string | undefined): SaveResult {
   if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
   // The field is one the actor sent. Say nothing of whether its target exists.
   if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
+  const [, type, field] = /^type (\S+) (.+)$/s.exec(reply ?? '') ?? [];
+  if (field) return { status: 'invalid', issues: Object.fromEntries([[field, type === 'date' ? 'This has to be a real date, such as 2027-03-06.' : 'This has to be text.']]) };
   if (!reply || !/^[1-9]\d*$/.test(reply)) throw new Error('save_draft gave an unexpected reply');
   return { status: 'saved', revision: Number(reply) };
 }

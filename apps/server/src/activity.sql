@@ -46,7 +46,7 @@ CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON d
 
 -- The newest 100, or the 100 before the one named. Null unless this person owns the site and may see
 -- something of that exhibition: one answer for hidden and absent. It holds no value and no field name.
--- A refused link is only 'invalid' here, because save_draft's own word for it names the field.
+-- A refused link or value is only 'invalid' here, because save_draft's own word for it names the field.
 CREATE OR REPLACE FUNCTION drafts.read_activity(place text, label text, who text, before text)
 RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -66,7 +66,7 @@ BEGIN
       SELECT 'agent', s.id, s.at, d.sponsor, s.actor,
           CASE WHEN s.outcome !~ '^\d+$' THEN 'refused' WHEN row_number() OVER (PARTITION BY s.actor, s.operation, s.outcome ORDER BY s.id) = 1 THEN 'saved' ELSE 'repeated' END,
           CASE WHEN s.outcome ~ '^\d+$' THEN s.outcome::bigint END,
-          CASE WHEN s.outcome LIKE 'link %' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
+          CASE WHEN s.outcome ~ '^(link|type) ' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
         FROM drafts.delegated_saves s JOIN drafts.delegations d ON d.actor = s.actor WHERE s.site = place AND s.name = label
       UNION ALL
       SELECT 'event', v.id, v.at, v.who, v.actor, v.what, NULL, NULL, NULL
