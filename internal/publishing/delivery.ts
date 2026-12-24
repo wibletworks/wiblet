@@ -158,7 +158,7 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
 }
 
 /** Whole and on disk, or not there. A reader sees the old file or the new one. */
-const durable = async (file: string, data: string | Buffer) => (await ready(file, data)).place();
+export const durable = async (file: string, data: string | Buffer) => (await ready(file, data)).place();
 async function ready(file: string, data: string | Buffer): Promise<{ place(): Promise<void>; drop(): Promise<void> }> {
   const fresh = `${file}.${randomUUID()}.new`;
   const handle = await fs.open(fresh, 'wx', 0o644);

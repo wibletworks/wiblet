@@ -18,6 +18,7 @@ apps/server/node_modules/.bin/tsc -p apps/site
 | `releases/<digest>.json` | One release: every page and picture with the SHA-256 of its bytes. The digest is its own SHA-256 |
 | `files/<sha256>` | The bytes |
 | `writer.lock` | The process that is switching now |
+| `stage.json`, `has-stage` | [Who may look](#who-may-look), and an empty file that says there has to be one. Neither is there for a test site from before stages |
 
 ```ts
 const site = writeDelivery('/path/to/delivery/test');
@@ -43,6 +44,26 @@ await site.since(4);   // every later switch, oldest first
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
 **Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `/proc` or `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+
+### Who may look
+
+[`access.ts`](access.ts) keeps it beside what is served: `open` or `private`, whether search engines may list the pages, the name of a cookie and a key. So a stage can let people in and keep them out with no database. Whoever can read the key can read the pages too.
+
+```ts
+const stage = await writeStage(folder, { id: 'test', access: 'private', search: false });   // always with a new key
+ticket(stage, 4)                 // '/-/enter?t=…', for release 4: once, and within a minute
+visit(stage, 4)                  // what the cookie holds: 15 minutes at most
+const here = door();             // one for each running stage
+here.enter(stage, text, live);   // the cookie for a ticket, or null
+here.admits(stage, cookies, live);
+```
+
+- **Everything signed is for one stage, one release and one key.** A new release, a new key or the time ends it.
+- **A ticket never passes for a visit,** so an address that someone copied is worth nothing once used. A stage refuses tickets from before it started, because it can’t know which were used.
+- **Writing the file always takes a new key.** So whatever changes also ends every visit there.
+- **A damaged or lost file is `Unreadable`,** and the stage shows nothing until it is put right.
+
+`node --test apps/site/test/*.test.ts` tries these by the clock, and puts one shared cache in front of three stages.
 
 ## The page design
 
