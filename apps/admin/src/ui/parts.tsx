@@ -17,6 +17,14 @@ export type Tone = 'ok' | 'draft' | 'busy' | 'stop' | 'none';
 /** What something is, in words. The dot repeats it for the eye and says nothing by itself. */
 export const Status = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className="wb-word"><i className="wb-dot" data-tone={tone} aria-hidden="true" />{children}</span>;
 
+/**
+ * Beside the one thing that needs attention: what is wrong and what it stops. `caution` is for something still missing, which is
+ * saved all the same. `stop` is for something refused. Point the control at `id` with `aria-describedby`. It isn’t announced by
+ * itself, because it can come and go while someone types: a host that must interrupt puts it in an alert.
+ */
+export const Caution = ({ tone = 'caution', id, children, action }: { tone?: 'caution' | 'stop'; id?: string; children: React.ReactNode; action?: React.ReactNode }) =>
+  <div className="wb-caution" data-tone={tone}><Icon name="caution" /><p id={id}>{children}</p>{action}</div>;
+
 /** Ways to see less of a list. Each has its own address. */
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
   <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a>)}</nav>;
