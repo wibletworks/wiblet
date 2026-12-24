@@ -38,12 +38,15 @@ export function reviewerLogin(dir: string): { email: string; password: string } 
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: 'solo' | 'team', sitePort: number): Promise<{ jo: string; kit: string }> {
+async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: 'solo' | 'team', sitePort: number): Promise<{ jo: string; kit: string; ana: string }> {
   const accounts = identityPool(s), admin = adminPool(s);
   try {
     const jo = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [fixtureLogin(dir).email])).rows[0]?.id as string | undefined;
     if (!jo) throw new Error('Run the fixture command first.');
     const kit = await addPerson(accounts, secret, { name: 'Kit Example', ...reviewerLogin(dir) });
+    // Works on the drafts too, in the example. Nobody signs in as Ana, so the password is kept nowhere.
+    const known = (await admin.query(`SELECT id FROM identity."user" WHERE email = 'ana@example.test'`)).rows[0]?.id as string | undefined;
+    const ana = known ?? await addPerson(accounts, secret, { name: 'Ana Example', email: 'ana@example.test', password: randomBytes(24).toString('base64url') });
     const builds = join(dir, 'designs'), design = await buildDesign(fileURLToPath(new URL('./gallery.ts', import.meta.url)), builds);
     await addDestination(s, SITE, { id: DESTINATION, label: 'Test site', url: `http://127.0.0.1:${sitePort}` }, deliveryIn(dir), design);
     await setPolicy(s, SITE, DESTINATION, mode === 'team');
@@ -58,31 +61,36 @@ async function prepare(s: DatabaseSettings, secret: string, dir: string, mode: '
       await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', unnest($3::text[]) FROM drafts.site_drafts m WHERE m.site = $1 ON CONFLICT DO NOTHING`, [SITE, kit, schema.fields.map(f => f.id)]);
       await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [SITE, kit]);
     }
-    return { jo, kit };
+    return { jo, kit, ana };
   } finally { await Promise.all([accounts.end(), admin.end()]); }
 }
 
 /** Two published exhibitions and some unfinished work, for a site nobody has written on. It goes through the ordinary steps. */
-async function example(s: DatabaseSettings, dir: string, mode: 'solo' | 'team', { jo, kit }: { jo: string; kit: string }): Promise<void> {
+async function example(s: DatabaseSettings, dir: string, mode: 'solo' | 'team', { jo, kit, ana }: { jo: string; kit: string; ana: string }): Promise<void> {
   const admin = adminPool(s), drafts = draftsPool(s), publishing = (await localPublishing(dir, s))!;
   try {
     if ((await admin.query('SELECT FROM drafts.edits')).rowCount || (await publishing.delivery.live())!.generation) throw new Error('This copy already has work in it, so the example was not added.');
     const fields = schema.fields.map(f => f.id);
     if (!(await admin.query("SELECT FROM drafts.site_drafts WHERE site = $1 AND name = 'banks'", [SITE])).rowCount) await admin.query("SELECT drafts.create_draft($1, 'banks', $2::text[])", [SITE, fields]);
     for (const [actor, actions] of [[jo, ['read', 'save']], [kit, ['read']]] as const) await admin.query("INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT $1, 'banks', $2, a, f FROM unnest($3::text[]) a, unnest($4::text[]) f ON CONFLICT DO NOTHING", [SITE, actor, actions, fields]);
-    const host = draftsHost(drafts, async () => {}), write = draftGateway(host, jo, SITE);
-    const edit = async (draftId: string, change: Body) => {
+    const host = draftsHost(drafts, async () => {});
+    const edit = async (who: string, draftId: string, change: Body) => {
+      const write = draftGateway(host, who, SITE);
       const now = await write.read(draftId);
       if (now.status !== 'ok' || (await write.save({ draftId, operationId: randomUUID(), baseRevision: now.draft.revision, body: { ...now.draft.body, ...change } })).status !== 'saved') throw new Error(`The example could not be written to ${draftId}.`);
     };
-    for (const id of ['tides', 'banks']) await edit(id, served[id]!);
+    for (const id of ['tides', 'banks']) await edit(jo, id, served[id]!);
     const as = (actor: string, name: string) => releases(host, { actor, name }, SITE, publishing), editor = as(jo, 'Jo Example'), publisher = mode === 'solo' ? editor : as(kit, 'Kit Example');
     const made = await editor.freeze({ operationId: randomUUID(), destinationId: DESTINATION, expectedGeneration: 0, note: 'First release', changes: ['tides', 'banks'].flatMap(recordId => Object.entries(served[recordId]!).map(([fieldId, value]) => ({ recordId, fieldId, value }))) });
     if (made.status !== 'frozen') throw new Error('The example could not be prepared.');
     const { candidate: c } = await publisher.candidate(made.candidateId) as { candidate: Candidate };
     const intent = () => ({ operationId: randomUUID(), candidateId: c.id, digest: c.digest, destinationId: DESTINATION, expectedGeneration: 0, policyVersion: c.policyVersion });
     if ((await publisher.approve(intent())).status !== 'applied' || (await publisher.activate(intent())).status !== 'applied') throw new Error('The example could not be published.');
-    for (const { recordId, fieldId, value } of unfinished) await edit(recordId, { [fieldId]: value });
+    for (const { recordId, fieldId, value } of unfinished) {
+      await admin.query("INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT $1, $2, $3, a, f FROM unnest('{read,save}'::text[]) a, unnest($4::text[]) f ON CONFLICT DO NOTHING", [SITE, recordId, ana, fields]);
+      await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [SITE, ana]);
+      await edit(ana, recordId, { [fieldId]: value });
+    }
   } finally { await Promise.all([admin.end(), drafts.end()]); }
 }
 

@@ -426,7 +426,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       return run(async value => {
         if (!await involved(value)) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
         // A publish past its last check goes on without the database’s turn. Only its lock on the folder shows that.
-        const busy = await p.delivery.busy();
+        const busy = await p.delivery.busy().catch(error => { if (error instanceof Unreadable) return true; throw error; });
         await reconcile(value, true);
         const live = await value('SELECT candidate FROM releases.activations WHERE site = $1 AND actor = $2 AND operation = $3', [site, actor, operationId]);
         if (live) return { status: 'applied' as const, candidateId: live };
