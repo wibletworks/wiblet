@@ -1,0 +1,175 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { freePort } from '../src/checkout.ts';
+
+/**
+ * The container path in docs/setup.md, from nothing, with images built beforehand and no pull allowed. It uses two
+ * Compose projects of its own and removes their containers and volumes, never the ones a person uses.
+ */
+const from = process.env.WIBLET_PLAYWRIGHT;
+if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
+const { chromium } = createRequire(join(from, 'package.json'))('playwright');
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+interface Said { code: number; text: string }
+const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
+  execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
+});
+const docker = (...args: string[]) => run('docker', args);
+async function project(name: string) {
+  const PORT = String(await freePort());
+  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], { PORT });
+  const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
+  return {
+    name, url: `http://127.0.0.1:${PORT}/workbench/`, compose, good,
+    up: () => compose('up', '-d', '--pull', 'never'),
+    wiblet: (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args),
+    inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
+    async healthy() {
+      for (let i = 0; i < 120; i++) { if (/"Health":"healthy"/.test((await compose('ps', '--format', 'json', 'wiblet')).text)) return; await delay(500); }
+      assert.fail(`never healthy: ${(await compose('logs')).text}`);
+    },
+    // Compose leaves volumes it didn't make, and one check below puts some in place.
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`); },
+  };
+}
+const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
+let browser: any;
+after(async () => { await browser?.close(); await main.gone(); await spare.gone(); });
+await main.gone(); await spare.gone();
+const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' };
+const type = (p: any, label: string, text: string) => p.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
+
+test('one command starts it offline, and only this computer can reach it', { timeout: 200_000 }, async () => {
+  const up = await main.up();
+  assert.equal(up.code, 0, up.text); assert.doesNotMatch(up.text, /Pull|Build/);
+  // Straight after, as someone pasting the guide's lines does, while the server is still setting up its database.
+  for (const claim of await Promise.all([main.wiblet('claim'), main.wiblet('claim')])) assert.equal(claim.code, 0, claim.text);
+  await main.healthy();
+  const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
+  console.log(ps);
+  assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
+
+  // Nothing private is in what Docker shows about the containers, or in their logs.
+  const state = JSON.parse((await main.inside('cat', '/var/lib/wiblet/state.json')).text);
+  const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
+  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
+  assert.doesNotMatch(shown, /docker\.sock/);
+  assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
+  assert.equal((await main.inside('id', '-u')).text, '1000\n');
+  assert.match((await main.compose('exec', '-T', 'db', 'stat', '-c', '%a', '/var/lib/postgresql/data/password')).text, /^600$/m);
+
+  // No way to the internet, by name or by number. The networks say so, and trying agrees.
+  const networks = JSON.parse((await docker('network', 'inspect', `${main.name}_inside`, `${main.name}_front`)).text);
+  assert.deepEqual(networks.map((n: any) => [n.Internal, n.Options['com.docker.network.bridge.enable_ip_masquerade']]), [[true, undefined], [false, 'false']]);
+  // A program on this computer that listens beyond 127.0.0.1 is another matter. Docker has no setting that keeps a
+  // published port and closes this, so it's reported and not judged. docs/setup.md says so.
+  const near = createServer(s => s.destroy()); await new Promise<void>(ok => near.listen(0, '0.0.0.0', ok));
+  const { port } = near.address() as { port: number }, here = networks[1].IPAM.Config[0].Gateway;
+  const out = await main.inside('node', '-e', `const net = require('net'), dns = require('dns/promises');
+    const reach = (host, port) => new Promise(ok => { const s = net.connect({ host, port, timeout: 3000 }); s.on('connect', () => { s.destroy(); ok('reached'); }).on('error', e => ok(e.code)).on('timeout', () => { s.destroy(); ok('no answer'); }); });
+    Promise.all([reach('1.1.1.1', 443), dns.lookup('registry.npmjs.org').then(() => 'found', e => e.code), reach('${here}', ${port})]).then(r => console.log(r.join(', ')))`);
+  near.close();
+  const [number, name, computer] = out.text.trim().split(', ');
+  console.log(`From inside: a public address, ${number}. A public name, ${name}. A program on this computer that listens beyond 127.0.0.1, ${computer}.`);
+  assert.ok(computer, out.text); assert.doesNotMatch(`${number} ${name}`, /reached|found/);
+  assert.notEqual((await main.compose('exec', '-T', 'db', 'getent', 'hosts', 'registry.npmjs.org')).code, 0);
+});
+
+test('claim, empty inventory, broken import, import, first exhibition, and a restart', { timeout: 200_000 }, async () => {
+  browser = await chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  page.setDefaultTimeout(15_000);
+  await page.goto(main.url);
+  await page.getByText('docker compose exec wiblet wiblet claim', { exact: true }).waitFor();
+  const code = /^\S+/.exec((await main.wiblet('claim')).text)![0];
+  await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
+  await page.getByRole('button', { name: 'Claim it' }).click();
+  await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
+  const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Exhibitions', 'None yet', 'Plugins', 'None installed']);
+
+  await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");
+  const broken = await main.wiblet('import', '/tmp/broken');
+  console.log(broken.text.trim());
+  assert.equal(broken.code, 1); assert.match(broken.text, /site\.ts:1:23: There is no \.\/components\/covr\.ts/);
+  await page.reload(); await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
+  assert.deepEqual((await inventory())[1], 'None yet');
+
+  const said = await main.wiblet('import', 'projects/gallery');
+  console.log(said.text.trim());
+  assert.equal(said.code, 0, said.text);
+  await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.getByRole('button', { name: 'Create exhibition' }).click();
+  const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
+  await heading();
+
+  await main.good('down'); // The volumes stay.
+  assert.equal((await main.up()).code, 0); await main.healthy();
+  await page.reload(); await heading();
+  assert.match((await main.wiblet('claim')).text, /has an owner already/);
+  const logs = await main.good('logs');
+  assert.ok(!logs.includes(code) && !logs.includes(ada.password));
+});
+
+test('a first start cut short carries on', { timeout: 200_000 }, async () => {
+  assert.equal((await spare.compose('up', '--pull', 'never', 'prepare')).code, 0);
+  // Every other program in the container is killed as soon as PostgreSQL has begun to make its files.
+  const cut = await docker('run', '--rm', '--network', 'none', '-v', `${spare.name}_database:/var/lib/postgresql/data`, '--entrypoint', 'sh', 'wiblet-local-database', '-c',
+    'wiblet-database postgres & while [ ! -e $PGDATA/PG_VERSION ]; do :; done; kill -9 -1; sleep 1; test ! -e $PGDATA/wiblet-ready && exit 9');
+  assert.equal(cut.code, 9, cut.text);
+  const again = await spare.up();
+  assert.equal(again.code, 0, again.text); await spare.healthy();
+  const logs = await spare.good('logs', 'prepare', 'db');
+  assert.match(logs, /Carrying on with a first start that did not finish/); assert.match(logs, /The first setup was interrupted/);
+  assert.match((await spare.wiblet('claim')).text, /^([0-9A-Z]{4}-){2}[0-9A-Z]{4}\n/);
+});
+
+test('one volume without the other, or a stranger’s, is refused and left alone', { timeout: 300_000 }, async () => {
+  const volume = (p: string, v: string) => `${p}_${v}`;
+  /** A new volume with what another holds. */
+  const copy = async (one: string, two: string) => { const r = await docker('run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'sh', '-v', `${one}:/one:ro`, '-v', `${two}:/two`, 'wiblet-local-app', '-c', 'cp -a /one/. /two/'); assert.equal(r.code, 0, r.text); };
+  const refused = async (says: RegExp) => {
+    const up = await spare.up();
+    assert.notEqual(up.code, 0); assert.match(up.text, /prepare.*exit 1/);
+    const logs = await spare.good('logs', 'prepare');
+    console.log(logs.trim()); assert.match(logs, says); assert.match(logs, /Nothing was changed/);
+    assert.equal((await spare.compose('ps', '-q')).text, '', 'neither the database nor the server started');
+    await spare.good('down');
+  };
+  await spare.good('down');
+  const [priv, data] = [volume(spare.name, 'private'), volume(spare.name, 'database')], held = `${spare.name}-held`;
+  try {
+    await docker('volume', 'create', held); await copy(data, held);
+    await docker('volume', 'rm', data);
+    await refused(/has been used, but its database volume is missing or empty/);
+    // Another installation's database in its place.
+    await main.good('stop'); await copy(volume(main.name, 'database'), data);
+    await refused(/belongs to another installation/);
+    // Its own back again, but the private files gone.
+    await docker('volume', 'rm', data); await docker('volume', 'create', data); await copy(held, data);
+    const kept = `${spare.name}-kept`;
+    await docker('volume', 'create', kept); await copy(priv, kept); await docker('volume', 'rm', priv);
+    await refused(/private files is missing or empty/);
+    await docker('volume', 'rm', priv); await docker('volume', 'create', priv); await copy(kept, priv); await docker('volume', 'rm', kept);
+    assert.equal((await spare.up()).code, 0); await spare.healthy();
+  } finally { await docker('volume', 'rm', held); await docker('volume', 'rm', `${spare.name}-kept`); }
+});
+
+test('the project tools work in the container with no database', { timeout: 100_000 }, async () => {
+  const tool = (...args: string[]) => run('docker', ['run', '--rm', '--network', 'none', '-v', `${join(root, 'projects')}:/app/projects:ro`, 'wiblet-local-app', 'wiblet', ...args]);
+  assert.match((await tool('check', 'projects/gallery')).text, /Ninefold Yard is sound\. 5 pages/);
+  assert.match((await tool('build', 'projects/gallery', '/tmp/build')).text, /5 pages, digest [0-9a-f]{64}/);
+  const PREVIEW_PORT = String(await freePort()), preview = (...args: string[]) => run('docker', ['compose', '-p', spare.name, ...args], { PREVIEW_PORT });
+  const up = await preview('up', '-d', '--pull', 'never', 'preview');
+  assert.equal(up.code, 0, up.text);
+  for (let i = 0; i < 60; i++) { const page = await fetch(`http://127.0.0.1:${PREVIEW_PORT}/exhibitions/paper-weather`).then(r => r.text(), () => ''); if (page.includes('Paper weather')) return; await delay(250); }
+  assert.fail((await preview('logs', 'preview')).text);
+});

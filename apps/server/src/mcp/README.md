@@ -2,7 +2,7 @@
 
 Lets an external agent set one field of one draft through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-An owner of the site issues a token for one agent and one draft. The [server guide](../../README.md) says how. Use the same integrated checkout for both components. See the [G1A handover](../../../../docs/g1a-handoff.md). The server decides who is calling and what they may do. This program only carries the call.
+An owner of the site issues a token for one agent and one draft, under [**Agents**](../../../admin/README.md#let-an-agent-in) in the Workbench. That screen also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
 ## Connect it
 
@@ -48,6 +48,8 @@ If a setting is missing or wrong, the tool is still listed but every call answer
 
 `value` is a string, number, boolean or `null`. With an argument missing or any other, such as `actor`, `site` or a permission, the answer is `invalid-arguments` and nothing is sent. The adapter has no say in who is calling or what they may do.
 
+**Whoever owns the site can read [what the agent did](../../README.md#who-did-what),** with each `operationId` it chose, so the tool tells it to put no words there. One with other characters still works, but is left out of what the owner reads.
+
 **The adapter never reads or merges a draft.** The server's `setField` changes the one field and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
 
 Each answer has a sentence for the agent in `content`, and `status` and `operationId` in `structuredContent`:
@@ -66,8 +68,10 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
 
 ## Test it
 
+`pnpm test:server` runs these with the server's own tests. On their own:
+
 ```sh
-node --test apps/server/test/mcp/*.test.ts
+node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts
 ```
 
 It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
@@ -79,20 +83,13 @@ It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.
 - an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
 - a database outage, then the same call saved once.
 
+[`authority.test.ts`](../../README.md#the-same-edit-three-ways) tries the same edits through this program, over HTTP and as a person.
+
 It needs what the server's own tests need: installed packages, Docker and the PostgreSQL image. It uses their Compose project in `.wiblet-local/test/`, a new database each run, and stops the database at the end. Run one at a time per checkout.
-
-This branch began before the server let agents in. Until the two are together, these tests are skipped here, and the output says so. To run them, name a separate copy that has that server, with its packages installed:
-
-```sh
-WIBLET_SERVER_CHECKOUT=/absolute/path/to/copy node --test apps/server/test/mcp/server.test.ts
-```
-
-They passed that way on 24/12/2026 against an export of `53b17fa`.
 
 ## Not done
 
 - **Reading.** The server has no address for an agent to read a draft, so the person has to tell it the revision, and again after `stale`.
-- **Joining the server's tests.** `pnpm test:server` doesn't look in `test/mcp/`. Add that folder to the script in the root `package.json` when the branches come together.
 - **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
 - **Windows.** The private file check needs Unix permissions.
 

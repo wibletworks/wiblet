@@ -4,6 +4,8 @@ import type { Host, Value } from '../../../internal/persistence/gateway.ts';
 import { createIdentityTables, type Session } from './identity.ts';
 
 export interface DatabaseSettings {
+  /** This computer, unless it is another container. */
+  host?: string;
   port: number;
   database: string;
   adminPassword: string;
@@ -11,19 +13,24 @@ export interface DatabaseSettings {
   draftsPassword: string;
 }
 
-function pool(s: DatabaseSettings, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
+/** What answering requests needs: the two limited logins. Giving it the administrator's password is a type error. */
+export type ServingSettings = Omit<DatabaseSettings, 'adminPassword'> & { adminPassword?: never };
+export const forServing = ({ adminPassword: _, ...rest }: DatabaseSettings): ServingSettings => rest;
+
+type Address = Pick<DatabaseSettings, 'host' | 'port' | 'database'>;
+function pool(s: Address, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
   const made = new Pool({
-    host: '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
+    host: s.host ?? '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
     options: `-c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
   });
   made.on('error', () => {}); // An idle connection ended, as in a database restart. The next request opens another.
   return made;
 }
-/** Setup and tests only. The running server never holds this. */
+/** Setup, the local commands and tests only. What answers requests is never given this. */
 export const adminPool = (s: DatabaseSettings) => pool(s, 'postgres', s.adminPassword, 'drafts');
-export const identityPool = (s: DatabaseSettings) => pool(s, 'wiblet_identity', s.identityPassword, 'identity');
+export const identityPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s, 'wiblet_identity', s.identityPassword, 'identity');
 // Every value as PostgreSQL's own text, which is what the gateway expects.
-export const draftsPool = (s: DatabaseSettings) => pool(s, 'wiblet_drafts', s.draftsPassword, 'drafts',
+export const draftsPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s, 'wiblet_drafts', s.draftsPassword, 'drafts',
   { types: { getTypeParser: () => (value: unknown) => value } as unknown as NonNullable<PoolConfig['types']> });
 
 export class SignedOut extends Error {}
@@ -62,6 +69,7 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
 }
 
 const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
 export async function setUp(s: DatabaseSettings, secret: string): Promise<void> {
@@ -94,5 +102,6 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
       GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
+    await admin.query(activitySql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }

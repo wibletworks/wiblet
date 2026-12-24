@@ -1,0 +1,196 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { preview } from '../src/preview.ts';
+import { Broken, build, sound, type Problem } from '../src/project.ts';
+
+// No database, network or Git: only the project in the repository, copied and then broken in one way at a time.
+const root = fileURLToPath(new URL('../../../', import.meta.url)), gallery = join(root, 'projects/gallery');
+function copy(t: TestContext): string {
+  const at = join(mkdtempSync(join(tmpdir(), 'wiblet-project-')), 'site');
+  cpSync(gallery, at, { recursive: true, filter: from => !from.endsWith('/dist') });
+  t.after(() => rmSync(dirname(at), { recursive: true, force: true }));
+  return at;
+}
+const change = (at: string, file: string, from: string | RegExp, to: string) => {
+  const was = readFileSync(join(at, file), 'utf8'), now = was.replace(from, to);
+  assert.notEqual(now, was, `nothing to change in ${file}`);
+  writeFileSync(join(at, file), now);
+};
+/** What is wrong with it. Paths are from the project. */
+async function wrong(at: string): Promise<(Problem & { line: number | undefined })[]> {
+  try { await sound(at); } catch (error) { if (error instanceof Broken) return error.problems.map(p => ({ ...p, line: p.line, file: p.file.slice(at.length + 1) })); throw error; }
+  return [];
+}
+
+test('the gallery is a separate project with content of its own', async () => {
+  const p = await sound(gallery);
+  assert.deepEqual([p.id, p.schema.fields.map(f => f.id), p.links], ['ninefold-yard', ['title', 'artist', 'opens', 'closes', 'room', 'cover', 'summary'], [{ field: 'artist', kind: 'artists' }, { field: 'cover', kind: 'asset' }]]);
+  assert.ok(p.targets.filter(t => t.kind === 'asset').every(t => t.src!.startsWith('data:image/svg+xml;base64,')));
+  assert.ok(p.pages.includes('/exhibitions/paper-weather') && p.pages.includes('/'));
+  for (const file of ['template/site.ts', 'template/contract.ts', 'template/components/marks.ts']) assert.doesNotMatch(readFileSync(join(gallery, file), 'utf8'), /\.\.\/\.\.\/|apps\//, `${file} uses nothing of Wiblet's own`);
+});
+
+test('a crop frames the picture in the same place for an editor and for visitors', async () => {
+  const p = await sound(gallery), look = (field: string, value: string) => ({ label: value, ...(field === 'cover' ? { src: 'data:image/png;base64,x' } : {}) });
+  const draw = (cover: unknown, purpose: 'preview' | 'public') => p.template.render({ path: '/exhibitions/one', records: { one: { ...p.fixtures['paper-weather'], cover } }, purpose, look }).html;
+  for (const purpose of ['preview', 'public'] as const) {
+    assert.match(draw({ asset: 'x', crop: { x: 12, y: 80, zoom: 250 } }, purpose), /<img [^>]*style="object-position:12% 80%;transform-origin:12% 80%;transform:scale\(2.5\)">/);
+    assert.match(draw({ asset: 'x', alt: 'Words' }, purpose), /<img src="data:image\/png;base64,x" alt="Words"><\/div>/, 'without one the site’s own framing stands');
+  }
+  assert.match(draw({ asset: 'x' }, 'public'), /\.frame img\{[^}]*object-fit:cover/);
+});
+
+test('a broken import names the file, the line, what is missing and what to do', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  assert.deepEqual(await wrong(at), [{ file: 'template/site.ts', line: 1, column: 23, source: "import { cover } from './components/covr.ts';",
+    says: 'There is no ./components/covr.ts beside template/site.ts.', fix: `correct the import, or create ${join(at, 'template/components/covr.ts')}. The closest file there is cover.ts.` }]);
+});
+
+for (const [what, from, to, says] of [
+  ['a package', "'./components/cover.ts'", "'react'", /^react isn’t a file of this project/],
+  ['an address', "'./components/cover.ts'", "'https://example.test/cover.js'", /^https:\/\/example\.test\/cover\.js isn’t a file/],
+  ['a Node module', "'./components/cover.ts'", "'node:fs'", /^node:fs isn’t a file/],
+  ['a folder that is not there', './components/cover.ts', './parts/cover.ts', /^There is no \.\/parts\/cover\.ts/],
+] as const) test(`a template cannot import ${what}`, async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', from, to);
+  const [p] = await wrong(at);
+  assert.match(p!.says, says); assert.deepEqual([p!.file, p!.line], ['template/site.ts', 1]);
+});
+
+test('a project cannot reach outside its folder, by path or by link', async t => {
+  const at = copy(t), outside = join(dirname(at), 'secret.ts');
+  writeFileSync(outside, 'export const cover = () => "";');
+  change(at, 'template/site.ts', './components/cover.ts', '../../secret.ts');
+  assert.match((await wrong(at))[0]!.says, /outside this project/);
+  change(at, 'template/site.ts', '../../secret.ts', './components/cover.ts');
+  unlinkSync(join(at, 'template/components/cover.ts')); symlinkSync(outside, join(at, 'template/components/cover.ts'));
+  const [linked] = await wrong(at);
+  assert.deepEqual([linked!.says, linked!.fix], ['./components/cover.ts is a link.', 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.']);
+  symlinkSync(outside, join(at, 'pictures/linked.svg')); change(at, 'wiblet.json', '"pictures/kite-field.svg"', '"pictures/linked.svg"');
+  assert.match((await wrong(at))[0]!.says, /names pictures\/linked\.svg, which is a link/);
+  const other = copy(t);
+  change(other, 'wiblet.json', '"pictures/kite-field.svg"', '"../../../etc/hostname"');
+  assert.match((await wrong(other))[0]!.says, /isn’t a file here|outside this project/);
+});
+
+for (const [what, file, from, to, line, says] of [
+  ['a comma left out', 'wiblet.json', '"type": "date" },', '"type": "date" }', 14, /isn’t valid JSON/],
+  ['another format', 'wiblet.json', '"format": 1', '"format": 2', 2, /reads format 1, not 2/],
+  ['a misspelt key', 'wiblet.json', '"display"', '"dispaly"', 11, /can’t have “dispaly”/],
+  ['a field without a known type', 'wiblet.json', '"type": "image"', '"type": "picture"', 16, /cover has no type/],
+  ['a repeated field', 'wiblet.json', '"id": "room"', '"id": "title"', 15, /Two fields have the ID title/],
+  ['a choice from nothing', 'wiblet.json', '"records": "artists"', '"records": "makers"', 12, /which records it chooses from/],
+  ['a missing picture', 'wiblet.json', 'pictures/kite-field.svg', 'pictures/kite-feild.svg', 28, /isn’t a file here/],
+  ['a title field that is not one', 'wiblet.json', '"titleField": "title"', '"titleField": "opens"', 9, /doesn’t name a text field/],
+  ['a link to nothing', 'fixtures.json', '"iris-calloway"', '"iris-galloway"', 4, /isn’t among this project’s artists/],
+  ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 2, /cover of paper-weather isn’t an image value/],
+  ['a day that never was', 'fixtures.json', '2027-05-16', '2027-02-30', 6, /closes of paper-weather isn’t a date/],
+  ['a field the schema does not have', 'fixtures.json', '"room": "Upper loft"', '"roof": "Upper loft"', 7, /field the schema doesn’t: roof/],
+  ['a slip in the template', 'template/components/dates.ts', 'return `<p', 'retrun `<p', 13, /retrun is not defined/],
+  ['a field taken for granted', 'template/components/dates.ts', 'return `<p', 'String((body.opens as string).slice(1)); return `<p', 13, /while it is empty: Cannot read properties of null/],
+  ['unfinished code', 'template/components/dates.ts', '} until', ' until', 13, /./],
+] as const) test(`check explains ${what}`, async t => {
+  const at = copy(t);
+  change(at, file, from, to);
+  const [p] = await wrong(at);
+  assert.match(p!.says, says); assert.deepEqual([p!.file, p!.line], [file, line]); assert.ok(p!.fix && p!.source);
+});
+
+for (const [what, file, from, to, says] of [
+  ['marks in the public page', 'template/components/marks.ts', "preview ? ` data-wb-occurrence", "true ? ` data-wb-occurrence", /editing marks in what visitors get/],
+  ['occurrence IDs in the public page', 'template/components/marks.ts', "}\"` : '';", "}\"` : ` id=\"${text(`${slot}:${id}`)}\"`;", /tells visitors the ID of an editable part/],
+  ['two different pages', 'template/site.ts', 'one kettle.', "one kettle.${request.purpose === 'public' ? ' Closed today.' : ''}", /isn’t the same page for an editor/],
+  ['a script', 'template/components/page.ts', '<footer>', '<script>1</script><footer>', /has a script/],
+  ['a link to no page', 'template/components/page.ts', "'/exhibitions', 'Exhibitions'", "'/shows', 'Exhibitions'", /links to \/shows/],
+  ['a part that leads nowhere', 'template/site.ts', "'room', id, 'room'", "'room', id, 'roof'", /leads to no field/],
+  ['an unlisted part', 'template/components/marks.ts', 'occurrences.push(', "if (slot !== 'room') occurrences.push(", /marks other parts than it lists/],
+] as const) test(`check refuses ${what}`, async t => {
+  const at = copy(t);
+  change(at, file, from, to);
+  assert.ok((await wrong(at)).some(p => says.test(p.says)), String(says));
+});
+
+test('a build is whole, repeatable, marked as a fixture and never replaces anything else', async t => {
+  const at = copy(t), out = join(dirname(at), 'out');
+  const first = await build(at, out), second = await build(gallery, join(dirname(at), 'again'));
+  assert.equal(first.digest, second.digest, 'the same project gives the same build anywhere');
+  const record = JSON.parse(readFileSync(join(out, 'wiblet-build.json'), 'utf8'));
+  assert.deepEqual([record.kind, record.publishable, record.site, record.digest, Object.keys(record.files)], ['fixture', false, 'ninefold-yard', first.digest, first.files]);
+  for (const file of first.files) {
+    const html = readFileSync(join(out, file), 'utf8');
+    assert.match(html, /Fixture build\..*can’t be published/); assert.match(html, /noindex/);
+    assert.doesNotMatch(html, /data-wb-|https?:\/\/(?!www\.w3\.org)|wiblet-project|template\//);
+  }
+  // A project that breaks leaves the last build alone.
+  change(at, 'template/site.ts', './components/cover.ts', './nowhere.ts');
+  await assert.rejects(build(at, out), Broken);
+  assert.equal(JSON.parse(readFileSync(join(out, 'wiblet-build.json'), 'utf8')).digest, first.digest);
+  await assert.rejects(build(gallery, at), /something else in it/);
+  assert.ok(existsSync(join(at, 'wiblet.json')));
+});
+
+test('the preview follows changes, keeps the last good page when one breaks it, and mends itself', async t => {
+  const at = copy(t), told: string[] = [];
+  const shown = await preview(at, { port: 0, tell: said => { told.push(said); } });
+  t.after(() => shown.stop());
+  const get = (path: string, host = new URL(shown.origin).host) => new Promise<{ status: number; text: string }>((ok, no) => {
+    request(`${shown.origin}${path}`, { headers: { host }, agent: false }, r => { let text = ''; r.setEncoding('utf8').on('data', d => { text += d; }).on('end', () => ok({ status: r.statusCode!, text })); }).on('error', no).end();
+  });
+  const after = async (was: string) => { for (let i = 0; i < 100; i++) { const now = (await get('/_wiblet/version')).text; if (now !== was) return now; await delay(50); } assert.fail('no change was noticed'); };
+  let v = (await get('/_wiblet/version')).text;
+  assert.match((await get('/exhibitions/paper-weather')).text, /Paper weather[\s\S]*Upper loft/);
+  assert.equal((await get('/nowhere')).status, 404);
+  assert.equal((await get('/', 'localhost')).status, 403);
+
+  change(at, 'fixtures.json', '"Upper loft"', '"Lower loft"');
+  v = await after(v);
+  assert.match((await get('/exhibitions/paper-weather')).text, /Lower loft/);
+
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  v = await after(v);
+  const stale = await get('/exhibitions/paper-weather');
+  assert.match(stale.text, /role="alert"[^>]*>Out of date\. This is the last version that worked\./);
+  assert.match(stale.text, /template\/site\.ts:1:23: There is no \.\/components\/covr\.ts/); assert.match(stale.text, /Lower loft/);
+  assert.match(told.at(-1)!, /The closest file there is cover\.ts/);
+
+  change(at, 'template/site.ts', './components/covr.ts', './components/cover.ts');
+  await after(v);
+  const mended = await get('/exhibitions/paper-weather');
+  assert.doesNotMatch(mended.text, /Out of date/); assert.match(mended.text, /Lower loft/); assert.match(told.at(-1)!, /^Mended\./);
+});
+
+test('a preview of a project that never worked says why, and shows it once it does', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  const shown = await preview(at, { port: 0, tell() {} });
+  t.after(() => shown.stop());
+  const first = await fetch(`${shown.origin}/`);
+  assert.equal(first.status, 500); assert.match(await first.text(), /Nothing to show yet\.[\s\S]*covr\.ts/);
+  change(at, 'template/site.ts', './components/covr.ts', './components/cover.ts');
+  for (let i = 0; i < 100; i++) { if ((await fetch(`${shown.origin}/`)).status === 200) return; await delay(50); }
+  assert.fail('it never mended');
+});
+
+test('the commands need only Node, and fail with a status a script can see', async t => {
+  const at = copy(t), empty = mkdtempSync(join(tmpdir(), 'wiblet-empty-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  // No PATH, so neither Docker nor Git could be found.
+  const wiblet = (...args: string[]) => new Promise<{ code: number; out: string }>(ok => { execFile(process.execPath, [join(root, 'apps/server/src/wiblet.ts'), ...args], { cwd: dirname(at), env: { PATH: empty, HOME: empty } }, (error, stdout, stderr) => ok({ code: error ? Number(error.code) : 0, out: stdout + stderr })); });
+  assert.deepEqual((await wiblet('check', 'site')).code, 0);
+  const built = await wiblet('build', 'site');
+  assert.equal(built.code, 0, built.out); assert.match(built.out, /site\/dist: 5 pages, digest [0-9a-f]{64}\n.*can’t be published/);
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  const broken = await wiblet('check', 'site');
+  assert.equal(broken.code, 1); assert.match(broken.out, /^site\/template\/site\.ts:1:23: There is no/);
+  for (const args of [['check'], ['check', 'site', 'more'], ['deploy', 'site'], ['toString']]) { const r = await wiblet(...args); assert.equal(r.code, 1); assert.match(r.out, /Use one of:/); }
+  assert.match((await wiblet('check', 'nowhere')).out, /nowhere\/wiblet\.json: There is no such file/);
+});

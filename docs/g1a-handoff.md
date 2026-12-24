@@ -1,53 +1,37 @@
-# Resume G1A · editing and recovery
+# G1A · Handover
 
-**Paused, not accepted.** Resume only on assignment. Start from updated `main` after the checkpoint merges. Before merge only, use `build/g1-connected`. Do not start from an old worktree. The code tested below is `3bcb8d3` (base `bbdbd17`). The editor and MCP tips `ba90782` and `d649b7e` are preserved for history. Their changes are already integrated; do not merge or replay those branches.
+**Built, not accepted.** Every part of [G1A](roadmap.md#g1a--editing-and-recovery) that a program can check has passed. It still needs people: a new editor, a new developer and someone who uses a screen reader. It must also pass together with G1B. [What has been shown, and what hasn’t](evidence/g1a/README.md) has each criterion, its evidence and the last results.
+
+## What to do next
+
+1. **Hold the sessions.** The scripts say who, how to prepare, what to ask, what to write down and when to stop: [new editor](evidence/g1a/session-editor.md), [new developer](evidence/g1a/session-developer.md), [screen-reader user](evidence/g1a/session-screen-reader.md) and the [first-site interviews](evidence/g1a/first-site-interviews.md) left from G0. Put the results in the evidence page. Don’t mark a person’s check from an automated run.
+2. **Try it on a Mac** with Docker Desktop, following [the setup guide](setup.md), and with the network unplugged. Only Linux has been tried.
+3. **Join it with G1B** and run every suite on the joined work. Review and publication are G1B’s own. Never put the latest draft in place of an approved copy.
+4. **Ask the owner** who builds the linked Artist collection that [G1 also asks for](roadmap.md), and whether a site’s owner should be able to open what a colleague creates.
 
 ## Take over without losing work
 
-```sh
-git clone --branch main https://github.com/wibletworks/wiblet.git wiblet
-cd wiblet
-git status -sb
-git rev-parse HEAD
-git merge-base --is-ancestor 3bcb8d3 HEAD
-git diff --stat 3bcb8d3..HEAD
-```
+Check `git status` and fetch before anything else. Start from `main` once this is merged, on a branch of your own. Before that, G1A is `build/g1a-complete`. The older branches `build/g1a-text`, `-crop`, `-setup`, `-authority` and `-records` are in it already, commit by commit: don’t merge or replay them. The same goes for `ba90782` and `d649b7e` from before.
 
-In an existing clone, check status and fetch before comparing. Stop on unexpected changes, a different history or another writer. Read [repository rules](../AGENTS.md), [commit and review rules](../CONTRIBUTING.md), [specification](specification.md), [decisions](decisions/direction.md) and [gate criteria](roadmap.md). The specification is the target, not an inventory. The local prototype is not an installer or an approved release.
+Read the [repository rules](../AGENTS.md), the [commit and review rules](../CONTRIBUTING.md), the [decisions](decisions/direction.md) and the [gate](roadmap.md). The [specification](specification.md) is the target, not a list of what exists. Give each file one writer at a time, and shared manifests and integration to one person. Use invented data only. Keep generated logins, state, tokens, pictures and private test output out of Git.
 
-Use a visible T3 Code thread per assignment. Branch from the verified integration tip in a separate worktree. Agree the interface and one writer per file before parallel work. Keep shared manifests and integration with one driver. Run database and browser suites serially. Use synthetic data only. Keep generated logins, state, tokens, screenshots and sensitive test output out of Git. Stop on data loss, silent overwrite, permission mismatch or leakage; preserve a redacted reproduction before proceeding.
+**Stop** on data loss, a silent overwrite, a right that doesn’t hold or a leak. Keep a redacted way to repeat it before you go on.
 
-## First task: reproduce the blocked switch
+## Run the checks
 
-In [the real browser journey](../apps/server/browser/journey.check.ts) the first test edits the description with management and PostgreSQL stopped, then tries to switch exhibitions. At line 146 the alert naming the unsaved description did not appear within 10 seconds. This is an observation, not a diagnosis. Check the visible wording, accessible role and actual navigation alongside [the editor’s unconfirmed-save handling](../apps/admin/README.md). Do not just loosen the selector or extend the timeout. Verify that staying retains the unsent text, switching is explicit, and both entries reopen correctly after restart without duplicate edits.
-
-Use Node 24, pnpm 12.30.1, Docker Compose and the preloaded image pinned in [compose.yaml](../apps/server/compose.yaml). Follow [server setup and recovery](../apps/server/README.md) for a disposable checkout. Use Linux for the full integration suite. Set `WIBLET_PLAYWRIGHT` to the absolute folder containing `node_modules/playwright` with Chromium installed, not the module directory itself.
+Use Linux, Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image pinned in [compose.yaml](../apps/server/compose.yaml) loaded. `WIBLET_PLAYWRIGHT` is the folder that holds `node_modules/playwright`, with its Chromium installed.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm typecheck
-node --test --test-name-pattern='create two exhibitions' apps/server/browser/journey.check.ts
-node --test --test-name-pattern='signing out leaves nothing' apps/server/browser/journey.check.ts
-pnpm test:journey
+pnpm test                                   # storage
+pnpm --filter @wiblet-internal/admin test   # the admin’s logic
+pnpm test:server                            # HTTP, sign-in, setup, import and MCP
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts   # and the others there
+pnpm test:journey                           # the real Workbench, server and PostgreSQL
+docker compose build && pnpm test:container # the Docker path
 ```
 
-Run each separately. The previous **outer** 220-second limit cancelled the suite after two passes and one failure. Give the full run room for all four individual timeouts. The new sign-out case remains unverified: after a refused artist choice, the next person using the same tab must receive no prior content or queued write. Check service shutdown after an interruption. Do not wipe a volume or regenerate local credentials to hide a failure.
+Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.
 
-## Checkpoint evidence and remaining work
-
-| Check on the combined source | Result |
-| --- | --- |
-| `pnpm typecheck` | Passed for the server project |
-| `pnpm --filter @wiblet-internal/admin test` | 191 passed |
-| `pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts` | 58 passed with a stand-in server |
-| `node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts` | 20 passed |
-| `pnpm test:journey` | Outage failed; artist withdrawal and competing covers passed; sign-out unresolved |
-
-Before claiming G1A, rerun `pnpm test` for [persistence](../internal/persistence/README.md) and `pnpm test:server` for HTTP and PostgreSQL. Those suites were not rerun in this checkpoint. Track these outcomes against the [roadmap](roadmap.md), recording what is actually demonstrated:
-
-1. **Connected editor:** two independent entries, mobile preview, contextual crop, stable opening/closing field mapping after reorder, keyboard conflict resolution and shared description convergence. Whole-field conflicts do not establish collaborative text editing.
-2. **Authority:** compare the same allowed and denied edits through admin, HTTP and [MCP](../apps/server/src/mcp/README.md). Check stale, expired, restricted and cross-target cases, revocation, audit and durable retries. Human sessions and delegated agent tokens are distinct; enforce grants at the server.
-3. **Clean setup and human evidence:** prove offline empty ownership claim, explicit import, broken-import diagnosis and fixture-to-build steps. A seeded fixture is not a bare installation. Retain the unfamiliar editor and accessibility checks and outstanding [G0 evidence](decisions/README.md).
-4. **G1B remains separate:** isolated synthetic review, exact approved candidate delivery, independent serving and recovery. Never substitute the latest draft. No production publication or licence grant.
-
-Commit each checked outcome with its tests and owning guide. Include `Docs:` per changed guide and `Checks:` with results. Run `git diff --cached --check` before committing, `python3 tools/check_docs.py HEAD^` afterwards and the same check against the agreed base before handover. Record branch, base, head, guide paths, failures and next action. Require independent review of the exact revision and passing checks before integration through a PR. Preserve history; no direct push to main, squash or automatic deployment.
+Guides: [setup](setup.md), [server](../apps/server/README.md), [MCP](../apps/server/src/mcp/README.md), [admin](../apps/admin/README.md), [storage](../internal/persistence/README.md) and [the example project](../projects/gallery/README.md).

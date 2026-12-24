@@ -20,28 +20,32 @@ export async function proveAgent(pool: Pool, header: string | undefined, site: s
 /** Letting agents in and ending them, for a signed-in person. Whether they may is decided in the database. */
 export function agentAccess(host: Host, person: string, site: string) {
   return {
-    list: () => host.transact(async value => JSON.parse((await value('SELECT list_agents($1, $2)', [site, person]))!) as unknown[]),
+    list: () => host.transact(async value => JSON.parse((await value('SELECT lent_agents($1, $2)', [site, person]))!) as { owner: boolean; agents: unknown[] }),
     /** The token is in this answer and nowhere else. */
-    async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid'> {
-      const { client, draftId, fields, links = {}, hours = 24, ...more } = Object(asked) as { [name: string]: unknown };
+    async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid' | 'repeated'> {
+      const { client, draftId, fields, links = {}, hours = 24, operationId, ...more } = Object(asked) as { [name: string]: unknown };
       // One line that can be seen, and nothing hidden in it.
       if (Object.keys(more).length || typeof client !== 'string' || !/^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u.test(client) || !/[\p{L}\p{N}]/u.test(client)) return 'invalid';
-      if (!name(draftId) || !names(fields) || !Number.isInteger(hours) || (hours as number) < 1 || (hours as number) > 720) return 'invalid';
-      if (typeof links !== 'object' || links === null || Array.isArray(links) || !Object.entries(links).every(([field, ids]) => name(field) && names(ids))) return 'invalid';
+      if (operationId !== undefined && !usable(operationId)) return 'invalid';
+      if (!usable(draftId) || !names(fields) || !Number.isInteger(hours) || (hours as number) < 1 || (hours as number) > 720) return 'invalid';
+      if (typeof links !== 'object' || links === null || Array.isArray(links) || !Object.entries(links).every(([field, ids]) => usable(field) && names(ids))) return 'invalid';
       const token = `wiblet_agent_${randomBytes(32).toString('base64url')}`;
       return host.transact(async value => {
         await value("SELECT set_config('transaction_timeout', '5s', true)", []);
         const id = await value('SELECT issue_agent($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::int, $8)', [site, person, client, draftId as string, JSON.stringify(fields), JSON.stringify(links), String(hours), hashed(token)]);
         if (id === 'denied' || id === 'invalid') return id;
+        // Throwing undoes the second one.
+        if (operationId !== undefined && await value('SELECT claim_issue($1, $2, $3, $4)', [site, person, operationId as string, id!]) !== 't') throw new Repeated();
         const expiresAt = await value(`SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM delegations WHERE actor = $1`, [id!]);
         return { id: id!, token, expiresAt: expiresAt! };
-      });
+      }).catch(error => { if (error instanceof Repeated) return 'repeated'; throw error; });
     },
     /** Waits for a save of that agent already under way. Safe to repeat. */
     end: (agent: string) => host.transact(async value => (await value('SELECT end_agent($1, $2, $3)', [site, person, agent])) === 'ended'),
   };
 }
-const names = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 100 && value.every(name);
+class Repeated extends Error {}
+const names = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 100 && value.every(usable);
 
 /** This ID is not an agent on this site. The caller's proof of who is calling is wrong, so nothing was done. */
 export class NotAnAgent extends Error {}
@@ -67,10 +71,10 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       const exact = !Array.isArray(sent) && Object.keys(given).sort().join() === 'baseRevision,draftId,field,operationId,value';
       const said: SaveResult = exact ? await drafts.setField(given as unknown as SetFieldRequest) : { status: 'invalid' };
       if (!recorded) await host.transact(value => value(`INSERT INTO delegated_saves (actor, site, name, operation, outcome)
-        SELECT $1, $2, named ->> 0, named ->> 1, $4 FROM (SELECT $3::jsonb AS named) n`, [agent, site, JSON.stringify([name(given.draftId), name(given.operationId)]), said.status]));
+        SELECT $1, $2, named ->> 0, named ->> 1, $4 FROM (SELECT $3::jsonb AS named) n`, [agent, site, JSON.stringify([usable(given.draftId), usable(given.operationId)]), said.status]));
       return said;
     },
   };
 }
-/** For the record: a usable ID as it was, or null for anything else an agent put there. */
-const name = (value: unknown) => typeof value === 'string' && value.length <= 200 && !/[\0\p{Surrogate}]/u.test(value) ? value : null;
+/** For a record: a usable ID as it was, or null for anything else someone put there. */
+export const usable = (value: unknown) => typeof value === 'string' && value.length <= 200 && !/[\0\p{Surrogate}]/u.test(value) ? value : null;

@@ -1,4 +1,4 @@
-import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, ReadResult, RecordSchema, RecoveryStore, SaveResult } from '../src/contracts.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
 export interface Person { id: string; name: string; email: string }
@@ -33,6 +33,25 @@ export async function signIn(email: string, password: string, send: Send = web):
   try {
     const { ok, status } = await send('/api/auth/sign-in/email', options({ email, password }));
     return ok ? 'in' : status === 429 ? 'wait' : [400, 401, 422].includes(status) ? 'refused' : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+export type Ownership = { claimed: true } | { claimed: false; /** Prints a code, on the computer Wiblet runs on. */ command: string };
+/** Whether an installation has an owner. Rejects when we can’t tell. */
+export async function ownership(send: Send = web): Promise<Ownership> {
+  const r = await send('/api/setup', options()), said: unknown = r.ok ? await r.json() : null;
+  if (plain(said) && said.claimed === true) return { claimed: true };
+  if (plain(said) && said.claimed === false && typeof said.command === 'string') return { claimed: false, command: said.command };
+  throw new Error(`Setup answered ${r.status}`);
+}
+export type Claimed = 'claimed' | 'closed' | 'code' | 'name' | 'email' | 'password' | 'unknown';
+/** Asks once. After `unknown` it may have an owner. */
+export async function claim(given: { code: string; name: string; email: string; password: string }, send: Send = web): Promise<Claimed> {
+  try {
+    const r = await send('/api/claim', options(given)), said: unknown = await r.json();
+    if (r.status === 201) return 'claimed';
+    const why = plain(said) ? said.error : undefined;
+    return why === 'closed' || why === 'code' || why === 'name' || why === 'email' || why === 'password' ? why : 'unknown';
   } catch { return 'unknown'; }
 }
 
@@ -76,17 +95,41 @@ function choicesResult(v: unknown): ChoicesResult {
 
 /** One exhibition in the list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
-/** `unknown`: it may exist. The request has no operation ID, so repeating it could make a second one. */
+/** `unknown`: it may exist. Repeating the same title with the same operation ID can’t make a second one. */
 export type Created = { status: 'created'; entry: Entry } | { status: 'refused' | 'denied' | 'unknown' };
 
 /** An ID becomes part of an address, so anything else is not one. */
 const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
 
+/** What an installation holds. */
+export interface Installation {
+  owner: boolean;
+  site: { id: string; name: string; digest: string; schema: RecordSchema } | null;
+  /** Only for the owner: how many exhibitions there are, who can open them or not, and the plugins. */
+  exhibitions?: number;
+  plugins?: { id: string; name: string; version: string }[];
+  /** What the operator types before a command. */
+  tool: string;
+}
+
+/** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */
+export interface SignIn { id: number; at: string; what: 'signed-in' | 'signed-out' | 'ended' | 'removed'; person: { id: string; name?: string } }
+export type SignIns = { status: 'ok'; signIns: SignIn[]; more: boolean } | { status: 'denied' };
+const isSignIn = (v: unknown): v is SignIn => plain(v) && Number.isInteger(v.id) && typeof v.at === 'string' && !Number.isNaN(Date.parse(v.at)) && ['signed-in', 'signed-out', 'ended', 'removed'].includes(String(v.what))
+  && plain(v.person) && typeof v.person.id === 'string' && ['string', 'undefined'].includes(typeof v.person.name);
+
 export interface Connection {
+  /** Rejects when we can’t tell, and on a server that isn’t an installation. */
+  installation(): Promise<Installation>;
+  /** The newest first, or those before one. Rejects when we can’t tell. */
+  signIns(before?: number): Promise<SignIns>;
   /** Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(): Promise<Entry[] | null>;
-  /** Asks once. Only `created` means it exists. */
-  create(title: string): Promise<Created>;
+  /**
+   * Asks once. Only `created` means it exists. After `unknown`, ask with the same title and operation ID. A repeat
+   * that is `denied` says nothing about the first one.
+   */
+  create(title: string, operationId: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** Whether unsent work in any entry is kept in this tab. */
@@ -135,6 +178,21 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   return {
     leave,
     hasKept: () => { try { return keptUnder(storage, mine).length > 0; } catch { return false; } },
+    async installation() {
+      const said = await answered('/api/installation');
+      await stillUs();
+      const site = plain(said) ? said.site : undefined;
+      if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Number.isInteger(said.exhibitions) && Array.isArray(said.plugins)))
+        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && plain(site.schema)))) return said as unknown as Installation;
+      throw new Error('Unexpected installation answer');
+    },
+    async signIns(before) {
+      const said = await answered(`/api/sign-ins${before === undefined ? '' : `?before=${before}`}`);
+      await stillUs();
+      if (plain(said) && said.status === 'denied') return { status: 'denied' };
+      if (!plain(said) || said.status !== 'ok' || typeof said.more !== 'boolean' || !Array.isArray(said.signIns) || !said.signIns.every(isSignIn)) throw new Error('Unexpected sign-in list');
+      return { status: 'ok', signIns: said.signIns, more: said.more };
+    },
     async entries() {
       const { status, said } = await ask('/api/exhibitions');
       await stillUs();
@@ -143,13 +201,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
       return list.map(({ id, title }) => ({ id, title }));
     },
-    async create(title) {
+    async create(title, operationId) {
       live();
       try {
         await stillUs();
-        const { status, said } = await ask('/api/exhibitions', { title });
+        const { status, said } = await ask('/api/exhibitions', { title, operationId });
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
-        return { status: status === 400 || status === 422 ? 'refused' : status === 403 ? 'denied' : 'unknown' };
+        return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
     },
     open(entry, recordId) {

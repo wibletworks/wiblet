@@ -59,7 +59,7 @@ SELECT create_own_draft('north', 'jo'); -- a new random name, or NULL without th
 - **An expiry covers both:** the right to create, and the access given to each draft created under it.
 - **Removing the row** waits for a creation already under way, and stops any later one. It does not remove access to drafts that already exist.
 - **The name is chosen by the database,** so nobody can pick or guess one. It is not the stored ID.
-- **Call it once.** It has no operation ID, so repeating it after a lost reply can make a second draft. Look for the first one before trying again.
+- **Each call makes a draft.** It has no operation ID, so repeating it after a lost reply makes a second one. The local server calls it through [`create_once`](../../apps/server/README.md#creating-one-once), which keeps one for each request. Do the same in another server.
 
 `create_own_draft` runs with its owner's rights, and `PUBLIC` cannot call it. Give `EXECUTE` to the server's login and nothing more: not the table, not `create_draft`. The caller must pass the signed-in actor and its own site.
 
@@ -175,10 +175,20 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 
 | Kind | The field holds |
 | --- | --- |
-| `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea." }`. The description belongs to this draft, not to the image |
+| `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea.", "crop": { "x": 30, "y": 0, "zoom": 150 } }`. The description and the crop belong to this draft, not to the image |
 | Any other | The ID, such as `"alex"` |
 
 `null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`, with no issue.
+
+**A crop is how this one use frames its image.** Leave it out, and the site's template shows the whole image its own way. With it, all three parts are needed, as whole numbers, and nothing else is accepted:
+
+| Part | From | To | Means |
+| --- | --- | --- | --- |
+| `x` | 0 | 100 | How far across the image to look, in percent. `0` is its left edge |
+| `y` | 0 | 100 | How far down, in percent. `0` is its top edge |
+| `zoom` | 100 | 400 | How much larger to draw it, in percent. `100` just fills the frame |
+
+A crop with a missing or extra part, a fraction, text, a number out of range or no `asset` is `invalid`, and nothing in that save is stored. This is the same for people and agents. Saving one draft's crop changes no other draft that uses the image, and never the row in `link_targets`. Covers stored before crops existed stay valid. A database set up before then refuses every crop until [setup](#repeatable-setup) runs again, which the local server does each time it starts.
 
 - **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is refused in the same words, and nothing in that save is stored. `save_draft` answers `link cover`, and the gateway turns that into `invalid` with an issue for that field, so the screen can point at it. A retry of a save that was stored is `denied` instead.
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
@@ -192,7 +202,7 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions and crops, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
+Not built: uploads, image revisions, a separate crop for small screens, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
@@ -201,6 +211,8 @@ Not built: roles, teams, collection-wide grants, explicit restrictions, a way fo
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.
 
 The tests discard a reply, verify a different PostgreSQL start time, retry, then check stored rows and actor/draft isolation. Normal restart is not a power-loss test. The harness uses fixed SQL fixtures only. No public SQL access: integration still needs a database driver, field schema validation and migrations. Do not prune receipt rows.
+
+**A receipt outlives putting the old value back.** Undo is an edit of its own, so the first edit and its operation ID stay. The test changes a title, puts the old one back, restarts PostgreSQL and repeats the first request, as a person and as an agent. Each gets the first edit's revision, the old title stays and nothing is added.
 
 ## Reading a draft
 
@@ -264,7 +276,7 @@ await drafts.setField({ draftId: 'home', operationId: 'edit-85', baseRevision: 4
 
 - **Don't build this from `read` and `save`.** A repeat after a lost reply would be made from the newest body. If anyone had edited since, it would be `mismatch` although the first attempt was stored. `save_field` finds what the first attempt was made from, so the repeat is `saved` with its original revision. It waits its turn for the draft before looking, because the first attempt may still be under way.
 - **`baseRevision` covers the whole draft.** An edit to another field since that revision also makes it `stale`. Read again and decide again; don't just resend with a newer number.
-- **A cover can't be set this way,** because it is a picture and its description together: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
+- **A cover can't be set this way,** because it is a picture with its description and crop: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
 
 ### What a read says about each field
 

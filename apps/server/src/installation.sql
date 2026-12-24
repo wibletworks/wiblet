@@ -1,0 +1,121 @@
+-- What this installation is, who claimed it and what was imported into it. Run as the administrator, after the draft and identity tables.
+-- It creates what is absent and never alters a table. One request, so it applies completely or not at all.
+CREATE SCHEMA IF NOT EXISTS installation;
+
+-- One row. Its ID is also in the installation's private files, so neither can be used with another's.
+CREATE TABLE IF NOT EXISTS installation.installation (
+  single boolean PRIMARY KEY DEFAULT true CHECK (single),
+  id uuid NOT NULL,
+  owner text CHECK (owner <> ''),
+  claimed_at timestamptz,
+  CHECK ((owner IS NULL) = (claimed_at IS NULL))
+);
+CREATE OR REPLACE FUNCTION installation.keep_installation() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.id = OLD.id AND OLD.owner IS NULL THEN RETURN NEW; END IF;
+  RAISE EXCEPTION 'an installation is claimed once';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_installation BEFORE UPDATE OR DELETE ON installation.installation
+  FOR EACH ROW EXECUTE FUNCTION installation.keep_installation();
+CREATE OR REPLACE TRIGGER keep_installations BEFORE TRUNCATE ON installation.installation
+  FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_installation();
+
+-- The one code that can claim it now: the SHA-256 of what a local command printed. A new one replaces it.
+CREATE TABLE IF NOT EXISTS installation.claim_code (
+  single boolean PRIMARY KEY DEFAULT true CHECK (single),
+  hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
+  expires_at timestamptz NOT NULL CHECK (isfinite(expires_at)),
+  wrong int NOT NULL DEFAULT 0
+);
+
+-- The one site it has, put there whole by a local import. Its fields and its template don't change.
+CREATE TABLE IF NOT EXISTS installation.sites (
+  single boolean PRIMARY KEY DEFAULT true CHECK (single),
+  id text NOT NULL CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'),
+  name text NOT NULL CHECK (name <> ''),
+  digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'), -- of everything that was imported
+  schema jsonb NOT NULL CHECK (jsonb_typeof(schema) = 'object'),
+  template text NOT NULL CHECK (template <> ''), -- one JavaScript module
+  imported_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE OR REPLACE FUNCTION installation.keep_site() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'an imported site cannot be replaced or removed';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_site BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.sites
+  FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_site();
+-- What an installer will record. There isn't one yet, so nothing in Wiblet writes here.
+CREATE TABLE IF NOT EXISTS installation.plugins (
+  id text PRIMARY KEY CHECK (id <> ''),
+  name text NOT NULL CHECK (name <> ''),
+  version text NOT NULL CHECK (version <> '')
+);
+
+-- These run with their owner's rights, so the server's own logins can't read the hash, issue a code or
+-- name an owner without one.
+CREATE OR REPLACE FUNCTION installation.claimed()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT owner IS NOT NULL FROM installation.installation;
+$fn$;
+-- Gives 'ok', 'code' or 'closed'. Two claims take turns here until their transactions end. A wrong code counts,
+-- so commit that answer. Wrong, old and never issued are one answer.
+CREATE OR REPLACE FUNCTION installation.try_claim(proof text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  held record;
+  code record;
+BEGIN
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'claiming requires READ COMMITTED'; -- an old snapshot can miss the claim it waited for
+  END IF;
+  SELECT i.owner INTO STRICT held FROM installation.installation i FOR UPDATE;
+  IF held.owner IS NOT NULL THEN RETURN 'closed'; END IF;
+  SELECT c.* INTO code FROM installation.claim_code c FOR UPDATE;
+  IF NOT FOUND OR code.expires_at <= clock_timestamp() OR code.wrong >= 5 THEN RETURN 'code'; END IF;
+  IF code.hash IS DISTINCT FROM proof THEN
+    UPDATE installation.claim_code SET wrong = wrong + 1;
+    RETURN 'code';
+  END IF;
+  RETURN 'ok';
+END;
+$fn$;
+-- Names the owner and spends the code. Asks again, so it can't be used by itself.
+CREATE OR REPLACE FUNCTION installation.finish_claim(proof text, who text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF installation.try_claim(proof) <> 'ok' OR NOT EXISTS (SELECT FROM identity."user" u WHERE u.id = who) THEN
+    RAISE EXCEPTION 'this claim cannot be finished';
+  END IF;
+  UPDATE installation.installation SET owner = who, claimed_at = clock_timestamp();
+  DELETE FROM installation.claim_code;
+END;
+$fn$;
+-- What is here. Everyone signed in needs the site to work in it. Only the owner gets the counts and the plugins.
+CREATE OR REPLACE FUNCTION installation.inventory(who text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_strip_nulls(json_build_object('owner', i.owner IS NOT DISTINCT FROM who,
+    'exhibitions', CASE WHEN i.owner = who THEN (SELECT count(*) FROM drafts.site_drafts d WHERE d.site = s.id) END,
+    'plugins', CASE WHEN i.owner = who THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
+    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'schema', s.schema) END)
+  FROM installation.installation i LEFT JOIN installation.sites s ON true;
+$fn$;
+CREATE OR REPLACE FUNCTION installation.site()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT id FROM installation.sites;
+$fn$;
+-- Who signed in and out, for the owner. Null for anyone else.
+CREATE OR REPLACE FUNCTION installation.read_sign_ins(who text, before bigint)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) THEN drafts.sign_in_page(before) END;
+$fn$;
+-- The site's own code. Asked for by its digest, so an open page never mixes two.
+CREATE OR REPLACE FUNCTION installation.template(sum text)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT template FROM installation.sites WHERE digest = sum;
+$fn$;
+REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

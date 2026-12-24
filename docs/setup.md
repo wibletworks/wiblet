@@ -1,0 +1,159 @@
+# Set up Wiblet on your computer
+
+**A private prototype for [G1A](roadmap.md), for one computer and invented content.** It has no hosting, HTTPS, publishing, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
+
+An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database.
+
+## Start it with Docker
+
+This is the shortest way to try Wiblet, and is meant for a Mac with Docker Desktop too. You need a recent Docker Compose, about 1 GB of disk and nothing else. In a terminal, in a copy of this repository:
+
+```sh
+docker compose build   # once, with a network: two pinned images and the locked packages
+docker compose up -d   # from now on nothing needs a network
+docker compose exec wiblet wiblet claim   # prints a code
+```
+
+Open <http://127.0.0.1:4320/workbench/>, type the code and choose your name, email address and password. Then bring in the invented site:
+
+```sh
+docker compose exec wiblet wiblet import projects/gallery
+```
+
+Go back to the browser and create an exhibition. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
+
+| To | Run |
+| --- | --- |
+| Stop, and keep everything | `docker compose down` |
+| Start again, also after an interrupted first start | `docker compose up -d` |
+| See what it says | `docker compose logs wiblet` |
+| Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
+| Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up` |
+| Take a newer copy of this repository | `docker compose build`, then `docker compose up -d` |
+| Delete it for good, with all its content | `docker compose down --volumes` |
+
+If `up` says **port is already allocated**, another program has 4320. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+
+## Start it with Node
+
+To work on Wiblet itself. You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image named in [`compose.yaml`](../apps/server/compose.yaml) already loaded. From the repository root:
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm wiblet start
+```
+
+It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C stops Wiblet and its database and keeps everything. Set `PORT` for another port, on the other commands too. This installation and the Docker one are separate.
+
+## Claim it
+
+1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`.
+2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
+3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
+
+**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds until there is a site. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+
+| It says | Do this |
+| --- | --- |
+| **That code isn’t right, or it has ended** | Check it. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
+| **This installation has an owner now** | Someone claimed it. If that’s you, sign in. Claiming never opens again |
+| **The server didn’t give a clear answer** | Try again. If the first try worked, you are asked to sign in |
+| `This installation has an owner already` | The same, from the command |
+| `This installation’s database is missing or empty` | Its Docker volume has gone. Put it back. Wiblet won’t start an empty one in its place |
+| `This database belongs to another installation` | The private files and the volume are from different copies. Bring back the pair |
+
+**There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
+
+## Import a site
+
+Nothing is imported for you. There is an invented site to try in [`projects/gallery`](../projects/gallery/README.md), and its guide shows how to preview, check and change it first. With the installation claimed:
+
+```sh
+wiblet import projects/gallery
+```
+
+This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
+
+- **There are no exhibitions yet.** The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
+- **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
+- **One site for each installation, once.** Repeating the import of the same files changes nothing. This version can’t update, replace or remove a site. To try a changed project, use a new installation.
+
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **Create exhibition**, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+
+| It says | Do this |
+| --- | --- |
+| A file, a line and **To fix it** | The project didn’t pass its check. Correct it and repeat. Nothing was stored |
+| `Nobody owns this installation yet` | Claim it first |
+| `… is here already, from other files than these` | The project has changed since. It can’t be updated yet |
+| `This installation already has a site` | That one stays |
+
+## Try it with two people
+
+`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+
+1. Create at least one exhibition, then run the command.
+2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
+3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
+
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+
+## If a volume is missing
+
+With Docker, an installation is two volumes: `wiblet_private` holds its secrets and `wiblet_database` its content. They belong together. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+
+| `docker compose logs prepare` says | What happened |
+| --- | --- |
+| `… has been used, but its database volume is missing or empty` | The content isn’t here. Starting would have looked like a new installation |
+| `… the volume with its private files is missing or empty` | The content is here, but not the passwords that open it |
+| `… belongs to another installation than the private files` | The two come from different copies |
+| `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
+
+Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes both. **There is no backup command yet,** and nothing here has been tested as one.
+
+A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
+
+## What is kept, and who can read it
+
+`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start and never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree.
+
+- **With Node** it is in `.wiblet-local/installation/`. Only your account can read it, and Git ignores it.
+- **With Docker** it is on the `private` volume, readable by the container’s own user. PostgreSQL reads its password from a file on its own volume. Anyone who can use Docker on this computer can read both.
+
+**Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
+
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It and the database can reach the same programs on this computer.
+
+## What was tried, and what wasn’t
+
+`pnpm test:container` follows the Docker path from nothing, with images built beforehand and no pull allowed. Last run on 24/12/2026, on Linux x86-64 with Docker 29.10.2 and Compose 5.8.1:
+
+```text
+SERVICE   STATE     PORTS
+db        running   5432/tcp
+prepare   exited
+wiblet    running   127.0.0.1:35101->4320/tcp
+
+From inside: a public address, no answer. A public name, EAI_AGAIN. A program on this computer that listens beyond 127.0.0.1, reached.
+✔ one command starts it offline, and only this computer can reach it
+/tmp/broken/template/site.ts:1:23: There is no ./components/covr.ts beside template/site.ts.
+    import { cover } from './components/covr.ts';
+  To fix it: correct the import, or create /tmp/broken/template/components/covr.ts. The closest file there is cover.ts.
+Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures.
+The owner can create its first exhibition at http://127.0.0.1:35101/workbench/. Fixtures aren’t imported.
+✔ claim, empty inventory, broken import, import, first exhibition, and a restart
+✔ a first start cut short carries on
+prepare-1  | This installation has been used, but its database volume is missing or empty.
+prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a volume is missing”.
+prepare-1  | The database volume belongs to another installation than the private files.
+prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a volume is missing”.
+prepare-1  | The database volume has an installation in it, but the volume with its private files is missing or empty.
+prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a volume is missing”.
+✔ one volume without the other, or a stranger’s, is refused and left alone
+✔ the project tools work in the container with no database
+```
+
+On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
+
+- **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
+- **Not tried:** Docker Desktop, a Mac, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing. The [delivery plan](roadmap.md) says what comes next.

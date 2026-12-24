@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { adminPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
@@ -29,7 +29,7 @@ before(async () => {
   admin = adminPool(database);
   jo = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [login.email])).rows[0].id;
   console.error = (...a) => { printed.push(a.join(' ')); }; console.log = (...a) => { printed.push(a.join(' ')); };
-  running = await serve({ port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry });
+  running = await serve({ port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry });
   owner = await cookieFor(login); other = await cookieFor(sam);
 });
 after(async () => { Object.assign(console, real); await running?.stop(); await admin?.end(); compose(state, 'stop', 'db'); });
@@ -76,7 +76,7 @@ test('an owner gets a new random token once, and only its hash is kept', async (
   assert.notEqual((await agent()).token, token);
   assert.equal((await admin.query('SELECT hash FROM agent_tokens WHERE actor = $1', [id])).rows[0].hash, createHash('sha256').update(token).digest('hex'));
   const listed = (await list(owner)).find(a => a.id === id);
-  assert.deepEqual(listed, { id, client: 'Example agent', yours: true, expiresAt, ended: false });
+  assert.deepEqual(listed, { id, client: 'Example agent', yours: true, by: 'Jo Example', lent: [{ draftId: DRAFT, fields: ['title'] }], choices: [], expiresAt, ended: false });
   // Nowhere in the database, in any table.
   const tables = (await admin.query("SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname IN ('drafts', 'identity')")).rows;
   assert.ok(tables.length > 10);
@@ -103,6 +103,20 @@ test('only a signed-in owner issues, from this site’s own page', async () => {
   assert.deepEqual([(await issue(owner, 'not json')).status, (await issue(owner, wish({ client: 'x'.repeat(200_001) }))).status], [400, 413]);
   assert.equal((await list(owner)).length, before + 1);
   assert.deepEqual(await list(other), []);
+});
+
+test('one request lets in one agent, however often it is sent', async () => {
+  const before = (await list(owner)).length, body = wish({ operationId: 'issue-1' });
+  const both = await Promise.all([issue(owner, body), issue(owner, body)]); // As a browser does when a connection drops.
+  assert.deepEqual(both.map(r => r.status).sort(), [201, 409]);
+  const again = await issue(owner, body);
+  assert.deepEqual([again.status, again.json], [409, { error: 'repeated' }], 'its token can’t be shown again');
+  assert.equal((await list(owner)).length, before + 1);
+  // A refused one made nothing, so it can be corrected under the same ID. Someone else's ID is their own.
+  assert.equal((await issue(owner, wish({ operationId: 'issue-2', fields: ['nothing'] }))).status, 403);
+  assert.equal((await issue(owner, wish({ operationId: 'issue-2' }))).status, 201);
+  assert.equal((await issue(other, body)).status, 403);
+  for (const operationId of ['', 7, null, 'a\0b', 'x'.repeat(201)]) assert.equal((await issue(owner, wish({ operationId }))).status, 422, JSON.stringify(operationId));
 });
 
 test('an agent sets a field it was lent, as itself, and a lost reply can be repeated', async () => {

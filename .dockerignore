@@ -1,0 +1,19 @@
+# Only what the Dockerfile copies. No Git history, local state, project or example goes into an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!internal/persistence
+!apps/admin/package.json
+!apps/admin/src
+!apps/admin/connected
+!apps/server/package.json
+!apps/server/src
+!apps/server/docker
+apps/admin/connected/main.tsx
+apps/server/src/local.ts
+apps/server/src/fixture.ts
+**/node_modules
+**/*.test.ts
+**/.wiblet-local
+**/.env*

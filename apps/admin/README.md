@@ -26,7 +26,7 @@ pnpm --filter @wiblet-internal/admin test
 | Nothing yet | Collects edits for half a second | `waiting` |
 | `saved` | Takes that revision as the new base. Edits made meanwhile stay unsaved and go next | `saved` or `waiting` |
 | No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
-| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
+| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, [puts a text together](#two-people-in-one-text) where it can, and otherwise keeps both values and asks | `waiting` or `conflict` |
 | `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
 | `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, after reading access again, as a new operation. Closing and reopening doesn’t | `held` if some fields can still be changed, otherwise `read-only` |
 | `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
@@ -44,13 +44,38 @@ pnpm --filter @wiblet-internal/admin test
 - Never call `saved` the stored value while `unsure` names that field. `saved` is only the last value confirmed. `unsure` holds what a save with no answer may have stored, and the two outcomes can’t be told apart until the server answers or the draft is read. It stays while the save is repeated and after reopening. `unsaved` includes those fields, even one changed back to its old value.
 - Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
-A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving.
+### Two people in one text
+
+Name the plain-text fields in `merges`, as the schema’s `long-text` ones. When a save is stale, or `refresh()` brings a newer text, the session compares three: the last one the server confirmed here, what is stored now, and what is on this screen. If [they fit together](#merging-text), the result is on screen at once and goes out as a **new** operation on the new revision. The phase is `waiting` until the server accepts it. Every other field, a title included, still asks.
+
+**Why so.** In G1 a description is plain text, stored whole, with one management writer, revision-checked saves and receipts. Merging in the session needs nothing new from storage, permissions, HTTP or MCP, and what is stored is always a whole text that one person’s save named. The price is that this isn’t typing together letter by letter: others see a change once it is saved and they next read the draft, which the workbench does every four seconds. Yjs is still the candidate for rich text. It isn’t used here.
+
+It asks, as for any field, when:
+
+- both changed the same words differently, or there is too much to compare
+- the field is already waiting for a choice. What is on screen then lacks some of theirs, so comparing it with a later text would drop that without a word
+- the person may no longer change the field. Their words stay theirs, to copy
+- a save with no answer can’t be settled. While it can be, nothing is merged until the server has said. It ends unsettled if the repeat is refused, names a field now hidden, or is a `mismatch`. That save may be in the stored text already, and merging would then put the same words in twice
+
+`arrivals` counts how often someone else changed such a text, and says whether the latest change **joined** an unsaved edit, came **alone**, or was kept **apart** from what is on screen. The host calls `compose(field)` while a character is being composed with an input method, and `compose(null)` afterwards. Their words wait that long. A field that is now hidden doesn’t. `test/draft-merge.test.ts` holds all of this.
 
 **Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
 
-**Following access.** `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
+### Undoing a saved change
+
+`undo` in the state names each field whose value the person changed and saved here, outside `merges`, with what undoing would put back. `undo(field)` writes that value as a **new** edit, checked twice:
+
+- **Here.** If the draft no longer holds what the person wrote, nothing is written. The older value and the newer one are put to them as a choice, marked `undo` so that the words can say why.
+- **On the server.** The save names the revision it was made on. A change this page hadn’t heard of makes it `stale`, and the same choice follows.
+
+What was changed in one visit to a field is undone together, back to before the visit, so a title saved in stages doesn’t go back half a word. Call `leave(field)` when the keyboard leaves it. Nothing is offered while the field is unsaved, half typed, waiting for an answer or a choice, or can’t be changed. It is dropped for good if the field is locked or hidden, and when the session closes: it isn’t kept on the device. An undo isn’t offered to be undone. `test/draft-undo.test.ts` holds this.
+
+### Following access
+
+`refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
 
 | In the read | `accessOf` | What the session does |
 | --- | --- | --- |
@@ -71,9 +96,66 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 **What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
 
+## Merging text
+
+[`src/text-merge.ts`](src/text-merge.ts) puts two people’s edits to one text together, from the text they both started with. It has no state and changes nothing by itself.
+
+| The two edits | What `mergeText` gives |
+| --- | --- |
+| Changed different places | Both |
+| Added words at the same place | Both, with `theirs` first, so the order doesn’t depend on who merges. A space goes between two words that would run together |
+| Are the same, or one holds all of the other | One copy |
+| Changed or removed the same words differently, or added words inside something the other removed | `null`. Ask the person |
+| Texts over 50,000 characters, or over 1,000 changed words and marks between two of them | `null`. Ask the person |
+
+- **It compares whole words.** Two different changes inside one word ask. A number is one word with the marks inside it, as in 1.5, 10 000, 10:30 and 3/10. If one person takes the space and the other the mark between two words, it asks, because the words would run together. A sign before a number, as in -5 and £5, and longer strings, as in a phone number, are still separate words. Read a merged text through. Other marks and spaces stand alone, and so does each character in writing without spaces, such as Japanese or Thai. What a reader sees as one character, such as an emoji or an accented letter, is never cut.
+- **A rewritten sentence counts as one change.** It still shares spaces and small words with the old one, and someone else’s word isn’t put between them.
+- **It can’t judge meaning.** Two edits in different places can still contradict each other. Both are kept, for a person to read.
+- **`base` must be the text both edits began from.** With an older one, words already in both would look new twice. [Saving a draft](#saving-a-draft) says how that is known.
+
+`follow` finds where a place in one text is in the next, so a caret can stay by its words. `test/text-merge.test.ts` holds each row, and 3,000 generated pairs of edits in which no word may be lost, doubled or cut.
+
 ## Wording draft state
 
 [`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
+
+## Wording a value
+
+[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
+
+## Framing one use of a picture
+
+A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
+
+**In the editor**, choose the picture on the page or in the fields. Under **Framing here**:
+
+1. **Zoom** goes from 100% to 400%. Start with it.
+2. **Horizontal** and **Vertical** choose the point to look at, from the left and from the top.
+3. **Reset framing** gives the page’s own framing back. It changes nothing else.
+
+The small picture and the page follow at once, and the draft is saved half a second after the last movement, like typing. Every control is an ordinary slider, so the arrow keys, Page Up, Page Down, Home and End work, and Escape goes back to the page. Someone who may only read the cover sees the numbers and can’t move them. Choosing another picture starts without framing, because the numbers belong to the picture they were made for. Choose the first one again before leaving the exhibition, and its description and framing come back.
+
+**What a template does with it.** Without a crop, it shows the whole picture its own way. With one, it draws a frame of its own shape that hides what sticks out, and a picture that fills it:
+
+```html
+<span class="frame"><img style="object-position:30% 0%;transform:scale(1.5);transform-origin:30% 0%" …></span>
+```
+
+```css
+.frame { display: block; width: 100%; aspect-ratio: 4/5; overflow: hidden }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover }
+```
+
+- The shape is the template’s, not the editor’s. [`example/site.ts`](example/site.ts) uses 4 by 5, the shape of its pictures, for the exhibition page and the list card, at every width. So framing a picture moves nothing around it.
+- Put `data-wb-occurrence` on the frame. On the picture, the frame would cut off its outline.
+- Check the numbers before printing them into a style. The server checks a cover only where the site has [declared that field](../../internal/persistence/README.md#linking-an-image-or-a-record). Here, anything but three whole numbers in range shows the whole picture.
+- Preview and public pages come from the same function. `test/crop.test.ts` holds that they differ only in the marks, and that the other exhibition’s page doesn’t change by a byte.
+
+At 100% zoom, a picture of the frame’s own shape already fits, so `x` and `y` change nothing until it is larger. A picture of another shape moves along its longer side.
+
+Not built: a separate crop for phones or for each place on the site, dragging, and a warning when the subject is cut off or the picture is too small for its zoom. The visitor’s browser does the framing: the whole picture is still sent, so a crop hides nothing private.
+
+`browser/crop.check.ts` does this by keyboard at 1440 and 390 pixels against the stand-in, compares two covers that differ only in framing, and publishes one to the test site. The small picture in the editor is always 4 by 5, so for a template with another shape, trust the page beside it.
 
 ## Previewing the site
 
@@ -84,6 +166,8 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 **The fields never depend on the page.** If nothing is marked on a page, whatever the adapter listed for it, the editor says **Nothing on this page can be chosen. Use the fields instead.** If the page can’t be drawn, it says so and the fields still save. On a narrow screen, **Show fields** opens them in both cases. A record with no page opens in its fields.
 
 `browser/mapping.check.ts` proves it on a page whose template changes while the editor is open: the range is printed the other way round, the chosen end stays marked, and each end still opens and saves its own field. It draws the real editor on a page of its own, [`browser/mapping-page.tsx`](browser/mapping-page.tsx), with synthetic drafts in memory. It also reads every page of the test site over plain HTTP and finds no marks, field IDs or scripts.
+
+**A label is only a name.** Values and marks go by field ID, so a developer can rename a field without touching content. `browser/labels.check.ts` renames Cover image, Opens and Closes for two exhibitions at 1440 and 390 pixels, and gives Closes the name Opens had. Both keep every stored value and revision, their pages lead to the same fields, and an edit under the new name lands in the same field of one exhibition. The screen starts again with the new labels, as after a new build of the site. In a page that is already drawn, the words a screen reader hears for an area keep the old label until it is drawn again.
 
 **The integration must:**
 
@@ -121,6 +205,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
 | **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
+| **Undo my change** under a field | Your last visit to this field changed it, and that is saved. The value it puts back is beside the button. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you get **Two values, choose one**, with theirs in the draft until you choose. The offer goes when you reload or leave the exhibition |
 | **Not saved** | The server refused a value | Read the reason beside the field and change it |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
 | **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
@@ -183,11 +268,15 @@ There is no restore yet. To undo a release, correct the field and send that for 
 | `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
 | `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Once any read has had a list, even one overtaken by a later read, it counts as a failed read |
-| `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
+| `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
+An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) shows the owner what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Under it is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended by the operator or removed from the database. It can’t end a session. It shows the command that does.
+
+Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add an owner screen, put it in the `screens` list there. The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
+
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
-- **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. While one is out, this tab won’t send another. An operation ID in that request would remove this.
+- **Creating carries an operation ID,** so [the server makes only one](../server/README.md#creating-one-once), however often the request arrives. Chromium can send it again by itself when a connection drops. The page never does. After a lost reply `create` says `unknown`, and the page keeps that title and ID until the person tries again and gets a clear answer. This outlasts the form, but not a reload or signing out. While one is out, this tab won’t send another. A repeat that is `denied` leaves the first try unknown.
 - **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
 - Any other status, no answer in 8 seconds, or a body that isn’t one of those shapes is an unknown outcome. A save is then repeated unchanged, never reported as failed or saved.
 - `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
@@ -204,7 +293,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 { "status": "denied" }
 ```
 
-- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt }`. There is no other request: choosing is an ordinary save.
+- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt, crop }`. There is no other request: choosing is an ordinary save.
 - **The list is advice.** The server decides on every save. If something can’t be used, it answers `{ "status": "invalid", "issues": { "cover": "…" } }` and stores nothing from that save. The field shows the reason, and everything typed is kept and sent with the next choice. The session drops a reason that is blank or isn’t text, so the field keeps its own help, and one that is about a field that save didn’t carry, because that would tell of something this person can’t see. The refusal itself still counts, and the screen still says the server refused. The refused retry of a save that may already be stored is `denied` instead: then nothing is sent until **Save again**.
 - **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
 - **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
@@ -214,7 +303,9 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### Serve it
 
-Bundle [`connected/main.tsx`](connected/main.tsx), which mounts into `#root` and imports its own styles. From `apps/admin`:
+[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`, which appear under **Owner** beside the exhibitions. Each has a label, an address starting with `#/` and something to draw. Opening one waits for unsaved work like any other switch.
+
+Bundle the entry, which mounts into `#root` and imports its own styles. From `apps/admin`:
 
 ```sh
 pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --target=es2022 \
@@ -223,20 +314,21 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
 
 ### Use it
 
 1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
 2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
 3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
-4. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+4. Write in **Description** while someone else does too. Their words join yours when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
+5. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
-| **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
-| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
+| **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
+| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
 | **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
@@ -244,14 +336,29 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
 | **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
 | **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
-| **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
+| **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
 
-`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. `test/draft-session.test.ts` covers the moments a browser can’t place exactly: a newer cover arriving after the choice, before its save is sent and while that save is out. **None of this is a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. Then again with the lists unavailable and no descriptions: say what they can and can’t tell, and find a way on without losing their choice. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It loses a cover save before it is stored and after, at 1440px and 390px, and requires the same words, marks and table for both until the server answers. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+### Writing a description together
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the status line’s job | Read it through, because two edits can contradict each other |
+| **… changed this. The text here was updated.** | Someone saved a change, and you had nothing unsaved in it | Nothing |
+| **Undo is off here…** | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
+| **Two values, choose one** | You both changed the same words | As for [any field](#edit-an-exhibition-the-local-example) |
+
+**Someone else** stands for a name, because the local server doesn’t say who changed a field. Both messages are read out politely. While you are in the box, the same message isn’t repeated, however much the other person types, and nothing is said about it while you are in another field. The one exception is your own unsaved words being joined, which is said wherever you are. Nothing arrives while an input method is composing a character.
+
+[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It also undoes a date by keyboard, alone and after that colleague changed it. [The server’s own check](../server/README.md#two-people-one-description) does it with two browsers and PostgreSQL.
+
+### How the screens are checked
+
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. `test/draft-session.test.ts` covers the moments a browser can’t place exactly: a newer cover arriving after the choice, before its save is sent and while that save is out. **None of this is a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. Then again with the lists unavailable and no descriptions: say what they can and can’t tell, and find a way on without losing their choice. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It waits until the stand-in holds that answer, not only until the browser has asked, or a quick answer could get in first. It loses a cover save before it is stored and after, at 1440px and 390px, and requires the same words, marks and table for both until the server answers. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
 **Losing access to an artist during a conflict** is checked at 1440px and 390px, settling the conflict with the keyboard only. Two people choose different artists, the page is loaded again while the lists can’t be read, and then:
 
@@ -259,6 +366,32 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 - **Only yours is withdrawn, and you choose it before anything can say so.** The save is refused and never called saved, and the draft keeps the colleague’s choice. The withdrawn name isn’t shown. When the list comes back you can choose another artist. Until you do, the refused ID stays in the page’s markup as the value of your own unsaved choice, though not as text anyone can read or hear.
 
 Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The [connected journey](../server/README.md#test-it) checks that with artists, against PostgreSQL. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
+
+### Let an agent in
+
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. In the workbench choose **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
+
+1. Give the agent a name, choose the exhibition and tick the fields. For **Artist**, tick which ones it may choose. Only what you can change now is offered, and never a picture, because an agent sets one plain value.
+2. Choose how long, from an hour to 30 days, then **Make its token**.
+3. **Copy token** and put it in a file as shown, then **Copy settings** for your MCP client. The token isn’t in the settings. **It is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again.
+4. **End** asks you to confirm. Its token stops working for good.
+5. **Who did what** lists changes and refusals in one exhibition, newest first. **Show older** gives 100 more.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
+| **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
+| **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
+| **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+
+`<Agents person link entries schema />` takes the signed-in person, their `Connection`, the exhibitions they may open and the schema. [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
+
+- **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
+- **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.
+- **Ending an agent takes its button away.** If the keyboard was on it, it moves to the heading, whenever a look at the list first lacks that agent.
+
+`browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
 
 ### Check it against the real server
 

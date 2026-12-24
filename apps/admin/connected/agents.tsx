@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './agents.css';
+import type { Choice, RecordSchema } from '../src/index.ts';
+import { agentAccess, type Act, type Agent, type AgentAccess, type Issued } from './agent-access.ts';
+import type { Connection, Entry, Person } from './connection.ts';
+
+export interface AgentsProps {
+  person: Person;
+  /** For what a draft lets this person lend. It also ends the session: a refused request here makes it ask who is signed in. */
+  link: Pick<Connection, 'entries' | 'open'>;
+  /** The exhibitions this person may open. */
+  entries: Entry[];
+  schema: RecordSchema;
+}
+
+const TERMS = [[1, '1 hour'], [8, '8 hours'], [24, '24 hours'], [168, '7 days'], [720, '30 days']] as const;
+const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+const listed = (words: string[]) => new Intl.ListFormat('en-GB').format(words);
+const REASONS: { [reason: string]: string } = {
+  denied: 'wasn’t allowed to save that', stale: 'sent a change to an older draft, so it wasn’t saved', invalid: 'sent something that can’t be saved',
+  mismatch: 'used an operation ID again for something else, so it wasn’t saved', missing: 'named a draft that can’t exist',
+};
+
+/** Who may let agents in, end them and read what was done is the server’s decision. This only asks. */
+export function Agents({ person, link, entries, schema }: AgentsProps) {
+  // Asking for the list finds out who is signed in now, and ends the connection if it is nobody or someone else.
+  const access = useMemo(() => agentAccess({ person, lost: () => { link.entries().catch(() => {}); } }), [person, link]);
+  const [seen, setSeen] = useState<{ owner: boolean; agents: Agent[] } | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [token, setToken] = useState<Token | null>(null);
+  const [looks, setLooks] = useState(0);
+  const turn = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++turn.current;
+    try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
+    catch { if (mine === turn.current) setUnread(true); return null; }
+  }, [access]);
+  useEffect(() => { document.getElementById('wb-main')?.focus(); }, []);
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };
+    look();
+    const every = setInterval(look, 10_000);
+    addEventListener('focus', look);
+    return () => { turn.current++; clearInterval(every); removeEventListener('focus', look); };
+  }, [read]);
+  const again = async () => { setLooks(n => n + 1); return read(); };
+  const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${schema.label.toLowerCase()}` : 'an exhibition you can’t open'; };
+  const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
+
+  return <div className="wb-list wb-agents"><h1>Agents</h1>
+    <p>An agent is a program that may change the fields you lend it, in the draft of one exhibition. It never has more access than the person who let it in, and it can’t publish.</p>
+    {token && <TokenOnce token={token} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => { setToken(null); document.getElementById('wb-main')?.focus(); }} />}
+    <List seen={seen} unread={unread} access={access} read={again} describe={a => a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see'} />
+    {seen?.owner && !token && <LetIn {...{ access, link, entries, schema, titled }} read={again} onIssued={t => { setToken(t); void again(); }} />}
+    {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
+    {seen?.owner && <WhoDidWhat {...{ access, entries, titled, looks }} />}
+  </div>;
+}
+
+function List({ seen, unread, access, read, describe }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; access: AgentAccess; read(): Promise<{ agents: Agent[] } | null>; describe(a: Agent): string }) {
+  const heading = useRef<HTMLHeadingElement>(null), going = useRef('');
+  const [ending, setEnding] = useState('');
+  const [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null);
+  const end = async (agent: Agent) => {
+    if (ending || !confirm(`End ${agent.client}? Its token stops working and can’t be used again.`)) return;
+    setEnding(agent.id); setSaid(null); going.current = agent.id;
+    const how = await access.end(agent.id);
+    await read();
+    setEnding(''); setSaid({ agent, how });
+    if (how === 'denied') going.current = '';
+  };
+  const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
+  // Its button takes the keyboard with it when it goes, which is with whichever look at the list first lacks it.
+  useEffect(() => {
+    if (!going.current || !seen || live.some(a => a.id === going.current)) return;
+    going.current = '';
+    if (document.activeElement === document.body) heading.current?.focus();
+  });
+  // A later look at the list can settle what the answer didn’t.
+  const how = said?.how === 'unknown' && over.some(a => a.id === said.agent.id) ? 'ended' : said?.how;
+  const about = (a: Agent) => <div><strong>{a.client}</strong><span>{describe(a)}{a.choices.length > 0 && `. May choose ${listed(a.choices)}`}</span>
+    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.ended ? `Ended ${when(a.expiresAt)}` : `Ends ${when(a.expiresAt)}`}</span></div>;
+  return <section aria-labelledby="wb-agents-now"><h2 id="wb-agents-now" ref={heading} tabIndex={-1}>Agents with access</h2>
+    {unread && <p role="alert">Can’t read the list of agents.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
+    <p role="status">{how === 'ended' ? `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : ''}</p>
+    <p role="alert">{how === 'unknown' ? `The server didn’t give a clear answer, so ${said!.agent.client} may still be able to save. End it again to be sure.` : how === 'denied' ? `You can’t end ${said!.agent.client}. It still has access.` : ''}</p>
+    {!seen ? !unread && <p>Reading the list…</p> : live.length ? <ul>{live.map(a => <li key={a.id}>{about(a)}
+      <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => void end(a)}>{ending === a.id ? 'Ending…' : 'End'}</button></li>)}</ul> : <p>No agent has access now.</p>}
+    {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul>{over.map(a => <li key={a.id}>{about(a)}</li>)}</ul></details>}
+  </section>;
+}
+
+type Shared = { access: AgentAccess; entries: Entry[]; titled(id: string): string };
+type Token = Extract<Issued, { status: 'issued' }> & { client: string; draftId: string; fields: string[] };
+/** What this person could lend from one exhibition, from the server’s own answers. */
+type Lendable = 'reading' | 'failed' | 'denied' | { fields: { id: string; label: string }[]; choices: { [fieldId: string]: Choice[] } };
+
+function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared & Pick<AgentsProps, 'link' | 'schema'> & { read(): Promise<unknown>; onIssued(token: Token): void }) {
+  const [draftId, setDraftId] = useState('');
+  const [may, setMay] = useState<Lendable>('reading');
+  const [picked, setPicked] = useState<{ fields: string[]; links: { [fieldId: string]: string[] } }>({ fields: [], links: {} });
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const turn = useRef(0);
+  const look = async (id: string) => {
+    const mine = ++turn.current;
+    setMay('reading'); setPicked({ fields: [], links: {} });
+    if (!id) return;
+    const found = await (async (): Promise<Lendable> => {
+      const { gateway, choices } = link.open(id, id), said = await gateway.read(id);
+      if (said.status !== 'ok') return 'denied';
+      const { body, readOnly } = said.draft;
+      // A picture and its description go together, and an agent sets one plain value. So none is offered.
+      const fields = schema.fields.filter(f => f.type !== 'image' && Object.hasOwn(body, f.id) && readOnly && !readOnly.includes(f.id));
+      const lists: { [fieldId: string]: Choice[] } = {};
+      for (const f of fields) if (f.type === 'choice') { const c = await choices.read(f.id); if (c.status === 'ok') lists[f.id] = c.choices; }
+      return { fields: fields.map(({ id, label }) => ({ id, label })), choices: lists };
+    })().catch((): Lendable => 'failed');
+    if (mine === turn.current) setMay(found);
+  };
+  useEffect(() => () => { turn.current++; }, []);
+  const toggled = (list: string[] = [], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const form = new FormData(e.currentTarget), client = String(form.get('client')).trim(), { fields } = picked;
+    if (!client) return setProblem('Give the agent a name, so you can recognise it later.');
+    if (!draftId) return setProblem('Choose the exhibition it may work on.');
+    if (!fields.length) return setProblem('Tick at least one field it may change.');
+    const links = Object.fromEntries(Object.entries(picked.links).filter(([f, ids]) => fields.includes(f) && ids.length));
+    const mine = turn.current;
+    setBusy(true); setProblem('');
+    const said = await access.issue({ client, draftId, fields, links, hours: Number(form.get('hours')) });
+    if (mine !== turn.current) return; // They left. The list shows it if it was made.
+    setBusy(false);
+    if (said.status === 'issued') return onIssued({ ...said, client, draftId, fields });
+    setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. Check the name: one line, with a letter or a number.'
+      : said.status === 'denied' ? 'That was refused, and nothing was made. You may have lost something you ticked. Choose the exhibition again.'
+        : `The server didn’t give a clear answer, so ${client} may have been let in. If it is in the list, end it: its token can’t be shown again. Then try once more.`);
+    void read();
+  };
+  return <section aria-labelledby="wb-agents-new"><h2 id="wb-agents-new">Let an agent in</h2>
+    <form onSubmit={e => void submit(e)}>
+      <label>Name of the agent<input name="client" autoComplete="off" maxLength={100} /></label>
+      <label>Exhibition<select value={draftId} aria-disabled={busy} onChange={e => { if (busy) return; setDraftId(e.target.value); void look(e.target.value); }}>
+        <option value="">Choose one</option>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
+      {draftId && (may === 'reading' ? <p role="status">Reading what you can lend…</p>
+        : may === 'failed' ? <p role="alert">Can’t read what you can lend. <button type="button" className="wb-button" onClick={() => void look(draftId)}>Try again</button></p>
+          : may === 'denied' || !may.fields.length ? <p role="alert">There is nothing in this exhibition that you can lend now.</p> : <>
+            <fieldset><legend>It may change</legend>{may.fields.map(f => <label key={f.id} className="wb-tick"><input type="checkbox" checked={picked.fields.includes(f.id)}
+              onChange={() => setPicked(p => ({ ...p, fields: toggled(p.fields, f.id) }))} />{f.label}</label>)}</fieldset>
+            {may.fields.filter(f => may.choices[f.id] && picked.fields.includes(f.id)).map(f => <fieldset key={f.id}><legend>For {f.label} it may choose</legend>
+              {may.choices[f.id]!.map(c => <label key={c.value} className="wb-tick"><input type="checkbox" checked={!!picked.links[f.id]?.includes(c.value)}
+                onChange={() => setPicked(p => ({ ...p, links: { ...p.links, [f.id]: toggled(p.links[f.id], c.value) } }))} />{c.label}</label>)}
+              {!picked.links[f.id]?.length && <p>With none ticked, it can only clear {f.label}.</p>}</fieldset>)}</>)}
+      <label>For how long<select name="hours" defaultValue={24}>{TERMS.map(([hours, label]) => <option key={hours} value={hours}>{label}</option>)}</select></label>
+      <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Making its token…' : 'Make its token'}</button>
+      <p role="alert">{problem}</p>
+    </form></section>;
+}
+
+/** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
+function TokenOnce({ token, what, onDone }: { token: Token; what: string; onDone(): void }) {
+  const heading = useRef<HTMLHeadingElement>(null), box = useRef<HTMLInputElement>(null), settings = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState({ name: '', said: '' });
+  useEffect(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }, []);
+  const client = JSON.stringify({ mcpServers: { wiblet: { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
+    env: { WIBLET_AGENT_PORT: location.port, WIBLET_AGENT_TOKEN_FILE: '/home/you/wiblet-agent-token' } } } }, null, 2);
+  const copy = async (text: string, name: string, from: HTMLElement | null) => {
+    setCopied({ name, said: '' });
+    try { await navigator.clipboard.writeText(text); setCopied({ name, said: `${name} copied.` }); }
+    catch {
+      if (from instanceof HTMLInputElement) from.select(); else if (from) getSelection()?.selectAllChildren(from);
+      setCopied({ name, said: `This browser didn’t let us copy. ${name} selected, so copy it yourself.` });
+    }
+  };
+  return <section className="wb-token" aria-labelledby="wb-token-title"><h2 id="wb-token-title" ref={heading} tabIndex={-1}>The token for {token.client}</h2>
+    <p><strong>It is shown once.</strong> Copy it before you leave this page. Wiblet can’t show it again. If you lose it, end this agent and make another.</p>
+    <p>Until {when(token.expiresAt)}, any program that has it can change {what}.</p>
+    <div className="wb-copy"><input ref={box} readOnly value={token.token} aria-label="Token" spellCheck={false} autoComplete="off" onFocus={e => e.target.select()} />
+      <button type="button" className="wb-button" data-main onClick={() => void copy(token.token, 'Token', box.current)}>Copy token</button></div>
+    <p role="status">{copied.name === 'Token' && copied.said}</p>
+    <p>On this computer, put it alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D:</p>
+    <pre>{'(umask 077 && cat > ~/wiblet-agent-token)'}</pre>
+    <p>Then give your MCP client these settings, with your own two paths. The token doesn’t go in them.</p>
+    <pre ref={settings}>{client}</pre>
+    <button type="button" className="wb-button" onClick={() => void copy(client, 'Settings', settings.current)}>Copy settings</button>
+    <p role="status">{copied.name === 'Settings' && copied.said}</p>
+    <p>The agent also needs the ID of the exhibition, <code>{token.draftId}</code>, and the draft’s revision each time. It can’t read the draft.</p>
+    <button type="button" className="wb-button" onClick={onDone}>I’ve kept it, hide it now</button></section>;
+}
+
+function WhoDidWhat({ access, entries, titled, looks }: Shared & { looks: number }) {
+  const [draftId, setDraftId] = useState(entries[0]?.id ?? '');
+  const [seen, setSeen] = useState<{ activity: Act[]; more: boolean } | 'denied' | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const turn = useRef(0), paging = useRef(false);
+  const read = async (id: string) => {
+    if (paging.current) return; // It would throw away the older ones someone is waiting for. The next look isn’t far off.
+    const mine = ++turn.current;
+    try {
+      const now = await access.activity(id);
+      if (mine !== turn.current) return;
+      setUnread(false);
+      setSeen(was => {
+        if (now.status === 'denied') return 'denied';
+        // Keep older ones already on screen, unless so much is new that some between would be missing.
+        const last = now.activity.at(-1)?.id, older = was && was !== 'denied' && last && was.activity.some(a => a.id >= last) ? was.activity.filter(a => a.id < last) : [];
+        return older.length ? { activity: [...now.activity, ...older], more: (was as { more: boolean }).more } : now;
+      });
+    } catch { if (mine === turn.current) setUnread(true); }
+  };
+  useEffect(() => { if (draftId) void read(draftId); }, [draftId, looks]);
+  useEffect(() => () => { turn.current++; }, []);
+  const older = async () => {
+    if (paging.current || !seen || seen === 'denied') return;
+    const mine = ++turn.current; paging.current = true; setBusy(true);
+    const next = await access.activity(draftId, seen.activity.at(-1)!.id).catch(() => null);
+    paging.current = false; setBusy(false);
+    if (mine !== turn.current) return;
+    if (!next) return setUnread(true);
+    setSeen(next.status === 'denied' ? 'denied' : { activity: [...seen.activity, ...next.activity], more: next.more });
+  };
+  const told = (a: Act) => {
+    const someone = a.person.name || 'Someone no longer here';
+    if (a.what === 'issued') return `${someone} let in ${a.agent?.client}`;
+    if (a.what === 'ended') return `${someone} ended ${a.agent?.client}`;
+    const who = a.agent ? `${a.agent.client}, an agent let in by ${someone},` : someone;
+    return a.what === 'saved' ? `${who} saved revision ${a.revision}` : a.what === 'repeated' ? `${who} asked again about revision ${a.revision}. Nothing was added` : `${who} ${REASONS[a.reason ?? ''] ?? 'was refused'}`;
+  };
+  return <section aria-labelledby="wb-agents-did"><h2 id="wb-agents-did">Who did what</h2>
+    <p>Who changed an exhibition’s draft or was refused. It doesn’t hold what they wrote or say which field. Signing in and out isn’t listed.</p>
+    {!entries.length ? <p>There are no exhibitions yet.</p> : <>
+      <label>Show for<select value={draftId} onChange={e => { turn.current++; setSeen(null); setUnread(false); setDraftId(e.target.value); }}>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
+      {unread && <p role="alert">Can’t read who did what.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read(draftId)}>Try again</button></p>}
+      {seen === 'denied' ? <p role="alert">You can’t see who did what in this exhibition now.</p>
+        : !seen ? !unread && <p>Reading…</p> : seen.activity.length ? <ol>{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>
+          : <p>Nothing yet.</p>}
+      {seen && seen !== 'denied' && seen.more && <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}>{busy ? 'Reading…' : 'Show older'}</button>}</>}
+  </section>;
+}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { comparisonNote, draftWarning, showValue } from '../src/ui/FieldSheet.tsx';
+import { draftWarning } from '../src/ui/FieldSheet.tsx';
+import { comparisonNote, showValue } from '../src/values.ts';
 import type { RecordSchema } from '../src/index.ts';
 
 test('a date before its partner is described with that field’s own label', () => {

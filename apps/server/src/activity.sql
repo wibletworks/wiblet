@@ -1,0 +1,199 @@
+-- What people and agents did to one exhibition, and who signed in, for an owner of the site. Setup runs this after
+-- internal/persistence/draft.sql and the identity tables, as one transaction. Safe to repeat.
+SELECT set_config('lock_timeout', '8s', true); -- The trigger waits for saves under way, as draft setup does.
+SELECT pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
+
+-- When each edit was stored. An edit made before this table existed has no row, and its time is unknown.
+CREATE TABLE IF NOT EXISTS drafts.edit_times (
+  draft text NOT NULL,
+  revision bigint NOT NULL,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (draft, revision),
+  FOREIGN KEY (draft, revision) REFERENCES drafts.edits(draft, revision)
+);
+-- In the edit's own transaction, and with its owner's rights, so the server's login can't choose a time.
+CREATE OR REPLACE FUNCTION drafts.time_edit() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  INSERT INTO drafts.edit_times (draft, revision) VALUES (NEW.draft, NEW.revision);
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION drafts.time_edit FROM PUBLIC;
+CREATE OR REPLACE TRIGGER time_edit AFTER INSERT ON drafts.edits
+  FOR EACH ROW EXECUTE FUNCTION drafts.time_edit();
+
+-- Every save by a person that was answered with a refusal. Never what it held. An agent's are in delegated_saves.
+-- The name is what was asked for, whether or not there is such a draft, so refusing takes the same work for both.
+CREATE TABLE IF NOT EXISTS drafts.refused_saves (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL CHECK (actor <> ''),
+  site text NOT NULL,
+  name text,
+  operation text,
+  outcome text NOT NULL CHECK (outcome IN ('denied', 'stale', 'mismatch', 'invalid', 'missing'))
+);
+CREATE OR REPLACE FUNCTION drafts.keep_activity() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'the record of what people did cannot change';
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.edit_times
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.refused_saves
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+
+-- The newest 100, or the 100 before the one named. Null unless this person owns the site and may see
+-- something of that exhibition: one answer for hidden and absent. It holds no value and no field name.
+-- A refused link is only 'invalid' here, because save_draft's own word for it names the field.
+CREATE OR REPLACE FUNCTION drafts.read_activity(place text, label text, who text, before text)
+RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF NOT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who)
+     OR cardinality(drafts.granted_fields(place, label, who, 'read')) = 0 THEN RETURN NULL; END IF;
+  RETURN (
+    WITH did (source, id, at, person, agent, what, revision, reason, operation) AS (
+      SELECT 'edit', e.revision, t.at, e.actor, NULL, 'saved', e.revision, NULL, e.operation
+        FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft
+        LEFT JOIN drafts.edit_times t ON t.draft = e.draft AND t.revision = e.revision
+        WHERE m.site = place AND m.name = label AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = e.actor)
+      UNION ALL
+      SELECT 'refusal', r.id, r.at, r.actor, NULL, 'refused', NULL, r.outcome, r.operation
+        FROM drafts.refused_saves r WHERE r.site = place AND r.name = label
+      UNION ALL
+      -- An agent's repeat gets its first answer again and stores nothing.
+      SELECT 'agent', s.id, s.at, d.sponsor, s.actor,
+          CASE WHEN s.outcome !~ '^\d+$' THEN 'refused' WHEN row_number() OVER (PARTITION BY s.actor, s.operation, s.outcome ORDER BY s.id) = 1 THEN 'saved' ELSE 'repeated' END,
+          CASE WHEN s.outcome ~ '^\d+$' THEN s.outcome::bigint END,
+          CASE WHEN s.outcome LIKE 'link %' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
+        FROM drafts.delegated_saves s JOIN drafts.delegations d ON d.actor = s.actor WHERE s.site = place AND s.name = label
+      UNION ALL
+      SELECT 'event', v.id, v.at, v.who, v.actor, v.what, NULL, NULL, NULL
+        FROM drafts.delegation_events v JOIN drafts.delegations d ON d.actor = v.actor
+        WHERE d.site = place AND EXISTS (SELECT FROM drafts.draft_grants g WHERE g.site = place AND g.name = label AND g.actor = v.actor)
+    ), page AS (
+      -- The mark orders the list. It ends in a hash, since a count would tell of work on other exhibitions.
+      SELECT coalesce(to_char(d.at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS'), '0' || lpad(d.id::text, 19, '0')) || '-' || left(md5(d.source || d.id), 8) COLLATE "C" AS mark, d.* FROM did d
+    ), newest AS (
+      SELECT p.*, row_number() OVER (ORDER BY p.mark DESC) AS n FROM page p WHERE before IS NULL OR p.mark < before ORDER BY p.mark DESC LIMIT 101
+    )
+    SELECT json_build_object('more', count(*) > 100, 'activity', coalesce(json_agg(json_strip_nulls(json_build_object(
+        'id', n.mark, 'at', to_char(n.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'what', n.what, 'revision', n.revision, 'reason', n.reason,
+        -- The sender chose it, so pass on only what looks like an ID.
+        'operation', CASE WHEN n.operation ~ '^[A-Za-z0-9._:-]{1,100}$' THEN n.operation END,
+        'person', json_build_object('id', n.person, 'name', (SELECT u.name FROM identity."user" u WHERE u.id = n.person)),
+        'agent', CASE WHEN n.agent IS NOT NULL THEN json_build_object('id', n.agent, 'client', (SELECT d.client FROM drafts.delegations d WHERE d.actor = n.agent)) END
+      )) ORDER BY n.mark DESC) FILTER (WHERE n.n <= 100), '[]')) FROM newest n);
+END;
+$fn$;
+
+-- list_agents, which decides who sees which, with who issued each one and what it was lent. An
+-- exhibition, field or choice this person may not see is left out, and nothing marks that it was.
+CREATE OR REPLACE FUNCTION drafts.lent_agents(place text, who text)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_build_object('owner', EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who), 'agents', coalesce(json_agg(a.one || jsonb_build_object(
+      'by', coalesce((SELECT u.name FROM drafts.delegations d JOIN identity."user" u ON u.id = d.sponsor WHERE d.actor = a.one ->> 'id'), ''),
+      'lent', coalesce((SELECT jsonb_agg(jsonb_build_object('draftId', l.name, 'fields', l.fields) ORDER BY l.name) FROM (
+        SELECT g.name, jsonb_agg(g.field ORDER BY g.field) AS fields FROM drafts.draft_grants g
+        WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'save' AND g.field = ANY (drafts.granted_fields(place, g.name, who, 'read')) GROUP BY g.name) l), '[]'),
+      'choices', coalesce((SELECT jsonb_agg(t.label ORDER BY t.label, t.id) FROM drafts.link_grants g JOIN drafts.link_targets t ON t.site = g.site AND t.kind = g.kind AND t.id = g.id
+        WHERE g.site = place AND g.actor = a.one ->> 'id' AND EXISTS (SELECT FROM drafts.link_grants mine WHERE mine.site = g.site AND mine.kind = g.kind AND mine.id = g.id AND mine.actor = who
+          AND (mine.expires_at IS NULL OR mine.expires_at > clock_timestamp()))), '[]')) ORDER BY a.nth), '[]'))
+  FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
+$fn$;
+
+-- Which requests let an agent in. A browser may send one twice by itself, and each would make an agent.
+CREATE TABLE IF NOT EXISTS drafts.issue_requests (
+  site text NOT NULL,
+  actor text NOT NULL,
+  operation text NOT NULL,
+  agent text NOT NULL REFERENCES drafts.delegations(actor),
+  PRIMARY KEY (site, actor, operation)
+);
+-- False if this person's request already let one in. Then the caller must undo what it just did. It waits
+-- for the same request already under way.
+CREATE OR REPLACE FUNCTION drafts.claim_issue(place text, who text, attempt text, agent text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+BEGIN
+  INSERT INTO drafts.issue_requests VALUES (place, who, attempt, agent) ON CONFLICT DO NOTHING;
+  RETURN FOUND;
+END;
+$fn$;
+
+-- Which requests made an exhibition. A browser may send one twice by itself, and a person may ask again after
+-- a lost answer. The title each asked for is the exhibition's first edit, so it isn't here.
+CREATE TABLE IF NOT EXISTS drafts.create_requests (
+  site text NOT NULL,
+  actor text NOT NULL,
+  operation text NOT NULL,
+  name text NOT NULL,
+  PRIMARY KEY (site, actor, operation),
+  FOREIGN KEY (site, name) REFERENCES drafts.site_drafts(site, name)
+);
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.create_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+-- create_own_draft, once for each request: 'new ' or 'again ' and the name, or null if this person may not
+-- create now. A repeat needs that right too, as the repeat of a save does.
+CREATE OR REPLACE FUNCTION drafts.create_once(place text, who text, attempt text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  made text;
+BEGIN
+  -- The same request twice at once takes turns here until the first one's transaction ends.
+  PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('create', place, who, attempt)::text, 0));
+  SELECT r.name INTO made FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt;
+  IF FOUND THEN
+    PERFORM 1 FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) FOR SHARE;
+    RETURN CASE WHEN FOUND THEN 'again ' || made END;
+  END IF;
+  made := drafts.create_own_draft(place, who);
+  IF made IS NOT NULL THEN INSERT INTO drafts.create_requests VALUES (place, who, attempt, made); END IF;
+  RETURN 'new ' || made;
+END;
+$fn$;
+
+-- When a person's session began, and when one ended before its time. Never which session, or anything that proves it.
+CREATE TABLE IF NOT EXISTS drafts.sign_ins (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL CHECK (actor <> ''),
+  what text NOT NULL CHECK (what IN ('signed-in', 'signed-out', 'ended', 'removed'))
+);
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.sign_ins
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+-- In the session's own transaction, so neither happens without the other. The accounts login ends a live session
+-- only when its person signs out. src/sessions.ts says when the operator does. Anything else was done to the table by hand.
+CREATE OR REPLACE FUNCTION drafts.record_session() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (NEW."userId", 'signed-in');
+  ELSIF OLD."expiresAt" > clock_timestamp() AND (TG_OP = 'DELETE' OR NEW."expiresAt" <= clock_timestamp()) THEN
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN session_user = 'wiblet_identity' THEN 'signed-out'
+      WHEN current_setting('wiblet.ending', true) = 'operator' THEN 'ended' ELSE 'removed' END);
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION drafts.record_session FROM PUBLIC;
+CREATE OR REPLACE TRIGGER record_session AFTER INSERT OR UPDATE OF "expiresAt" OR DELETE ON identity.session
+  FOR EACH ROW EXECUTE FUNCTION drafts.record_session();
+-- Everyone's, the newest 100 or the 100 before one. It asks nothing about who is reading, so no login may call it.
+CREATE OR REPLACE FUNCTION drafts.sign_in_page(before bigint)
+RETURNS json LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_build_object('more', count(*) > 100, 'signIns', coalesce(json_agg(json_build_object(
+      'id', n.id, 'at', to_char(n.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'what', n.what,
+      'person', json_strip_nulls(json_build_object('id', n.actor, 'name', (SELECT u.name FROM identity."user" u WHERE u.id = n.actor)))
+    ) ORDER BY n.id DESC) FILTER (WHERE n.n <= 100), '[]'))
+  FROM (SELECT s.*, row_number() OVER (ORDER BY s.id DESC) AS n FROM drafts.sign_ins s WHERE before IS NULL OR s.id < before ORDER BY s.id DESC LIMIT 101) n;
+$fn$;
+-- Null unless this person owns the site. An installation, which can be without one, asks its own function instead.
+CREATE OR REPLACE FUNCTION drafts.read_sign_ins(place text, who text, before bigint)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) THEN drafts.sign_in_page(before) END;
+$fn$;
+
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
+GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;

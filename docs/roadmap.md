@@ -1,6 +1,6 @@
 # Wiblet · Delivery plan
 
-[Current G1A checkpoint and next steps](g1a-handoff.md) · implementation paused; the gates below remain requirements.
+[What G1A has shown, and what is left](evidence/g1a/README.md) · [G1A handover](g1a-handoff.md). Neither slice of G1 is accepted. The gates below remain requirements.
 
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 

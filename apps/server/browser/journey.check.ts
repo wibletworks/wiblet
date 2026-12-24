@@ -142,8 +142,10 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await stop();
   await about.fill('Changed during the outage.');
   await status.getByText('No answer from the server').first().waitFor();
-  const held = page.getByRole('alert').getByText(`Description in ${low.title} isn’t saved.`);
+  // It was sent and nobody answered, so it may be stored. Saying it isn’t would be a guess.
+  const held = page.getByRole('alert').getByText(`Description in ${low.title} may not be saved.`);
   await nav(high.title).click(); await held.waitFor();
+  assert.equal(await page.getByRole('alert').getByText('isn’t saved').count(), 0);
   await shot(page, 'connected-held');
   await page.getByRole('button', { name: 'Stay here' }).click();
   await held.waitFor({ state: 'detached' }); await opened(low.title);
@@ -582,12 +584,13 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     if (keepsEverything) await page.addInitScript(() => { (globalThis as any).Storage.prototype.removeItem = () => {}; });
     page.setDefaultTimeout(12_000); page.on('pageerror', (e: Error) => problems.push(e.message));
-    const calls: { at: number; path: string; save: boolean; text: Promise<string | Error> }[] = [], asked = new Map<unknown, number>();
-    page.on('request', (q: any) => { asked.set(q, performance.now()); });
-    // The page never reads these two answers, so Chromium drops them. They are read here and passed on as they came.
-    await page.route('**/api/auth/sign-*/**', signs); await page.route('**/api/auth/sign-out', signs);
-    async function signs(route: any) { const at = performance.now(), r = await route.fetch(); calls.push({ at, path: new URL(r.url()).pathname, save: false, text: Promise.resolve(JSON.stringify(r.headersArray()) + await r.text()) }); await route.fulfill({ response: r }); }
-    page.on('response', (r: any) => { const q = r.request(), path = new URL(q.url()).pathname; if (path.startsWith('/api/') && !path.startsWith('/api/auth/sign-')) calls.push({ at: asked.get(q)!, path, save: q.method() === 'POST' && path.endsWith('/draft'), text: r.text().catch((e: Error) => e) }); });
+    const calls: { at: number; path: string; save: boolean; text: Promise<string | Error> }[] = [];
+    // Every answer is read here and passed on as it came. Chromium drops one the page doesn't read, or stops waiting for.
+    await page.route('**/api/**', async (route: any) => {
+      const q = route.request(), path = new URL(q.url()).pathname, r = route.fetch();
+      calls.push({ at: performance.now(), path, save: q.method() === 'POST' && path.endsWith('/draft'), text: r.then(async (r: any) => JSON.stringify(r.headersArray()) + await r.text()).catch((e: Error) => e) });
+      await r.then((response: any) => route.fulfill({ response }), () => route.abort()).catch(() => {}); // The page has gone, or stopped waiting.
+    });
     await page.goto(url);
     return { page, calls, artist: page.getByRole('combobox', { name: 'Artist' }), about: page.getByRole('textbox', { name: 'Description', exact: true }), strip: page.locator('.wb-strip[role=alert]'), status: page.locator('.wb-status') };
   };
@@ -599,7 +602,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     return words.flatMap(word => [...(markup.includes(word) ? [`${word} in the markup`] : []), ...(storage.includes(word) ? [`${word} in storage`] : [])]);
   };
   const told = async ({ calls }: Tab, since: number, words: string[]) => { const all: string[] = [];
-    for (const c of calls.filter(c => c.at > since)) { const text = await c.text; if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
+    for (const c of calls.filter(c => c.at >= since)) { const text = await Promise.race([c.text, delay(5000).then(() => new Error('its body never finished'))]); if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
     assert.ok(all.length, 'the server was asked'); return words.filter(word => all.some(text => text.includes(word))); };
 
   const first = await open(); await enter(first.page, jo);
@@ -643,10 +646,13 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
 
   // The real thing. Changing one’s mind about signing out loses nothing.
   let since = await refuse(first); await signOut(first, false); assert.equal((await holds(first, secrets)).length, 4);
-  let left = performance.now(); await signOut(first);
+  await signOut(first);
+  // From the request to sign out on. Until then the page may still ask, and be told, as Jo.
+  let left = first.calls.findLast(c => c.path === '/api/auth/sign-out')!.at;
   const all = [...secrets, sam.id, sam.name, title, 'Before.'];
   assert.deepEqual(await holds(first, all), [], 'nothing of the exhibition is left'); assert.equal(await first.page.evaluate(() => sessionStorage.length + localStorage.length), 0);
-  assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(r => r.status), id), 401); await shot(first.page, 'connected-signed-out');
+  // Read to the end: Chromium never finishes an answer nobody reads, and `told` reads this one too.
+  assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => { await r.text(); return r.status; }), id), 401); await shot(first.page, 'connected-signed-out');
 
   // Someone else signs in, in the same tab, at the same address. They have no access to this exhibition.
   await enter(first.page, stranger); await first.strip.getByText('No access').waitFor(); await delay(1500); // Longer than a kept change would wait before it is sent.

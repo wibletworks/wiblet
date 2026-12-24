@@ -1,13 +1,14 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { adminPool, draftsPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, draftsPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { schema } from '../../admin/example/fixture.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
@@ -22,7 +23,7 @@ const login = fixtureLogin(dir);
 const sam = { name: 'Sam Example', email: 'sam@example.test', password: login.password };
 const entry = join(mkdtempSync(join(tmpdir(), 'wiblet-entry-')), 'main.ts');
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
-const settings: ServerSettings = { port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry };
+const settings: ServerSettings = { port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry };
 
 let running: Awaited<ReturnType<typeof serve>>, admin: Pool, jo: string;
 before(async () => {
@@ -235,14 +236,14 @@ test('the running server’s database login cannot reach accounts, grants or his
   const drafts = draftsPool(database);
   try {
     for (const sql of ['SELECT * FROM identity.account', 'SELECT token FROM identity.session', "INSERT INTO draft_grants VALUES ('a','b','c','read','d')", 'DELETE FROM draft_grants',
-      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')",
+      "UPDATE edits SET actor = 'x'", 'DELETE FROM edits', "SELECT create_draft('a','b')", 'SELECT * FROM draft_creators', 'SELECT * FROM create_requests', 'DELETE FROM create_requests', "INSERT INTO create_requests VALUES ('a','b','c','d')", "INSERT INTO draft_creators VALUES ('a','b','{c}','{c}')", "INSERT INTO link_grants VALUES ('a','asset','b','c')", 'UPDATE link_grants SET expires_at = NULL', 'DELETE FROM link_grants', "INSERT INTO link_targets VALUES ('a','b','c','d')", "INSERT INTO link_fields VALUES ('a','b','c')",
       "INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ('a','b','c',now())", 'UPDATE delegations SET expires_at = now()', 'DELETE FROM delegations', 'SELECT * FROM delegated_saves', 'DELETE FROM delegated_saves', "UPDATE delegated_saves SET outcome = '1'", 'CREATE TABLE drafts.t ()', 'CREATE TABLE public.t ()', "COPY edits TO PROGRAM 'true'"]) {
       await assert.rejects(drafts.query(sql), { code: '42501' }, sql);
     }
   } finally { await drafts.end(); }
 });
 
-const create = (cookie: string | undefined, title: unknown, more: object = {}) => http('POST', '/api/exhibitions', { cookie, body: { title }, ...more });
+const create = (cookie: string | undefined, title: unknown, more: object = {}, operationId: unknown = randomUUID()) => http('POST', '/api/exhibitions', { cookie, body: { title, operationId }, ...more });
 const at = (id: string) => `/api/exhibitions/${id}/draft`;
 const list = async (cookie: string) => (await http('GET', '/api/exhibitions', { cookie })).json.entries as { id: string; title: string }[];
 const drafts = async () => (await admin.query('SELECT count(*)::int AS n FROM drafts')).rows[0].n as number;
@@ -318,7 +319,8 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
   try {
     // The database fails after the draft exists but before its title does.
     await admin.query(`CREATE FUNCTION drafts.break() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''broken''; END'; CREATE TRIGGER break BEFORE INSERT ON edits FOR EACH ROW EXECUTE FUNCTION drafts.break()`);
-    try { assert.equal((await create(cookie, 'Half made')).status, 503); } finally { await admin.query('DROP FUNCTION drafts.break CASCADE'); }
+    try { assert.equal((await create(cookie, 'Half made', {}, 'half')).status, 503); } finally { await admin.query('DROP FUNCTION drafts.break CASCADE'); }
+    assert.equal((await admin.query("SELECT FROM create_requests WHERE operation = 'half'")).rowCount, 0, 'so the same request can still make it');
     // A creator who may not set the title cannot create an unnamed one.
     await admin.query("UPDATE draft_creators SET granted = '{opens}' WHERE actor = $1", [jo]);
     assert.equal((await create(cookie, 'No title')).status, 403);
@@ -338,6 +340,68 @@ test('a refused or failed creation leaves nothing behind', { timeout: 30_000 }, 
     await holder.query('ROLLBACK'); holder.release();
     await admin.query('DELETE FROM draft_creators'); await admin.query('INSERT INTO draft_creators VALUES ($1, $2, $3, $4, $5)', [permit.site, permit.actor, permit.declared, permit.granted, permit.expires_at]);
   }
+});
+
+test('the same creation asked for again makes nothing new', { timeout: 30_000 }, async () => {
+  const cookie = await cookieFor(login), other = await cookieFor(sam), count = await drafts();
+  // The server stores it and answers, and the answer never arrives. Then the browser or the person asks again.
+  let stored = 0;
+  const relay = createServer((req, res) => { req.pipe(request(running.origin + req.url, { method: 'POST', headers: { ...req.headers, host: new URL(running.origin).host }, agent: false }, from => { stored = from.statusCode!; res.destroy(); })); });
+  await new Promise<void>(ok => relay.listen(0, '127.0.0.1', ok));
+  const lossy = `http://127.0.0.1:${(relay.address() as { port: number }).port}/api/exhibitions`;
+  try { await assert.rejects(fetch(lossy, { method: 'POST', headers: { cookie, origin: running.origin, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Low water', operationId: 'lost' }) })); } finally { relay.close(); }
+  assert.deepEqual([stored, await drafts()], [201, count + 1]);
+  const first = await create(cookie, ' Low water ', {}, 'lost'), { id } = first.json;
+  assert.deepEqual([first.status, first.json, await drafts()], [201, { id, title: 'Low water' }, count + 1]);
+
+  // It answers what that request made, not what became of it.
+  assert.equal((await store(cookie, id, 'later', 1, { ...blank, title: 'High water' })).json.status, 'saved');
+  assert.deepEqual((await create(cookie, 'Low water', {}, 'lost')).json, { id, title: 'Low water' });
+  assert.deepEqual((await list(cookie)).find(e => e.id === id), { id, title: 'High water' });
+  for (const title of ['High water', 'Another']) assert.deepEqual([(await create(cookie, title, {}, 'lost')).status, (await create(cookie, title, {}, 'lost')).json], [409, { error: 'mismatch' }]);
+  for (const wrong of [undefined, null, '', 7, 'a\0', 'x'.repeat(201)]) assert.deepEqual((await http('POST', '/api/exhibitions', { cookie, body: { title: 'x', operationId: wrong } })).json, { error: 'operation' });
+  assert.equal((await admin.query('SELECT count(*)::int AS n FROM edits JOIN site_drafts USING (draft) WHERE name = $1', [id])).rows[0].n, 2);
+
+  // As for a save, a repeat needs today’s rights and says nothing without them, and the ID belongs to one person.
+  assert.deepEqual((await create(other, 'Low water', {}, 'lost')).json, { error: 'denied' });
+  const permit = (await admin.query('DELETE FROM draft_creators WHERE actor = $1 RETURNING declared, granted', [jo])).rows[0];
+  for (const title of ['Low water', 'Another']) assert.deepEqual((await create(cookie, title, {}, 'lost')).json, { error: 'denied' });
+  await admin.query('INSERT INTO draft_creators VALUES ($1, $2, $3, $4)', [SITE, jo, permit.declared, permit.granted]);
+  await admin.query("DELETE FROM draft_grants WHERE name = $1 AND field = 'title' AND action = 'save'", [id]);
+  assert.deepEqual((await create(cookie, 'Low water', {}, 'lost')).json, { error: 'denied' });
+  await admin.query("INSERT INTO draft_grants VALUES ($1, $2, $3, 'save', 'title')", [SITE, id, jo]);
+  assert.deepEqual((await create(cookie, 'Low water', {}, 'lost')).json, { id, title: 'Low water' });
+  assert.equal(await drafts(), count + 1);
+});
+
+test('the same creation twice at once makes one, and different ones don’t wait for each other', { timeout: 30_000 }, async () => {
+  const cookie = await cookieFor(login), count = await drafts(), holder = await admin.connect();
+  try {
+    await holder.query('BEGIN; SELECT FROM draft_creators FOR UPDATE');
+    const both = [create(cookie, 'Both', {}, 'both'), create(cookie, 'Both', {}, 'both')];
+    await untilWaiting(2);
+    await holder.query('COMMIT');
+    const [one, two] = await Promise.all(both);
+    assert.deepEqual([one!.status, two!.json], [201, one!.json]);
+    assert.equal(await drafts(), count + 1);
+    // One under way holds its own ID and nothing else.
+    await holder.query("BEGIN; SELECT create_once('" + SITE + "', '" + jo + "', 'slow')");
+    assert.equal((await create(cookie, 'Quick')).status, 201);
+    const waits = create(cookie, 'Slow', {}, 'slow'); await untilWaiting();
+    await holder.query('ROLLBACK');
+    assert.equal((await waits).status, 201, 'the first was undone, so this is the first');
+  } finally { await holder.query('ROLLBACK'); holder.release(); }
+  assert.equal(await drafts(), count + 3);
+});
+
+test('a copy from before creations had receipts gets them by being set up again', async () => {
+  const cookie = await cookieFor(login), entries = await list(cookie);
+  await admin.query('DROP TABLE create_requests; DROP FUNCTION create_once');
+  await setUp(database, state.secret);
+  assert.deepEqual(await list(cookie), entries);
+  const made = await create(cookie, 'After the upgrade', {}, 'upgraded');
+  assert.deepEqual((await create(cookie, 'After the upgrade', {}, 'upgraded')).json, made.json);
+  assert.equal((await list(cookie)).length, entries.length + 1);
 });
 
 test('the fixture\'s person owns the site, and only the command for that gives it back', async () => {

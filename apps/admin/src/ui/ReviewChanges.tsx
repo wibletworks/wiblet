@@ -3,7 +3,7 @@ import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
-import { showValue } from './FieldSheet.tsx';
+import { showValue } from '../values.ts';
 
 export interface ReviewChangesProps {
   recordId: string;

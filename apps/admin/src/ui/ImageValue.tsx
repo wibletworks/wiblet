@@ -1,0 +1,49 @@
+import { useId, useLayoutEffect, useRef } from 'react';
+import type { Field, Json } from '../contracts.ts';
+import { cropOf, type Crop } from '../values.ts';
+
+// Zoom comes first: a picture of the frame’s own shape can’t move until it is larger than the frame.
+const PARTS = [['zoom', 'Zoom', 100, 400], ['x', 'Horizontal', 0, 100], ['y', 'Vertical', 0, 100]] as const;
+
+/** One use of a picture: which one, its description here and how it is framed here. The picture itself is shared. */
+export function ImageValue({ field, value, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: { onKeyDown?: React.KeyboardEventHandler }; set(v: Json): void }) {
+  const v = (value ?? {}) as { asset?: string; alt?: string; crop?: Json };
+  const id = useId();
+  // A description belongs to one image, or to the first one chosen if it was typed before. So does framing. Arrowing through the list must not carry them over, or lose them.
+  const left = useRef<{ [asset: string]: { alt?: string | undefined; crop?: Json | undefined } }>({});
+  const replace = (asset: string) => {
+    if (v.asset) left.current[v.asset] = { alt: v.alt, crop: v.crop };
+    const { alt: _, crop: __, ...rest } = v, { alt = v.asset ? undefined : v.alt, crop } = left.current[asset] ?? {};
+    set({ ...rest, asset, ...(alt === undefined ? {} : { alt }), ...(crop === undefined ? {} : { crop }) });
+  };
+  const chosen = field.options.find(o => o.value === v.asset);
+  const crop = cropOf(v.crop), now: Crop = crop ?? { x: 50, y: 50, zoom: 100 };
+  const reset = () => { const { crop: _, ...rest } = v; if ('crop' in v) set(rest); };
+  // Someone else can clear the picture while the keyboard is on its framing, which then goes. Stay in the field.
+  const list = useRef<HTMLSelectElement>(null), framing = useRef(false);
+  useLayoutEffect(() => { if (!v.asset && framing.current && document.activeElement === document.body) list.current?.focus(); framing.current = false; }, [!v.asset]);
+  return (
+    <div className="wb-image">
+      {chosen ? <span className="wb-thumb"><img src={chosen.src} alt="" style={crop ? { objectPosition: `${crop.x}% ${crop.y}%`, transform: `scale(${crop.zoom / 100})`, transformOrigin: `${crop.x}% ${crop.y}%` } : undefined} /></span> : <span className="wb-noimage">{v.asset ? missing : 'No image'}</span>}
+      <div>
+        <select {...common} ref={list} disabled={locked} value={v.asset ?? ''} onChange={e => replace(e.currentTarget.value)}>
+          {!chosen && <option value={v.asset ?? ''}>{v.asset ? missing : 'Choose an image'}</option>}
+          {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <label htmlFor={`${id}-alt`}>Description for people who can’t see it</label>
+        <input id={`${id}-alt`} type="text" readOnly={locked} value={v.alt ?? ''} onChange={e => set({ ...v, alt: e.currentTarget.value })} />
+        {v.asset && <div className="wb-framing" role="group" aria-labelledby={`${id}-framing`} aria-describedby={`${id}-only`} onKeyDown={common.onKeyDown}
+          onFocus={() => { framing.current = true; }} onBlur={(e: React.FocusEvent<HTMLElement>) => { if (e.target.isConnected && document.activeElement !== e.target) framing.current = false; }}>
+          <h3 id={`${id}-framing`}>Framing here</h3>
+          <p id={`${id}-only`}>{crop ? 'Set for this use only.' : 'The page’s own framing.'} The picture stays as it is everywhere else.{!locked && now.zoom === 100 && ' Zoom in to move it further.'}</p>
+          {PARTS.map(([part, label, least, most]) => <div key={part}>
+            <label htmlFor={`${id}-${part}`}>{label}</label>
+            <input id={`${id}-${part}`} type="range" min={least} max={most} step={1} disabled={locked} value={now[part]} aria-valuetext={`${now[part]}%`} onChange={e => set({ ...v, crop: { ...now, [part]: e.currentTarget.valueAsNumber } })} />
+            <span aria-hidden="true">{now[part]}%</span>
+          </div>)}
+          {!locked && <button type="button" className="wb-plain" aria-disabled={v.crop === undefined} onClick={reset}>Reset framing</button>}
+        </div>}
+      </div>
+    </div>
+  );
+}
