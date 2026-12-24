@@ -95,3 +95,7 @@ They passed that way on 24/12/2026 against an export of `53b17fa`.
 - **Joining the server's tests.** `pnpm test:server` doesn't look in `test/mcp/`. Add that folder to the script in the root `package.json` when the branches come together.
 - **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
 - **Windows.** The private file check needs Unix permissions.
+
+## Protocol switch regression
+
+The transport test sends an HTTP 101 response with real CRLF line endings. A protocol switch is not a save receipt: treat the outcome as unknown, not as permission to submit a fresh operation.
