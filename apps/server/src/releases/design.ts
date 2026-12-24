@@ -1,0 +1,87 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import type { Body, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
+
+/** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
+export interface Pinned { label: string; file?: string; type?: string }
+/** Everything the pages are drawn from. No drafts, people or history. */
+export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } } }
+export type Look = (fieldId: string, id: string) => { label: string; src?: string } | string;
+
+/** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
+export interface SiteDesign {
+  /** What it needs. A copy is refused if the site’s fields don’t provide this. */
+  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true } } };
+  pages(content: Content['records']): PageLink[];
+  /** Null for a page there isn’t. */
+  render(path: string, content: Content['records'], look: Look): string | null;
+  missing(content: Content['records'], look: Look): string;
+}
+export interface Built { id: string; design: SiteDesign }
+
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/** Compiles the site’s code once and keeps the result under the SHA-256 of its bytes, so any release can be drawn again. */
+export async function buildDesign(entry: string, folder: string): Promise<Built> {
+  const { outputFiles } = await build({ entryPoints: [entry], absWorkingDir: root, bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'node24', logLevel: 'warning' });
+  const code = Buffer.from(outputFiles[0]!.contents), id = sha256(code), file = join(folder, `${id}.mjs`);
+  if (!existsSync(file)) {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(`${file}.${process.pid}`, code, { mode: 0o600 });
+    renameSync(`${file}.${process.pid}`, file);
+  }
+  return loadDesign(id, folder);
+}
+
+export async function loadDesign(id: string, folder: string): Promise<Built> {
+  const file = join(folder, `${id}.mjs`);
+  // It is about to run here, so make sure it is the code that was reviewed.
+  if (!/^[0-9a-f]{64}$/.test(id) || sha256(readFileSync(file)) !== id) throw new Error('a page design was changed after it was built');
+  return { id, design: (await import(pathToFileURL(file).href)).default as SiteDesign };
+}
+
+/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. */
+export function mismatches({ contract }: SiteDesign, schema: RecordSchema): string[] {
+  return Object.entries(contract.fields).flatMap(([id, wants]) => {
+    const has = schema.fields.find(f => f.id === id);
+    return !has ? [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
+      : has.type !== wants.type ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
+  });
+}
+
+const ENDINGS: { [type: string]: string } = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+/** The bytes in a `data:` picture. */
+export function picture(url: string): { type: string; bytes: Buffer } {
+  const [, type = '', coded, data = ''] = /^data:([\w/+.-]+)(?:;charset=[\w-]+)?(;base64)?,(.*)$/s.exec(url) ?? [];
+  if (!ENDINGS[type]) throw new Error('a picture is of a kind that can’t be published');
+  return { type, bytes: coded ? Buffer.from(data, 'base64') : Buffer.from(decodeURIComponent(data)) };
+}
+const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`;
+
+/** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
+export async function assemble({ id, design }: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
+  const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
+  const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
+  const look: Look = (fieldId, linked) => {
+    const found = content.links[fieldId]?.[linked];
+    if (!found) throw new Error(`a page names something in ${fieldId} that isn’t in this copy`);
+    if (!found.file) return { label: found.label };
+    const path = addressOf(found);
+    media.set(path, { path, type: found.type!, file: found.file });
+    return { label: found.label, src: path };
+  };
+  const draw = (html: string | null) => {
+    if (html === null) throw new Error('the page design lists a page it doesn’t draw');
+    if (html.includes('data-wb-')) throw new Error('the page design left editing marks in a public page');
+    return keep(Buffer.from(html));
+  };
+  const pages = design.pages(content.records).map(({ path, label }) => ({ path, label, file: draw(design.render(path, content.records, look)) }));
+  if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Error('the page design uses one address twice');
+  const missing = draw(design.missing(content.records, look));
+  for (const m of media.values()) keep(await bytes(m.file));
+  const manifest: Manifest = { format: 1, content: sha256(canonical(content)), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
+  return { digest: digestOf(manifest), manifest, files };
+}

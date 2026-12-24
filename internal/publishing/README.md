@@ -42,3 +42,28 @@ await site.since(4);   // every later switch, oldest first
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
 **Checked** with real processes: one killed after staging, after writing the record and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+
+## The page design
+
+A release keeps the exact code it was drawn with. [`design.ts`](../../apps/server/src/releases/design.ts) compiles a site’s design once, names it by the SHA-256 of the result and keeps it. Loading it later checks that name first, because the code is about to run in the server.
+
+```ts
+export default {
+  contract: { id: 'alder-street-gallery', fields: { opens: { type: 'date', required: true }, summary: { type: 'long-text' } } },
+  pages: records => [{ path: '/exhibitions', label: 'Exhibitions' }, …],
+  render: (path, records, look) => '<!doctype html>…',   // null if there is no such page
+  missing: (records, look) => '<!doctype html>…',
+} satisfies SiteDesign;
+```
+
+- **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as pinned in that copy.
+- **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
+- **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it.
+- **A page that still has editing marks is refused.** The gallery draws preview and public pages with one function, so this catches the wrong one going out.
+- **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
+
+The gallery has a home page only once **Tides** is published, because that page is written around it.
+
+```sh
+node --test apps/server/test/release-design.test.ts   # no database
+```
