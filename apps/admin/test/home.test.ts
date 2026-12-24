@@ -32,6 +32,7 @@ test('a picture without a description is named, and one that the page doesn’t 
   const photo = { photo: { asset: 'ladder', alt: ' ' } };
   assert.deepEqual(needs({ visit: photo }), ['Visit | Picture has no description. | #to/visit | stop']);
   assert.deepEqual(needs({ about: photo }), [], 'its template has no picture');
+  assert.deepEqual(needs({ visit: { ...photo, page_path: null }, menu_main: { menu_items: [] } }), [], 'a page off the site stops nothing');
   // Site details are an owner’s to change.
   const poster = collections.map(c => c.part === 'details' ? { ...c, fields: [...c.fields, { id: 'photo', label: 'Badge', type: 'image' }] } : c);
   assert.deepEqual([true, false].map(owns => needs({ site_details: photo }, { collections: poster, owns }).length), [1, 0]);
