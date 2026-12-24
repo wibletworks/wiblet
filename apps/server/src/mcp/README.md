@@ -6,29 +6,67 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
 
 ## Connect it
 
-1. Start the Wiblet server on the same computer, and have an owner issue a token.
+1. With Wiblet running on the same computer, have an owner issue a token.
 2. Put the token alone in a file that only your account can read. Paste it in, then press Enter and Ctrl+D, so it isn't in a command:
 
    ```sh
    (umask 077 && cat > ~/wiblet-agent-token)
    ```
 
-3. Give your MCP client the program, the server's port and the path of that file. **Copy settings** on the screen with the token copies this with the right port, and you change the two paths:
+3. Give your MCP client the program to start. **Copy settings** on the screen with the token copies the settings for Node, and you change the paths. They are different [with Docker](#with-docker) and [with Node](#with-node).
+4. Tell the agent the ID of the draft, which is on that screen too, and the draft's revision, which is at the foot of the editor, such as `r4`. The first is all it needs to ask [what the draft holds](#reading-what-a-draft-holds).
 
-   ```json
-   { "mcpServers": { "wiblet": {
-     "command": "node", "args": ["/path/to/wiblet/apps/server/src/mcp/stdio.ts"],
-     "env": { "WIBLET_AGENT_PORT": "4320", "WIBLET_AGENT_TOKEN_FILE": "/home/you/wiblet-agent-token" }
-   } } }
-   ```
+### With Docker
+
+Your computer needs nothing but Docker. The program runs in Wiblet's own container, and `agent.sh` in your copy of this repository starts it there:
+
+```json
+{ "mcpServers": { "wiblet": { "command": "sh", "args": ["/path/to/wiblet/apps/server/docker/agent.sh"] } } }
+```
+
+For **Claude Code**, run this in the folder of your copy instead, once. Then start a new session, anywhere:
+
+```sh
+claude mcp add --scope user wiblet -- sh "$PWD/apps/server/docker/agent.sh"
+```
+
+- **It reads the token from `~/wiblet-agent-token`.** For another file, or a second agent, set `WIBLET_AGENT_TOKEN_FILE` to its path under `"env"`, or with `--env` before the `--`.
+- **The token goes in as the first line of the program's input,** ahead of the client's messages. It is never in an argument, an environment variable, a log, a volume or the image, and it can't reach another program that has Wiblet's port.
+- **When Wiblet's container stops or is made again, the connection ends.** Start Wiblet, then connect again: in Claude Code with `/mcp`, or by a new session.
+- **Each connected agent is one more program in that container,** of about 30 MB, and the container has 512 MB for everything.
+
+### With Node
+
+This one needs Node 24, and [a copy of Wiblet set up with it](../../../../docs/setup.md#start-it-with-node):
+
+```json
+{ "mcpServers": { "wiblet": {
+  "command": "node", "args": ["/path/to/wiblet/apps/server/src/mcp/stdio.ts"],
+  "env": { "WIBLET_AGENT_PORT": "4320", "WIBLET_AGENT_TOKEN_FILE": "/home/you/wiblet-agent-token" }
+} } }
+```
+
+For **Claude Code**, in the folder of your copy:
+
+```sh
+claude mcp add --scope user wiblet --env WIBLET_AGENT_PORT=4320 --env WIBLET_AGENT_TOKEN_FILE="$HOME/wiblet-agent-token" -- node "$PWD/apps/server/src/mcp/stdio.ts"
+```
+
+### If it doesn't connect
 
 The file is read once, at the start. After a new token, replace the file's contents and restart the client. Ending the agent on the server works at once, without a restart.
 
-If a setting is missing or wrong, the tools are still listed but every call answers `authority-unavailable`. Standard error has one line, `Not connected:` and what to fix. It never quotes a setting.
+Your client may show the program's standard error, or keep it in a log. It has one line, `Not connected:` and what to fix, and never quotes a setting. To see it yourself, run the same command in a terminal and press Ctrl+D.
 
-- **The token goes to `http://127.0.0.1:<port>` and nowhere else.** No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
+| You see | It means |
+| --- | --- |
+| The client says that the server failed or closed | With Docker, the token file isn't private or isn't there, or Wiblet's container isn't running |
+| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the file doesn't hold one token on one line |
+| Every call answers `invalid-proof` | The token has ended, or isn't this Wiblet's. Issue another |
+
+- **The token goes to `http://127.0.0.1:<port>` and nowhere else,** which with Docker is inside the container. No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
 - **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
-- **Whatever program has that port receives the token.** Check the port. If another program had it, end that agent and issue another token.
+- **With Node, whatever program has that port receives the token.** Check the port. If another program had it, end that agent and issue another token.
 
 ## Files
 
@@ -36,7 +74,8 @@ If a setting is missing or wrong, the tools are still listed but every call answ
 | --- | --- |
 | `handler.ts` | `mcpHandler(setField?, readSchema?)` answers one line of the protocol. Each is a trusted function that asks the server once. Without it, every call of that tool is refused |
 | `transport.ts` | `httpSetField` sends one edit to the server, and `httpReadSchema` asks what a draft holds. `readToken` reads the private file |
-| `stdio.ts` | The program. It connects them if both settings are right |
+| `stdio.ts` | The program. It connects them if both settings are right. With `-` it runs in the container and reads the token from its input |
+| [`../../docker/agent.sh`](../../docker/agent.sh) | Runs on your computer. It checks the token file, starts the program in the container and passes the token and then the client's messages |
 
 ## The tool
 
@@ -107,7 +146,7 @@ It needs what the server's own tests need: installed packages, Docker and the Po
 ## Not done
 
 - **Reading a draft's values.** The server has no address for that, so the person has to tell it the revision, and again after `stale`.
-- **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
+- **A client in the checks.** The tests speak the protocol themselves. On 24 December 2026, on Linux and with Docker, the official TypeScript client 2.x connected, listed both tools, read what a draft holds and saved a field, and Claude Code 2.1.358 connected and listed both. No model has been asked to use them, and nothing was tried on a Mac or from an app that isn't started in a terminal.
 - **Windows.** The private file check needs Unix permissions.
 
 ## Protocol switch regression

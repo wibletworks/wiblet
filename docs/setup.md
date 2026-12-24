@@ -144,6 +144,10 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 | **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check again** |
 | `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
 
+## Let an AI agent change a draft
+
+An owner [lets it in on the **Agents** screen](user-guide.md#let-a-program-change-a-draft), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
+
 ## If a volume is missing
 
 With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows. Nothing stops without it, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
