@@ -20,13 +20,16 @@ export interface SessionState {
   phase: Phase;
   /** What the person sees, including unsent work. */
   body: Body;
-  /** Last acknowledged draft. */
+  /** Last acknowledged draft. The stored one may be newer: see `unsure`. */
   saved: Body;
+  /** Values a save with no answer may have stored. Until it is settled, nobody can say whether the draft holds these or those in `saved`. */
+  unsure: Body;
   revision: number;
   /** Fields of `saved` that can’t be changed now. Null when the server didn’t say, so nothing can be. See `accessOf`. */
   readOnly: string[] | null;
   /** Fields whose unsent work was removed because this person may no longer see them. */
   withdrawn: string[];
+  /** Fields where what is on screen isn’t known to be stored, including one changed back while a save is out. */
   unsaved: string[];
   /** Text in a control that isn’t a value yet, such as half a date. Kept, never sent. */
   typed: { [fieldId: string]: string };
@@ -55,6 +58,11 @@ export function accessOf({ saved, readOnly }: Pick<SessionState, 'saved' | 'read
   return !Object.hasOwn(saved, fieldId) ? 'none' : readOnly && !readOnly.includes(fieldId) ? 'edit' : 'read';
 }
 
+/** Whether a save with no answer may have stored this field: what is on screen (`sent`), or an earlier value (`newer`). */
+export function unsureOf({ unsure, body, typed }: Pick<SessionState, 'unsure' | 'body' | 'typed'>, fieldId: string): 'sent' | 'newer' | null {
+  return !Object.hasOwn(unsure, fieldId) ? null : typed[fieldId] === undefined && same(body[fieldId], unsure[fieldId]) ? 'sent' : 'newer';
+}
+
 const SETTLE_MS = 500;
 const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
 const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); return () => clearTimeout(t); };
@@ -73,6 +81,7 @@ export class DraftSession {
   #base: Base = { revision: 0, body: {}, readOnly: null };
   #local: Body = {};
   #inflight: SaveRequest | null = null;
+  #unsure: Body = {};
   #sending = false;
   #refused = false;
   /** A save was refused, or a locked field opened again. Unsent work waits for the person. */
@@ -125,7 +134,7 @@ export class DraftSession {
     this.#base = { ...kept.base, readOnly: kept.base.readOnly ?? null }; this.#local = kept.local; this.#conflicts = kept.conflicts; this.#typed = kept.typed; this.#held = !!kept.held;
     if (kept.inflight && !Object.keys(kept.inflight.body).every(f => Object.hasOwn(draft.body, f))) this.#held = true; // It names a hidden field, so the server would refuse even a repeat. What the draft holds now shows whether it arrived.
     else if (kept.inflight) {
-      this.#inflight = kept.inflight; this.#allow(draft);
+      this.#inflight = kept.inflight; this.#unsure = this.#sent(); this.#allow(draft);
       await this.#send();
       return this.refresh();
     }
@@ -209,7 +218,8 @@ export class DraftSession {
     }
     // Access moves without the revision, so only an identical answer is nothing new.
     const { revision, body, readOnly } = this.#base;
-    if (draft.revision === revision && same(draft.body, body) && same(order(listed(draft)), order(readOnly)) && same(draft.changedBy ?? {}, this.#changedBy)) return false;
+    // Nor while a save with no answer is in question: then the same draft again is the answer.
+    if (!Object.keys(this.#unsure).length && draft.revision === revision && same(draft.body, body) && same(order(listed(draft)), order(readOnly)) && same(draft.changedBy ?? {}, this.#changedBy)) return false;
     this.#rebase(draft);
     return true;
   }
@@ -261,14 +271,15 @@ export class DraftSession {
 
     if (result?.status === 'saved') {
       this.#base = { ...this.#base, revision: result.revision, body: op.body };
-      this.#attempts = 0; this.#issues = {};
+      this.#attempts = 0; this.#issues = {}; this.#unsure = {};
       this.#done(); this.#later();
     } else if (result?.status === 'invalid') {
       // Only words, and only about what was sent: a reason for any other field would tell of something this person can’t see.
       this.#issues = Object.fromEntries(Object.entries(result.issues ?? {}).filter(([f, why]) => typeof why === 'string' && why.trim() && Object.hasOwn(op.body, f))); this.#refused = true;
+      this.#unsure = {}; // A repeat of something stored is never refused this way.
       this.#done();
     } else if (result?.status === 'missing') {
-      this.#halt = 'missing';
+      this.#halt = 'missing'; this.#unsure = {};
       this.#done();
     } else if (result?.status === 'denied') {
       // Settled: it was refused. Never repeat it, whatever the read below says.
@@ -281,6 +292,7 @@ export class DraftSession {
       else if (!this.#halt) this.#base = { ...this.#base, readOnly: null }; // What we knew was wrong, and nothing has replaced it.
       this.#later();
     } else if (result) {
+      this.#unsure = {};
       // Stale or mismatched: nothing was written. Find out what is there, and whether we may still look.
       const draft = await this.#read();
       if (this.#closed || draft === null) return;
@@ -292,9 +304,12 @@ export class DraftSession {
       this.#done(); this.#rebase(draft);
       this.#later(this.#attempts ? backoff(this.#attempts) : 0);
       this.#attempts++;
-    } else return this.#again();
+    } else { this.#unsure = this.#sent(); return this.#again(); }
     this.#persist(); this.#emit();
   }
+
+  /** What the outstanding save would change. */
+  #sent(): Body { const { body } = this.#inflight ?? { body: {} as Body }; return Object.fromEntries(Object.entries(body).filter(([f, v]) => !same(v, this.#base.body[f]))); }
 
   #done(): void { this.#inflight = null; this.#sending = false; }
 
@@ -326,13 +341,13 @@ export class DraftSession {
       return draft;
     }
     if (result.status === 'denied') this.#wipe('denied');
-    else { this.#halt = 'missing'; this.#done(); this.#emit(); }
+    else { this.#halt = 'missing'; this.#unsure = {}; this.#done(); this.#emit(); }
     return null;
   }
 
   #adopt(draft: Draft): void {
     this.#base = { revision: draft.revision, body: draft.body, readOnly: listed(draft) };
-    this.#local = draft.body;
+    this.#local = draft.body; this.#unsure = {};
     this.#changedBy = draft.changedBy ?? {};
   }
 
@@ -373,7 +388,7 @@ export class DraftSession {
   #wipe(halt: 'denied'): void {
     this.#halt = halt;
     this.#cancel?.(); this.#cancel = null;
-    this.#base = { revision: 0, body: {}, readOnly: null }; this.#local = {}; this.#held = false; this.#withdrawn = []; this.#purge = false;
+    this.#base = { revision: 0, body: {}, readOnly: null }; this.#local = {}; this.#unsure = {}; this.#held = false; this.#withdrawn = []; this.#purge = false;
     this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {};
     this.#done(); this.#uncleared = !this.#erase(); this.#emit();
   }
@@ -416,13 +431,13 @@ export class DraftSession {
   }
 
   #snapshot(): SessionState {
-    const unsaved = [...new Set([...this.#dirty(), ...Object.keys(this.#typed)])];
+    const unsaved = [...new Set([...this.#dirty(), ...Object.keys(this.#typed), ...Object.keys(this.#sent()), ...Object.keys(this.#unsure)])];
     const mine = unsaved.filter(f => this.#may(f)); // The rest can’t be sent whatever happens.
     const phase: Phase = this.#halt
       ?? (this.#sending ? 'saving' : this.#inflight ? 'unconfirmed' : !this.#open() ? 'read-only' : this.#refused ? 'rejected'
         : mine.some(f => !this.#conflicts[f]) ? (this.#held ? 'held' : 'waiting') : mine.length ? 'conflict' : unsaved.length ? 'held' : 'saved');
     return {
-      phase, body: this.#local, saved: this.#base.body, revision: this.#base.revision, readOnly: this.#base.readOnly, withdrawn: this.#withdrawn, unsaved, typed: this.#typed,
+      phase, body: this.#local, saved: this.#base.body, unsure: this.#unsure, revision: this.#base.revision, readOnly: this.#base.readOnly, withdrawn: this.#withdrawn, unsaved, typed: this.#typed,
       conflicts: { ...this.#conflicts }, issues: { ...this.#issues }, changedBy: this.#changedBy,
       kept: this.#kept || !unsaved.length, lostCopy: this.#lostCopy, uncleared: this.#uncleared,
     };

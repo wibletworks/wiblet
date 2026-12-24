@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
 import type { Body, DraftGateway, RecoveryStore, SaveRequest, SaveResult } from '../src/contracts.ts';
-import { DraftSession, accessOf } from '../src/draft-session.ts';
+import { DraftSession, accessOf, unsureOf } from '../src/draft-session.ts';
 
 const start = { opens: '2027-02-05', closes: '2027-04-04', summary: 'Pencil on card.', cover: 'a.svg' };
 const drafts = () => new MemoryDrafts({ tides: start });
@@ -91,6 +91,91 @@ test('a lost reply repeats the same operation and stores the edit once', async (
   await tick();
   assert.equal(session.get().phase, 'saved');
   assert.deepEqual(db.edits.get('tides')!.map(e => e.body.closes), ['2027-04-04', '2027-04-11']);
+});
+
+for (const outcome of ['offline', 'lose-reply'] as const) test(`a save with no answer (${outcome}) says the draft may hold either value, and asking again settles which`, async () => {
+  const db = drafts(), store = memoryStore();
+  const { session, tick } = await opened(db.as('jo'), store);
+  assert.deepEqual(session.get().unsure, {});
+  db.failNext(outcome); session.edit('opens', '2027-02-12'); await tick();
+  assert.equal(db.edits.get('tides')!.length, outcome === 'offline' ? 0 : 1);
+  const s = session.get();
+  assert.deepEqual([s.phase, s.revision, s.saved.opens, s.body.opens, s.unsure, s.unsaved], ['unconfirmed', 0, '2027-02-05', '2027-02-12', { opens: '2027-02-12' }, ['opens']], 'the same whichever it was, and only that field');
+  await tick();
+  assert.deepEqual([session.get().phase, session.get().revision, session.get().saved.opens, session.get().unsure, db.edits.get('tides')!.length], ['saved', 1, '2027-02-12', {}, 1]);
+});
+
+test('it stays unknown while asking again, and after closing and reopening', async () => {
+  const db = drafts(), store = memoryStore(), h = held(db.as('jo'));
+  const { session, tick, settle } = await opened(h.gateway, store);
+  session.edit('opens', '2027-02-12'); await tick();
+  assert.deepEqual([session.get().phase, session.get().unsure], ['saving', {}], 'a first try is only on its way');
+  h.calls[0]!.lose(); await settle(); await tick();
+  assert.deepEqual([session.get().phase, session.get().unsure], ['saving', { opens: '2027-02-12' }]);
+  session.close();
+  const h2 = held(db.as('jo')), again = open(h2.gateway, store); void again.session.open(); await again.settle();
+  assert.deepEqual([again.session.get().phase, again.session.get().unsure], ['saving', { opens: '2027-02-12' }]);
+  await h2.calls[0]!.reply(); await again.settle();
+  assert.deepEqual([again.session.get().phase, again.session.get().unsure, h2.calls[0]!.request.operationId], ['saved', {}, h.calls[0]!.request.operationId]);
+});
+
+test('changing a field back after a save with no answer isn’t called saved, and the change back is sent once that is settled', async () => {
+  const db = drafts();
+  const { session, tick } = await opened(db.as('jo'), memoryStore());
+  db.failNext('lose-reply'); session.edit('opens', '2027-02-12'); await tick();
+  session.edit('opens', '2027-02-05');
+  assert.deepEqual([session.get().unsure, session.get().unsaved], [{ opens: '2027-02-12' }, ['opens']], 'the draft may hold what was sent');
+  await tick(); await tick();
+  assert.deepEqual([session.get().phase, session.get().unsaved, session.get().unsure], ['saved', [], {}]);
+  assert.deepEqual(db.edits.get('tides')!.map(e => e.body.opens), ['2027-02-12', '2027-02-05']);
+});
+
+test('an answer that nothing was written settles it, even if the draft can’t be read yet', async () => {
+  const db = drafts(), server = db.as('jo'); let cut = false;
+  const { session, tick } = await opened({ read: id => cut ? Promise.reject(new Error('No connection')) : server.read(id), save: r => server.save(r) }, memoryStore());
+  db.failNext('offline'); session.edit('opens', '2027-02-12'); await tick();
+  assert.deepEqual(session.get().unsure, { opens: '2027-02-12' });
+  await db.as('ana').save({ draftId: 'tides', operationId: 'ana-1', baseRevision: 0, body: { ...start, summary: 'Ink on card.' } });
+  cut = true; await tick();
+  assert.deepEqual([session.get().phase, session.get().unsure], ['unconfirmed', {}]);
+  cut = false; await tick(); await tick();
+  assert.deepEqual([session.get().phase, db.current('tides').body.opens, db.current('tides').body.summary], ['saved', '2027-02-12', 'Ink on card.']);
+});
+
+test('refused when asked again, it is still unknown until the draft is read', async () => {
+  const db = drafts(), server = db.as('jo'); let cut = false;
+  const { session, tick, settle } = await opened({ read: id => cut ? Promise.reject(new Error('No connection')) : server.read(id), save: r => server.save(r) }, memoryStore());
+  db.failNext('lose-reply'); session.edit('opens', '2027-02-12'); await tick();
+  db.access = 'read'; cut = true; await tick();
+  assert.deepEqual([session.get().phase, session.get().unsure], ['read-only', { opens: '2027-02-12' }]);
+  cut = false; await session.refresh(); await settle();
+  assert.deepEqual([session.get().unsure, session.get().saved.opens, session.get().unsaved], [{}, '2027-02-12', []]);
+});
+
+test('a read after a refusal settles a save with no answer, even when the draft hasn’t moved', async () => {
+  const db = drafts(), server = db.as('jo'); let denied = false;
+  const { session, tick, settle, timers } = await opened({ read: id => server.read(id), save: r => denied ? Promise.resolve({ status: 'denied' }) : server.save(r) }, memoryStore());
+  db.failNext('offline'); session.edit('opens', '2027-02-12'); await tick();
+  session.edit('opens', '2027-02-05'); denied = true; await tick(); await settle();
+  assert.deepEqual([session.get().unsure, session.get().unsaved, session.get().phase, timers.size], [{}, [], 'saved', 0], 'the draft still has the old value, which is what is on screen');
+});
+
+test('a draft that is gone leaves no question about a save with no answer', async () => {
+  const db = drafts(), server = db.as('jo'); let gone = false;
+  const { session, tick } = await opened({ read: id => server.read(id), save: r => gone ? Promise.resolve({ status: 'missing' }) : server.save(r) }, memoryStore());
+  db.failNext('offline'); session.edit('opens', '2027-02-12'); await tick(); gone = true; await tick();
+  assert.deepEqual([session.get().phase, session.get().unsure, session.get().body.opens], ['missing', {}, '2027-02-12']);
+});
+
+test('what was sent is told apart from what was changed or half typed after it', async () => {
+  const db = drafts();
+  const { session, tick } = await opened(db.as('jo'), memoryStore());
+  assert.equal(unsureOf(session.get(), 'opens'), null);
+  db.failNext('lose-reply'); session.edit('opens', '2027-02-12'); await tick();
+  assert.deepEqual([unsureOf(session.get(), 'opens'), unsureOf(session.get(), 'summary')], ['sent', null]);
+  session.hold('opens', '13 f'); assert.equal(unsureOf(session.get(), 'opens'), 'newer');
+  session.hold('opens', null); assert.equal(unsureOf(session.get(), 'opens'), 'sent');
+  session.edit('opens', '2027-02-13'); assert.equal(unsureOf(session.get(), 'opens'), 'newer');
 });
 
 test('offline work is kept and sent by an explicit retry', async () => {

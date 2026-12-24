@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
 import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
-import { accessOf, type DraftSession } from '../draft-session.ts';
+import { accessOf, unsureOf, type DraftSession } from '../draft-session.ts';
 import { describeDraft } from '../status.ts';
 import { FieldSheet } from './FieldSheet.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
@@ -168,7 +168,7 @@ export function RecordEditor(p: RecordEditorProps) {
               </select>
               {view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'} <kbd className="wb-wide">P</kbd></button>}
             </div>
-            <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : `Draft r${state.revision}${unsent ? ', with changes that aren’t saved yet' : ''}${away.length ? `. Leaves out ${label(away)}, which you can’t see or which has no value yet` : ''}`}</p>
+            <p className="wb-version">{servedFrom ? `What ${servedFrom.destination.label} serves now, ${servedFrom.releaseId}` : `Draft r${state.revision}${Object.keys(state.unsure).length ? ' is the last confirmed. A later save has no answer yet' + (state.unsaved.some(f => unsureOf(state, f) !== 'sent') ? ', and some changes aren’t sent yet' : '') : unsent ? ', with changes that aren’t saved yet' : ''}${away.length ? `. Leaves out ${label(away)}, which you can’t see or which has no value yet` : ''}`}</p>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
