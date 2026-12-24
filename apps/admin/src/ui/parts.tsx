@@ -107,7 +107,7 @@ export function Card({ title, detail, children }: { title?: string; detail?: Rea
 
 type Ids = { 'aria-labelledby': string; 'aria-describedby'?: string };
 /** One choice in a `Card`: its name, what it does, and its control. A control takes the IDs, so that it is read out with its name, what it does, and what is wrong with it. */
-export function SettingRow({ title, detail, caution, tone, children }: { title: string; detail?: React.ReactNode; /** What is missing or wrong now. Its sign has a place of its own in every row. */ caution?: React.ReactNode; tone?: 'caution' | 'stop'; children?: React.ReactNode | ((ids: Ids) => React.ReactNode) }) {
+export function SettingRow({ title, detail, caution, tone, children }: { title: string; detail?: React.ReactNode; /** What is missing or wrong now. Its sign has a place of its own in every row. */ caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; children?: React.ReactNode | ((ids: Ids) => React.ReactNode) }) {
   const id = useId(), about = [caution && `${id}-wrong`, detail && `${id}-more`].filter(Boolean).join(' ');
   return <div className="wb-setting"><div><span><b id={id}>{title}</b> <Caution id={`${id}-wrong`} about={title} tone={tone}>{caution}</Caution></span>{detail && <small id={`${id}-more`}>{detail}</small>}</div>
     {children !== undefined && <div className="wb-control">{typeof children === 'function' ? children({ 'aria-labelledby': id, ...(about ? { 'aria-describedby': about } : {}) }) : children}</div>}</div>;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
-import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
+import { Card, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
 
 /** For parts.check.ts only: every shared piece on one screen, with invented words. */
 const square = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#c9553c" d="M0 0h8v8H0z"/></svg>')}`;
@@ -30,7 +30,7 @@ function Page() {
         <Card title="Picture">
           <SettingRow title="Description" detail="For people who can’t see it." caution={left && !alt && 'Add a description for people who can’t see this picture. You can’t publish without it.'}>{ids => <input {...ids} value={alt} onChange={e => setAlt(e.currentTarget.value)} onFocus={() => { if (alt) setLeft(false); }} onBlur={() => setLeft(true)} />}</SettingRow>
           <SettingRow title="Tickets" tone="stop" caution={!link.startsWith('https://') && 'Not saved. A web address starts with https://'}>{ids => <input {...ids} value={link} onChange={e => setLink(e.currentTarget.value)} />}</SettingRow>
-          <SettingRow title="Room">{ids => <><Caution id="room" tone="help" about="Room">Visitors see it under the dates.</Caution><input {...ids} aria-describedby="room" /></>}</SettingRow>
+          <SettingRow title="Room" tone="help" caution="Visitors see it under the dates.">{ids => <input {...ids} />}</SettingRow>
         </Card>
         <div className="wb-sheet" style={{ marginTop: 24 }}>
           {[{ label: 'Opens', type: 'date' }, { label: 'Words', type: 'long-text' }].map(f => <div key={f.label} className="wb-cell" data-type={f.type}><header><label htmlFor={f.label}>{f.label}</label></header>
