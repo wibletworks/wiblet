@@ -251,6 +251,13 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 
 `browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. `test/draft-session.test.ts` covers the moments a browser can’t place exactly: a newer cover arriving after the choice, before its save is sent and while that save is out. **None of this is a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. Then again with the lists unavailable and no descriptions: say what they can and can’t tell, and find a way on without losing their choice. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 
+**Losing access to an artist during a conflict** is checked at 1440px and 390px, settling the conflict with the keyboard only. Two people choose different artists, the page is loaded again while the lists can’t be read, and then:
+
+- **Both artists are withdrawn.** Their names and IDs leave the page, the preview and the tab’s storage. Nothing is sent, and the draft keeps the colleague’s choice.
+- **Only yours is withdrawn, and you choose it before anything can say so.** The save is refused and never called saved, and the draft keeps the colleague’s choice. The withdrawn name isn’t shown. When the list comes back you can choose another artist. Until you do, the refused ID stays in the page’s markup as the value of your own unsaved choice, though not as text anyone can read or hear.
+
+Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
+
 ### Check it against the real server
 
 In a checkout that also has `apps/server`, from the repository root:

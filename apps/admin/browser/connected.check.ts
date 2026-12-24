@@ -718,6 +718,73 @@ test('a cover conflict shows nothing once the draft’s cover is out of reach', 
   await context.close();
 });
 
+/** Jo chose Noor Vale and Kit Sam Ray. The page was loaded again while the lists can’t be read, so nothing can name either. */
+async function unnamedArtists(width: number) {
+  const at = await arriveWithChoices(), { page, artist } = at, tides = shelf!.get('e-1')!;
+  library!['e-1'] = { cover: [lines, red], artist: [alex, noor, sam] };
+  await page.setViewportSize({ width, height: 844 });
+  await at.row('Tides').click(); await at.heading('Tides'); await at.named(alex);
+  const show = page.getByRole('button', { name: /Show fields/ }), both = page.getByRole('group', { name: 'Two values for Artist' });
+  if (width < 700) await show.click();
+  await artist.focus(); tides.latency = 700; await page.keyboard.press('n'); assert.equal(await artist.inputValue(), noor.value);
+  await page.waitForTimeout(100); tides.latency = 0;
+  const now = tides.current('e-1');
+  assert.equal((await tides.as('Kit').save({ draftId: 'e-1', operationId: 'kit-1', baseRevision: now.revision, body: { ...now.body, artist: sam.value } })).status, 'saved');
+  await both.waitFor(); await page.waitForTimeout(100);
+  choicesSay = 503; page.on('dialog', (d: any) => d.accept()); await page.reload();
+  const strip = page.locator('.wb-strip[role=alert]'); await strip.getByText(/Two values, choose one.*Find them in Artist\./).waitFor();
+  if (width < 700) { assert.equal(await both.isVisible(), false); await show.focus(); await page.keyboard.press('Enter'); }
+  await both.getByText(/^Can’t show either of these now\./).waitFor();
+  /** Everything on screen or offered to a screen reader, in the admin and in the page it previews. */
+  const offered = async () => await page.locator('body').ariaSnapshot() + await page.evaluate(() => document.body.innerHTML) + await at.frame.locator('body').innerHTML();
+  const all = await offered();
+  for (const a of [noor, sam]) for (const secret of [a.value, a.label]) assert.ok(!all.includes(secret), `${secret} is shown before anything says Jo may see it`);
+  /** What each save asked for, whether or not the server took it. */
+  const sent: string[] = []; page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/e-1/draft')) sent.push(JSON.parse(q.postData()).body.artist); });
+  const here = () => page.evaluate(() => {
+    const e = document.activeElement as HTMLElement, r = e.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { name: e.getAttribute('aria-label') ?? e.innerText.replace(/\s+/g, ' '), in: `${e.tagName} in ${e.closest('[data-field]')?.getAttribute('data-field')}`, seen: !!top && (e.contains(top) || top.contains(e)) };
+  });
+  /** Only Tab, as a person without a mouse has to. */
+  const tabTo = async (name: string) => {
+    for (let i = 0; i < 40; i++) { const on = await here(); if (on.name === name) { assert.equal(on.in, 'BUTTON in artist'); assert.ok(on.seen, `${name} can be seen when it has the keyboard`); return; } await page.keyboard.press('Tab'); }
+    assert.fail(`${name} was never reached`);
+  };
+  return { ...at, both, strip, here, tabTo, offered, status: () => page.locator('.wb-status').innerText() as Promise<string>, now: () => at.stored('e-1').artist, sent };
+}
+for (const width of [1440, 390]) {
+  test(`at ${width}px, two artists nobody can name leave nothing behind when access to both is withdrawn`, async () => {
+    const { page, both, strip, artistCell, tabTo, here, offered, now, sent, errors, context } = await unnamedArtists(width);
+    await tabTo('Try again');
+    library!['e-1'] = { cover: [lines, red], artist: [alex] }; choicesSay = null;
+    await artistCell.getByText('Not available to you').waitFor({ timeout: 8000 }); await both.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+    await page.locator('.wb-strip').getByText('You can no longer see Artist.').waitFor();
+    const all = await offered() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    for (const gone of [noor.value, noor.label, sam.value, sam.label, 'Use yours', 'can be shown now']) assert.ok(!all.includes(gone), gone);
+    assert.deepEqual([(await here()).in, now(), sent], ['P in artist', sam.value, []], 'the keyboard stays in the field, nothing is sent, and Kit’s stays in the draft');
+    await shot(page, `artists-withdrawn-${width}`);
+    assert.equal(await strip.getByText(/Two values/).count(), 0); assert.deepEqual(errors, []); await context.close();
+  });
+
+  test(`at ${width}px, an artist withdrawn while nobody could name it is refused when chosen, never called saved, and can be put right`, async () => {
+    const { page, both, artist, artistCell, tabTo, here, offered, status, strip, now, sent, context } = await unnamedArtists(width);
+    library!['e-1'] = { cover: [lines, red], artist: [alex, sam] }; // Kit’s can be used. Jo’s can’t, and nothing has said so yet.
+    await tabTo('A choice we can’t show Use yours'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+    const said: string[] = []; for (let i = 0; i < 12; i++) { said.push(await status()); await page.waitForTimeout(100); }
+    assert.doesNotMatch(said.join(' | '), /Saved/, 'a refused choice is never called saved');
+    await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await artistCell.getByText('Refused').waitFor();
+    assert.deepEqual([now(), sent, (await here()).in], [sam.value, [noor.value], 'SELECT in artist'], 'Kit’s stays in the draft, and the keyboard goes to the list');
+    assert.ok(!(await offered()).includes(noor.label)); await shot(page, `artist-refused-${width}`);
+    choicesSay = null; await artist.locator('option', { hasText: 'Sam Ray' }).waitFor({ state: 'attached', timeout: 8000 });
+    assert.ok(!(await offered()).includes(noor.label), 'a name that was withdrawn stays unsaid');
+    // Jo’s own unsaved choice keeps its ID as the list’s value, in the markup only. Nobody can read it on screen or hear it.
+    assert.ok(!(await page.locator('body').ariaSnapshot() + await page.locator('body').innerText()).includes(noor.value));
+    await page.keyboard.press('a'); assert.equal(await artist.inputValue(), alex.value);
+    await page.waitForTimeout(700); await saved(page); assert.deepEqual([now(), sent, await strip.count()], [alex.value, [noor.value, alex.value], 0]);
+    await context.close();
+  });
+}
+
 test('an exhibition opened during an outage comes back with its lists, with nothing to press', async () => {
   const { page, row, heading, cell, artistCell, draws, named, context } = await arriveWithChoices();
   shelf!.get('e-1')!.offline = true; choicesSay = 503;
