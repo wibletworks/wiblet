@@ -46,6 +46,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
+| `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -101,40 +102,84 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
-- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the one function that checks the right to. Only the local commands use the administrator's password.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the functions that check the right to. Only the local commands use the administrator's password.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
 
 ## Letting an external agent in
 
-**No agent can connect yet.** There is no address here for an adapter to call, because how an agent proves who it is has not been decided. What exists is the part after that proof, in `src/agents.ts`:
+An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. There is no screen for this yet, and no adapter in this checkout uses it. This is a private prototype: use only synthetic data and tokens.
+
+### Issue, list and end
+
+These three are for signed-in people and use their cookie. The two `POST`s must come from this server's own page, like any other change here.
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used |
+| `GET /api/agents` | `{agents: [{id, client, yours, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
+| `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
+
+```json
+{ "client": "Example agent", "draftId": "tides", "fields": ["title", "artist"], "links": { "artist": ["sam-ray"] }, "hours": 24 }
+```
+
+- **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
+- **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
+- **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
+- **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.
+
+### Set a field
+
+```http
+POST /api/agent/draft/set-field
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "draftId": "tides", "operationId": "edit-85", "baseRevision": 4, "field": "title", "value": "Low water" }
+```
+
+| Status | Meaning | An adapter should |
+| --- | --- | --- |
+| `200` | The answer in the next table | Act on its `status` |
+| `401` `invalid-proof` | No token, a wrong one or one that has ended. The answer doesn't say which | Stop, and ask for a new token. On a repeat, the first attempt may still have been stored: say that too |
+| Anything else, a redirect, or no answer | Unknown | Say so. Keep the operation ID, and repeat exactly the same request |
+
+- **An adapter must** use the fixed numeric address `http://127.0.0.1:<port>`, follow no redirect, send no cookie, and have no database access. Keep the token out of URLs, logs and command arguments, which other programs can read.
+- **A web page can't call this.** A request with an `Origin` or `Sec-Fetch-Site` header is `403`, even from the Workbench. Cookies are ignored.
+- **The token opens nothing else.** An agent can't read, list, create, issue, approve or publish over HTTP.
+
+### What `setField` answers
+
+The server passes the call on to `src/agents.ts`:
 
 ```ts
 const drafts = agentDrafts(pool, agent, site); // both from the server's own proof, never from the call
-await drafts.read('tides');
 await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Low water' });
 // { status: 'saved', revision: 5 }
 ```
 
-`pool` is `draftsPool`, the running server's limited login. `agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent): one agent, lent some of one person's access on one site until a set time. There is also `choices`. There is no whole-draft save, list or creation. Every call asks again what the agent and that person may do now, so ending either one's access works on an agent that is already connected.
+`pool` is `draftsPool`, the running server's limited login. `agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent). There are also `read` and `choices`, which have no address yet. Every call asks again what the agent and its sponsor may do now, so ending either one's access works on an agent that is already connected, even when its save was waiting.
 
-| `setField` gives | An adapter should |
+| `status` | An adapter should |
 | --- | --- |
 | `saved` with `revision` | Report the draft was saved. Nothing is published |
 | `denied` | Say so and stop. It covers no right, ended access, and a draft or field that isn't there. If it answers a repeat, the first attempt may still have been stored: say that too |
-| `stale` | Read again, then decide again. Never resend by itself with a newer revision |
+| `stale` | Get the new revision, then decide again. An agent can't read it over HTTP yet, so ask the person. Never resend by itself with a newer revision |
 | `mismatch` | Say the operation ID was already used for something else |
 | `invalid`, sometimes with `issues` | Correct the value. `issues` names the field |
 | `missing` | Correct the draft ID. No draft could have that one |
-| It throws `NotAnAgent` | Refuse the call and look for a fault. The proof gave an ID that isn't an agent on this site, such as a person's |
-| It throws anything else | Say the outcome is unknown. Repeat exactly the same request, with the same operation ID. The caller chooses that ID before the first try, one for each intended change. Don't pass the error on: it can quote the draft |
 
+- **The caller chooses the operation ID** before the first try, one for each intended change.
+- **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The address answers `503` for both and prints only the error's kind, because the error itself can quote the draft.
 - **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
 - **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does. Suspending people is [not built](#not-done). When it is, it must end what they lent.
-- **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the running server, which does the proof and the binding.
+- **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.
 - **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
 
-Still to build after that: the address an adapter calls, and the adapter's own replies. Still to decide: what an agent presents as proof, who may create and end a delegation and where, and how long one may last. The [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access) asks for named, short-lived, revocable connections and does not choose a mechanism.
+Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
+
+**Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
 ## Libraries
 

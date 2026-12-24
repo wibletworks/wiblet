@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { draftGateway, type SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
@@ -60,6 +61,18 @@ export async function serve(settings: ServerSettings) {
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
     const path = pathOf(req), route = `${req.method} ${path}`;
+    if (route === 'POST /api/agent/draft/set-field') {
+      // For programs. A browser names the page that sent a request, and no page may send this one.
+      if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
+      const proof = await proveAgent(pool, req.headers.authorization, settings.site);
+      if (!proof) throw new Refused(401, 'invalid-proof');
+      jsonOnly(req);
+      let sent: unknown;
+      try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
+      const said = await agentDrafts(pool, proof.agent, settings.site).setField(sent);
+      if (!proof.live) throw new Refused(401, 'invalid-proof');
+      return reply(said);
+    }
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
@@ -93,6 +106,21 @@ export async function serve(settings: ServerSettings) {
         if (typeof made === 'string') throw new Refused(made === 'denied' ? 403 : 422, made);
         return reply(made, 201);
       }
+    }
+    if (route === 'GET /api/agents') return reply({ agents: await (await signedIn(req)).agents.list() });
+    if (route === 'POST /api/agents') {
+      const { agents } = await signedIn(req);
+      jsonOnly(req);
+      const made = await agents.issue(parse(await body(req)));
+      if (typeof made === 'string') throw new Refused(made === 'denied' ? 403 : 422, made);
+      return reply(made, 201);
+    }
+    const ending = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/end$/.exec(path);
+    if (ending) {
+      const { agents } = await signedIn(req);
+      jsonOnly(req); await body(req);
+      if (!await agents.end(ending[1]!)) throw new Refused(403, 'denied');
+      return reply({ status: 'ended' });
     }
     const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
@@ -132,7 +160,7 @@ export async function serve(settings: ServerSettings) {
     const session = await identity.current(request(req).headers);
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session);
-    return { drafts: draftGateway(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
+    return { drafts: draftGateway(host, session.actor, settings.site), agents: agentAccess(host, session.actor, settings.site), ...exhibitions(host, session.actor, settings.site) };
   }
 
   server.requestTimeout = 15_000;
