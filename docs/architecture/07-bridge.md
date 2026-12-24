@@ -84,16 +84,27 @@ Before switching, check in this order: the Bridge is paired for this stage, it h
 ### Stage environment secrets
 
 - **Proposed: names, not values.** A stage declares secret *references*, such as `bridge.pairing` or `email.transactional`, and the capability that uses each. Release output, page source, exports and clones carry the reference names only.
-- **Values are entered or generated on the host that uses them.** The admin, API, MCP, logs and exports never show them again. An owner can replace a value, not read it. Backup of key material follows [recovery](31-recovery.md).
+- **Values never travel in a release.** The admin, API, MCP, logs, build output and exports never show one again, and an owner can replace a value, not read it. A server-side value, such as a stage’s webhook signing secret, is supplied in one of two ways, below. Backup of key material follows [recovery](31-recovery.md).
 - **Approval is separate from publishing.** Adding a reference, pointing one at a new destination or widening which capability may use it is a stage-binding change. It needs a human with the service-binding right, bound to that stage and reference. A publishing grant does not include it ([change control](14-services.md#change-control)). Test cannot name a Production reference. Promotion never copies a value or a pairing.
-- **A missing or invalid reference fails closed for that capability only.** The admin says which one. Unrelated features keep working.
+- **Required and missing blocks the switch.** If a release needs a reference and the stage’s runtime has no verified value for it (not provisioned, failed its check or expired), activation is blocked and the current release stays live. The admin names the reference. A pre-provisioned value counts only after a synthetic check shows the runtime can use it. A capability that is optional fails closed on its own, and unrelated features keep working.
+
+**Two ways to supply a server-side secret.** Proposed, and not decided between.
+
+| | Pre-provisioned environment | Provisioned on publish |
+|---|---|---|
+| How | The operator puts a stage-specific value in the runtime’s environment before the release | After a human approves the candidate, management makes a stage-specific value and delivers it to the runtime over the scoped API (`secrets.provision`), out of band, before the switch |
+| In the release, page, HTML or build log | Never | Never. The release holds only the reference name |
+| Strengths | Works on any host, needs no management channel | No manual step to forget. A fresh value per stage and per first publish |
+| Risks | Manual, easy to leave missing or stale, and the admin can only check it by use | Needs a live management channel at publish. A bug could provision the wrong stage, so bind the value to stage, reference and pairing epoch |
+
+Provisioning on publish may create a value only for a reference already approved in the stage binding. Approving a candidate never adds a reference. It is a first issue, not a rotation, and a failed or interrupted delivery leaves the switch blocked, not half done.
 
 ### Provisioning and rotation
 
 Proposed. Neither is part of publishing.
 
 1. **Pair.** An operator starts the Bridge on its host with no pairing. It makes its own keys locally and shows a single-use pairing code once. An owner with fresh verification enters the code under Hosting. Management records the pairing ID, stage, public key, epoch and scopes. A synthetic non-delivering receipt proves the route. A second installation cannot claim an existing pairing.
-2. **Rotate.** Rotation is its own operation with its own authority and audit entry. It never creates a release or changes a page. Issue the new credential, prove the Bridge accepts it with a synthetic call, then revoke the old one after a short overlap, or at once if compromise is suspected. If the proof fails, the old credential stays valid until it expires and the admin says **Rotation incomplete**. One stage’s rotation does not touch another’s.
+2. **Rotate.** Rotation is its own operation with its own authority and audit entry. It is independent of publishing: it never creates a release or changes a page, and a release is not needed to rotate or to replace a secret first provisioned on publish. Issue the new credential, prove the Bridge accepts it with a synthetic call, then revoke the old one after a short overlap, or at once if compromise is suspected. If the proof fails, the old credential stays valid until it expires and the admin says **Rotation incomplete**. One stage’s rotation does not touch another’s.
 3. **Mark the recovery kit stale.** Rotating a backup or data key, or changing a backup destination, makes the [recovery kit](31-recovery.md#independent-review-amendments) stale until a clean-environment test passes, as [23](23-security.md#review-clarifications--23122026) requires.
 4. **Revoke.** Emergency revocation stops intake for that stage. It never falls back to another credential or stage.
 
