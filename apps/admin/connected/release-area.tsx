@@ -83,8 +83,8 @@ function useWatch(releases: Releases, recordId: string | null, destinationId: st
 }
 
 /** A finished page. It has no marks, so nothing on it can be chosen. */
-export async function servedPreview(releases: Releases, path: string) {
-  const html = await releases.servedPage(path);
+export async function servedPreview(releases: Releases, path: string, destinationId: string) {
+  const html = await releases.servedPage(path, destinationId);
   if (html === null) throw new Error('What is served can’t be read');
   return { html, occurrences: [] };
 }
