@@ -1,0 +1,163 @@
+import type { Body, ChoiceState, Field, Json, Occurrence, PageLink, PreviewAdapter, RenderedPage } from '../src/index.ts';
+import { addressIn, DESIGN, DETAILS, PAGE, wholeSite, type KeptPage, type Site, type SitePage, type WholeSite } from '../src/site.ts';
+import type { Collection, SiteContent } from './connection.ts';
+import type { Pictures } from './site-content.ts';
+import { lower } from './words.ts';
+
+/** Finds what a field names: something to draw, or words to show an editor in its place. */
+export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+type Records = { [id: string]: Body };
+/** What an imported template exports. One made before a site could have pages of its own ignores `site` and `page`. */
+export interface Template {
+  pages(records: Records, site: Site): PageLink[];
+  render(request: { path: string; records: Records; purpose: 'preview'; look: Look; site: Site; page: KeptPage | null }): RenderedPage;
+}
+
+/** Where a page that is off the site is drawn, so that it can still be worked on. Nobody else can have this address. */
+const NOWHERE = '/not-on-the-site-yet_';
+/** So many pages are drawn at most to find where something shows. The site’s own come before those of its entries. */
+const MOST = 40;
+
+/** Everything on the site as this person has it, with an entry’s open draft in place of what is stored. */
+export interface Everything extends WholeSite { records: Records; entries: { [id: string]: { collection: string; body: Body } }; template: Template; collections: Collection[] }
+export function everything(template: Template, collections: Collection[], content: Pick<SiteContent, 'entries'>, open?: { id: string; collection: string; body: Body }): Everything {
+  const entries: Everything['entries'] = open ? { ...content.entries, [open.id]: open } : content.entries, records: Records = {}, parts: Records = {};
+  const main = collections.find(c => c.main)?.id, part = new Set(collections.filter(c => c.part).map(c => c.id));
+  for (const [id, e] of Object.entries(entries)) if (e.collection === main) records[id] = e.body; else if (part.has(e.collection)) parts[id] = e.body;
+  return { ...wholeSite(template, collections.find(c => c.part === 'pages')?.templates ?? [], records, parts), records, entries, template, collections };
+}
+const draw = (all: Everything, path: string, look: Look) => all.template.render({ path, records: all.records, purpose: 'preview', look, ...all.at(path) });
+
+/** What to call an entry: its name, or what kind of thing it is. */
+export const titleOf = (all: Everything, id: string): string => {
+  const e = all.entries[id], c = all.collections.find(c => c.id === e?.collection);
+  if (id === DETAILS || id === DESIGN) return c?.label ?? id;
+  const name = c?.nameField ? e?.body[c.nameField] : undefined;
+  return typeof name === 'string' && name.trim() ? name : `Untitled ${lower(c?.label ?? 'entry')}`;
+};
+const fieldOf = (all: Everything, id: string) => { for (const c of all.collections) { const f = c.fields.find(f => f.id === id); if (f) return { c, f }; } return undefined; };
+
+/** Whose a marked part of a page is: what the template says, or the end of the mark’s ID, or the one entry that has such a field. */
+export function ownerOf(all: Everything, { id, fieldIds, entry }: Occurrence): string | undefined {
+  const last = id.slice(id.lastIndexOf(':') + 1), named = [entry, last].find(x => x !== undefined && Object.hasOwn(all.entries, x));
+  if (named !== undefined) return named;
+  const part = fieldOf(all, fieldIds[0] ?? '')?.c.part, only = part === 'details' ? DETAILS : part === 'design' ? DESIGN : undefined;
+  return only && Object.hasOwn(all.entries, only) ? only : undefined;
+}
+
+/** What a field names, out of what was read with the site and, for the entry that is open, its own lists. `wanted` gets the pictures there are no bytes for yet. */
+function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures, lists: ChoiceState, wanted: Set<string>): Look {
+  return (fieldId, value) => {
+    const { f } = fieldOf(all, fieldId) ?? {}, called = lower(f?.label ?? 'one'), picked = lists[fieldId]?.choices.find(o => o.value === value);
+    const missing = `This ${called} isn’t available to you`;
+    if (f?.type === 'image') {
+      if (picked?.src) return { label: picked.label, src: picked.src };
+      const found = pictures.peek(value);
+      if (found === 'reading') { wanted.add(value); return `Reading the ${called}…`; }
+      return found === 'failed' ? `Can’t show this ${called} now` : found ?? missing;
+    }
+    const label = names[fieldId]?.[value] ?? picked?.label ?? (Object.hasOwn(all.entries, value) ? titleOf(all, value) : undefined);
+    return label === undefined ? missing : { label };
+  };
+}
+/** The same words for the same thing, and no bytes, to tell whether two drawings differ. */
+const plainly: Look = (fieldId, value) => ({ label: `${fieldId} ${value}`, src: `data:,${encodeURIComponent(value)}` });
+
+/** Another value of the same kind, to see whether a page changes with it. */
+const another = (f: Field | undefined, value: Json | undefined): Json => f?.type === 'colour' ? (value === '#010203' ? '#030201' : '#010203')
+  : f?.type === 'option' ? f.of.find(o => o.value !== value)?.value ?? null : f?.type === 'menu' ? [] : null;
+
+const blank = (words: string): RenderedPage => ({ occurrences: [], html: `<!doctype html><html lang="en"><head><title>${words}</title><style>body{display:grid;place-items:center;min-height:90vh;margin:0;padding:0 24px;font:16px/24px system-ui,sans-serif;text-align:center}</style></head><body><p>${words}</p></body></html>` });
+
+export interface SitePreviewOptions {
+  template: Template; collections: Collection[]; content: SiteContent; pictures: Pictures;
+  /** The entry that is open. Its draft comes with each question. */
+  entry: { id: string; collection: string }; lists: ChoiceState;
+  /** Where an entry is edited. */
+  address(id: string): string;
+  /** What one destination serves at an address, from its own release. */
+  served(path: string, destinationId: string): Promise<RenderedPage>;
+}
+
+/** The whole site, drawn around one entry’s open draft. Make a new one when what it is made from changes. */
+export function sitePreview({ template, collections, content, pictures, entry, lists, address, served }: SitePreviewOptions): PreviewAdapter {
+  const kept = collections.find(c => c.id === entry.collection)?.part === 'pages', stored = content.entries[entry.id]?.body ?? {};
+  /** A page that is off the site gets an address of its own here, and only here. */
+  const placed = (body: Body): Body => kept && !body[PAGE.path] ? { ...body, [PAGE.path]: NOWHERE } : body;
+  const with_ = (body: Body): Everything => {
+    const all = everything(template, collections, content, { ...entry, body: placed(body) });
+    // Drawn, but still off the site: no menu leads there.
+    return { ...all, at(path) { const given = all.at(path); for (const m of Object.keys(given.site.menus)) given.site.menus[m] = given.site.menus[m]!.filter(l => l.href !== NOWHERE); return given; } };
+  };
+  const now = with_(stored);
+  const homeOf = (all: Everything) => kept ? String(all.entries[entry.id]!.body[PAGE.path]) : addressIn(all.pages, entry.id);
+  /** Its own page keeps the address it was listed under, whatever is typed meanwhile, until the site is read again. */
+  const home = homeOf(now), own: PageLink[] = home === undefined ? [] : [{ path: home, label: home === NOWHERE ? 'This page, off the site' : kept ? 'This page' : 'Its own page' }];
+  const at = (all: Everything, path: string) => path === home ? homeOf(all) ?? path : path;
+  const mine = (all: Everything, page: RenderedPage) => page.occurrences.filter(o => ownerOf(all, o) === entry.id);
+  /** Pages it could show on. Those of other entries are left out: there can be a thousand, all alike. */
+  const others = (all: Everything) => all.pages.filter(p => p.path !== homeOf(all) && !p.path.split('/').some(part => part !== entry.id && Object.hasOwn(all.records, part))).slice(0, MOST);
+  let links: PageLink[] | undefined;
+  const pagesOf = (): PageLink[] => {
+    if (links) return links;
+    const { [entry.id]: _, ...rest } = content.entries, without = everything(template, collections, { entries: rest }), there = new Set(without.pages.map(p => p.path));
+    const showing = others(now).filter(p => { try { const page = draw(now, p.path, plainly); return mine(now, page).length > 0 || !there.has(p.path) || page.html !== draw(without, p.path, plainly).html; } catch { return false; } });
+    return links = [...own, ...(kept ? showing : showing.length || own.length ? showing : others(now)).map(({ path, label }) => ({ path, label }))];
+  };
+  return {
+    pages: pagesOf,
+    reach: path => now.pages.filter(p => p.path === path).map(({ path, label }) => ({ path, label }))[0],
+    async render({ path, source }) {
+      if (source.kind === 'served') return served(path, source.destinationId);
+      if (source.kind !== 'draft') throw new Error('A fixed copy has its own screen');
+      const all = with_(source.body), where = at(all, path);
+      if (kept && path === home && !all.pages.some(p => p.path === where)) return blank('Choose a template to see this page.');
+      const wanted = new Set<string>(), look = lookIn(all, content.names, pictures, lists, wanted);
+      let page = draw(all, where, look);
+      if (wanted.size) { await pictures.want(wanted); page = draw(all, where, look); }
+      return { html: page.html, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
+        const id = ownerOf(all, o);
+        if (id === entry.id) return [{ id: o.id, fieldIds: o.fieldIds }];
+        if (id === undefined) return [];
+        const labels = o.fieldIds.map(f => fieldOf(all, f)?.f.label ?? f).join(', '), title = titleOf(all, id);
+        return [{ id: o.id, fieldIds: o.fieldIds, other: { says: id === DETAILS || id === DESIGN ? `${labels} in ${title}` : `${labels} of ${title}`, href: address(id) } }];
+      }) };
+    },
+    async showing({ fieldId, body }) {
+      const all = with_(body), not = with_({ ...body, [fieldId]: another(fieldOf(all, fieldId)?.f, body[fieldId]) });
+      return pagesOf().filter(({ path }) => {
+        const page = draw(all, at(all, path), plainly);
+        return mine(all, page).some(o => o.fieldIds.includes(fieldId)) || (Object.hasOwn(body, fieldId) && not.pages.some(p => p.path === at(not, path)) && page.html !== draw(not, at(not, path), plainly).html);
+      });
+    },
+  };
+}
+
+/** One page as it stands, for a screen that only shows it. */
+export async function look({ template, collections, content, pictures }: Pick<SitePreviewOptions, 'template' | 'collections' | 'content' | 'pictures'>, path: string): Promise<RenderedPage> {
+  const all = everything(template, collections, content), wanted = new Set<string>(), see = lookIn(all, content.names, pictures, {}, wanted);
+  const page = draw(all, path, see);
+  if (!wanted.size) return { html: page.html, occurrences: [] };
+  await pictures.want(wanted);
+  return { html: draw(all, path, see).html, occurrences: [] };
+}
+
+/** A page in the list of pages. */
+export interface Listed extends SitePage { /** How many pages above it that it is under. */ level: number; /** The site’s own entry whose page this is. */ record?: string; /** Its design, for one that is edited here. */ template?: string; /** Another page has the same address. */ twice?: true }
+/** Every page: those at an address, in its order and under each other, those of the site’s entries, and the ones that are off the site. */
+export function listed(all: Everything): { site: Listed[]; records: Listed[]; off: Listed[] } {
+  const templates = all.collections.find(c => c.part === 'pages')?.templates ?? [], pages = all.collections.find(c => c.part === 'pages')?.id;
+  const paths = all.pages.map(p => p.path), designOf = (id: string) => templates.find(t => t.id === all.entries[id]?.body[PAGE.template])?.label;
+  const order = (a: { path: string }, b: { path: string }) => a.path === b.path ? 0 : a.path === '/' || b.path !== '/' && a.path < b.path ? -1 : 1;
+  const rows = all.pages.map((p): Listed => {
+    const record = p.entry === undefined ? p.path.split('/').find(part => Object.hasOwn(all.records, part)) : undefined, template = p.entry === undefined ? undefined : designOf(p.entry);
+    const above = p.path.split('/').slice(1, -1).map((_, i, parts) => `/${parts.slice(0, i + 1).join('/')}`);
+    return { ...p, ...(record === undefined ? {} : { record, label: titleOf(all, record) }), ...(template ? { template } : {}), ...(paths.indexOf(p.path) !== paths.lastIndexOf(p.path) ? { twice: true as const } : {}), level: above.filter(a => paths.includes(a)).length };
+  }).sort(order);
+  const on = new Set(all.pages.flatMap(p => p.entry ?? []));
+  const off = Object.keys(all.entries).filter(id => all.entries[id]!.collection === pages && !on.has(id)).map((id): Listed => {
+    const { [PAGE.path]: path } = all.entries[id]!.body, template = designOf(id);
+    return { path: typeof path === 'string' ? path : '', label: titleOf(all, id), entry: id, level: 0, ...(template ? { template } : {}) };
+  }).sort((a, b) => a.label < b.label ? -1 : 1);
+  return { site: rows.filter(r => r.record === undefined), records: rows.filter(r => r.record !== undefined), off };
+}
