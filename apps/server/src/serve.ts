@@ -16,6 +16,7 @@ import { peopleOf, readLink, useLink } from './people.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
+import { readSite } from './site.ts';
 
 export interface ServerSettings {
   port: number;
@@ -175,6 +176,7 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': return create();
       case 'GET /api/schema': return reply(await (await signedIn(req)).schema());
+      case 'GET /api/site': return reply(await (await signedIn(req)).whole(new URL(req.url!, origin).searchParams.get('mark')));
       case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
@@ -298,7 +300,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }

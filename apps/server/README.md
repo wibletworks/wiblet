@@ -54,6 +54,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
 | `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
+| `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
@@ -102,6 +103,21 @@ An exhibition is an entry of the collection that the site's project brought. [An
 A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
 
 `src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
+
+### The whole site at once
+
+```json
+{ "mark": "3451b5f8…",
+  "entries": { "about": { "collection": "site_pages", "revision": 4, "body": { "page_title": "About", "page_path": "/about", "…": null } } },
+  "names": { "cover": { "lamp": "Lamp" } } }
+```
+
+- **`entries`** has the newest draft of every entry this person can open, of every collection. A field they can’t see is left out, as in a draft of its own, and so is one that the project no longer has.
+- **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
+- **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
+- **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
+
+`src/site.ts` has it. The database decides about each entry and field, in the function that every other read asks.
 
 ### A new page
 
