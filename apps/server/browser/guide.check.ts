@@ -165,7 +165,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.locator('iframe').focus(); const field = jo.locator('[data-field] :focus');
   for (let i = 0; !await field.count(); i++) { assert.ok(i < 15, 'no part of the page opened a field'); await jo.keyboard.press('Tab'); await jo.keyboard.press('Enter'); await jo.waitForTimeout(150); }
   await jo.keyboard.press('Escape'); assert.equal(await jo.evaluate('document.activeElement.localName'), 'iframe', 'back on the page');
-  await page.locator('[data-wb-occurrence]:focus, [data-wb-part]:focus').waitFor(); // The part itself hears of it a moment later, and would take the keyboard back.
+  await page.locator('[data-wb-occurrence]:focus, [data-wb-part]:focus').waitFor(); // The part itself hears of it a moment later.
   await box(jo, 'Opens').focus(); await jo.keyboard.press('ArrowDown'); await jo.getByRole('dialog', { name: /^Opens/ }).waitFor(); await jo.keyboard.press('Escape'); await jo.keyboard.press('Escape');
   await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor();
 

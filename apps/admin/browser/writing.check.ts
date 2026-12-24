@@ -192,6 +192,19 @@ test('the last letters are kept when someone goes straight on to something else 
   }
 });
 
+test('the keyboard goes back to the page after Escape, unless the person has gone on to another field', async () => {
+  const { page, frame, side, keyboard, close } = await open();
+  await frame.locator('[data-wb-occurrence^="date:"]').click(); await page.waitForFunction(() => document.activeElement?.closest('[data-field=opens]'));
+  await page.keyboard.press('Escape'); await frame.locator('[data-wb-occurrence^="date:"]:focus').waitFor();
+  await side('Opens').focus();
+  await page.evaluate(async () => { // Both before the frame has heard of the first.
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await new Promise(ok => requestAnimationFrame(ok));
+    document.querySelector<HTMLElement>('[data-field=summary] [data-focus]')!.focus();
+  });
+  await settle(page); assert.equal(await keyboard(), 'summary'); await page.keyboard.type('x'); assert.match(await side('Description').inputValue(), /x/);
+  await close();
+});
+
 test('making the window smaller leaves what is being typed in sight', async () => {
   const { page, frame, inner, reads, close } = await open();
   const foot = frame.locator('[data-wb-occurrence^="foot:"]'); await foot.scrollIntoViewIfNeeded(); await foot.click(); await page.keyboard.press('End'); await page.keyboard.type('!');
