@@ -3,7 +3,7 @@
 How a reviewed release reaches a destination in [G1B](../../docs/roadmap.md): one isolated test site on this computer, with synthetic data. The rules come from [the release boundary](../../docs/architecture.md#5-the-release-boundary) and [publishing](../../docs/architecture/08-publishing.md).
 
 ```sh
-node --test internal/publishing/*.test.ts   # Node 24, no database, no network
+node --test internal/publishing/*.test.ts   # Node 24, no database, no network. `pnpm test` runs it too
 apps/server/node_modules/.bin/tsc -p apps/site
 ```
 

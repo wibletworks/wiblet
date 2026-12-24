@@ -5,7 +5,7 @@ What visitors get. A small server for the one local destination in [G1B](../../d
 ```sh
 node apps/site/src/serve.ts                      # http://127.0.0.1:4321/, from .wiblet-local/delivery/test
 SITE_PORT=4400 node apps/site/src/serve.ts /path/to/delivery
-node --test apps/site/test/*.test.ts
+node --test apps/site/test/*.test.ts   # `pnpm test` runs it too
 ```
 
 Run it in its own terminal. It needs no login, password or database, and stops with Ctrl+C.
