@@ -36,7 +36,7 @@ You need the right to prepare a release. Someone still has to approve and publis
 | --- | --- |
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
-| **Can’t read what … has served** | **Try again**. The list may be out of date until it works |
+| **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
 By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 

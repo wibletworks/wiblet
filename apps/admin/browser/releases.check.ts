@@ -174,3 +174,11 @@ test('a lost answer is asked about again by itself, without taking the keyboard'
   assert.equal(await s.get('world.sent.length'), 0);
   await s.close();
 });
+
+test('answers that never come are said to be missing, although newer ones have been asked for', async () => {
+  const s = await open();
+  await s.page.getByText('t-3, served now').waitFor();
+  await s.set('world.slow = [-700, -700, -700, -700]; let n = 0; const every = setInterval(() => { dispatchEvent(new Event("focus")); if (++n === 4) clearInterval(every); }, 200)');
+  await s.page.getByRole('alert').getByText('Can’t read what Test site has served. What you see may be out of date.').waitFor({ timeout: 1000 });
+  await s.close();
+});

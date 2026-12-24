@@ -111,6 +111,7 @@ export class ReleaseSession {
     if (!r || r.status === 'unknown') return quietly ? undefined : this.#set({ doing: null });
     this.#forget();
     await this.refresh();
+    if (this.#state.uncertain !== uncertain) return; // And again: something new may have been sent since.
     this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
     await this.#firstCheck();
   }

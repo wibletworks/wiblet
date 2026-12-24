@@ -406,3 +406,27 @@ test('not found, asked for before a denial, doesn’t replace it', async () => {
   replies[2]!({ status: 'missing' }); await second;
   assert.equal(s.get().phase, 'missing');
 });
+
+test('two answers to one lost reply, one overtaken by a new action, leave that action alone', async () => {
+  const { site, freeze, open } = await setup();
+  const id = await freeze([date()]);
+  await (await open(id)).approve();
+  const real = site.as('Kit'), waits: (() => void)[] = [], kept = store();
+  kept.value = JSON.stringify({ what: 'approve', operationId: 'lost' });
+  let hold = false, sent = 0;
+  const s = await open(id, 'Kit', kept, { ...real,
+    operation: async () => hold ? { status: 'applied', candidateId: id } : { status: 'unknown' },
+    candidate: async c => { const said = await real.candidate(c); if (hold) await new Promise<void>(go => { waits.push(go); }); return said; },
+    activate: () => { sent++; return new Promise(() => {}); } });
+  assert.ok(s.get().uncertain);
+  hold = true;
+  const quiet = s.settle(true), pressed = s.settle();
+  while (waits.length < 2) await new Promise(r => setImmediate(r));
+  waits[1]!(); await pressed;
+  assert.equal(s.get().uncertain, null);
+  void s.publish();
+  waits[0]!(); await quiet;
+  assert.equal(s.get().doing, 'publish');
+  await s.publish();
+  assert.equal(sent, 1);
+});
