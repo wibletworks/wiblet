@@ -151,7 +151,8 @@ test('both pages go out with the artist, a corrected name waits for its own rele
 test('a second person has the same collections, sees a rename and a new field while they work, and can’t change either', async () => {
   const page = await enter(kit, 390);
   await page.getByRole('button', { name: 'Menu' }).click(); await nav(page, 'Artists').waitFor();
-  assert.equal(await nav(page, 'Settings').count(), 0, 'only an owner has that'); await open(page, 'Artists', 'Iris Galloway');
+  await nav(page, 'Settings').click(); await heading(page, 'Your account'); await page.getByRole('button', { name: 'Menu' }).click(); assert.equal(await nav(page, 'Collections and fields').count(), 0, 'only an owner has that');
+  await nav(page, 'Back to the site').click(); await page.getByRole('button', { name: 'Menu' }).click(); await open(page, 'Artists', 'Iris Galloway');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone');
   const [words, button] = await Promise.all([page.locator('.wb-uses>div'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
   assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');

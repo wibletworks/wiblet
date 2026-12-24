@@ -166,6 +166,22 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 `serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
 
+### Your own account
+
+For anyone signed in, also in the local example, and before there is a site. Nothing in a request can name someone else.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was |
+| `POST /api/account/name` with `{name}` | `200` with `{status: "saved", name}`, or `422` `name` |
+| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes |
+| `POST /api/account/sign-out-others` with `{}` | `200` with `{status: "saved", ended}` |
+
+- **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
+- **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
+- **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out).
+- **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
@@ -174,7 +190,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 - **The operator can end every session one person has,** in all their browsers, with `pnpm wiblet end-sessions <email>` or, in Docker, `docker compose exec wiblet wiblet end-sessions <email>`. A save already under way finishes first, and is stored. The next request from any of those sessions gets `401`, so an open Workbench asks for sign-in and clears work it hadn’t saved. Repeating it changes nothing. If something holds a session for more than 8 seconds, none is ended and it says so.
 - **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. [End those](#issue-list-and-end) separately. It works on an installation; the local example has no such command.
 - **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Each copy of Wiblet has a name of its own for it, so that one browser can be signed in to two: a browser ignores the port when it sends a cookie. For the same reason other programs you run on `127.0.0.1` can receive it.
-- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP. Claiming makes the first person, once.
+- **There is no sign-up and no password reset.** Claiming makes the first person, once. Someone who is signed in can change [their own name and password](#your-own-account).
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands and the set-up at each start use the administrator's password. What answers requests is given the other two. This limits what a mistake in a query can do, not what someone who runs code in the server can: it is the same program, and can read the private file.
 
 The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `personDrafts` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
@@ -297,7 +313,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | `what` | Means |
 | --- | --- |
 | `signed-in` | A session of theirs began |
-| `signed-out` | They signed out |
+| `signed-out` | They signed out, there or [everywhere else](#your-own-account) |
 | `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided). Each session has its own entry |
 | `removed` | Someone took it out of the database, or brought its end forward there, some other way |
 
@@ -504,7 +520,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
-`browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
+`browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. Last, the owner’s own name, a refused password and their other sessions, from a phone. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after. It gives the preview time to pass a press on, as a loaded computer needs.
 

@@ -329,8 +329,8 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 | First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
 | **Content** | Each collection by its plural | `content` |
 | **Site** | **Releases**, for anyone who may take part in publishing | `site` |
-| At the foot | **Settings**, for whoever has any | |
-| The settings, a list of their own | **Back to the site**, and for an owner This installation, Agents, and Collections and fields | `settings` |
+| At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
+| The settings, a list of their own | **Back to the site**, **Your account**, and for an owner This installation, Agents, and Collections and fields | `settings` |
 
 - **Comments in `workbench.tsx` mark where the next places go:** Home first of all, Pages first under **Content**, and Menus, Site details and Design under **Site**.
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
@@ -347,6 +347,10 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
+
+### Your account
+
+At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A name is saved on leaving its field, and shows on the left at once. A new password has a dialog, because it signs the others out. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing.
 
 ### Use it
 

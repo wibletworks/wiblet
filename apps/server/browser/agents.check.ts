@@ -97,14 +97,15 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   assert.equal(await title.inputValue(), 'Set by an agent');
   // The way to the settings waits for unsaved work, like the way to another exhibition.
   await editing.bringToFront(); await editing.getByRole('textbox', { name: 'Opens', exact: true }).fill('half a date');
-  const link = nav(editing, 'Settings'), agents = editing.getByRole('heading', { name: 'Agents', level: 1 });
-  await link.click(); await editing.getByRole('button', { name: 'Stay here' }).click(); assert.equal(await agents.count(), 0);
-  await link.click(); await editing.getByRole('button', { name: 'Leave anyway' }).click(); await agents.waitFor();
+  const link = nav(editing, 'Settings'), account = editing.getByRole('heading', { name: 'Your account', level: 1 });
+  await link.click(); await editing.getByRole('button', { name: 'Stay here' }).click(); assert.equal(await account.count(), 0);
+  await link.click(); await editing.getByRole('button', { name: 'Leave anyway' }).click(); await account.waitFor(); await nav(editing, 'Agents').click(); await editing.getByRole('heading', { name: 'Agents', level: 1 }).waitFor();
   await context.close();
 
   // Someone else who signs in is offered none of it.
   const other = await visit(await browser.newContext(), '#/agents'); await signIn(other, sam);
-  await nav(other, 'Exhibitions').waitFor(); assert.deepEqual([await nav(other, 'Settings').count(), await nav(other, 'Agents').count()], [0, 0]);
+  await nav(other, 'Settings').click(); await other.getByRole('heading', { name: 'Your account', level: 1 }).waitFor();
+  assert.deepEqual([await nav(other, 'Agents').count(), await nav(other, 'Collections and fields').count()], [0, 0]);
   assert.equal(await other.getByText('Label writer').count(), 0);
   assert.deepEqual(problems, []);
 });

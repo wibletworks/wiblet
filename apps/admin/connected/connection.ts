@@ -182,8 +182,8 @@ export interface Connection {
   create(title: string, operationId: string, collection?: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
-  /** One other request as this person, such as about a release. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
-  request(path: string, body: unknown): Promise<unknown>;
+  /** One other request as this person, such as about a release. Without a body it only reads. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
+  request(path: string, body?: unknown): Promise<unknown>;
   /** Where this tab keeps the IDs of one kind of request. They go when this person signs out. */
   keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */

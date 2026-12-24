@@ -13,7 +13,7 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
 - **Content** has each kind of thing you write, such as **Exhibitions**.
 - **Site** has **Releases**: what waits to go out, and what went out.
-- **Settings** is at the bottom, for owners of a site. The settings have a list of their own. **Back to the site** takes you to where you were.
+- **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
@@ -157,6 +157,16 @@ For owners of a site. You can let an outside program, such as an AI agent, chang
 3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
 4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
 
+## Your account
+
+For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
+
+- **Name** is what others see beside what you write. It is saved when you leave the field. Changing it changes that everywhere, also on what you wrote before.
+- **Change password** asks for the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
+- **Where you are signed in** lists each browser and when it ends. **Sign out everywhere else** ends the others. Work that isn’t saved there is lost.
+
+Your email address can’t be changed yet.
+
 ## Finish
 
 Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
@@ -175,4 +185,4 @@ Tab moves through the page’s parts, and Enter opens the field, or lets you typ
 | **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check** in the last row of **How far it is**. Publishing again won’t help |
 | **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
 
-[Every message, and what to do](user-messages.md) has the rest. There is no password reset yet, so keep yours somewhere safe.
+[Every message, and what to do](user-messages.md) has the rest. There is no way back in without your password yet, so keep it somewhere safe.
