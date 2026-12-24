@@ -203,6 +203,8 @@ prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a v
 ✔ the project tools work in the container with no database
 ```
 
+Since then it also connects an agent with the settings on the **Agents** screen, and stops Wiblet under it.
+
 On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.

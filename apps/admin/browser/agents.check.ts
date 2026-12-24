@@ -105,6 +105,15 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
   await close();
 });
 
+test('the settings are for the way Wiblet runs', async () => {
+  const { page, token, fill, make, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] });
+  await page.goto(`${url}#contained`); await page.reload(); await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
+  await fill(); await make(); await token.getByText('with the path of your own copy of Wiblet').waitFor();
+  await token.getByRole('button', { name: 'Copy settings' }).click(); await token.getByText('Settings copied.').waitFor();
+  assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { mcpServers: { wiblet: { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } } });
+  await close();
+});
+
 test('without a clear answer it says so, sends nothing again, and shows no token', async () => {
   for (const how of ['done, then lost', 'lost', 503, 201] as Says[]) {
     posts = []; agents = []; says = { 'POST /api/agents': how };

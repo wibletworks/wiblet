@@ -14,6 +14,6 @@ const entries: Entry[] = (await link.entries())!;
 function Harness() {
   const [over, setOver] = useState('');
   ends.push(setOver);
-  return <div className="wb-app" style={{ display: 'block' }}><main id="wb-main" tabIndex={-1} style={{ height: '100vh' }}>{over ? <h1>Connection {over}</h1> : <Agents {...{ person, link, entries, schema }} />}</main></div>;
+  return <div className="wb-app" style={{ display: 'block' }}><main id="wb-main" tabIndex={-1} style={{ height: '100vh' }}>{over ? <h1>Connection {over}</h1> : <Agents {...{ person, link, entries, schema }} contained={location.hash === '#contained'} />}</main></div>;
 }
 createRoot(document.getElementById('root')!).render(<Harness />);

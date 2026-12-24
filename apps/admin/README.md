@@ -326,7 +326,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.
 
-`<Agents person link entries schema />` takes the signed-in person, their `Connection`, the exhibitions they may open and the schema. [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
+`<Agents person link entries schema contained />` takes the signed-in person, their `Connection`, the exhibitions they may open, the schema and whether Wiblet runs in Docker, which decides [the settings it gives](../server/src/mcp/README.md#connect-it). [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
 
 - **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
 - **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.

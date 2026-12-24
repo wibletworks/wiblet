@@ -11,6 +11,8 @@ export interface AgentsProps {
   /** The exhibitions this person may open. */
   entries: Entry[];
   schema: RecordSchema;
+  /** Wiblet runs in Docker, so the program an agent uses is started there. */
+  contained?: boolean;
 }
 
 const TERMS = [[1, '1 hour'], [8, '8 hours'], [24, '24 hours'], [168, '7 days'], [720, '30 days']] as const;
@@ -22,7 +24,7 @@ const REASONS: { [reason: string]: string } = {
 };
 
 /** Who may let agents in, end them and read what was done is the server’s decision. This only asks. */
-export function Agents({ person, link, entries, schema }: AgentsProps) {
+export function Agents({ person, link, entries, schema, contained = false }: AgentsProps) {
   // Asking for the list finds out who is signed in now, and ends the connection if it is nobody or someone else.
   const access = useMemo(() => agentAccess({ person, lost: () => { link.entries().catch(() => {}); } }), [person, link]);
   const [seen, setSeen] = useState<{ owner: boolean; agents: Agent[] } | null>(null);
@@ -49,7 +51,7 @@ export function Agents({ person, link, entries, schema }: AgentsProps) {
 
   return <div className="wb-list wb-agents"><h1>Agents</h1>
     <p>An agent is a program that may change the fields you lend it, in the draft of one exhibition. It never has more access than the person who let it in, and it can’t publish.</p>
-    {token && <TokenOnce token={token} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => { setToken(null); document.getElementById('wb-main')?.focus(); }} />}
+    {token && <TokenOnce token={token} contained={contained} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => { setToken(null); document.getElementById('wb-main')?.focus(); }} />}
     <List seen={seen} unread={unread} access={access} read={again} describe={a => a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see'} />
     {seen?.owner && !token && <LetIn {...{ access, link, entries, schema, titled }} read={again} onIssued={t => { setToken(t); void again(); }} />}
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
@@ -161,11 +163,12 @@ function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared
 }
 
 /** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, what, onDone }: { token: Token; what: string; onDone(): void }) {
+function TokenOnce({ token, contained, what, onDone }: { token: Token; contained: boolean; what: string; onDone(): void }) {
   const heading = useRef<HTMLHeadingElement>(null), box = useRef<HTMLInputElement>(null), settings = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState({ name: '', said: '' });
   useEffect(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }, []);
-  const client = JSON.stringify({ mcpServers: { wiblet: { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
+  // In Docker the script finds Wiblet and the token by itself. ../../server/src/mcp/README.md has both.
+  const client = JSON.stringify({ mcpServers: { wiblet: contained ? { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } : { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
     env: { WIBLET_AGENT_PORT: location.port, WIBLET_AGENT_TOKEN_FILE: '/home/you/wiblet-agent-token' } } } }, null, 2);
   const copy = async (text: string, name: string, from: HTMLElement | null) => {
     setCopied({ name, said: '' });
@@ -183,7 +186,7 @@ function TokenOnce({ token, what, onDone }: { token: Token; what: string; onDone
     <p role="status">{copied.name === 'Token' && copied.said}</p>
     <p>On this computer, put it alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D:</p>
     <pre>{'(umask 077 && cat > ~/wiblet-agent-token)'}</pre>
-    <p>Then give your MCP client these settings, with your own two paths. The token doesn’t go in them.</p>
+    <p>Then give your MCP client these settings, with {contained ? 'the path of your own copy of Wiblet' : 'your own two paths'}. The token doesn’t go in them.</p>
     <pre ref={settings}>{client}</pre>
     <button type="button" className="wb-button" onClick={() => void copy(client, 'Settings', settings.current)}>Copy settings</button>
     <p role="status">{copied.name === 'Settings' && copied.said}</p>

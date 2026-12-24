@@ -34,6 +34,8 @@ test('only someone signed in may ask, and only the owner learns more than the si
   assert.equal(await inventory(), 401);
   assert.equal(await inventory(`${owner.split('=')[0]}=made.up`), 401);
   assert.deepEqual(await inventory(other), { owner: false, site: null, tool: 'pnpm wiblet' });
+  const inDocker = await run(state, entry, { contained: true });
+  try { assert.equal((await inDocker.http('GET', '/api/installation', { cookie: owner })).json.contained, true); } finally { await inDocker.stop(); }
   assert.equal((await on.http('POST', '/api/auth/sign-out', { cookie: other, body: {} })).status, 200);
   assert.equal(await inventory(other), 401);
 });

@@ -13,7 +13,7 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
    (umask 077 && cat > ~/wiblet-agent-token)
    ```
 
-3. Give your MCP client the program to start. **Copy settings** on the screen with the token copies the settings for Node, and you change the paths. They are different [with Docker](#with-docker) and [with Node](#with-node).
+3. Give your MCP client the program to start. **Copy settings** on the screen with the token copies the settings for the way this Wiblet runs, and you change the paths in them. They are different [with Docker](#with-docker) and [with Node](#with-node).
 4. Tell the agent the ID of the draft, which is on that screen too, and the draft's revision, which is at the foot of the editor, such as `r4`. The first is all it needs to ask [what the draft holds](#reading-what-a-draft-holds).
 
 ### With Docker
