@@ -101,6 +101,15 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       return known.get(recordId)!;
     };
   };
+  /** Whether one value is this person’s to see: the field, and what it links to. */
+  async function visible(value: Value): Promise<(recordId: string, fieldId: string, v: Json | undefined) => Promise<boolean>> {
+    const fields = fieldsFor(value, 'read'), kinds = await linkKinds(value);
+    return async (recordId, fieldId, v) => {
+      if (!(await fields(recordId)).has(fieldId)) return false;
+      const kind = kinds[fieldId], id = kind ? linked(kind, v) : null;
+      return !id || mayUse(value, kind!, id);
+    };
+  }
   /** Every value in the copy, on both sides, or nothing. A reviewer never approves something with a part left out. */
   async function sees(value: Value, included: Part[], person = actor): Promise<boolean> {
     const fields = fieldsFor(value, 'read', person), kinds = await linkKinds(value);
@@ -130,11 +139,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const titleOf = (id: string, ...bodies: (Body | undefined)[]) => bodies.map(b => b?.[p.schema.titleField]).find((t): t is string => typeof t === 'string' && t !== '') ?? id;
 
   async function differences(value: Value, content: Content, drafts: Drafts): Promise<(Difference & { authors: Author[] })[]> {
-    const found: (Difference & { authors: Author[] })[] = [];
+    const found: (Difference & { authors: Author[] })[] = [], may = await visible(value);
     for (const [recordId, { body, revision }] of Object.entries(drafts)) for (const f of p.schema.fields) {
       if (!Object.hasOwn(body, f.id)) continue; // Withheld. It leaves no trace here either.
       const live = content.records[recordId]?.[f.id] ?? null, draft = body[f.id]!;
-      if (same(live, draft) || (live === null && draft === '')) continue;
+      if (same(live, draft) || (live === null && draft === '') || !await may(recordId, f.id, live)) continue;
       const by = await authors(value, recordId, f.id, live, revision), last = nameOf(by[0]);
       // The newest release that changed this field, and how far the draft had got when that copy was made.
       const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', c.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
@@ -272,6 +281,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell.
         for (const a of difference?.authors ?? []) contributors.push(a.actor, ...(a.sponsor ? [a.sponsor] : []));
       }
+      if (!await sees(value, included)) throw denied(); // They would make a copy they can’t open.
       wrong.push(...gaps(built, records, [...new Set(included.map(i => i.recordId))], drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
@@ -340,12 +350,12 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
 
   async function candidate(id: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }> {
     return run(async value => {
-      if (!await involved(value)) return { status: 'denied' };
-      const c = await row(value, id);
-      if (!c) return { status: 'missing' };
-      if (!await sees(value, c.fixed.included)) return { status: 'denied' };
-      const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [];
-      for (const l of c.fixed.leftOut) if ((await fields(l.recordId)).has(l.fieldId)) leftOut.push(l);
+      const c = await involved(value) ? await row(value, id) : undefined;
+      // One answer for a copy out of sight and one that isn’t there. The numbers would otherwise tell how many there are.
+      if (!c || !await sees(value, c.fixed.included)) return { status: 'denied' };
+      const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = (await contentOf(value, c.content)).records;
+      // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
+      for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(p.schema.titleField) ? l : { ...l, recordTitle: titleOf(l.recordId, going[l.recordId]) }); }
       const { given, ended } = await approval(value, c), live = await serving(value);
       return { status: 'ok', candidate: { ...c.fixed, id: c.id, digest: c.digest, leftOut, policyVersion: `p${(await policy(value)).version}`,
         approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(c), activation: await activated(value, c),
@@ -400,8 +410,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         if (!live) throw new Unreadable('what is served now is not known');
         const was = await manifestOf(value, live.bundle), content = await contentOf(value, was.content), drafts = await readDrafts(value);
         const found = (await differences(value, content, drafts)).map(({ authors: _, ...d }) => d);
-        const readable = fieldsFor(value, 'read'), records: Comparison['records'] = {};
-        for (const id of new Set(found.map(d => d.recordId))) { const fields = await readable(id); records[id] = Object.fromEntries(p.schema.fields.filter(f => fields.has(f.id)).map(f => [f.id, content.records[id]?.[f.id] ?? null])); }
+        const may = await visible(value), records: Comparison['records'] = {};
+        for (const id of new Set(found.map(d => d.recordId))) { records[id] = {}; for (const f of p.schema.fields) { const v = content.records[id]?.[f.id] ?? null; if (await may(id, f.id, v)) records[id][f.id] = v; } }
         return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: found, blockers: [], records,
           ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }) };
       }, false);
@@ -410,6 +420,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     /** After `not-applied` that ID is spent, so a request still on its way can’t land later. */
     async operation(operationId: string): ReturnType<ReleaseGateway['operation']> {
       return run(async value => {
+        if (!await involved(value)) return { status: 'unknown' as const }; // Nothing is written for someone with no part in this.
         // A publish past its last check goes on without the database’s turn. Only its lock on the folder shows that.
         const busy = await p.delivery.busy();
         await reconcile(value, true);
@@ -471,10 +482,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       return run(async value => {
         const live = await serving(value);
         if (!live) throw new Unreadable('what is served now is not known');
-        const record = (await contentOf(value, (await manifestOf(value, live.bundle)).content)).records[recordId], fields = await fieldsFor(value, 'read')(recordId);
-        if (!record || !fields.size) return [];
+        const record = (await contentOf(value, (await manifestOf(value, live.bundle)).content)).records[recordId], may = await visible(value), body: Body = {};
+        for (const [f, v] of Object.entries(record ?? {})) if (await may(recordId, f, v)) body[f] = v;
+        if (!Object.keys(body).length) return [];
         const state = await value('SELECT check_state FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(live.generation)]);
-        return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body: Object.fromEntries(Object.entries(record).filter(([f]) => fields.has(f))) }];
+        return [{ destination: await place(value), releaseId: live.releaseId, activatedAt: live.at, check: state === 'matched' || state === 'failed' ? state : 'unknown', body }];
       }, false);
     },
     async waiting(destinationId: string): Promise<WaitingCopy[] | null> {
