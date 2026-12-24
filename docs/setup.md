@@ -106,6 +106,7 @@ With Docker, an installation is two volumes: `wiblet_private` holds its secrets 
 | `… has been used, but its database volume is missing or empty` | The content isn’t here. Starting would have looked like a new installation |
 | `… the volume with its private files is missing or empty` | The content is here, but not the passwords that open it |
 | `… belongs to another installation than the private files` | The two come from different copies |
+| `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
 
 Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes both. **There is no backup command yet,** and nothing here has been tested as one.
 
