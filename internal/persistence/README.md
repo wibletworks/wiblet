@@ -18,7 +18,7 @@ The owner approved these for G1A on 23/12/2026:
 3. **Revocation** takes turns with saves. Every wait has a limit, and a timeout never saves or grants anything.
 4. **Field permissions** follow one policy. Admin, HTTP and MCP must all call it, with no separate rules of their own.
 
-Sign-in is not decided, for people or for agents. Actors here are synthetic names. The sections below say which parts exist.
+The owner decided how agents get access on [24/12/2026](../../docs/architecture/16-identity.md#agent-and-service-access). Actors here are synthetic names. The sections below say which parts exist.
 
 ## Which site a draft belongs to
 
