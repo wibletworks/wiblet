@@ -49,7 +49,9 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
 | **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
 | **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
-| **… has the address … already**, or **Another page has this address already** | Each page needs its own. Nothing was saved | Write another |
+| **… has the address … already**, or **Another page has the address … already** | Each page needs its own. Nothing was saved | Write another |
+| **Give the page a title**, or **Give the page an address**, at the sign beside it in **New page** | It needs both before it can be made | Write one. You can change both later |
+| **Not done yet. Look at what is marked** | Something in the box can’t be used as it is. Nothing was made | Read the sign beside the marked field and correct it |
 | **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
 | **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
 | **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
