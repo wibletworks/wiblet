@@ -3,7 +3,8 @@ import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.t
 import type { Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
 import { describeCheck, describeRelease } from '../release-status.ts';
-import { Dot, showValue } from './FieldSheet.tsx';
+import { showValue } from '../values.ts';
+import { Dot } from './FieldSheet.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
 export interface ReleaseScreenProps {

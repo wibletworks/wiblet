@@ -75,6 +75,10 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 [`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
 
+## Wording a value
+
+[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. If a value gains a part, such as how a picture is framed, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture. It never changes the shared picture, and it must keep any part of the value it doesn’t know.
+
 ## Previewing the site
 
 The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. The comments on `Occurrence` and `RenderedPage` there state the rules for whoever writes an adapter. Never identify a field by its text or position. Give an occurrence an ID that stays the same from one drawing to the next, such as the slot and the record, and is used once on the page. A position in the ID changes when something above comes or goes, and keyboard focus on the page is then lost. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.

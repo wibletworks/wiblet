@@ -5,31 +5,9 @@ import { formatDate, isDate } from '../dates.ts';
 import { accessOf, unsureOf, type DraftSession, type SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
 import { describeDraft } from '../status.ts';
+import { comparisonNote, showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
-
-export function showValue(field: Field, value: Json | undefined): string {
-  if (value === undefined || value === null || value === '') return 'Empty';
-  if (field.type === 'date') return formatDate(String(value));
-  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice we can’t show';
-  if (field.type === 'image') {
-    const v = value as { asset?: string; alt?: string };
-    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}`;
-  }
-  return String(value);
-}
-
-/** What to say when two values can’t be named, or read the same. It must never suggest that someone can tell them apart when they can’t. */
-export function comparisonNote(field: Field, { mine, theirs, by, phase, kept }: { mine: Json | undefined; theirs: Json | undefined; by?: string | undefined; phase?: ChoiceList['phase'] | undefined; /** Whether this device holds a copy of mine. */ kept: boolean }): { text: string; unnamed: boolean; retry: boolean } | null {
-  const named = (v: Json | undefined) => { const id = namedBy(field, v); return !id || !('options' in field) || field.options.some(o => o.value === id); };
-  const missing = [mine, theirs].filter(v => !named(v)).length, alike = showValue(field, mine) === showValue(field, theirs);
-  if (!missing && !alike) return null;
-  const which = missing === 2 ? 'either of these' : 'one of these', whose = by ? `${by}’s` : 'theirs';
-  const why = !missing ? '' : phase === 'reading' ? `Reading what ${missing === 2 ? 'these are' : 'one of these is'}…`
-    : phase === 'failed' ? `Can’t show ${which} now. The server didn’t answer.` : `Can’t show ${which}. It may have been removed, or isn’t available to you.`;
-  const text = [why, alike && `Nothing here tells yours and ${whose} apart.`,
-    `${by ? whose : 'Theirs'} is in the draft${kept ? ' and yours is kept in this tab, so you can choose later.' : '. Yours is only on this screen, so stay here until you choose.'}`].filter(Boolean).join(' ');
-  return { text, unnamed: missing > 0, retry: missing > 0 && phase === 'failed' };
-}
+import { ImageValue } from './ImageValue.tsx';
 
 /** Things worth saying before anyone sends this for review. They don’t stop a draft being saved. */
 export function draftWarning(field: Field, body: Body, schema: RecordSchema): string | null {
@@ -159,32 +137,6 @@ function otherEnd(schema: RecordSchema, field: Field, body: Body): { other?: str
   const id = start ?? schema.fields.find(f => f.type === 'date' && f.notBefore === field.id)?.id;
   const v = id ? body[id] : undefined;
   return isDate(v) ? { other: v } : {};
-}
-
-function ImageValue({ field, value, missing, locked, common, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; common: object; set(v: Json): void }) {
-  const v = (value ?? {}) as { asset?: string; alt?: string };
-  const altId = useId();
-  // A description belongs to one image, or to the first one chosen if it was typed before. Arrowing through the list must not carry it over, or lose it.
-  const written = useRef<{ [asset: string]: string }>({});
-  const replace = (asset: string) => {
-    if (v.asset && v.alt !== undefined) written.current[v.asset] = v.alt;
-    const { alt: _, ...rest } = v, alt = written.current[asset] ?? (v.asset ? undefined : v.alt);
-    set({ ...rest, asset, ...(alt === undefined ? {} : { alt }) });
-  };
-  const chosen = field.options.find(o => o.value === v.asset);
-  return (
-    <div className="wb-image">
-      {chosen ? <img src={chosen.src} alt="" /> : <span className="wb-noimage">{v.asset ? missing : 'No image'}</span>}
-      <div>
-        <select {...common} disabled={locked} value={v.asset ?? ''} onChange={e => replace(e.currentTarget.value)}>
-          {!chosen && <option value={v.asset ?? ''}>{v.asset ? missing : 'Choose an image'}</option>}
-          {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-        <label htmlFor={altId}>Description for people who can’t see it</label>
-        <input id={altId} type="text" readOnly={locked} value={v.alt ?? ''} onChange={e => set({ ...v, alt: e.currentTarget.value })} />
-      </div>
-    </div>
-  );
 }
 
 function Choice({ field, mine, theirs, by, phase, kept, onRead, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; phase: ChoiceList['phase'] | undefined; kept: boolean; onRead(): Promise<void>; onKeep(k: 'mine' | 'theirs'): void }) {

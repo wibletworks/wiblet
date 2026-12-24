@@ -1,0 +1,27 @@
+import type { Field, Json } from './contracts.ts';
+import { namedBy, type ChoiceList } from './choice-lists.ts';
+import { formatDate } from './dates.ts';
+
+export function showValue(field: Field, value: Json | undefined): string {
+  if (value === undefined || value === null || value === '') return 'Empty';
+  if (field.type === 'date') return formatDate(String(value));
+  if (field.type === 'choice') return field.options.find(o => o.value === value)?.label ?? 'A choice we can’t show';
+  if (field.type === 'image') {
+    const v = value as { asset?: string; alt?: string };
+    return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}`;
+  }
+  return String(value);
+}
+
+/** What to say when two values can’t be named, or read the same. It must never suggest that someone can tell them apart when they can’t. */
+export function comparisonNote(field: Field, { mine, theirs, by, phase, kept }: { mine: Json | undefined; theirs: Json | undefined; by?: string | undefined; phase?: ChoiceList['phase'] | undefined; /** Whether this device holds a copy of mine. */ kept: boolean }): { text: string; unnamed: boolean; retry: boolean } | null {
+  const named = (v: Json | undefined) => { const id = namedBy(field, v); return !id || !('options' in field) || field.options.some(o => o.value === id); };
+  const missing = [mine, theirs].filter(v => !named(v)).length, alike = showValue(field, mine) === showValue(field, theirs);
+  if (!missing && !alike) return null;
+  const which = missing === 2 ? 'either of these' : 'one of these', whose = by ? `${by}’s` : 'theirs';
+  const why = !missing ? '' : phase === 'reading' ? `Reading what ${missing === 2 ? 'these are' : 'one of these is'}…`
+    : phase === 'failed' ? `Can’t show ${which} now. The server didn’t answer.` : `Can’t show ${which}. It may have been removed, or isn’t available to you.`;
+  const text = [why, alike && `Nothing here tells yours and ${whose} apart.`,
+    `${by ? whose : 'Theirs'} is in the draft${kept ? ' and yours is kept in this tab, so you can choose later.' : '. Yours is only on this screen, so stay here until you choose.'}`].filter(Boolean).join(' ');
+  return { text, unnamed: missing > 0, retry: missing > 0 && phase === 'failed' };
+}
