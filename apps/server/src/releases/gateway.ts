@@ -9,7 +9,7 @@ import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
 import { endShown, show, type Where } from './copies.ts';
-import { assemble, loadDesign, mismatches, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
+import { assemble, covered, loadDesign, mismatches, onPage, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
 import { compare, readAll } from './findings.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
 import { reportsOn } from './reports.ts';
@@ -367,14 +367,17 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   /**
    * The same for the site’s own pages, and for every menu here: one can link to a page that this copy takes away. `touched` are
    * the pages to look at. A page needs an address only if its draft has one, because clearing it takes the page off the site.
+   * `brought` is for a copy out of what another stage serves: which, whether its page design comes too, and what both serve, for the title of a page that the copy doesn’t have.
    */
-  function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string): string[] {
-    const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), drafts[id]?.body);
+  function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): string[] {
+    const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), ...(brought?.known ?? []).map(c => bodyIn(c, id)), drafts[id]?.body);
     const pages = touched.filter(id => s.part(id)?.part === 'pages').flatMap(id => {
       const body = parts[id] ?? {}, title = called(id), design = body[PAGE.template];
       if (blank(body[PAGE.path])) return blank(drafts[id]?.body[PAGE.path]) || !where ? [] : [`${title} needs ${s.label(PAGE.path)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`];
       const out = [PAGE.title, PAGE.template].filter(f => blank(body[f])).map(f => blank(drafts[id]?.body[f]) ? `${title} needs ${s.label(f)} before it can go out.` : `${title} needs ${s.label(f)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`);
-      if (typeof design === 'string' && design && !Object.hasOwn(templates, design)) out.push(`${title} uses a template that the page design ${where ? 'of this copy doesn’t have. Include the newer page design, or leave ' + title + ' out' : 'there was then doesn’t have'}.`);
+      if (typeof design === 'string' && design && !Object.hasOwn(templates, design)) out.push(`${title} uses a template that the page design ${brought?.design ? `from ${brought.from} doesn’t have. Keep the one ${where} has, or give ${title} another template there first`
+        : brought ? `of this copy doesn’t have. Take the one from ${brought.from} too, or leave ${title} out`
+        : where ? `of this copy doesn’t have. Include the newer page design, or leave ${title} out` : 'there was then doesn’t have'}.`);
       return out;
     });
     const lost = (built.design.lost?.(records, parts) ?? []).filter(l => l.entry); // One that goes nowhere yet is for unfit to name.
@@ -586,12 +589,12 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   // ---- Bringing across what another stage serves ----
 
-  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; line: ReturnType<typeof lineage>; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; drops: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
+  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; line: ReturnType<typeof lineage>; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; /** `covered`: those that a page’s template hides, and not the design. */ drops: Between['drops']; covered: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
   /** Both sides, what they have in common and what a copy would get. Null when this person takes no part in the source, or can’t see all of either side. Nothing is read from the drafts. */
   async function across(value: Value, s: Structure, fromId: string, choices: BringRequest['choices'], design: BringRequest['design']): Promise<Across | null> {
     const there = fromId === at ? undefined : other(fromId);
     if (!there || !await involved(value) || !await there.inside(value, s) || !await clearNow(value, s)) return null;
-    const [source, live] = [(await there.serving(value))!, await serving(value)], { label: where } = await place(value);
+    const [source, live] = [(await there.serving(value))!, await serving(value)], { label: where } = await place(value), origin = await there.place(value);
     if (!live) throw new Unreadable('what is served now is not known');
     const [from, was] = [await manifestOf(value, source.bundle), await manifestOf(value, live.bundle)], content = await contentOf(value, was.content);
     const { line } = await history(value), bases = line.nearest(nodeOf({ stage: fromId, generation: source.generation }), nodeOf({ stage: at, generation: live.generation }));
@@ -606,26 +609,31 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
     for (const { recordId, fieldId } of hold(s, next.records, next.linked).without) wrong.push(`${s.title(recordId, next.records[recordId])}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
     const touched = [...new Set(included.map(i => i.recordId))];
-    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where));
+    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] })); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
     let pages: PageLink[] = was.pages;
     if (!wrong.length) try { pages = built.design.pages(structuredClone(next.records), structuredClone(next.parts)); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
     const twice = pages.find(({ path }, n) => pages.findIndex(x => x.path === path) !== n);
     if (twice && next.parts) wrong.push(sharing(pages, twice.path));
     const removes = was.pages.filter(x => !pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label }));
-    const drops = wrong.length || built.id === was.design ? [] : vanishing(await designed(was.design), built, next, [...s.schema.fields, ...s.retired, ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!)))).map(d => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(next, d.recordId)) }));
+    const now = await designed(was.design), called = (d: { recordId: string; fieldId: string }) => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(content, d.recordId), bodyIn(next, d.recordId)) });
+    const had = (id: string, f: string) => { const v = bodyIn(content, id)?.[f]; return !blank(v) && !none(v!) && (s.part(id)?.part !== 'pages' || onPage(now, bodyIn(content, id), f)); }; // What only the source has can’t stop showing here.
+    const lost = wrong.length || !all ? [] : vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!))), had).map(called);
+    const hides = wrong.length ? [] : covered(now, built, content.parts, next.parts, path => pages.some(x => x.path === path)).filter(d => !lost.some(l => l.fieldId === d.fieldId && l.recordId === d.recordId)).map(called).sort((a, b) => a.recordTitle < b.recordTitle ? -1 : 1); // An ID says nothing about the order.
 
+    /** Whether visitors will find it. The address counts by itself, because clearing it takes the page away. */
+    const reaches = (recordId: string, fieldId: string) => shows(s, built, recordId, fieldId) && (s.part(recordId)?.part !== 'pages' || fieldId === PAGE.path || onPage(built, bodyIn(next, recordId), fieldId));
     const [heads, here] = [await there.last(value, source.generation), await last(value, live.generation)], after = Math.max(0, ...bases.map(b => b?.stage === at ? b.generation : 0));
     const lines = merged.lines.map(({ recordId, fieldId, has, verdict, take }): BringLine => {
       const held = (c: Content) => fieldId === null ? null : bodyIn(c, recordId)?.[fieldId] ?? null;
       // Of a whole entry, the newest change to any part of it.
       const [newest] = verdict === 'goes' ? [] : Object.entries(here).filter(([k, l]) => (fieldId === null ? k.startsWith(`${recordId}.`) : k === `${recordId}.${fieldId}`) && l.generation > after).map(([, l]) => l).sort((x, y) => y.generation - x.generation);
-      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), bodyIn(mine.content, recordId)), fieldId, ...(has ? { has } : {}), source: held(mine.content), target: held(content), take, ...(newest ? { since: newest.releaseId } : {}), ...(take === 'source' && fieldId !== null && !shows(s, built, recordId, fieldId) ? { unseen: true as const } : {}) };
+      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), bodyIn(mine.content, recordId)), fieldId, ...(has ? { has } : {}), source: held(mine.content), target: held(content), take, ...(newest ? { since: newest.releaseId } : {}), ...(take === 'source' && fieldId !== null && !reaches(recordId, fieldId) ? { unseen: true as const } : {}) };
     });
     const designSince = merged.design && merged.design.verdict !== 'goes' ? await value(`SELECT a.release FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate WHERE a.site = $1 AND a.destination = $2 AND a.generation > $3::bigint
       AND c.fixed #>> '{design,before}' <> c.fixed #>> '{design,after}' ORDER BY a.generation DESC LIMIT 1`, [site, at, String(after)]) : undefined;
     // Every value on the lines, also the ones that stay behind.
     if (!await sees(value, s, [...included, ...parts(lines, mine.content, content)])) return null;
-    return { source, place: await there.place(value), mine: mine.content, live, was, content, from, bases, line, merged, built, included, removes, drops, wrong, lines, ...(designSince ? { designSince } : {}), heads };
+    return { source, place: origin, mine: mine.content, live, was, content, from, bases, line, merged, built, included, removes, drops: [...lost, ...hides], covered: hides, wrong, lines, ...(designSince ? { designSince } : {}), heads };
   }
   /** Each value on these lines, with a whole entry’s one by one. */
   const parts = (lines: BringLine[], source: Content, target: Content): Part[] => lines.flatMap(({ recordId, recordTitle, fieldId, has, source: before, target: after }) => fieldId !== null ? [{ recordId, recordTitle, fieldId, before, after, differsFromDraft: false }]
@@ -672,8 +680,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (open.length || merged.design && !merged.design.take) throw changed(`${from.label} and ${where} both changed ${[...open.map(l => l.fieldId === null ? l.recordTitle : `${s.label(l.fieldId)} in ${l.recordTitle}`), ...(merged.design && !merged.design.take ? ['the page design'] : [])].join(' and ')}. Choose which one goes out.`);
       if (a.wrong.length) throw changed([...new Set(a.wrong)].join(' '));
       if (!included.length && built.id === a.was.design) throw changed(`${where} would stay as it is. Nothing here differs from what it serves.`);
-      const drops = a.drops.map(d => d.fieldId).sort();
-      if (canonical(drops) !== canonical([...new Set(r.drops)].sort())) throw changed(drops.length ? `The page design this brings has no place for ${drops.map(f => s.label(f)).join(' and ')}, which ${where} shows now. Look again and agree to that first.` : 'No field would stop showing now. Look again.');
+      const drops = [...new Set(a.drops.map(d => d.fieldId))].sort(), gone = a.drops.filter(d => !a.covered.includes(d));
+      if (canonical(drops) !== canonical([...new Set(r.drops)].sort())) throw changed(drops.length ? [...(gone.length ? [`The page design this brings has no place for ${gone.map(d => s.label(d.fieldId)).join(' and ')}, which ${where} shows now.`] : []),
+        ...(a.covered.length ? [`${where} shows ${a.covered.map(d => `${s.label(d.fieldId)} in ${d.recordTitle}`).join(' and ')} now, and with this copy it wouldn’t.`] : []), 'Look again and agree to that first.'].join(' ') : 'No field would stop showing now. Look again.');
 
       usable(s, built);
       const bundle = merged.exact ? await bundleOf(value, source.bundle) : await assemble(built, merged.content, bytesOf(value)), drafts = await readDrafts(value, s);

@@ -2,12 +2,14 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import { serveSite } from '../../site/src/serve.ts';
+import { readStage, visit } from '../../../internal/publishing/access.ts';
 import { sha256 } from '../../../internal/publishing/delivery.ts';
 import { compose } from '../src/checkout.ts';
 import type { StageId } from '../src/releases/stages.ts';
 import { stagesWorld, type StagesWorld } from './stages-world.ts';
 
 // What stands between a stage and a visitor. Each test goes on from the one before.
+const STAGES: StageId[] = ['dev', 'test', 'production'];
 let w: StagesWorld; const closing: (() => Promise<void>)[] = [];
 before(async () => { w = await stagesWorld('late'); await w.drafts(); await w.publish(await w.frozen('test', w.everything())); await w.publish(await w.brought('test', 'production')); await w.publish(await w.brought('test', 'dev')); });
 after(async () => { for (const stop of closing) await stop(); await w?.stop(); });
@@ -24,6 +26,22 @@ async function front(answer: (path: string, headers: IncomingHttpHeaders) => Pro
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 }
 const pages = async (id: string) => (await w.copy(id)).activation!.check;
+/** One shared cache in front of all three stages. It does what RFC 9111 asks of one. `by` is how it tells one answer from another. */
+async function shared(by: (stage: StageId, path: string) => string) {
+  const store = new Map<string, Answer>(), count = { stored: 0, asked: 0, again: 0 }, origins = {} as { [s in StageId]: string };
+  for (const stage of ['dev', 'test', 'production'] as const) origins[stage] = await front(async (path, { cookie }) => {
+    const key = by(stage, path), had = store.get(key), may = String(had?.headers['cache-control'] ?? '');
+    if (had && /max-age=\d/.test(may)) return had;
+    count.asked++;
+    const got = await get(w.sites[stage].origin, path, { ...(cookie ? { cookie } : {}), ...(had ? { 'if-none-match': String(had.headers.etag) } : {}) });
+    if (got.status === 304) { count.again++; return { ...had!, headers: { ...had!.headers, ...got.headers } }; }
+    if (!/no-store|private/.test(String(got.headers['cache-control'])) && [200, 404].includes(got.status)) { store.set(key, got); count.stored++; }
+    return got;
+  });
+  return { store, count, origins };
+}
+/** Every address that a stage has now. */
+const paths = async (s: StageId) => { const m = await w.stage(s).delivery.manifest((await w.live(s)).bundle); return { pages: m.pages.map(p => p.path), media: m.media.map(m => m.path) }; };
 
 test('a front that catches up in time is no news, and one that doesn’t is named with the release it still gives', async () => {
   const kept = new Map<string, Answer>(); let until = 0;
@@ -91,22 +109,7 @@ test('an old name on other words isn’t an earlier release, a silent front isn�
 });
 
 test('one shared cache in front of all three stages mixes nothing, keeps nothing private, and gives a new release at once', async () => {
-  // It does what RFC 9111 asks of a shared cache. `by` is how it tells one answer from another.
-  const shared = async (by: (stage: StageId, path: string) => string) => {
-    const store = new Map<string, Answer>(), count = { stored: 0, asked: 0 }, origins = {} as { [s in StageId]: string };
-    for (const stage of ['dev', 'test', 'production'] as const) origins[stage] = await front(async (path, { cookie }) => {
-      const key = by(stage, path), had = store.get(key), may = String(had?.headers['cache-control'] ?? '');
-      if (had && /max-age=\d/.test(may)) return had;
-      count.asked++;
-      const got = await get(w.sites[stage].origin, path, { ...(cookie ? { cookie } : {}), ...(had ? { 'if-none-match': String(had.headers.etag) } : {}) });
-      if (got.status === 304) return { ...had!, headers: { ...had!.headers, ...got.headers } };
-      if (!/no-store|private/.test(String(got.headers['cache-control'])) && [200, 404].includes(got.status)) { store.set(key, got); count.stored++; }
-      return got;
-    });
-    return { store, count, origins };
-  };
   await w.publish(await w.correct('test', 'title', 'Only on Test')); await w.publish(await w.correct('dev', 'title', 'Only on Development'));
-  const paths = async (s: StageId) => { const m = await w.stage(s).delivery.manifest((await w.live(s)).bundle); return { pages: m.pages.map(p => p.path), media: m.media.map(m => m.path) }; };
   const cookies = { dev: await w.enter('dev'), test: await w.enter('test'), production: '' }, cache = await shared((stage, path) => `${stage} ${path}`);
   for (let round = 0; round < 2; round++) for (const s of ['dev', 'test', 'production'] as const) for (const path of Object.values(await paths(s)).flat()) {
     const [through, own] = [await get(cache.origins[s], path, { cookie: cookies[s] }), await get(w.sites[s].origin, path, { cookie: cookies[s] })];
@@ -129,6 +132,66 @@ test('one shared cache in front of all three stages mixes nothing, keeps nothing
     assert.equal(got.includes('Only on Test'), s === 'test', s);
   }
   await w.terms('test', { access: 'private' });
+});
+
+test('three really different sites at once: every page and picture is its own stage’s, by itself and behind one shared cache', async () => {
+  // Another design, title, day and cover on each, and an exhibition that no other stage has.
+  const plain = await w.redesign(code => code.replace("'public', look).html;", "'public', look).html.replace(/<p class=\"text\"[^]*?<\\/p>/, '').replace('</title>', '</title><meta name=\"made-for\" content=\"dev\">');"));
+  const red = await w.redesign(code => code.replace("'public', look).html;", "'public', look).html.replace('</style>', 'h1{color:#a4472c}</style>').replace('</title>', '</title><meta name=\"made-for\" content=\"test\">');"));
+  const own = { dev: { design: plain, title: 'Tides for Development', opens: '2027-03-01', cover: 'tide-lines-red' }, test: { design: red, title: 'Tides for Test', opens: '2027-03-02', cover: 'river-banks' }, production: { design: null, title: 'Tides for everyone', opens: '2027-03-03', cover: 'tide-lines' } };
+  for (const s of STAGES) {
+    const { design, title, opens, cover } = own[s], only = `only-${s}`, by = design ? w.as('jo', { all: { design } }) : w.as('jo'), record = { title: `Seen on ${s}`, opens: '2027-05-01', closes: '2027-06-01' };
+    await w.publish(await w.correct(s, 'title', title)); await w.publish(await w.correct(s, 'opens', opens));
+    await w.publish(await w.correct(s, 'cover', { asset: cover, alt: `A cover on ${s}.` }));
+    await w.exhibition(only); await w.edit('ana', only, record);
+    await w.publish(await w.made(await w.freeze(s, Object.entries(record).map(([f, v]) => w.change(f, v, only)), design ? { design: design.id } : {}, by)));
+  }
+  const manifests = Object.fromEntries(await Promise.all(STAGES.map(async s => [s, await w.stage(s).delivery.manifest((await w.live(s)).bundle)]))) as { [s in StageId]: Awaited<ReturnType<ReturnType<typeof w.stage>['delivery']['manifest']>> };
+  assert.equal(new Set(STAGES.map(s => manifests[s].design)).size, 3); assert.equal(new Set(STAGES.map(s => manifests[s].content)).size, 3);
+  const all = [...new Set(STAGES.flatMap(s => [...manifests[s].pages, ...manifests[s].media].map(x => x.path)))], has = (s: StageId, path: string) => [...manifests[s].pages, ...manifests[s].media].find(x => x.path === path)?.file;
+  const words = (s: StageId) => [own[s].title, `Seen on ${s}`, `made-for" content="${s}"`], wrong = (s: StageId, body: string) => STAGES.filter(o => o !== s).flatMap(words).filter(x => body.includes(x));
+  // A page that two stages have is another page on each. A picture’s name is its bytes, so one that two of them have is the same.
+  const both = all.filter(p => !p.startsWith('/media/') && STAGES.every(s => has(s, p)));
+  assert.deepEqual(both.sort(), ['/', '/exhibitions', '/exhibitions/banks', '/exhibitions/tides']); for (const path of both) assert.equal(new Set(STAGES.map(s => has(s, path))).size, 3, path);
+  assert.ok(all.some(p => p.startsWith('/media/') && STAGES.filter(s => has(s, p)).length === 1) && all.some(p => p.startsWith('/media/') && STAGES.filter(s => has(s, p)).length > 1), 'both kinds of picture');
+
+  let compared = 0;
+  const right = (s: StageId, path: string, got: Answer, how: string) => {
+    const file = has(s, path); compared++;
+    assert.deepEqual([got.status, sha256(got.body)], [file ? 200 : 404, file ?? manifests[s].missing], `${how}: ${s} ${path}`);
+    if (!String(got.headers['content-type']).startsWith('image/')) { const body = got.body.toString(); assert.deepEqual(wrong(s, body), [], `${how}: ${s} ${path}`); if (own[s].design) assert.ok(body.includes(words(s)[2]!)); }
+  };
+  for (const access of ['private', 'open'] as const) {
+    for (const s of ['dev', 'test'] as const) await w.terms(s, { access });
+    const cookies = { dev: '', test: '', production: '' }; if (access === 'private') for (const s of ['dev', 'test'] as const) cookies[s] = await w.enter(s);
+    const cache = await shared((s, path) => `${s} ${path}`), careless = await shared((_, path) => path);
+    for (const path of all) for (const s of STAGES) right(s, path, await get(w.sites[s].origin, path, { cookie: cookies[s] }), access);
+    // Each address is asked for on one stage straight after another, in every order.
+    for (const order of [['dev', 'test', 'production'], ['production', 'dev', 'test'], ['test', 'production', 'dev']] as const) for (const path of all) for (const s of order) {
+      right(s, path, await get(cache.origins[s], path, { cookie: cookies[s] }), `${access}, cached`);
+      // One that forgets which stage it asked can give a picture that this stage doesn’t have, though never other bytes than its name says.
+      if (has(s, path)) right(s, path, await get(careless.origins[s], path, { cookie: cookies[s] }), `${access}, cached without the stage`);
+    }
+    const keeps = (s: StageId) => [...cache.store.keys()].filter(k => k.startsWith(`${s} `)).length, count = (s: StageId) => manifests[s].pages.length + manifests[s].media.length;
+    assert.deepEqual(STAGES.map(keeps), access === 'private' ? [0, 0, count('production')] : STAGES.map(count), 'it did keep what it may, and nothing else'); assert.ok(cache.count.again > 0);
+  }
+  for (const s of ['dev', 'test'] as const) await w.terms(s, { access: 'private' });
+  console.log(`# ${compared} answers compared, over ${all.length} addresses`);
+});
+
+test('every address of a private stage gives the same answer without a visit, and with one that is over, for an earlier release or signed with another key', async () => {
+  for (const s of ['dev', 'test'] as const) {
+    const { pages, media } = await paths(s), was = await w.enter(s), stage = (await readStage(w.folders[s]))!, { generation } = await w.live(s), signed = (key: string, g: number) => `${stage.cookie}=${visit({ ...stage, key }, g)}`;
+    assert.equal((await get(w.sites[s].origin, '/exhibitions', { cookie: signed(stage.key, generation) })).status, 200, 'made like this one is good');
+    const other = signed((await readStage(w.folders.production))!.key, generation), earlier = signed(stage.key, generation - 1);
+    // Somebody loses a right there, so the key is a new one.
+    await w.allowed(s, 'jo', []); await w.allowed(s, 'jo', ['prepare']);
+    const said = await get(w.sites[s].origin, '/never-was'), plain = ({ status, headers: { date, ...rest }, body }: Answer) => [status, rest, body.toString()];
+    assert.equal(said.status, 401);
+    const asked = [...pages, ...media, '/exhibitions/only-production', '/never-was', '/stage.json', '/pointer.json', '/-/enter'];
+    for (const path of asked) for (const cookie of ['', was, earlier, signed(stage.key, generation), other]) assert.deepEqual(plain(await get(w.sites[s].origin, path, { cookie })), plain(said), `${s} ${path}`);
+    assert.equal((await get(w.sites[s].origin, pages[0]!, { cookie: await w.enter(s) })).status, 200);
+  }
 });
 
 test('with the database stopped, every stage started afresh gives its first page, and lets in whoever was let in before', async () => {

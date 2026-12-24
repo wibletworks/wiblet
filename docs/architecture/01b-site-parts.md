@@ -124,7 +124,7 @@ Content gets an optional `parts`, with the body of each such entry. Left out whe
 | A page’s draft has a value that its template doesn’t show | Doesn’t list it |
 | The colour changes | Lists every page whose output differs |
 | An earlier release comes back | Brings its own pages, menus and settings |
-| They go from one stage to another | Each value by itself. What was changed on both sides has to be chosen |
+| They go from one stage to another | Each value by itself. What was changed on both sides has to be chosen, and what another template would hide has to be agreed to |
 
 [Publishing](../../internal/publishing/README.md#pages-menus-and-settings) has the rest.
 

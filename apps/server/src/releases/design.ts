@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from '
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
-import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
-import { PAGE } from '../../../admin/src/site.ts';
+import type { Body, Field, Json, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import { PAGE, partOf } from '../../../admin/src/site.ts';
 import { embedded } from '../embedded.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
@@ -145,11 +145,29 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   return { digest: digestOf(manifest), manifest, files };
 }
 
+const empty = (v: unknown) => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length;
+/** Whether a design shows this field of one of the site’s own pages: the page needs an address, and a template there that has the field. */
+export function onPage({ design: { contract: { parts } } }: Built, body: Body | undefined, fieldId: string): boolean {
+  const template = body?.[PAGE.template], fields = typeof template === 'string' && Object.hasOwn(parts?.templates ?? {}, template) ? parts!.templates[template]! : null;
+  return !!fields && !empty(body![PAGE.path]) && (Object.values<string>(PAGE).includes(fieldId) || fields.includes(fieldId));
+}
+/**
+ * Fields of the site’s own pages that show now and that nobody would see there any more, though they aren’t empty: the page’s next template has no place
+ * for them, or the page goes while another takes its address. Each stage’s own design says what its templates show, because the project can have changed
+ * them since. `stays` says whether an address still has a page. One that goes with its address isn’t here, because that is asked about by itself.
+ */
+export const covered = (before: Built, after: Built, was: Content['parts'] = {}, next: Content['parts'] = {}, stays: (path: Json) => boolean): { fieldId: string; recordId: string }[] =>
+  Object.entries(was).filter(([id, had]) => partOf(id) === 'pages' && onPage(before, had, PAGE.path)).flatMap(([recordId, had]) => {
+    const body = next[recordId], there = onPage(after, body, PAGE.path);
+    if (!there && !stays(had[PAGE.path]!)) return [];
+    return Object.keys(had).filter(f => !empty(had[f]) && !(body && empty(body[f])) && f !== PAGE.path && f !== PAGE.template && onPage(before, had, f) && !(there && onPage(after, body, f))).map(fieldId => ({ fieldId, recordId }));
+  });
+
 /**
  * Fields that these pages show now and would stop showing under another design, though they aren’t empty. A design’s list of fields can’t tell,
- * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given.
+ * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given. `had` leaves out what isn’t shown there now at all.
  */
-export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[]): { fieldId: string; recordId: string }[] {
+export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true): { fieldId: string; recordId: string }[] {
   const look: Look = (fieldId, id) => {
     const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
     return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
@@ -162,7 +180,7 @@ export function vanishing(before: Built, after: Built, content: Content, fieldId
   };
   /** One of the site’s own pages by itself. Null if it stops. */
   const alone = ({ design }: Built, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body })); } catch { return null; } };
-  const all = { ...content.records, ...content.parts }, empty = (v: unknown) => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length;
+  const all = { ...content.records, ...content.parts };
   /** Whether it makes a difference there. When it can’t be tried, whatever keeps someone from losing it unasked. */
   const reacts = (built: Built, whole: Map<string, string | null>, recordId: string, fieldId: string, unsure: boolean) => {
     const body = all[recordId]!;
@@ -179,7 +197,7 @@ export function vanishing(before: Built, after: Built, content: Content, fieldId
     // Three that show it now, because a design may show it only beside something else.
     let shown = 0, tried = 0;
     for (const recordId of Object.keys(all)) {
-      if (empty(all[recordId]![fieldId])) continue;
+      if (empty(all[recordId]![fieldId]) || !had(recordId, fieldId)) continue;
       if (++tried > 50) break;
       if (!reacts(before, was, recordId, fieldId, true)) continue;
       if (!reacts(after, now, recordId, fieldId, false)) return [{ fieldId, recordId }];
