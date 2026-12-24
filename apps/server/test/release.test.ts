@@ -147,6 +147,15 @@ test('a text two people wrote together can be approved by neither', async () => 
   assert.deepEqual(await w.as('ana').approve(w.intent(again)), { status: 'denied' });
   assert.deepEqual(await w.as('kit').approve(w.intent(again)), { status: 'applied' });
   await w.edit('jo', 'banks', { summary: live });
+
+  // Nor once what is live has moved to something the draft held in between.
+  await w.edit('ana', 'banks', { summary: 'Ana began.' }); await w.edit('jo', 'banks', { summary: 'Jo’s own.' });
+  const own = await w.frozen([w.change('banks', 'summary', 'Jo’s own.')]);
+  await w.edit('jo', 'banks', { summary: 'Jo added. Ana began.' });
+  assert.deepEqual(await w.as('ana').approve(w.intent(await w.frozen([w.change('banks', 'summary', 'Jo added. Ana began.')]))), { status: 'denied' });
+  await w.publish(own);
+  assert.deepEqual(await w.as('ana').approve(w.intent(await w.frozen([w.change('banks', 'summary', 'Jo added. Ana began.')]))), { status: 'denied' });
+  await w.edit('jo', 'banks', { summary: live }); await w.publish(await w.frozen([w.change('banks', 'summary', live)]));
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 });
 

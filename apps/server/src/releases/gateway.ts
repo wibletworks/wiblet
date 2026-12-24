@@ -284,9 +284,12 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         records[c.recordId]![c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: titleOf(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever had a part in exactly this value
-        // before, because the draft can have gone back to what is live in between. If it was changed on the way out, only that copy knows of it.
+        // before, because the draft can have gone back to what is live in between, or what is live have moved to something it once held: so counted from
+        // what each earlier copy started from as well. If it was changed on the way out, only that copy knows of it.
         contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]),
           ...await json<string[]>(value, "SELECT coalesce(json_agg(w), '[]') FROM releases.writers($1, $2, $3, $4::jsonb, $5::jsonb) w", [site, c.recordId, c.fieldId, JSON.stringify(before), JSON.stringify(c.value)]) ?? [],
+          ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM (SELECT DISTINCT i -> 'before' AS was FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i
+            WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb) b, releases.writers($1, $3, $4, b.was, $5::jsonb) who`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? [],
           ...await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i, unnest(c.contributors) who
             WHERE c.site = $1 AND c.destination = $2 AND i ->> 'recordId' = $3 AND i ->> 'fieldId' = $4 AND i -> 'after' = $5::jsonb AND (i -> 'differsFromDraft')::boolean`, [site, at, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
       }
