@@ -15,7 +15,7 @@ export class Broken extends Stop {
   /** `also` is one more thing to know, after them. */
   constructor(problems: Problem[], also?: string) { super([...problems.map(told), ...(also ? [also] : [])].join('\n\n')); this.problems = problems; }
 }
-const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.trim()}` : ''}\n  To fix it: ${p.fix}`;
+const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.replace(/\p{C}+/gu, ' ').trim().slice(0, 300)}` : ''}\n  To fix it: ${p.fix}`;
 
 type Body = { [fieldId: string]: unknown };
 type Records = { [id: string]: Body };
@@ -46,19 +46,19 @@ export interface Project {
   digest: string;
 }
 
-const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
-const LARGEST = 1_000_000;
+export const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+export const LARGEST = 1_000_000;
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
-const plain = (v: unknown): v is { [key: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{C}\p{Zl}\p{Zp}]{1,200}$/u.test(v) && /[\p{L}\p{N}]/u.test(v);
-const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+export const plain = (v: unknown): v is { [key: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{C}\p{Zl}\p{Zp}]{1,200}$/u.test(v) && /[\p{L}\p{N}]/u.test(v);
+export const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && v >= '0001' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 
 /** A JSON file, with the line each named thing is on. */
-function readJson(dir: string, at: string, name: string) {
+export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
-  try { text = readFileSync(join(dir, name), 'utf8'); }
-  catch { throw new Broken([{ file, says: 'There is no such file.', fix: name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.` }]); }
+  try { text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
+  catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
   /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
   const wrong = (says: string, fix: string, about?: string) => {
@@ -67,7 +67,7 @@ function readJson(dir: string, at: string, name: string) {
     const line = from < 0 ? undefined : text.slice(0, from).split('\n').length;
     problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix });
   };
-  try { return { value: JSON.parse(text) as unknown, wrong, problems }; }
+  try { return { value: JSON.parse(text) as unknown, text, wrong, problems }; }
   catch (error) {
     const [, line, column] = /line (\d+) column (\d+)/.exec((error as Error).message) ?? [];
     throw new Broken([{ file, ...(line ? { line: Number(line), column: Number(column), source: text.split('\n')[Number(line) - 1] } : {}), says: 'This isn’t valid JSON.', fix: 'look here and just before for a missing comma, quote or bracket, or a comma too many.' }]);
@@ -194,12 +194,12 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (problems.length) throw new Broken(problems);
   return value as Records;
 }
-const isCrop = (v: unknown) => v === undefined || (plain(v) && Object.keys(v).sort().join() === 'x,y,zoom'
+export const isCrop = (v: unknown) => v === undefined || (plain(v) && Object.keys(v).sort().join() === 'x,y,zoom'
   && [[v.x, 0, 100], [v.y, 0, 100], [v.zoom, 100, 400]].every(([n, low, high]) => Number.isInteger(n) && (n as number) >= (low as number) && (n as number) <= (high as number)));
 
-const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
+export const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
 const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
-const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
+export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
 
 /** The likeliest file someone meant, in the folder they named. */
 function near(dir: string, file: string): string {
@@ -208,7 +208,7 @@ function near(dir: string, file: string): string {
   const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
   return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
 }
-function distance(a: string, b: string): number {
+export function distance(a: string, b: string): number {
   let row = [...Array(b.length + 1).keys()];
   for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, _, j) => [...next, j ? Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])) : i], []);
   return row[b.length]!;

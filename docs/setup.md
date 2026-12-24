@@ -110,6 +110,8 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 | `… is here already, from other files than these` | The project has changed since. [Update it](#update-a-site) |
 | `This installation already has a site` | That one stays |
 
+**Have content already?** [Bring it in from a file](import.md), many entries and their pictures at once, as drafts.
+
 ## Update a site
 
 Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. Then:

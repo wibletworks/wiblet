@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { PoolClient } from 'pg';
+import { lower } from '../../admin/connected/words.ts';
 import type { Body, Field, Json, ReadyField } from '../../admin/src/contracts.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
@@ -35,14 +36,13 @@ export type Updated = { project: Project } & ({ status: 'already' | 'done' } | {
 
 const sum = (text: string) => createHash('sha256').update(text).digest('hex');
 const textual = (type: string) => type === 'text' || type === 'long-text', alike = (a: string, b: string) => a === b || (textual(a) && textual(b));
-const TYPES: { [type: string]: string } = { text: 'one line of text', 'long-text': 'long text', date: 'a date', choice: 'a choice', image: 'a picture' };
+export const TYPES: { [type: string]: string } = { text: 'one line of text', 'long-text': 'long text', date: 'a date', choice: 'a choice', image: 'a picture' };
 const filled = (v: Json | undefined): boolean => v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && !v.asset);
-const few = (names: string[], most = 3) => names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+export const few = (names: string[], most = 3) => names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 /** People’s own words go to the operator’s terminal here. A character that isn’t shown could move its cursor or hide a line. */
-const clean = (words: string) => words.replace(/[\s\p{C}]+/gu, ' ');
-const short = (words: string, most: number) => { const all = [...clean(words)]; return all.length > most ? `${all.slice(0, most - 1).join('')}…` : all.join(''); };
+export const clean = (words: string) => words.replace(/[\s\p{C}]+/gu, ' ');
+export const short = (words: string, most: number) => { const all = [...clean(words)]; return all.length > most ? `${all.slice(0, most - 1).join('')}…` : all.join(''); };
 const nameIn = (body: Body, titleField: string) => { const name = body[titleField]; return typeof name === 'string' ? short(clean(name).trim(), 60) : ''; };
-const lower = (words: string) => /^\p{Lu}\p{Lu}/u.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1);
 
 /**
  * The fields the project has once it is here. A design can be ready for a field that an earlier version had in the form. An
@@ -152,7 +152,8 @@ export function planUpdate(now: Now, given: Project): Plan {
     else if (was.sum !== (t.src ? sum(t.src) : null)) no(`${what} is another file than before. Whatever uses it would change without anyone choosing that.`, 'put the file back, or give the new picture an ID of its own. People then choose it where they want it.');
   }
   const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.length ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
-  const dropped = now.targets.filter(t => !p.targets.some(x => x.kind === t.kind && x.id === t.id));
+  // One that came with content, under the hash of its bytes, was never in the project.
+  const dropped = now.targets.filter(t => !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
   if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
 
   about('Names', names); about('Fields', fields); about('Pictures and lists', lists); about('Ready for', ready);
@@ -282,25 +283,27 @@ function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
   return { refused, says: [...says, { about: 'Pages', lines: pages }, { about: 'Not touched', lines: last }] };
 }
 
-async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
-  const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id));
-  if (added.length) {
-    // A right that ends just now ends first, or waits for this and then ends here too. So what counts is read after these.
-    await client.query('SELECT FROM link_grants WHERE site = $1 ORDER BY kind, id, actor FOR SHARE', [p.id]);
-    if (!now.targets.length) await client.query('SELECT FROM releases.grants WHERE site = $1 ORDER BY destination, actor, action FOR SHARE', [p.id]);
-    // Owners, and whoever could use every picture and list entry there was, until the first of those rights ends. If there
-    // were none, whoever may make an entry, and whoever has to see one before it goes out.
-    const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
-        SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
-        UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
-        UNION ALL SELECT actor, expires_at, 1 FROM (SELECT site, actor, expires_at FROM draft_creators UNION ALL SELECT site, actor, expires_at FROM releases.grants WHERE action IN ('approve', 'publish')) c
-          WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
-      WHERE NOT EXISTS (SELECT FROM delegations d WHERE d.actor = w.actor) ORDER BY actor, rank, ends DESC NULLS FIRST`, [p.id]);
-    for (const t of added) {
-      await client.query('INSERT INTO link_targets (site, kind, id, label, src) VALUES ($1, $2, $3, $4, $5)', [p.id, t.kind, t.id, t.label, t.src ?? null]);
-      for (const { actor, ends } of people) await client.query('INSERT INTO link_grants (site, kind, id, actor, expires_at) VALUES ($1, $2, $3, $4, $5)', [p.id, t.kind, t.id, actor, ends]);
-    }
+/** Puts pictures and list entries beside the content. Take the site’s turn first, so that none comes in between. */
+export async function addTargets(client: PoolClient, site: string, added: Project['targets'], first: boolean): Promise<void> {
+  if (!added.length) return;
+  // A right that ends just now ends first, or waits for this and then ends here too. So what counts is read after these.
+  await client.query('SELECT FROM link_grants WHERE site = $1 ORDER BY kind, id, actor FOR SHARE', [site]);
+  if (first) await client.query('SELECT FROM releases.grants WHERE site = $1 ORDER BY destination, actor, action FOR SHARE', [site]);
+  // Owners, and whoever could use every picture and list entry there was, until the first of those rights ends. If there
+  // were none, whoever may make an entry, and whoever has to see one before it goes out.
+  const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
+      SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
+      UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
+      UNION ALL SELECT actor, expires_at, 1 FROM (SELECT site, actor, expires_at FROM draft_creators UNION ALL SELECT site, actor, expires_at FROM releases.grants WHERE action IN ('approve', 'publish')) c
+        WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
+    WHERE NOT EXISTS (SELECT FROM delegations d WHERE d.actor = w.actor) ORDER BY actor, rank, ends DESC NULLS FIRST`, [site]);
+  for (const t of added) {
+    await client.query('INSERT INTO link_targets (site, kind, id, label, src) VALUES ($1, $2, $3, $4, $5)', [site, t.kind, t.id, t.label, t.src ?? null]);
+    for (const { actor, ends } of people) await client.query('INSERT INTO link_grants (site, kind, id, actor, expires_at) VALUES ($1, $2, $3, $4, $5)', [site, t.kind, t.id, actor, ends]);
   }
+}
+async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
+  await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), !now.targets.length);
   await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]);
 }
 

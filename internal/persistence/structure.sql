@@ -8,6 +8,20 @@ CREATE OR REPLACE FUNCTION drafts.newest(place text, what text)
 RETURNS TABLE (revision bigint, definition jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT r.revision, r.definition FROM drafts.schema_revisions r WHERE r.site = place AND r.space = 'main' AND r.collection = what ORDER BY r.revision DESC LIMIT 1;
 $fn$;
+-- Which entries came from a file, and what they were called there. The same file again then makes none twice. `sum` is
+-- of what the file said, to tell when it says something else later. The entry itself is never compared or changed.
+CREATE TABLE IF NOT EXISTS drafts.brought_entries (
+  site text NOT NULL,
+  source text NOT NULL CHECK (source <> ''),
+  name text NOT NULL,
+  sum text NOT NULL,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (site, source),
+  UNIQUE (site, name),
+  FOREIGN KEY (site, name) REFERENCES drafts.site_drafts(site, name)
+);
+CREATE OR REPLACE TRIGGER keep_structure BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.brought_entries
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_structure();
 -- The fields the site's page design can show once the site has them. An owner may add one under exactly that ID.
 CREATE OR REPLACE FUNCTION drafts.ready_fields(place text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$

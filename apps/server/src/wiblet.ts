@@ -15,6 +15,7 @@ import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
 import { a, lower } from '../../admin/connected/words.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
+import { addContent, describeContent, differs } from './content.ts';
 import { planned, updateSite } from './update.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
@@ -57,6 +58,8 @@ async function ready(): Promise<Here> {
 /** What the site calls one of its entries, and several, inside a sentence. */
 const called = ({ label, plural = `${label}s` }: Pick<RecordSchema, 'label' | 'plural'>) => ({ one: lower(label), several: lower(plural), a: a(label) });
 const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
+/** For a command to copy. */
+const quoted = (at: string) => /^[\w@%+=:,./-]+$/.test(at) ? at : `'${at.replaceAll("'", `'\\''`)}'`;
 const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
 
 /** Each takes the words after its name, exactly as many as `needs` allows. */
@@ -90,9 +93,18 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
       : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);
     if (said.status === 'moved') console.log('That code isn’t for what this would do now. The project or the site has changed since, or it was mistyped. Nothing was changed.\n');
-    console.log(`What this would do to ${name}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} update ${/^[\w@%+=:,./-]+$/.test(at!) ? at : `'${at!.replaceAll("'", `'\\''`)}'`} ${said.mark}`);
+    console.log(`What this would do to ${name}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} update ${quoted(at!)} ${said.mark}`);
     if (said.status === 'moved') process.exitCode = 1;
   } },
+  'add-content': { needs: [1, 2], how: 'add-content <folder with content.json> [the code it gave you]', async run(at, agreed) {
+    const { state } = await ready(), said = await addContent(state.database, at!, agreed);
+    if (said.status === 'already') return console.log(`Everything in it is in ${said.site} already, from an earlier run.${said.other.length ? ` ${differs(said.other)}` : ''} Nothing was changed.`);
+    if (said.status === 'done') return console.log(`${said.counts.map(c => `${c.n} ${lower(c.n === 1 ? c.label : c.plural)}`).join(' and ')} ${said.counts.length === 1 && said.counts[0]!.n === 1 ? 'is' : 'are'} in ${said.site} now, as ${said.counts.length === 1 && said.counts[0]!.n === 1 ? 'a draft' : 'drafts'} by ${said.author}${said.pictures ? `, with ${said.pictures} new picture${said.pictures === 1 ? '' : 's'}` : ''}. Nothing is published.`);
+    if (said.status === 'moved') console.log('That code isn’t for what this would do now. The content or the site has changed since, or it was mistyped. Nothing was changed.\n');
+    console.log(`What this would bring into ${said.site}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} add-content ${quoted(at!)} ${said.mark}`);
+    if (said.status === 'moved') process.exitCode = 1;
+  } },
+  fields: { needs: [0, 0], how: 'fields', async run() { console.log(await describeContent((await ready()).state.database)); } },
   'add-colleague': { needs: [0, 0], how: 'add-colleague', async run() {
     const { dir, state } = await ready(), admin = adminPool(state.database);
     let site: { id: string; schema: RecordSchema } | undefined;

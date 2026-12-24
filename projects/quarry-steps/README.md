@@ -6,6 +6,8 @@ A second small invented gallery. It came without artists, and its page design ca
 pnpm wiblet check projects/quarry-steps
 ```
 
+[`content/`](content/content.json) holds three invented exhibitions as a file that [brings content into a site](../../docs/import.md). It isn’t part of the project: `import` and `update` never read it.
+
 ## Ready for a field the site may not have
 
 An owner can add collections and fields to a site after its design was written. A design can’t show a field it has never heard of, so the manifest names the ones it could show:

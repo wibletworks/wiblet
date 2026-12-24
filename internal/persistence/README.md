@@ -170,6 +170,10 @@ The second value says what each choice and picture field links to, as in `{"cove
 
 `apps/server/test/structure.test.ts` checks this, and `apps/server/test/update.test.ts` checks the whole command.
 
+### Entries that came from a file
+
+`brought_entries` says which entries [came from a file](../../docs/import.md) and what they were called there. One `source` makes one entry on a site, for good, so the same file again makes nothing twice. `sum` is of what the file said then. The table says nothing about access, and the server’s own login can’t read it. Rows are only added.
+
 ## Who may read and save
 
 `draft_grants` holds one row for each actor, site, draft, action (`read` or `save`) and field. The host adds and removes rows with ordinary SQL. Rows can carry an expiry.

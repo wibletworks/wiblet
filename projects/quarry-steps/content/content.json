@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "site": "quarry-steps",
+  "entries": [
+    {
+      "from": "post/118",
+      "fields": {
+        "title": "Drying racks",
+        "opens": "2026-09-05",
+        "closes": "2026-11-15",
+        "cover": { "file": "pictures/drying-racks.svg", "alt": "Clay slabs on three wooden shelves." },
+        "summary": "Bricks from the old kiln, laid out as they were left to dry.\n\nVisitors may move one a day."
+      }
+    },
+    {
+      "from": "post/131",
+      "fields": {
+        "title": "The pool at night",
+        "opens": "2026-12-01",
+        "cover": { "file": "pictures/night-pool.svg", "alt": "A pale moon above still, dark water." },
+        "summary": "Twelve paintings made by lamplight at the bottom of the quarry."
+      }
+    },
+    {
+      "from": "post/140",
+      "fields": { "title": "Workshop week", "summary": "No dates yet." }
+    }
+  ]
+}
