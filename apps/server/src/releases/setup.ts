@@ -20,7 +20,7 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
     await admin.query(`
       GRANT USAGE ON SCHEMA releases TO wiblet_drafts;
       GRANT SELECT ON ALL TABLES IN SCHEMA releases TO wiblet_drafts;
-      GRANT INSERT ON releases.files, releases.contents, releases.bundles, releases.candidates, releases.approvals, releases.operations, releases.attempts, releases.activations TO wiblet_drafts;
+      GRANT INSERT ON releases.files, releases.contents, releases.bundles, releases.candidates, releases.approvals, releases.operations, releases.activations TO wiblet_drafts;
       GRANT EXECUTE ON FUNCTION releases.owns TO wiblet_drafts;
       GRANT UPDATE (id) ON releases.destinations TO wiblet_drafts;
       GRANT UPDATE (check_state, check_at, check_pages) ON releases.activations TO wiblet_drafts`);
@@ -46,7 +46,7 @@ export async function addDestination(s: DatabaseSettings, site: string, to: Dest
     await admin.query('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.manifest.content, canonical(content)]);
     await admin.query('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [empty.digest, canonical(empty.manifest)]);
     const first = live ?? await delivery.activate(empty, { expected: -1, bundle: empty.digest, approved: null, operationId: 'setup', actor: 'setup', by: 'Setup', at: new Date().toISOString() }, async () => {});
-    await admin.query(`INSERT INTO releases.activations (site, destination, generation, release, bundle, operation, actor, name, at, heads) VALUES ($1, $2, 0, $3, $4, $5, $6, $7, $8, '{}')`,
+    await admin.query(`INSERT INTO releases.activations (site, destination, generation, release, bundle, operation, actor, name, at) VALUES ($1, $2, 0, $3, $4, $5, $6, $7, $8)`,
       [site, to.id, first.releaseId, first.bundle, first.operationId, first.actor, first.by, first.at]);
   } finally { await admin.end(); }
 }

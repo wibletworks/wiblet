@@ -87,7 +87,7 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **Values come from one moment** of the drafts and of what is served. Pictures and artist names are pinned with them.
 - **Sending a value the draft doesn’t have** takes the right to save that field. The draft keeps its own.
 - **It is refused, with the reason,** if a page would lack something its design needs, if a needed value is only in the draft and not included, if a picture has no description, or if it would close before it opens.
-- **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces.
+- **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
 ### Who may do what
