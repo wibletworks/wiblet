@@ -22,13 +22,13 @@ The page decides, area by area, each time it is drawn:
 
 | The area prints | A click |
 | --- | --- |
-| One text field, word for word | Puts the caret where you clicked. The pointer is a text cursor there |
+| One text field, word for word, with every line of it to be seen | Puts the caret where you clicked. The pointer is a text cursor there |
 | An empty text field, with or without words such as “No title yet” | The same. Those words stay, faint, until you type, so the line keeps its height |
 | A date, a choice, a linked entry, a picture | Opens [a small panel](#dates-choices-and-pictures) beside it |
 | Text that the template shortens, joins, reformats or cuts off | Goes to the field at the side, as before. The pointer is a hand |
 | Several fields, and the click is on none in particular | Goes to the first of them at the side |
 
-A mark still says **which** field an area is. Comparing the words only answers whether they are printed unchanged, so two fields that happen to say the same can’t be confused. For an empty field there is nothing to compare, so the editor draws the page once more, unseen, with a stand-in word, and looks whether it comes out alone.
+A mark still says **which** field an area is. Comparing the words only answers whether they are printed unchanged, so two fields that happen to say the same can’t be confused. For an empty field there is nothing to compare, so the editor draws the page once more, unseen, with a stand-in word, and looks whether it comes out alone. A long text is tried in the same way with a few lines, to see whether the page puts them in paragraphs, breaks them or runs them together.
 
 **So existing templates work as they are.** There is no new attribute. A template that prints `<h1 data-wb-occurrence="title:x">Tides</h1>` can be typed in. One that prints `<h1 …>Tides, a show</h1>` can’t, until it puts `data-wb-part="title"` round the title alone.
 
@@ -39,12 +39,13 @@ A mark still says **which** field an area is. Comparing the words only answers w
 | Click or tap | Starts, with the caret there. Dragging selects words. The side field is marked but doesn’t take the keyboard, and the page doesn’t scroll |
 | Enter, on an area reached with Tab | Starts, with the caret at the end |
 | Type | The page and the side field change at once. The draft is saved half a second after you stop, as at the side |
-| Enter | In a short text, finishes. In a long one, a new line, where the page shows lines |
+| Enter | In a short text, finishes. In a long one, a new paragraph where the page has paragraphs, and a new line where it shows lines. Nothing where neither would be seen |
+| Shift+Enter | In a long text, a new line, where the page shows lines |
 | Escape | Finishes and keeps what you typed. The area stays chosen, with the keyboard on it |
 | Tab, Shift+Tab | Finishes, and goes to the next or previous area without starting it |
 | Click elsewhere | Finishes. On another text, starts there |
-| Paste | Words only. In a short text, line breaks become spaces |
-| Undo, redo | The browser’s own, for what was typed since you started. After that, **Undo my change** at the side, as for every field |
+| Paste | Words only. Line breaks that the page wouldn’t show become spaces |
+| Undo, redo | For what was typed since you started. After that, for a short text, **Undo my change** at the side |
 | Drop | Nothing. A dropped picture or file can’t become text |
 
 - **Escape keeps.** Everything saves as you type, so an Escape that threw words away would take back something already stored. The side fields work the same way.
@@ -56,7 +57,7 @@ A mark still says **which** field an area is. Comparing the words only answers w
 
 There is one value: the draft session’s. The page and the side field both show it and both send it changes. Neither writes anywhere else.
 
-While someone types, the page is redrawn **around** the words, never through them. The element with the caret stays where it is, and everything beside it is replaced, so the caret, the selection, the keyboard on a phone and the browser’s undo survive. If the new page is built so differently that this can’t be done, it waits until they finish. The page is drawn in full when they do.
+While someone types, the page is redrawn **around** the words, never through them. The element with the caret stays where it is, and everything beside it is replaced, so the caret, the selection, the keyboard on a phone and undo survive. If the new page is built so differently that this can’t be done, it waits until they finish. The page is drawn in full when they do.
 
 What someone is pressing isn’t replaced until they let go. Otherwise the click that ends one edit could miss what it was aimed at.
 
@@ -110,7 +111,7 @@ The page is drawn from a template, so it isn’t trusted. [The preview’s limit
 Nothing new for most. To be typed in, an area or part names one text field and prints its value alone:
 
 - Escape it, and don’t trim, shorten, join or change its letters in code. CSS can do anything it likes to how it looks, but a text that CSS cuts off is edited at the side.
-- For a long text that may have several lines, let the page show them, with `white-space: pre-wrap`, for instance. Where the page runs the lines together, a text that has any is edited at the side.
+- For a long text that may have several lines, let the page show all of them: with `white-space: pre-wrap`, a `<br>` for each line, or a `<p>` for each paragraph, split at the empty line between them. Where the page runs lines together or leaves some out, a text that has any is edited at the side.
 - Don’t put it inside a `<button>`, `<summary>` or `<label>`. A link is fine.
 
 Everything else keeps working as it does today: the click opens the field at the side.
@@ -124,8 +125,8 @@ Formatting, links inside text, moving or adding parts, dropping a picture on the
 | Slice | State |
 | --- | --- |
 | 1. Titles and short text | Built, 25/12/2026. [How it works](../../apps/admin/README.md#typing-on-the-page) |
-| 2. Long text | Being built. A click opens its field at the side |
-| 3. Dates, choices, linked entries and pictures | Next. A click opens its field at the side |
+| 2. Long text | Built, 25/12/2026. [How it works](../../apps/admin/README.md#typing-on-the-page) |
+| 3. Dates, choices, linked entries and pictures | Being built. A click opens its field at the side |
 
 **Shown when,** for each slice, in a real browser at 1440 and 390 pixels: the page doesn’t move when typing starts, saves or ends; the page, the side field and the stored draft hold the same words; the caret stays put through redraws and a colleague’s change; a message for another field, an ended edit or an older page writes nothing; and a template that changes the words still opens the side field.
 

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Occurrence, PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import type { DraftSession } from '../draft-session.ts';
-import { PageWriting, textsOf, type Texts } from '../page-writing.ts';
-import { STAND_IN, frameDocument, readFrameMessage, type ToFrame } from '../preview-bridge.ts';
+import { PageWriting, longOf, textsOf, type Texts } from '../page-writing.ts';
+import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type ToFrame } from '../preview-bridge.ts';
+
 
 export type Fit = 'fill' | 'desktop' | 'desktop-actual' | 'phone';
 export interface Pointing { fieldIds: string[]; part: string | null }
@@ -26,6 +27,10 @@ export interface PreviewFrameProps {
   draft?: { session: DraftSession; schema: RecordSchema } | undefined;
   /** Someone has begun typing on the page. Unlike `onPoint`, the keyboard stays there. */
   onType?(p: Pointing): void;
+  /** Typing in that field on the page is over. */
+  onTyped?(fieldId: string): void;
+  /** An undo on the page was refused, because the text may hold someone else’s words. */
+  onRefuse?(fieldId: string): void;
   onBrowse(href: string): void;
   onKey(key: 'Escape' | 'p'): void;
 }
@@ -59,6 +64,11 @@ export function PreviewFrame(p: PreviewFrameProps) {
   /** What is being typed on the page, and how many other pages print it too. */
   const [typing, setTyping] = useState<{ fieldId: string; others: number } | null>(null);
   const writing = useRef<PageWriting | null>(null);
+  /** Which texts the frame has last tried, so that it is asked once and not at every letter. */
+  const tried = useRef('');
+  const [news, setNews] = useState('');
+  /** How often someone else’s words had come into it when this was last said. */
+  const arrived = useRef(0);
 
   useEffect(() => {
     const el = pane.current!;
@@ -68,19 +78,19 @@ export function PreviewFrame(p: PreviewFrameProps) {
   }, []);
 
   useEffect(() => {
-    loads.current = 0; setReady(false); pages.current.clear();
+    loads.current = 0; setReady(false); pages.current.clear(); tried.current = '';
     const drafts = () => latest.current.draft!.session; // Without one there are no texts, so nothing ever begins.
     /** They went elsewhere before what they typed first was heard here. */
     let gone = false;
     const typist = writing.current = new PageWriting({
-      session: { edit: (f, v) => drafts().edit(f, v), clash: (f, v) => drafts().clash(f, v), compose: f => drafts().compose(f), leave: f => drafts().leave(f) }, texts: drafted, send, open: () => edits.current, saved: f => String(drafts().get().saved[f] ?? ''),
-      onBegin: ({ fieldIds, fieldId }) => {
+      session: { edit: (f, v) => drafts().edit(f, v), clash: (f, v) => drafts().clash(f, v), compose: f => drafts().compose(f), leave: f => drafts().leave(f) }, texts: drafted, send, open: () => edits.current, long: () => longOf(latest.current.draft!.schema), saved: f => String(drafts().get().saved[f] ?? '').replace(/\r\n?/g, '\n'),
+      onBegin: ({ fieldIds, fieldId, late }) => {
         const { adapter, recordId, path } = latest.current, { body } = drafts().get();
-        setTyping({ fieldId, others: 0 });
+        arrived.current = drafts().get().arrivals[fieldId]?.count ?? 0; if (late) arrived.current--; setTyping({ fieldId, others: 0 });
         if (gone && document.activeElement !== frame.current) typist.leave(); else latest.current.onType?.({ fieldIds, part: fieldId });
         adapter.showing({ recordId, fieldId, body }).then(all => setTyping(now => now?.fieldId === fieldId ? { fieldId, others: all.filter(l => l.path !== path).length } : now), () => {});
       },
-      onEnd: () => setTyping(null),
+      onEnd: fieldId => { setTyping(null); setNews(''); latest.current.onTyped?.(fieldId); },
     });
     const hear = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
@@ -94,6 +104,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (m.type === 'key') return latest.current.onKey(m.key);
       if (m.type === 'write') return typist.hear(m, pages.current.get(m.generation));
       if (m.type === 'done') return typist.done(m.n);
+      if (m.type === 'undone') return typist.fieldId !== null && latest.current.onRefuse?.(typist.fieldId);
       if (m.type === 'mode') { edits.current = m.mode === 'edit' || latest.current.mode === 'edit'; return; }
       // Its messages come in order, so nothing typed on an older drawing can follow this.
       if (m.type === 'drawn') for (const g of pages.current.keys()) if (g < m.generation) pages.current.delete(g);
@@ -119,15 +130,17 @@ export function PreviewFrame(p: PreviewFrameProps) {
     if (!ready) return;
     const generation = ++asked.current;
     const key = `${p.recordId} ${p.path} ${wanted}`;
-    const ask = { recordId: p.recordId, path: p.path }, now = texts(), empty = Object.keys(now).filter(f => !now[f]!.trim());
-    // An empty text prints nothing, or words such as “No title yet”. Drawn once more with a word in it, the page shows where that word stands alone.
-    const trial = source.kind === 'draft' && empty.length ? p.adapter.render({ ...ask, source: { kind: 'draft', body: { ...source.body, ...Object.fromEntries(empty.map(f => [f, STAND_IN])) } } }).then(t => t.html, () => null) : null;
-    Promise.all([p.adapter.render({ ...ask, source }), trial]).then(([r, tried]) => {
+    const ask = { recordId: p.recordId, path: p.path }, now = texts(), long = p.draft ? longOf(p.draft.schema).filter(f => Object.hasOwn(now, f)) : [];
+    // An empty text prints nothing, or words such as “No title yet”, and a long one may put its lines in paragraphs. Drawn once more with words of ours in both, the page shows where and how it prints them. That stays so while the same texts are empty.
+    const unknown = Object.keys(now).filter(f => long.includes(f) || !now[f]!.trim()), about = `${key} ${unknown}`;
+    const trial = tried.current === about ? undefined : source.kind === 'draft' && unknown.length ? p.adapter.render({ ...ask, source: { kind: 'draft', body: { ...source.body, ...Object.fromEntries(unknown.map(f => [f, long.includes(f) ? STAND_IN_LINES : STAND_IN])) } } }).then(t => t.html, () => null) : null;
+    Promise.all([p.adapter.render({ ...ask, source }), trial]).then(([r, way]) => {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
       shown.current = { generation, key, occurrences: r.occurrences };
       if (source.kind === 'draft') pages.current.set(generation, r.occurrences);
-      send({ type: 'render', generation, page: key, html: r.html, texts: now, trial: tried, names: Object.fromEntries(r.occurrences.map(o => [o.id, Object.fromEntries(o.fieldIds.map(f => [f, latest.current.nameFields([f])]))])) });
+      if (way !== null) tried.current = about;
+      send({ type: 'render', generation, page: key, html: r.html, texts: now, long, ...(way === undefined ? {} : { trial: way }), names: Object.fromEntries(r.occurrences.map(o => [o.id, Object.fromEntries(o.fieldIds.map(f => [f, latest.current.nameFields([f])]))])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
@@ -136,6 +149,16 @@ export function PreviewFrame(p: PreviewFrameProps) {
   // Who may change what can move while the page stays the same, and someone else’s words can arrive in what is being typed.
   const may = JSON.stringify(texts());
   useEffect(() => { if (ready) send({ type: 'texts', texts: JSON.parse(may) as Texts }); writing.current?.look(); }, [ready, send, may]);
+
+  // Someone else’s words in what is being typed. The field at the side has its sign once they are done, and may be out of sight.
+  const arrival = typing && p.draft ? p.draft.session.get().arrivals[typing.fieldId] : undefined;
+  useEffect(() => {
+    if (!typing) return;
+    if (arrival) writing.current?.share(typing.fieldId);
+    const count = arrival?.count ?? 0;
+    if (count > arrived.current && arrival!.how !== 'apart') setNews(`${arrival!.by ?? 'Someone else'} ${arrival!.how === 'joined' ? 'also changed this. Both edits were put together here.' : 'changed this. The text here was updated.'}`);
+    arrived.current = count;
+  }, [typing?.fieldId, arrival]);
 
   const done = useRef({ reveal: 0, focus: p.focus }); // A new frame never takes the keyboard by itself.
   const { pointing } = p;
@@ -169,6 +192,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
         style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
+      <div role="status">{typing && news && <p className="wb-float">{news}</p>}</div>
       {nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
       {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
       {told && !nothing && pointing && !matching().some(o => told.includes(o.id)) && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}

@@ -6,10 +6,10 @@ import { MemoryDrafts } from '../example/memory-drafts.ts';
 /** For writing.check.ts only. The real editor for Jo, on a small invented site whose template prints its texts in different ways. Everything is in this page’s memory. */
 const schema: RecordSchema = { label: 'Show', titleField: 'title', fields: [
   { id: 'title', label: 'Title', type: 'text', display: 'title' }, { id: 'line', label: 'Line under the title', type: 'text' }, { id: 'opens', label: 'Opens', type: 'date' }, { id: 'summary', label: 'Description', type: 'long-text' }] };
-const drafts = new MemoryDrafts({ tides: { title: 'Tides', line: '', opens: '2027-02-05', summary: 'Pencil on card. Forty sheets.' } });
+const asked = new URLSearchParams(location.search), way = asked.get('way') ?? 'plain', lines = asked.get('text') ?? 'kept';
+const drafts = new MemoryDrafts({ tides: { title: 'Tides', line: '', opens: '2027-02-05', summary: (asked.get('summary') ?? 'Pencil on card. Forty sheets.').replaceAll('|', '\n') } });
 const session = new DraftSession({ draftId: 'tides', gateway: drafts.as('Jo'), merges: ['summary'] });
 
-const asked = new URLSearchParams(location.search), way = asked.get('way') ?? 'plain';
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /** How the title is printed. Only `plain`, `part`, `linked`, `inline` and `shouted` print it as it is. */
 const heading: { [way: string]: (t: string, mark: string) => string } = {
@@ -27,6 +27,16 @@ const heading: { [way: string]: (t: string, mark: string) => string } = {
   box: (t, mark) => `<textarea${mark}>${t}</textarea>`,
   twice: (t, mark) => `<h1${mark}><span data-wb-part="title">${t}</span> <span data-wb-part="title">${t}</span></h1>`,
 };
+/** How the description is printed. All but `joined`, `filtered` and `first` show its lines. */
+const text: { [way: string]: (raw: string, mark: string) => string } = {
+  kept: (t, mark) => `<p class="text" style="white-space:pre-wrap"${mark}>${esc(t)}</p>`,
+  joined: (t, mark) => `<p class="text"${mark}>${esc(t)}</p>`,
+  breaks: (t, mark) => `<p class="text"${mark}>\n  ${esc(t).replaceAll('\n', '<br />\n')}\n</p>`,
+  paragraphs: (t, mark) => `<div class="text"${mark}>\n${t.split('\n\n').map((x, i) => `  <p class="${i ? 'next' : 'first'}">${esc(x)}</p>`).join('\n')}\n</div>`,
+  both: (t, mark) => `<div class="text"${mark}>${t.split('\n\n').map(x => `<p>${esc(x).replaceAll('\n', '<br>')}</p>`).join('')}</div>`,
+  filtered: (t, mark) => `<div class="text"${mark}>${t.split('\n').filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('')}</div>`,
+  first: (t, mark) => `<p class="text"${mark}>${esc(t.split('\n')[0])}</p>`,
+};
 const draw = (path: string, b: Body): RenderedPage => {
   const occurrences: RenderedPage['occurrences'] = [];
   const at = (id: string, ...fieldIds: string[]) => { occurrences.push({ id: `${id}:tides`, fieldIds }); return ` data-wb-occurrence="${id}:tides"`; };
@@ -34,8 +44,8 @@ const draw = (path: string, b: Body): RenderedPage => {
   const t = value('title', 'No title yet');
   const main = path === '/list' ? `<ul><li><a href="/show"><h2${at('card', 'title')}>${t}</h2></a><p>${esc(b.opens)}</p></li></ul>`
     : `<p${at('date', 'opens')}>${esc(b.opens)}</p>${(heading[way] ?? heading.plain!)(t, at('title', 'title'))}<p class="line"${at('line', 'line')}>${value('line', 'No line yet')}</p>`
-      + `<p class="text"${at('summary', 'summary')}>${value('summary', 'No description yet')}</p><footer>Also: <span${at('foot', 'title')}>${t}</span></footer>`;
-  return { occurrences, html: `<!doctype html><html lang="en"><head><title>${t}</title><style>body{font:18px/1.5 Georgia,serif;margin:0;padding:40px}h1{font-size:56px;line-height:1.1;margin:.3em 0}.line{font-size:26px}.text{white-space:pre-wrap}footer{margin-top:900px}</style></head><body><main class="${String(b.title).length > 20 ? 'long' : 'brief'}">${main}</main></body></html>` };
+      + `${Object.hasOwn(b, 'summary') && b.summary ? (text[lines] ?? text.kept!)(String(b.summary), at('summary', 'summary')) : `<p class="text"${at('summary', 'summary')}>${value('summary', 'No description yet')}</p>`}<footer>Also: <span${at('foot', 'title')}>${t}</span></footer>`;
+  return { occurrences, html: `<!doctype html><html lang="en"><head><title>${t}</title><style>body{font:18px/1.5 Georgia,serif;margin:0;padding:40px}h1{font-size:56px;line-height:1.1;margin:.3em 0}.line{font-size:26px}.text p{margin:0 0 1em}.first{font-weight:700}footer{margin-top:900px}</style></head><body><main class="${String(b.title).length > 20 ? 'long' : 'brief'}">${main}</main></body></html>` };
 };
 const pages = [{ path: '/show', label: 'Show' }, { path: '/list', label: 'List' }];
 let wait = 0;
