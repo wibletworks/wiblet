@@ -39,6 +39,8 @@ export interface Comparison {
   names?: Names;
   /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
   design?: { live: string; next: string };
+  /** This person may prepare, approve and publish their own work here, so one act may do all three. Each is still asked for and checked by itself. */
+  alone?: true;
 }
 
 /** What to change about the release being served now. The value is explicit, so it may differ from the draft. */
