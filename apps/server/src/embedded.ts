@@ -7,8 +7,8 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
   const found = new Set<'picture' | 'font'>();
   const see = (written: string, font = false) => {
     const address = written.replace(/[\t\n\r]/g, '').trim();
-    // `data:,` is nothing at all, as in the link that stops a browser asking for an icon.
-    if (/^data:[^,]*,./is.test(address) && !given.has(address)) found.add(font ? 'font' : 'picture');
+    // `data:,` is nothing at all, and so is `data:;base64,=`, as in the link that stops a browser asking for an icon.
+    if (/^data:[^,]*,(?!=*$)./is.test(address) && !given.has(address)) found.add(font ? 'font' : 'picture');
   };
   const css = (text: string) => {
     const plain = text.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/\\(?:([\da-f]{1,6})\s?|([g-z]))/gi, (_, hex, letter) => letter ?? character(parseInt(hex, 16)).replace(/["'()\\]/, ' '));
@@ -37,19 +37,21 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
       if (!has.has(name)) has.set(name, decoded(read[2] ?? read[3] ?? read[4] ?? ''));
     }
     if (/^(?:style|script|textarea|title)$/.test(tag)) {
-      const from = next.lastIndex, end = html.slice(from).search(new RegExp(`</${tag}`, 'i')), to = end < 0 ? html.length : from + end;
+      // In a drawing it can close itself.
+      const from = next.lastIndex; if (/^\s*\/>/.test(html.slice(from, from + 20))) continue;
+      const end = html.slice(from).search(new RegExp(`</${tag}`, 'i')), to = end < 0 ? html.length : from + end;
       if (tag === 'style') css(html.slice(from, to).replace(/^[^>]*>/, ''));
       next.lastIndex = to;
     }
     for (const [name, value] of has) {
       if (PICTURE[name]?.test(tag) && (tag !== 'link' || /icon|preload/i.test(has.get('rel') ?? ''))) see(value);
-      else if (/^(?:image)?srcset$/.test(name)) for (const [each] of value.matchAll(/[^\s,]\S*/g)) see(each.replace(/^[\d.]+[wxh],+/, ''));
+      else if (/^(?:image)?srcset$/.test(name)) for (const [each] of value.matchAll(/[^\s,]\S*/g)) see(each.replace(/^[\d.]+[wxh],+|,+$/g, ''));
       else if (/^(?:style|fill|stroke|filter|mask|clip-path|cursor|marker(?:-\w+)?)$/.test(name)) css(value);
     }
   }
   return found;
 }
-const CSS = /@font-face|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
+const CSS = /\\[\s\S]|@font-face|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|(?<![\w-])([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
 /** Where a tag names a picture by itself. A style sheet, a sound or a video from such an address is shown nowhere. */
 const PICTURE: { [attribute: string]: RegExp | undefined } = { src: /^(?:img|input)$/, poster: /^video$/, background: /./, href: /^(?:image|feimage|link)$/, 'xlink:href': /^(?:image|feimage)$/ };
 const character = (n: number) => n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd';

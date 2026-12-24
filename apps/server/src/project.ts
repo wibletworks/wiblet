@@ -344,8 +344,9 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   const [id] = Object.keys(p.fixtures);
   for (const [body, when] of [[blank(own), ' while it is empty'], ...(ready.length ? [[blank([...own, ...ready.map(r => r.id)]), ' while it is empty'] as const] : []), [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
   for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) alone(path, one(path, {}, 'public', ' with nothing to show')?.html ?? '');
-  // What visitors get in place of a missing picture may be one itself. A page that can't be drawn like this isn't published like this.
-  for (const { path } of pagesOf({ [id!]: blank(own) })) try { alone(path, String(draw(p, path, { [id!]: blank(own) }, 'public').html)); } catch { /* An editor's was drawn above. */ }
+  // What visitors get in place of something missing may be a picture itself, on the entry's page or in a list. A page that can't be drawn like this isn't published like this.
+  const without = own.map(f => Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, [f]: null }])));
+  for (const records of [{ [id!]: blank(own) }, ...without]) for (const { path } of pagesOf(records)) try { alone(path, String(draw(p, path, records, 'public').html)); } catch { /* An editor's was drawn above. */ }
   // A release asks for this too, and does without if it stops.
   try { alone('/not-found', String(draw(p, '/not-found', p.fixtures, 'public').html)); } catch { /* A plain page takes its place. */ }
   for (const [says, { paths, fix, on }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${on && ` That is${on}.`}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
