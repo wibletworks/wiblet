@@ -602,7 +602,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     return words.flatMap(word => [...(markup.includes(word) ? [`${word} in the markup`] : []), ...(storage.includes(word) ? [`${word} in storage`] : [])]);
   };
   const told = async ({ calls }: Tab, since: number, words: string[]) => { const all: string[] = [];
-    for (const c of calls.filter(c => c.at > since)) { const text = await Promise.race([c.text, delay(5000).then(() => new Error('its body never finished'))]); if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
+    for (const c of calls.filter(c => c.at >= since)) { const text = await Promise.race([c.text, delay(5000).then(() => new Error('its body never finished'))]); if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
     assert.ok(all.length, 'the server was asked'); return words.filter(word => all.some(text => text.includes(word))); };
 
   const first = await open(); await enter(first.page, jo);
