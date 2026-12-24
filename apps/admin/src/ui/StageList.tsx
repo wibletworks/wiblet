@@ -13,6 +13,8 @@ export interface Stage {
   open: string;
   /** Where all of its releases are. */
   releases: string;
+  /** Where its work is brought to the next one. Left out for someone who can’t prepare a copy there. */
+  bring?: string | undefined;
 }
 export interface StageListProps {
   /** In the order work moves through them. */
@@ -96,11 +98,13 @@ export function StageList({ stages, gateway }: StageListProps) {
           : !pair || !stand || stand.key !== pair.key ? `Comparing with ${next.label}…` : stand.said === undefined ? 'The server didn’t answer. It is asked again in a moment.' : stand.said ? standing(stand.said) : 'You can’t see all of both, so nothing can be said about it.';
         return <Card key={id} title={label} detail={s.private === undefined ? undefined : s.private ? 'Only for people who take part. This lets you in.' : 'Anyone at its address can look.'}>
           <SettingRow title={list === undefined ? 'Reading what it serves…' : list === null ? 'You can’t see what it serves' : live ? `Serves ${live.releaseId}` : 'Nothing published yet'}
-            detail={kept(live ? `${live.by} published it, ${when(live.at)}. ${checkedWords(live.check)}` : list ? 'Visitors get an empty site there.' : '', 3)}>
+            detail={kept(live ? `${live.by} published it, ${when(live.at)}. ${checkedWords(live.check)}` : list ? 'It is empty until something is published.' : '', 3)}>
             <a className="wb-button" href={s.open} target="_blank" rel="noreferrer" aria-label={`Open ${label}`}>Open</a></SettingRow>
           <SettingRow title="Waiting to go out" detail={kept(!list ? '' : waiting === 0 ? 'No copy is waiting.' : waiting === 1 ? '1 copy is waiting.' : `${waiting} copies are waiting.`, 1)}>
             <a className="wb-button" href={s.releases} aria-label={`Releases of ${label}`}>Releases</a></SettingRow>
-          {next && <SettingRow title={`Beside ${next.label}`} detail={kept(beside, 4, 2)} />}
+          {next && <SettingRow title={`Beside ${next.label}`} detail={kept(beside, 4, 2)}>
+            {/* Without a release there is nothing to bring. Its place stays, so that nothing moves when there is. */}
+            {s.bring && <a className="wb-button" {...(live ? { href: s.bring } : { role: 'link', 'aria-disabled': true })} aria-label={`Bring ${label} to ${next.label}`}>Bring to {next.label}</a>}</SettingRow>}
         </Card>; })}
     </div></div>
     <Notices>{silent.length > 0 && <Notice actions={<button type="button" className="wb-button" onFocus={e => { held.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) held.current = null; }} onClick={() => read.current()}>Try again</button>}>Can’t read what {lists.format(silent)} {silent.length === 1 ? 'serves' : 'serve'}. What you see of {silent.length === 1 ? 'it' : 'them'} may be out of date.</Notice>}</Notices></>;

@@ -154,6 +154,22 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check**. Publishing again isn’t offered |
 | **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
 
+## Bringing work to another stage
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Choose one more first** | Something was changed on both stages, and nobody can say for you which is right | Choose under **Needs a choice**. The sign beside a name shows which are left |
+| **Agree to what is lost first** | Pages would go or move to another address, or a field that isn’t empty would stop showing | Look at the end of the page, and tick it if that’s right. Otherwise turn a line round, or keep the other page design |
+| **No copy can be made of this as it stands** | A page would have a gap, or two things don’t fit together. The reasons follow | Turn that line round, or correct it on the stage it comes from |
+| **… went from … to … while you were looking** | Something was published on one of the two. They were compared again | Look again. If it says **Choose again**, one of your choices was about a value that isn’t there any more |
+| **Nothing would change on …** | As you have chosen, that stage already has it all | Nothing, or turn a line round |
+| **… has everything that … has** | They serve the same | Nothing |
+| **… (goes to …)** in a menu | The item has the same words on both stages and goes to another page or address | Choose the one that goes to the right place |
+| **These read the same here and aren’t** | Both values have the same name, but not the same content, such as a picture that was replaced | Open both stages and compare the pages |
+| **Can’t compare … with … now** | The server didn’t answer | **Try again**. Your choices stay |
+| **You can’t bring this now** | You need a part in both stages, and to see everything they serve. If a copy was refused, the reason goes too, because it can name an entry. **The copy wasn’t made** stays | Ask a site administrator |
+| **This copy can’t go out any more. Compare the two stages again** | The stage moved on since the copy was made | Follow the link. The new copy needs its own approval |
+
 ## Earlier releases
 
 | You see | What to do |

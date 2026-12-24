@@ -6,7 +6,7 @@ import { schema, served } from '../example/fixture.ts';
 import { ReleaseArea } from '../connected/release-area.tsx';
 import { inOrder, releaseRoute, usual } from '../connected/places.ts';
 import type { Line, Place, Releases } from '../connected/release-connection.ts';
-import { Shell, type Between, type BringLine, type Comparison, type FreezeResult, type PastRelease, type RecoveryStore, type WaitingCopy } from '../src/index.ts';
+import { Shell, type Between, type BringLine, type BringRequest, type Candidate, type Comparison, type ReleaseGateway, type FreezeResult, type PastRelease, type RecoveryStore, type WaitingCopy } from '../src/index.ts';
 
 /** For stages.check.ts only. The real screens for three stages, with answers a test sets. Everything is in this page’s memory. */
 const at = (id: string, label: string, more: Partial<Place> = {}): Place => ({ id, label, url: `http://${id}.example.test`, may: ['prepare', 'approve', 'publish'], private: id !== 'production', ...more });
@@ -23,6 +23,11 @@ const world = {
   waits: { test: [{ candidateId: 'c-7', preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', changes: 2, approved: false }] } as { [place: string]: WaitingCopy[] },
   /** What `between` says beside the two stages, by “from>to”. Null for someone who may not see both. */
   between: { 'test>production': { goes: [line('title', 'Tides', 'Tide', 'source')], kept: [line('opens', '2027-02-05', '2027-02-12', 'target', { since: 'p-11' })], choose: [line('closes', '2027-04-11', '2027-04-18', null, { since: 'p-11' })], base: ['p-10'] } } as { [pair: string]: Partial<Between> | null },
+  /** The choices each question about two stages came with. */
+  chosen: [] as unknown[],
+  /** What an open copy is. Null for one that isn’t there. */
+  copy: null as Candidate | null,
+  operation: { status: 'unknown' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   alone: false, answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
   /** How long the next answers of one kind take, in milliseconds. Below zero, it fails after them. */
   slow: {} as { [ask: string]: number[] }, asked: [] as [string, unknown][],
@@ -31,9 +36,11 @@ const world = {
   /** The most questions of one kind that were out at once. */
   most: {} as { [ask: string]: number },
 };
-Object.assign(window, { past, line, world });
-const serving = (id: string) => { const live = world.history[id]?.find(r => r.current); return live ? { releaseId: live.releaseId, generation: live.generation } : { releaseId: `${id[0]}-0`, generation: 0 }; };
-const place = (id: string) => { const { id: _, label, url } = world.places.find(p => p.id === id)!; return { id, label, url }; };
+/** A copy for one of them, made from what it serves now. */
+const copy = (id: string, more: Partial<Candidate> = {}): Candidate => ({ id: 'c-9', digest: 'sha256:9', destination: place(id), base: serving(id), serving: serving(id), preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [{ path: '/exhibitions/tides', label: 'Tides' }], approval: null, blockers: [], activation: null, may: { approve: true, publish: true }, ...more });
+Object.assign(window, { past, line, copy, place, serving, world });
+function serving(id: string) { const live = world.history[id]?.find(r => r.current); return live ? { releaseId: live.releaseId, generation: live.generation } : { releaseId: `${id[0]}-0`, generation: 0 }; }
+function place(id: string) { const { id: _, label, url } = world.places.find(p => p.id === id)!; return { id, label, url }; }
 const out: { [ask: string]: number } = {};
 /** Notes what was asked and waits as long as the test says, before the answer is made. */
 async function ask(name: string, about: unknown) {
@@ -50,16 +57,19 @@ const releases = {
     return { destination: place(destinationId), serving: serving(destinationId), differences: world.differences[destinationId]!, blockers: [], records: { tides: served.tides! }, ...(world.alone ? { alone: true } : {}) };
   },
   async freeze(request: unknown) { await ask('freeze', request); if (world.answer === 'lost') throw new Error('lost'); return world.answer; },
-  async operation(id: string) { await ask('operation', id); return { status: 'unknown' }; },
+  async operation(id: string) { await ask('operation', id); return world.operation; },
   async releases(id: string) { const said = world.history[id]!; await ask('releases', id); return said; },
   async waiting(id: string) { return world.history[id] && (world.waits[id] ?? []); },
-  async between({ from, to }: { from: string; to: string }): Promise<Between | null> {
+  async bring(request: BringRequest) { await ask('bring', request); if (world.answer === 'lost') throw new Error('lost'); return world.answer; },
+  async between({ from, to, ...chosen }: { from: string; to: string }): Promise<Between | null> {
+    world.chosen.push(chosen);
     const said = world.between[`${from}>${to}`], sides = { from: { ...place(from), ...serving(from) }, to: { ...place(to), ...serving(to) } };
     await ask('between', `${from}>${to}`);
     return said === null ? null : { ...sides, base: [], goes: [], kept: [], choose: [], exact: false, nothing: !said, drops: [], removes: [], wrong: [], ...said };
   },
   async served() { return []; },
-  async candidate() { return { status: 'missing' }; },
+  async candidate(id: string) { await ask('candidate', id); return world.copy ? { status: 'ok', candidate: { ...structuredClone(world.copy), id } } : { status: 'missing' }; },
+  async page() { return '<h1>Tides</h1>'; },
 } as unknown as Releases;
 
 const kept = new Map<string, string>();

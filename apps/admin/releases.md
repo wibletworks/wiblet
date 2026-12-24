@@ -5,6 +5,7 @@ The screens for sending changes out, approving them and going back. They work th
 | Screen | Component | For |
 | --- | --- | --- |
 | Review changes | [`ReviewChanges`](src/ui/ReviewChanges.tsx) | Choosing what goes in |
+| Bring | [`BringScreen`](src/ui/BringScreen.tsx) | What one stage would get from another, and choosing where both changed |
 | A fixed copy | [`ReleaseScreen`](src/ui/ReleaseScreen.tsx) | Comparing, approving, publishing and checking |
 | Stages | [`StageList`](src/ui/StageList.tsx) | Seeing what each of several serves, and how it stands to the next |
 | What a destination has served | [`ReleaseList`](src/ui/ReleaseList.tsx) | Finding copies to approve, and going back |
@@ -39,6 +40,26 @@ Someone who may prepare on [several stages](../../docs/architecture/08a-stages.m
 - **A private stage is opened by `/open/<stage>`,** which lets this person in and leads to its address. The server’s `private` says which those are. Without it, as for a test site from before stages, its own address is used.
 - **Only what the server said is there.** A stage this person can’t see now has no release, and what stands beside it says nothing either.
 - Every row has room for the longest it can say. `browser/stages.check.ts` holds back each answer and looks for anything that moves.
+
+## Bringing work to another stage
+
+`#/bring/test/production` shows [what `between` says](../../internal/publishing/README.md#from-one-stage-to-another). Its button makes an ordinary fixed copy, which is approved and published like any other. [`src/bring.ts`](src/bring.ts) decides, without a screen, and `test/bring.test.ts` holds that.
+
+| Part | Holds |
+| --- | --- |
+| **Needs a choice** | What both changed: both values, and a choice for each. Nothing is chosen for anyone |
+| **Page design** | Only if they differ: whose it is and who changed it |
+| **Goes**, **Kept** | What only one side changed. Three dots turn a line round. It stays in its list, with **In the copy** under the other value |
+| **What Production loses** | Pages that go, addresses that stop working because their page moves, and fields that stop showing, with one tick for all of it. It comes last, because every choice above can change it |
+
+- **Each choice asks the server again,** with all choices so far, because it can change what is lost and what a page lacks. One question is out at a time, and nothing can be made until the answer is about what is on screen.
+- **A choice stands while both values are what the person saw.** If a stage moves meanwhile, it is said, compared again, and only what isn’t so any more has to be chosen again. A whole entry has no values here, so a choice about one ends when either stage serves something else. A choice whose line another choice of theirs took away goes with it, without a word.
+- **The tick is for exactly those pages and fields.** One more is another question, and so is a page that goes instead of moving.
+- **The site’s own pages, menus and settings** are lines like any other, named by the server. A menu is said by its words. An item that says the same on both sides and goes elsewhere also says where (`sideBySide` in [`src/values.ts`](src/values.ts)).
+- **What each stage serves is read every few seconds,** and the two are compared again only when that has moved or on coming back. Without an answer, or while this person can’t see all of both, that is asked every 15 seconds. A right that ends takes all of it from the screen, with the server’s reason for refusing a copy, which can name an entry.
+- **A lost reply is looked up and never sent again,** also after a reload, as for [any other copy](#a-copy-and-what-has-been-served).
+
+A copy made this way says **This was brought from Test site**, what was kept, and what stops showing. Whoever may not see where it came from gets only the last. When it is out of date it can’t be started again from the draft, because its values may never have been there. A link leads back to comparing the two stages.
 
 ## One row for each entry
 

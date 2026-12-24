@@ -199,6 +199,14 @@ If your site has [several stages](setup.md#three-stages), **Releases** shows the
 - **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
 - **Releases** in a stage has the copies that wait there and its earlier releases. [Approving](#approve-and-publish) and [going back](#go-back-to-an-earlier-release) work the same on each.
 
+To move what Test site has to Production, without what isn’t ready in the drafts:
+
+1. Under Test site, choose **Bring to Production**.
+2. **Needs a choice** has what was changed on both, such as a date that was corrected on Production meanwhile. Choose one for each.
+3. Look at **Goes** and **Kept**. A correction that only Production has stays there. To have one the other way round, open its three dots.
+4. If **What Production loses** names pages, old addresses or fields, tick the line under them only if that’s right. A page that moves has no page at its old address any more.
+5. Choose **Make a copy for Production**. Nothing is published yet. It is [approved and published](#approve-and-publish) like any other.
+
 ## Keep something that several exhibitions share
 
 A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own place on the left. This example uses venues.

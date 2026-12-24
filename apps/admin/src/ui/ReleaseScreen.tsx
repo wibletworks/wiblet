@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
-import type { Candidate, Change } from '../release-contracts.ts';
+import type { BringLine, Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeCheck, describeRelease, pageAt, pageWords, valueName } from '../release-status.ts';
-import { showValue } from '../values.ts';
+import { describeCheck, describeRelease, entryName, pageAt, pageWords, valueName } from '../release-status.ts';
+import { showValue, sideBySide } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
 import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, room } from './parts.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
@@ -16,6 +16,8 @@ export interface ReleaseScreenProps {
   back: { label: string; href: string };
   /** Where its destination is opened, if not at its own address: the link that lets this person into a private one. */
   open?: string | undefined;
+  /** Where what came from another stage is brought again, for someone who may. */
+  again?: { label: string; href: string } | undefined;
   /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
   onRebuild?: (changes: Change[], design: string | undefined) => void;
 }
@@ -28,9 +30,10 @@ const when = (iso: string) => {
 const redesigned = (c: Candidate) => !!c.design && c.design.before !== c.design.after;
 /** What this copy does beyond changing values, or nothing. */
 const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? `This brings back ${c.restores.releaseId} as it was.` : `This puts today’s content in the page design of ${c.restores.releaseId}.`
+  : c.brings ? 'from' in c.brings ? c.brings.exact ? `This is exactly what ${c.brings.from.label} served as ${c.brings.from.releaseId}.` : `This was brought from ${c.brings.from.label}, which served ${c.brings.from.releaseId}.` : 'This was brought from another stage.'
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, again, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
   const status = describeRelease(state), can = session.can();
@@ -80,18 +83,19 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
           <SettingRow title="Approval" detail={two(c.approval ? `${c.approval.by} approved this exact copy for ${place}, ${when(c.approval.at)}.`
             : open('approve') ? waits : moved ? 'A new copy is needed first.' : c.may.approve === true ? 'Allows exactly this copy to go out. It doesn’t publish it.' : c.may.approve)}>{end((can.approve || doing === 'approve') && !uncertain ? button(`Approve this copy for ${place}`, 'Approve', () => void session.approve()) : !c.approval && open('approve') ? unknown : done(!!c.approval))}</SettingRow>
           <SettingRow title={`Publishing to ${place}`} detail={two(a ? `${a.by} published ${a.releaseId}, ${when(a.at)}.`
-            : open('publish') ? waits : moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}`
+            : open('publish') ? waits : moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : c.brings ? ` Bring it ${'from' in c.brings ? `from ${c.brings.from.label} ` : ''}again.` : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}`
               : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish)}>{end((can.publish || doing === 'publish') && !uncertain ? button(`Publish to ${place}`, 'Publish', () => void session.publish()) : !a && open('publish') ? unknown : done(!!a))}</SettingRow>
           <SettingRow title="Reading the pages back" detail={two(a ? [describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ') : open('publish') ? waits : 'Each page is read as a visitor gets it, and compared.')}>{end((can.check || doing === 'check') && !uncertain
             ? button(a!.check.state === 'not-checked' ? 'Check the pages' : 'Check again', 'Check', () => void session.check(), false) : !a && open('publish') ? unknown : done(!!a && a.check.state !== 'not-checked', status.tone))}</SettingRow>
         </Card>
         {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
         <Card title="What goes out" detail={what(c) || undefined}>
-          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return { name: valueName(i, label(i.fieldId)),
-            was: f ? showValue(f, i.before) : 'Something else', now: <><strong>{f ? showValue(f, i.after) : 'Rewritten'}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
+          {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId), [before, after] = !f ? ['Something else', 'Rewritten'] : c.brings ? sideBySide(f, i.before, i.after, c.names?.[f.id]) : [showValue(f, i.before), showValue(f, i.after)]; return { name: valueName(i, label(i.fieldId)),
+            was: before, now: <><strong>{after}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
           {redesigned(c) && <SettingRow title="Page design" detail="New. It can change every page." />}
           {!c.included.length && !redesigned(c) && <SettingRow title="No field changes" />}
         </Card>
+        {c.brings && <Brought brings={c.brings} place={place} schema={schema} names={c.names} />}
         <Card title={c.pages.length === 1 ? '1 page changes' : `${c.pages.length || 'No'} pages change`}>
           {c.pages.map(l => <SettingRow key={l.path} title={l.label} detail={<code>{l.path}</code>}>{read(l.path)}</SettingRow>)}
           {!c.pages.length && <SettingRow title="No page of the site shows what goes out." />}
@@ -108,7 +112,19 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
     </div>
     <Notices>{uncertain && c ? <Notice actions={button('Find out', 'Find out', () => void session.settle())}><strong>Nothing more can be sent until this is known.</strong> It is asked about by itself every few seconds.</Notice>
       : lookAgain ? <Notice actions={<button type="button" className="wb-button" data-main="" onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }} onClick={() => void session.open()}>Look again</button>}>{c ? 'Nothing here can be decided until the server has answered.' : 'Looking again only reads. It sends nothing.'}</Notice>
-      : can.rebuild && onRebuild && c && <Notice actions={button(`Start again from ${c.serving!.releaseId}`, 'Start again', () => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined))}><strong>This copy can’t go out any more.</strong> The same changes can go into a new one, built on {c.serving!.releaseId}.</Notice>}</Notices></>;
+      : can.rebuild && onRebuild && c ? <Notice actions={button(`Start again from ${c.serving!.releaseId}`, 'Start again', () => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined))}><strong>This copy can’t go out any more.</strong> The same changes can go into a new one, built on {c.serving!.releaseId}.</Notice>
+      : moved && again && <Notice actions={<a className="wb-button" data-main="" href={again.href}>{again.label}</a>}><strong>This copy can’t go out any more.</strong> Compare the two stages again, and make a new one.</Notice>}</Notices></>;
+}
+
+/** What a copy that came from another stage leaves as it was here, and what stops showing. */
+function Brought({ brings, place, schema, names }: { brings: NonNullable<Candidate['brings']>; place: string; schema: RecordSchema; names: Candidate['names'] }) {
+  const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id, kept = 'from' in brings ? brings.kept : [];
+  const value = (l: BringLine, side: 'source' | 'target') => { const field = schema.fields.find(f => f.id === l.fieldId); return l.fieldId === null ? l.has === side ? 'All of it' : 'Not there' : field ? sideBySide(field, l.source, l.target, names?.[field.id])[side === 'source' ? 0 : 1] : 'Something we can’t show'; };
+  return <>
+    {'from' in brings && <Card title={`Kept on ${place}`} detail={kept.length ? `${brings.from.label} has these otherwise, and ${place} keeps its own.` : undefined}>{kept.length ? <div className="wb-ticked"><div className="wb-opened"><Both label={`Kept on ${place}`} head={[brings.from.label, `${place}, kept`]}
+      rows={kept.map(l => ({ key: `${l.recordId}.${l.fieldId ?? ''}`, name: l.fieldId === null ? entryName(l) : valueName(l, label(l.fieldId)), was: value(l, 'source'), now: <><strong>{value(l, 'target')}</strong>{l.since && <small className="wb-small"> Changed in {l.since}.</small>}</> }))} /></div></div>
+      : <SettingRow title="Nothing" detail={brings.exact ? undefined : `No field of ${place} is kept over one of ${brings.from.label}.`} />}</Card>}
+    {brings.drops.length > 0 && <Card title={`Stops showing on ${place}`} detail="These fields aren’t empty, and no page of this copy shows them.">{brings.drops.map(f => <SettingRow key={f} title={label(f)} />)}</Card>}</>;
 }
 
 function Compare({ candidate: c, preview, label }: { label(id: string): string; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {

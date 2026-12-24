@@ -281,7 +281,7 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 Each is merged by itself after an independent review, and leaves `main` usable.
 
 1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages)
-2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
+2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another), and [its screen](../../apps/admin/releases.md#bringing-work-to-another-stage)
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet

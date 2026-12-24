@@ -132,3 +132,152 @@ test('the releases of one stage have a way back, and buttons that say which it i
   assert.equal(await one.page.getByRole('navigation', { name: 'Where you are' }).getByRole('link').count(), 0);
   await one.close();
 });
+
+const row = (page: any, name: string) => page.getByRole('row', { name: new RegExp(`^${name}`) });
+for (const width of WIDTHS) test(`at ${width}px, bringing shows what goes, what stays and what needs a choice, and choosing moves nothing`, async () => {
+  const s = await open('#/bring/test/production', width, 'world.slow = { between: [900] }'), make = s.button('Make a copy for Production'), pick = (value: string, stage: string) => s.page.getByRole('radio', { name: `Tides: Closes: ${value}, as ${stage} has it` });
+  await s.page.getByText('Comparing Test site with Production…').first().waitFor();
+  assert.deepEqual(await moved(s.page, async () => { await s.page.getByText('Test site serves t-4, and Production p-11. Both come from p-10.').waitFor(); }), []);
+  // The date that was corrected live is kept, and says since when. The one that both changed waits.
+  await row(s.page, 'Tides: Opens').getByText('Changed in p-11. In the copy.').waitFor(); await row(s.page, 'Tides: Title').getByText('In the copy.', { exact: true }).waitFor();
+  await s.page.getByText('Choose one more first.').waitFor(); assert.equal(await make.getAttribute('aria-disabled'), 'true');
+  await make.press('Enter'); assert.deepEqual(await s.asked('bring'), []);
+  assert.equal(await s.page.getByRole('radio', { checked: true }).count(), 0, 'nothing is chosen for them');
+  await s.page.getByRole('button', { name: 'Tides: Closes needs attention' }).waitFor();
+  await s.fits(); await shot(s.page, `stages-bring-${width}`);
+
+  await pick('Sun 11 Apr 2027', 'Test site').focus();
+  await s.set('world.slow = { between: [500, 500] }');
+  assert.deepEqual(await moved(s.page, async () => { await s.page.keyboard.press('Space'); await s.page.getByText('Comparing again with what you chose…').waitFor(); await s.page.getByText('This makes a fixed copy built on p-11, with 2 changes. Nothing is published.').waitFor(); }), []);
+  assert.equal(await s.on(), 'Tides: Closes: Sun 11 Apr 2027, as Test site has it', 'the keyboard stays');
+  // Any other line can be turned round too, from its menu.
+  assert.deepEqual(await moved(s.page, async () => { await s.button('More for Tides: Opens').press('Enter'); await s.button('Use Test site’s instead').press('Enter'); await s.page.getByText('with 3 changes.').waitFor(); }), []);
+  assert.equal(await s.on(), 'More for Tides: Opens');
+  assert.deepEqual((await s.get('world.chosen') as any[]).at(-1), { choices: [{ recordId: 'tides', fieldId: 'closes', take: 'source' }, { recordId: 'tides', fieldId: 'opens', take: 'source' }] });
+
+  await s.page.getByRole('textbox', { name: 'Note for the reviewer (optional)' }).fill('After the redesign');
+  await make.click(); await s.page.waitForFunction('location.hash === "#/releases/c-9"');
+  const [{ operationId, ...sent }] = await s.asked('bring'); assert.match(operationId, /.{30}/);
+  assert.deepEqual(sent, { from: 'test', releaseId: 't-4', to: 'production', expectedGeneration: 11, choices: [{ recordId: 'tides', fieldId: 'closes', take: 'source' }, { recordId: 'tides', fieldId: 'opens', take: 'source' }], drops: [], removes: [], note: 'After the redesign' });
+  await s.close();
+});
+
+const PARTS = `const page = (id, title) => ({ recordId: id, recordTitle: title }), menu = { recordId: "menu_main", recordTitle: "Main menu", kind: "Menu" }, many = ["Exhibitions", "Artists", "About the quarry", "Learning", "Shop", "Café", "Membership", "Newsletter", "Jobs", "Press"].map(label => ({ label, href: "/" + label })), to = entry => [{ label: "Visit", entry }, ...many];
+  world.between["test>production"] = { base: ["p-10"], fields: [{ id: "page_path", label: "Address", type: "address" }, { id: "page_template", label: "Template", type: "option", of: [{ value: "words", label: "Words" }, { value: "front", label: "Front page" }] }, { id: "menu_items", label: "Items", type: "menu" }, { id: "accent", label: "Accent colour", type: "colour" }, { id: "phone", label: "Phone", type: "text" }],
+    names: { menu_items: { "e-1": "Visit", "e-2": "Find us" } }, removes: [{ path: "/visit", label: "Visit" }], kept: [line("phone", "01632 960 118", "01632 960 119", "target", { ...page("site_details", "Site details"), since: "p-11" })],
+    goes: [line("page_path", "/visit-us", "/visit", "source", page("e-1", "Visit")), line("page_template", "words", "front", "source", page("e-1", "Visit")), line(null, null, null, "source", { ...page("e-2", "Find us"), has: "source" }), line("accent", "#1d4ed8", null, "source", page("site_design", "Design"))], choose: [line("menu_items", to("e-2"), to("e-1"), null, { ...menu, since: "p-11" })] };`;
+for (const width of WIDTHS) test(`at ${width}px, the site’s own pages, menus and settings are said in words, also a long menu`, async () => {
+  const s = await open('#/bring/test/production', width, PARTS), menu = row(s.page, 'Menu: Main menu, Items'), says = (name: string, ...words: string[]) => Promise.all(words.map(w => row(s.page, name).getByText(w, { exact: true }).waitFor()));
+  await menu.waitFor(); await s.fits(); await shot(s.page, `stages-bring-parts-${width}`);
+  // Its words are the same on both. Where one of them goes isn’t.
+  const rest = 'Exhibitions, Artists, About the quarry, Learning, Shop, Café, Membership, Newsletter, Jobs, Press';
+  await says('Menu: Main menu, Items', `Visit (goes to Visit), ${rest}`, `Visit (goes to Find us), ${rest}`);
+  await says('Visit: Address', '/visit', '/visit-us'); await says('Visit: Template', 'Front page', 'Words'); await says('Find us', 'Not there', 'All of it'); await says('Design: Accent colour', 'Empty', '#1d4ed8'); await says('Site details: Phone', '01632 960 118', '01632 960 119');
+  assert.doesNotMatch(await s.page.locator('main').innerText(), /e-1|e-2|site_|menu_|page_|\{|\[/);
+  await s.page.getByRole('radio', { name: /^Menu: Main menu, Items: .* as Test site has it$/ }).check(); await s.page.getByText('Agree to what is lost first. It is at the end.').waitFor();
+  // The page is there afterwards too, at another address.
+  const lost = card(s.page, 'What Production loses'); await lost.getByText('Stops working', { exact: true }).waitFor(); await lost.getByText('/visit-us', { exact: true }).waitFor();
+  await s.page.getByRole('checkbox', { name: 'Let the old address stop working on Production' }).check(); await s.page.getByText('with 5 changes.').waitFor();
+  await s.button('Make a copy for Production').click(); await s.page.waitForFunction('location.hash === "#/releases/c-9"');
+  assert.deepEqual((await s.asked('bring')).map(b => [b.choices, b.removes]), [[[{ recordId: 'menu_main', fieldId: 'menu_items', take: 'source' }], ['/visit']]]);
+  await s.close();
+});
+
+test('if a stage moves meanwhile, it is said and compared again, and a choice about what changed is asked again', async () => {
+  const s = await open('#/bring/test/production');
+  await s.page.getByRole('radio', { name: /as Production has it$/ }).check(); await s.page.getByText('with 1 change.').waitFor();
+  // A correction somewhere else. What was chosen still stands, and nobody has to come back to the window for it.
+  assert.deepEqual(await moved(s.page, async () => { await s.set('world.history.production = [past("p", 12, { current: true }), past("p", 11)]'); await s.page.locator('.wb-notice').getByText('Production went from p-11 to p-12 while you were looking, so they were compared again. What you chose still stands.').waitFor({ timeout: 9000 }); }), []);
+  assert.equal(await s.page.getByRole('radio', { name: /as Production has it$/ }).isChecked(), true); await s.page.getByText('built on p-12, with 1 change.').waitFor();
+  await s.button('OK').press('Enter'); await s.page.locator('.wb-notice').waitFor({ state: 'detached' }); assert.equal(await s.on(), 'What goes, and what stays');
+  // One in the very date they chose about.
+  await s.set('world.history.production = [past("p", 13, { current: true })]; world.between["test>production"].choose = [line("closes", "2027-04-11", "2027-04-25", null, { since: "p-13" })]; dispatchEvent(new Event("focus"))');
+  await s.page.locator('.wb-notice').getByText('One choice was about something else than what is there now. Choose again.').waitFor();
+  await s.page.getByRole('radio', { name: 'Tides: Closes: Sun 25 Apr 2027, as Production has it' }).waitFor(); assert.equal(await s.page.getByRole('radio', { checked: true }).count(), 0);
+  await s.page.getByText('Choose one more first.').waitFor();
+  // A right that ends takes all of it from the screen.
+  await s.set('world.history.test = null; world.between["test>production"] = null'); await s.page.getByText('You can’t bring this now').waitFor({ timeout: 9000 });
+  assert.doesNotMatch(await s.page.locator('main').innerText(), /Tides|25 Apr|t-4|p-13/);
+  // And a comparison takes a moment, so it isn’t repeated every time.
+  const asked = (await s.asked('between')).length; await s.page.waitForTimeout(4500); assert.equal((await s.asked('between')).length, asked);
+  await s.close();
+});
+
+test('what is lost is agreed to as it stands, at the end, and a refusal is said', async () => {
+  const s = await open('#/bring/test/production', 390, 'world.between["test>production"].choose = []; world.between["test>production"].removes = [{ path: "/exhibitions/banks", label: "Banks" }]; world.between["test>production"].drops = [{ fieldId: "summary", recordId: "tides", recordTitle: "Tides" }]');
+  const make = s.button('Make a copy for Production'), tick = s.page.getByRole('checkbox', { name: 'Let Description stop showing, and take this page off Production' });
+  await s.page.getByText('Agree to what is lost first. It is at the end.').waitFor(); assert.equal(await make.getAttribute('aria-disabled'), 'true');
+  await s.page.getByText('As in Tides, where it isn’t empty. Nobody will see it there any more.').waitFor();
+  await tick.check(); assert.equal(await make.getAttribute('aria-disabled'), 'false');
+  // One page more is another question.
+  await s.set('world.between["test>production"].removes.push({ path: "/about", label: "About" }); dispatchEvent(new Event("focus"))');
+  await s.page.getByRole('checkbox', { name: 'Let Description stop showing, and take these 2 pages off Production' }).check();
+  await s.fits(); await shot(s.page, 'stages-bring-loses');
+  await s.set('world.answer = { status: "changed", message: "Test site now serves t-5. Look again before bringing it." }');
+  assert.deepEqual(await moved(s.page, async () => { await make.click(); await s.page.locator('.wb-notice').getByText('Test site now serves t-5. Look again before bringing it.').waitFor(); }), []);
+  const [sent] = await s.asked('bring'); assert.deepEqual([sent.drops, sent.removes], [['summary'], ['/exhibitions/banks', '/about']]);
+  // A reason can repeat what is in an entry. So it goes when the right to see that ends, and one that comes later is never shown.
+  const shut = s.page.getByText('You can’t bring this now'), plain = s.page.locator('.wb-notice').getByText('The copy wasn’t made. You can try again.');
+  await s.set('window.both = world.between["test>production"]; world.between["test>production"] = null; dispatchEvent(new Event("focus"))');
+  await shut.waitFor(); await plain.waitFor(); assert.doesNotMatch(await s.page.locator('main').innerText(), /t-5/);
+  await s.button('OK').click(); await s.set('world.between["test>production"] = both; dispatchEvent(new Event("focus"))');
+  await s.page.getByRole('checkbox', { name: /^Let Description stop showing/ }).check(); await s.page.getByText('Nothing is published.').waitFor();
+  await s.set('world.slow = { between: [200], bring: [900] }; world.between["test>production"] = null; dispatchEvent(new Event("focus")); document.querySelector(".wb-bar [data-main]").click()');
+  await shut.waitFor(); await plain.waitFor(); assert.equal((await s.asked('bring')).length, 2); assert.doesNotMatch(await s.page.locator('main').innerText(), /t-5/);
+  await s.close();
+});
+
+test('a lost reply is looked up and never sent again, also after leaving', async () => {
+  const s = await open('#/bring/test/production', 1280, 'world.answer = "lost"; world.between["test>production"].choose = []'), make = s.button('Make a copy for Production');
+  await s.page.getByText('Nothing is published.').waitFor(); await s.page.getByRole('textbox', { name: /^Note/ }).fill('Dates');
+  assert.deepEqual(await moved(s.page, async () => { await make.click(); await s.page.getByText('may or may not have been made').waitFor(); }), []);
+  assert.equal(await make.getAttribute('aria-disabled'), 'true'); await s.page.getByText('Nothing else can be made until we know about the last copy.').waitFor();
+  await s.set('location.hash = "#/releases"'); await s.page.getByRole('heading', { name: 'Stages' }).waitFor(); await s.set('location.hash = "#/bring/test/production"');
+  await s.page.getByText('may or may not have been made').waitFor();
+  await s.set('world.operation = { status: "not-applied" }'); await s.button('Find out').press('Enter');
+  await s.page.locator('.wb-notice').getByText('The copy wasn’t made. You can try again.').waitFor(); assert.equal(await s.on(), 'What goes, and what stays');
+  await s.set('world.operation = { status: "applied", candidateId: "c-9" }'); await make.click();
+  await s.page.waitForFunction('location.hash === "#/releases/c-9"');
+  const sent = await s.asked('bring'); assert.equal(sent.length, 2); assert.notEqual(sent[0].operationId, sent[1].operationId);
+  await s.close();
+});
+
+test('a page design, nothing to bring, no answer, a reason against it and hundreds of lines each have their words', async () => {
+  const s = await open('#/bring/test/production', 390, 'world.between["test>production"] = { goes: Array.from({ length: 300 }, (_, n) => line(null, null, null, "source", { recordId: `e-${n}`, recordTitle: `An exhibition with a very long name that goes on and on ${n}`, has: "source" })), design: { source: "d2", target: "d1", verdict: "choose", take: null }, base: [] }');
+  await s.page.getByText('They have nothing in common yet.').waitFor(); await s.page.getByText('Both changed it, so choose one.').waitFor();
+  assert.equal(await s.page.getByText('All of it').count(), 30); await s.fits(); await shot(s.page, 'stages-bring-many');
+  await s.button('Show 270 more, Goes').click(); assert.equal(await s.page.getByText('All of it').count(), 300);
+  await s.page.getByRole('radio', { name: 'Page design: the one Test site has' }).check(); await s.page.getByText('with 301 changes.').waitFor(); assert.deepEqual((await s.get('world.chosen') as any[]).at(-1), { choices: [], design: 'source' });
+  await s.set('world.between["test>production"].wrong = ["Banks needs Opens before it can go out."]; dispatchEvent(new Event("focus"))');
+  await s.page.locator('.wb-notice').getByText('Banks needs Opens before it can go out.').waitFor(); await s.page.getByText('Why is written at the foot.').waitFor();
+  await s.set('world.between["test>production"] = undefined; dispatchEvent(new Event("focus"))'); await s.page.getByText('Production has everything that Test site has').waitFor(); await s.page.getByText('There is nothing to bring.').waitFor();
+  await s.close();
+
+  const none = await open('#/bring/test/production', 1280, 'world.down = ["between"]');
+  await none.page.locator('.wb-notice').getByText('Can’t compare Test site with Production now.').waitFor();
+  await none.button('Try again').focus(); await none.set('world.down = []; document.activeElement.click()'); await none.page.getByText('Choose one more first.').waitFor(); assert.equal(await none.on(), 'What goes, and what stays');
+  for (const [hash, words] of [['#/bring/test/nowhere', 'You don’t take part there'], ['#/bring/test/test', 'You don’t take part there']]) { await none.set(`location.hash = "${hash}"`); await none.page.getByText(words!).waitFor(); }
+  await none.close();
+  const reader = await open('#/bring/test/production', 1280, 'world.places.find(p => p.id === "production").may = ["approve"]');
+  await reader.page.getByText('You can’t prepare a release for Production').waitFor(); await reader.set('location.hash = "#/releases"');
+  await reader.page.getByRole('heading', { name: 'Stages' }).waitFor(); assert.equal(await reader.page.getByRole('link', { name: 'Bring Test site to Production' }).count(), 0); await reader.page.getByRole('link', { name: 'Bring Development to Test site' }).waitFor();
+  await reader.close();
+});
+
+test('a copy that came from another stage says so, and starts again from there', async () => {
+  const s = await open('#/releases/c-9', 390, 'world.copy = copy("production", { brings: { from: { ...place("test"), ...serving("test") }, base: ["p-10"], exact: false, kept: [line("opens", "2027-02-05", "2027-02-12", "target", { since: "p-11" })], drops: ["summary"] } })');
+  await s.page.getByText('This was brought from Test site, which served t-4.').waitFor(); await s.page.getByRole('table', { name: 'Kept on Production' }).getByText('Fri 12 Feb 2027').waitFor(); await s.page.getByRole('region', { name: 'Stops showing on Production' }).getByText('Description').waitFor();
+  await s.fits(); await shot(s.page, 'stages-brought');
+  assert.deepEqual(await moved(s.page, async () => { await s.set('world.copy.serving = { releaseId: "p-12", generation: 12 }; dispatchEvent(new Event("focus"))'); await s.page.getByRole('heading', { name: 'Out of date' }).waitFor(); }), []);
+  await s.page.getByText('Bring it from Test site again.').waitFor(); await s.page.getByRole('link', { name: 'Bring Test site to Production' }).click();
+  await s.page.getByRole('heading', { name: 'What goes, and what stays' }).waitFor(); assert.equal(await s.get('location.hash'), '#/bring/test/production');
+  await s.close();
+});
+
+test('a copy for a stage that this page doesn’t know yet isn’t taken for the usual one’s', async () => {
+  const s = await open('#/releases/c-9', 1280, 'world.copy = copy("production", { serving: { releaseId: "p-12", generation: 12 }, included: [{ recordId: "tides", recordTitle: "Tides", fieldId: "opens", before: "2027-02-05", after: "2027-02-12", differsFromDraft: false }] }); world.all = world.places; world.places = world.places.filter(p => p.id === "test")');
+  await s.page.getByRole('heading', { name: 'Out of date' }).waitFor(); assert.equal(await s.button('Start again from p-12').count(), 0);
+  await s.set('world.places = world.all; again()'); await s.button('Start again from p-12').click();
+  await s.button('Send 1 change for approval on Production').waitFor(); assert.equal(await s.get('location.hash'), '#/review/to/production/tides');
+  await s.close();
+});
