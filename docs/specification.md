@@ -27,6 +27,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [06 · Frontends and live pages](architecture/06-rendering.md) | Render one reviewed projection; hydrate only where needed. |
 | [07 · Bridge and automatic placement](architecture/07-bridge.md) | Expose narrow public actions only when required. |
 | [08 · Publishing, version history and stages](architecture/08-publishing.md) | Freeze before approval and reconcile uncertain activation. |
+| [08a · Stages](architecture/08a-stages.md) | Give each stage its own release. Keep a live correction when tested work moves on. |
 | [09 · Workspaces](architecture/09-workspaces.md) | Share Main by default; isolate optional histories. |
 | [10 · Collaboration and assigned comments](architecture/10-collaboration.md) | Merge text without silently overwriting structured conflicts. |
 | [11 · Media and asset management](architecture/11-media.md) | Version originals and control each placement independently. |

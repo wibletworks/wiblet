@@ -78,6 +78,11 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 ### G2–G5 · Earn the next capability
 
+**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](g1a-handoff.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown.
+
+- **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting, spending or licence choice.
+- **Stop** as the table below says, and report it here.
+
 - **G2:** exercise [paired approvals](architecture/08-publishing.md), revoke Production permission after Test, and recheck phone selection and return after resize.
 - **G3:** install the exact outside-workspace Forms package offline. Disable its UI mid-task and resume through core. Reconnect an old form twice after upgrade with one durable receipt and no real send. Keep trusted loading off unless independent authority checks pass.
 - **G4/G5:** [rehearse transfer](architecture/31-recovery.md) with the old host disconnected and restarted. Verify it cannot resume effects, recover protected data, honour later erasures and hold uncertain sends.
@@ -91,7 +96,7 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 **Additional gate evidence.** In G1 create the linked Artist collection and its relationship through the admin, then inspect the same schema through MCP. In G3 restyle the forms plugin with a theme, embed it in a site template and restore that combination on another host. Repeat with a missing transitive dependency and verify safe refusal. Before G5 perform the full portability rehearsal above, including private records, stage bindings and recovery. These checks do not require operating a commercial service.
 
-**Measurement rule.** In G1 record editor input-to-preview, save acknowledgement and publish-to-visible latency with stated device, network, sample and cache conditions. Before G2 set numerical budgets from these observations for each interaction, propagation and per-template script/image weight. Repeat under cold and warm conditions after every gate. Missing field data is unknown, not a pass.
+**Measurement rule.** In G1 record editor input-to-preview, save acknowledgement and publish-to-visible latency with stated device, network, sample and cache conditions. Before G2 set [numerical budgets](architecture/08a-stages.md#budgets) from these observations for each interaction, propagation and per-template script/image weight. Repeat under cold and warm conditions after every gate. Missing field data is unknown, not a pass.
 
 **Enquiry contract before G3.** Confirm catalogue ownership, recipient, operational access, retention and applicable privacy obligations. Use spam controls, rate limits, upload size/type limits and quarantine until scanning succeeds. Restrict attachment access and test deletion. A durable receipt means received, not delivered to a third party. Expose pending, failed and reconciled status. Use a stable ID and reconcile uncertain external writes before retrying.
 
