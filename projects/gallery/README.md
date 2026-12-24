@@ -26,6 +26,7 @@ pnpm wiblet preview projects/gallery
 3. **Component.** Change `Three rooms round a yard.` in `template/site.ts`, or a colour in `template/components/page.ts`.
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
 5. **Build.** `pnpm wiblet build projects/gallery` writes the pages to `projects/gallery/dist/`, which Git ignores. Name another folder after it to write there. Open `index.html` in a browser, or read the digest: the same project gives the same one on any computer. Links between the pages need a web server.
+6. **Update.** Once a site was imported from here, `pnpm wiblet update projects/gallery` says what your changes would do to it, and does it when you agree. [Its content stays](../../docs/setup.md#update-a-site).
 
 Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, after [an import](../../docs/setup.md#publish-to-a-test-site).
 

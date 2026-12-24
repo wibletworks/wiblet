@@ -53,7 +53,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds until there is a site. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
 
 | It says | Do this |
 | --- | --- |
@@ -99,7 +99,7 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 
 - **There are no exhibitions yet.** The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
 - **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
-- **One site for each installation, once.** Repeating the import of the same files changes nothing. This version can’t update, replace or remove a site. To try a changed project, use a new installation.
+- **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
 Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **Create exhibition**, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
 
@@ -107,8 +107,60 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 | --- | --- |
 | A file, a line and **To fix it** | The project didn’t pass its check. Correct it and repeat. Nothing was stored |
 | `Nobody owns this installation yet` | Claim it first |
-| `… is here already, from other files than these` | The project has changed since. It can’t be updated yet |
+| `… is here already, from other files than these` | The project has changed since. [Update it](#update-a-site) |
 | `This installation already has a site` | That one stays |
+
+## Update a site
+
+Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. Then:
+
+```sh
+wiblet update projects/gallery
+```
+
+**This changes nothing yet.** It runs the project’s `check`, tries every page with the content that is really here, and says what would happen:
+
+```text
+What this would do to Quarry Steps. Nothing has changed yet.
+
+Fields
+  New: Room, one line of text. It is empty in 2 exhibitions.
+  Gone from the form: Closes. 2 exhibitions have something in it: A ladder for rain and Slow granite. That stays in their drafts, and comes back if a later version has “closes” again.
+  Kept as it is: Artist, which an owner added.
+Pictures and lists
+  New picture: Rope along the steps. Whoever could use every one there was can use it.
+Pages
+  Different, with the same content: /exhibitions/<A ladder for rain>, /exhibitions/<Slow granite> and /.
+Not touched
+  Every exhibition, its history, everyone’s access and what an owner made here stay as they are.
+  Visitors see no change until someone publishes one.
+
+To do it, run:
+  docker compose exec wiblet wiblet update projects/quarry-steps 24ae4fa4
+```
+
+Run the last line to do exactly that. If the project or what it would do has changed by then, it does nothing and shows you again. The server can keep running, and people can keep working. An open page has the new version within a few seconds, and what someone is typing stays.
+
+- **A field is known by its ID,** the `"id"` in `wiblet.json`. Keep the ID and you can change the label, the help, the order, and `text` to `long-text`. What people wrote stays in it.
+- **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
+- **What an owner made in the admin stays:** their collections, fields, names and everything in them.
+- **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
+- **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
+- **If anything goes wrong, the site goes on with the version it had.** It is done whole or not at all, also when the command or the computer stops half-way. Run it again.
+- **To go back,** update from the earlier files. Wiblet doesn’t keep the project’s folder for you, so keep it in version control.
+
+A site can be updated on an installation made with an earlier copy of Wiblet. [Take the newer copy first](#start-it-with-docker): `docker compose build`, then `docker compose up -d`.
+
+| It says | Do this |
+| --- | --- |
+| A file, a line and **To fix it** | Correct it and repeat. Nothing was changed |
+| **With what is on this site:** … | The pages work with the fixtures, but not with something real here. The line says where the template stops |
+| `… was a date, and would become one line of text` | A field can’t change into another kind, because what is in it would mean something else. Give the new field an ID of its own. The old one is kept as above |
+| `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
+| `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
+| `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
+| `Someone’s work held this up for too long` | Nothing was changed. Run it again |
+| `this is another project` | The `"id"` in `wiblet.json` is not this site’s. It never changes for a site |
 
 ## Try it with two people
 
@@ -210,4 +262,4 @@ On the same computer a container on Docker’s ordinary network did reach that p
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

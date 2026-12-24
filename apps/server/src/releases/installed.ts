@@ -33,21 +33,22 @@ export async function openPublishing(s: DatabaseSettings, folders: Folders, url:
 }
 
 /**
- * What a running server needs to publish, or undefined until there is a destination. The site can be imported and the
- * command above run while it is up, so it asks until it finds one. It has only the server’s own login.
+ * What a running server needs to publish, or undefined until there is a destination. The site can be imported or updated and
+ * the command above run while it is up, so it looks each time which version is there. It has only the server’s own login.
  */
 export function installedPublishing(folders: Folders, reach?: string): (pool: Pool) => Promise<Publishing | undefined> {
-  let ready: Promise<Publishing> | undefined;
+  let ready: { digest: string; made: Promise<Publishing> } | undefined;
   return async pool => {
-    if (ready) return ready;
-    const { rows: [now] } = await pool.query(`SELECT site || jsonb_build_object('schema', installation.imported_schema(site ->> 'digest')) AS site, installation.template(site ->> 'digest') AS template FROM (SELECT installation.inventory('') -> 'site' AS site) i
+    const { rows: [now] } = await pool.query(`SELECT site ->> 'digest' AS digest, site ->> 'id' AS id FROM (SELECT installation.version() AS site) i
       WHERE EXISTS (SELECT FROM releases.activations a WHERE a.site = i.site ->> 'id' AND a.destination = $1)`, [DESTINATION]);
     if (!now) return undefined;
-    const site: Imported = JSON.parse(now.site); // This login gets every value as text.
-    ready ??= design(site, now.template, folders.builds).then(built => ({
-      destination: DESTINATION, delivery: writeDelivery(join(folders.delivery, DESTINATION)), builds: folders.builds, schema: site.schema, design: built, ...(reach ? { reach } : {}),
-    }));
-    ready.catch(() => { ready = undefined; });
-    return ready;
+    if (ready?.digest === now.digest) return ready!.made;
+    const made = (async (): Promise<Publishing> => {
+      const { rows: [{ schema, template }] } = await pool.query('SELECT installation.imported_schema($1) AS schema, installation.template($1) AS template', [now.digest]);
+      const site: Imported = { ...now, schema: JSON.parse(schema) }; // This login gets every value as text.
+      return { destination: DESTINATION, delivery: writeDelivery(join(folders.delivery, DESTINATION)), builds: folders.builds, schema: site.schema, design: await design(site, template, folders.builds), ...(reach ? { reach } : {}) };
+    })(), mine = ready = { digest: now.digest, made };
+    made.catch(() => { if (ready === mine) ready = undefined; });
+    return made;
   };
 }

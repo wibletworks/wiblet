@@ -359,8 +359,26 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`schema.ready`** lists the fields the page design could show once an owner adds them, as [Quarry Steps](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) explains. It is stored whole, like `plural`, and `change_structure` offers exactly those IDs. `check` draws each page without them, with each alone and with all. A ready ID can’t be one that is used on the site already, because the database would never give it to the field.
 - **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
-- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports: `installation.sites` holds one row, for good.
+- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports. `installation.sites` holds one row, for the one site there is.
+- **`src/update.ts`** puts a newer version of that same project in its place, as [Update a site](../../docs/setup.md#update-a-site) describes for whoever runs it. [More below](#updating-a-site).
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check.
+
+### Updating a site
+
+`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything.
+
+1. **Look.** One query reads the site’s fields, lists, entries, waiting copies and agents. It holds nothing.
+2. **Compare.** `planUpdate` is a plain function of what is here and the project. It gives the lines the operator sees, and each reason to refuse. The rules about fields are [in storage](../../internal/persistence/README.md#a-newer-version-of-the-project) too, so a mistake here can’t break them.
+3. **Try.** `check` draws every page again, with the entries that are really here and the fields an owner added. The version that is here now is drawn as well, to say which pages differ.
+4. **Store.** With the code that step 2 gave, it builds the design for publishing, takes the turn for structure changes, holds the drafts, and looks and compares once more. If the code would now be another, it stops. Otherwise everything is stored in one transaction. Drawing pages comes before it, so nobody’s save waits for that. A save waits for the rest, and an update gives up after five seconds behind one.
+
+- **The code** is the start of a SHA-256 of both digests, the newest revision and every line it showed about names, fields and lists. So it stands for what was read, and a new entry changes it. It is no secret.
+- **`installation.site_versions`** keeps every version that was here, and `GET /workbench/site/<digest>.js` answers for each. A page that is still open then never gets half of one and half of another. A trigger writes it, and refuses another site’s ID in `installation.sites`.
+- **A new picture or list entry** goes to the owners, and to whoever could use every one there was, with the same end. So someone who was kept from one doesn’t get the new one.
+- **`installedPublishing`** asks for the digest with each request about publishing, and builds the design again when it is another. The Workbench asks every four seconds.
+- **Not kept:** a picture’s old label or file can’t be replaced under the same ID, and nothing here removes one.
+
+`test/update.test.ts` runs it on an installation with two people, artists an owner added, drafts, an agent, a release and a copy that waits. It stops it half-way, sends it twice at once, saves beside it, publishes afterwards, and goes back.
 
 ## Libraries
 

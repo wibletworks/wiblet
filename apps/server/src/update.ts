@@ -1,0 +1,256 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import type { PoolClient } from 'pg';
+import type { Body, Field, Json, ReadyField } from '../../admin/src/contracts.ts';
+import { adminPool, type DatabaseSettings } from './database.ts';
+import { Stop } from './installation.ts';
+import { Broken, check, sound, type Look, type Problem, type Project } from './project.ts';
+import { templateDesign } from './releases/design.ts';
+
+/** What is on the installation, as far as a newer version of its project touches it. */
+export interface Now {
+  id: string; name: string; digest: string; template: string;
+  /** The project’s own collection. `fields` are all of its fields in order, with the ones an owner added. */
+  collection: string; revision: number; label: string; plural: string; titleField: string;
+  fields: Field[]; retired: Field[]; ready: ReadyField[];
+  /** Every field ID on the site. Each is used once, for good. */
+  known: { [fieldId: string]: { collection: string; owner: 'project' | 'site'; type: string; target: string | null } };
+  /** The collections an owner made, and their entries by name. */
+  others: { id: string; label: string; plural: string; entries: { id: string; name: string }[] }[];
+  /** Pictures and lists that came with the project. `sum` is of a picture’s bytes. */
+  targets: { kind: string; id: string; label: string; sum: string | null }[];
+  entries: { id: string; body: Body }[];
+  /** Copies that could still be published, and what external agents may set now. */
+  waiting: number; agents: { client: string; fields: string[] }[]; publishes: boolean;
+}
+export interface Plan {
+  /** Why it can’t be done, if it can’t. */
+  refused: Problem[];
+  /** What it does, one line each, under a heading. */
+  says: { about: string; lines: string[] }[];
+}
+export type Updated = { project: Project } & ({ status: 'already' | 'done' } | { status: 'shown' | 'moved'; plan: Plan; mark: string });
+
+const sum = (text: string) => createHash('sha256').update(text).digest('hex');
+const textual = (type: string) => type === 'text' || type === 'long-text';
+const TYPES: { [type: string]: string } = { text: 'one line of text', 'long-text': 'long text', date: 'a date', choice: 'a choice', image: 'a picture' };
+const filled = (v: Json | undefined): boolean => v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && !v.asset);
+const few = (names: string[], most = 3) => names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+const lower = (words: string) => /^\p{Lu}\p{Lu}/u.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1);
+
+/** Compares a sound project with what is here. It asks nothing and changes nothing. */
+export function planUpdate(now: Now, p: Project): Plan {
+  const file = join(p.at, 'wiblet.json'), refused: Problem[] = [], says: Plan['says'] = [];
+  const no = (reason: string, fix: string) => { refused.push({ file, says: reason, fix }); };
+  const about = (heading: string, lines: string[]) => { if (lines.length) says.push({ about: heading, lines }); };
+  const { schema } = p, one = lower(schema.label), several = lower(schema.plural ?? `${schema.label}s`), n = (count: number) => `${count} ${count === 1 ? one : several}`;
+  const titled = (e: Now['entries'][number]) => typeof e.body[now.titleField] === 'string' && String(e.body[now.titleField]).trim() || 'one without a title';
+  const holding = (field: string) => now.entries.filter(e => filled(e.body[field]));
+  const target = (field: string) => p.links.find(l => l.field === field)?.kind ?? null;
+  const theirs = now.fields.filter(f => now.known[f.id]?.owner === 'site');
+
+  // ---- Fields ----
+  const fields: string[] = [], mine = new Set(schema.fields.map(f => f.id));
+  if (schema.titleField !== now.titleField) no(`Each ${one} goes by its ${now.titleField}, and here it would go by ${schema.titleField}.`, `set "titleField" back to "${now.titleField}". You can give that field another label.`);
+  for (const f of schema.fields) {
+    const has = now.known[f.id], was = now.fields.find(x => x.id === f.id) ?? now.retired.find(x => x.id === f.id);
+    if (!has) {
+      const collection = now.others.find(c => c.id === f.id)?.label ?? (f.id === now.collection ? now.label : undefined);
+      if (collection) no(`The new field ${f.id} has the ID of ${collection}, a collection on this site.`, 'give the field another ID. Each is used once on a site.');
+      fields.push(`New: ${f.label}, ${TYPES[f.type]}. It is empty in ${now.entries.length ? n(now.entries.length) : `every new ${one}`}.`);
+    } else if (has.owner === 'site') {
+      const here = has.collection === now.collection;
+      no(`${f.id} is a field that an owner added in the admin${here ? '' : ' to another collection'}, so the project can’t bring one with that ID.`,
+        here && (f.type !== 'image') ? `keep it under "ready", where the page design can use it, or give the project’s field another ID.` : 'give the project’s field another ID.');
+    } else if (!was || (has.target !== target(f.id)) || (was.type !== f.type && !(textual(was.type) && textual(f.type)))) {
+      const kind = (type: string, list: string | null) => type === 'choice' ? `a choice from ${list}` : TYPES[type]!;
+      no(`${f.label} (${f.id}) was ${kind(was?.type ?? has.type, has.target)}, and would become ${kind(f.type, target(f.id))}. What people wrote in it would mean something else.`,
+        `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`);
+    } else {
+      if (was.type === 'long-text' && f.type === 'text') {
+        const lines = now.entries.filter(e => /[\r\n]/.test(String(e.body[f.id] ?? '')));
+        if (lines.length) no(`${f.label} (${f.id}) would become one line of text, but it has several lines in ${n(lines.length)}: ${few(lines.map(titled))}.`, 'keep "long-text", or put each of those on one line first.');
+      }
+      if (now.retired.some(x => x.id === f.id)) fields.push(`Back again: ${f.label}, with what ${holding(f.id).length ? `${n(holding(f.id).length)} had in it` : 'was in it, which is nothing'}.`);
+      else {
+        if (was.label !== f.label) fields.push(`${was.label} is now called ${f.label}.`);
+        if (was.type !== f.type) fields.push(`${f.label} is now ${TYPES[f.type]}. What is in it stays.`);
+        if (was.help !== f.help) fields.push(`${f.label} has ${f.help === undefined ? 'no help any more' : 'other help'}.`);
+        const after = (x: Field) => x.type === 'date' ? x.notBefore : undefined;
+        if (was.type === 'date' && after(was) !== after(f)) fields.push(after(f) ? `${f.label} can’t come before ${schema.fields.find(x => x.id === after(f))!.label} any more.` : `${f.label} no longer has to follow another date.`);
+      }
+    }
+  }
+  const gone = now.fields.filter(f => now.known[f.id]?.owner === 'project' && !mine.has(f.id));
+  for (const f of gone) {
+    const held = holding(f.id);
+    fields.push(`Gone from the form: ${f.label}. ${held.length ? `${n(held.length)} ${held.length === 1 ? 'has' : 'have'} something in it: ${few(held.map(titled))}. That stays in ${held.length === 1 ? 'its draft' : 'their drafts'}, and comes back if a later version has “${f.id}” again.` : 'Nothing is in it.'}`);
+  }
+  const order = (list: Field[]) => list.map(f => f.id).filter(id => mine.has(id) && now.fields.some(f => f.id === id)).join();
+  if (order(now.fields) !== order(schema.fields)) fields.push('The fields are in another order.');
+  if (theirs.length) fields.push(`Kept as ${theirs.length === 1 ? 'it is' : 'they are'}: ${few(theirs.map(f => f.label), 10)}, which an owner added.`);
+  for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Structure first.');
+
+  // ---- What the design is ready for ----
+  const ready: string[] = [];
+  for (const r of schema.ready ?? []) {
+    const has = now.known[r.id];
+    if (has && (has.owner === 'project' || has.collection !== now.collection || has.type !== r.type)) no(has.owner === 'project' ? `The design is ready for ${r.id}, but that is a field this project had. No owner can add one with its ID.` : `The design is ready for ${r.id} as ${TYPES[r.type]}, but on this site that is ${has.collection === now.collection ? TYPES[has.type] : 'a field of another collection'}.`,
+      has.owner === 'project' ? 'put it back in "fields", or give this another ID.' : 'match its type, or give this another ID.');
+    else if (now.others.some(c => c.id === r.id) || r.id === now.collection || now.targets.some(t => t.kind === r.id)) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
+    else if (has && !now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}, which an owner added.`);
+    else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Structure, and the pages show it.`);
+  }
+  for (const r of now.ready) if (!mine.has(r.id) && !schema.ready?.some(x => x.id === r.id)) ready.push(now.known[r.id] ? `The pages no longer show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}. The field and what is in it stay.` : `The pages are no longer ready for ${r.label}.`);
+
+  // ---- Names, pictures and lists ----
+  const names: string[] = [];
+  if (now.name !== p.name) names.push(`The site is now called ${p.name}.`);
+  const plural = schema.plural ?? `${schema.label}s`;
+  if (now.label !== schema.label || now.plural !== plural) names.push(`${now.plural} are now called ${plural}, and one of them ${lower(schema.label)}.`);
+  for (const c of now.others) if ([schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
+  const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), kinds = new Set(now.targets.map(t => t.kind));
+  for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (kind !== 'asset' && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
+  for (const t of p.targets) {
+    const was = now.targets.find(x => x.kind === t.kind && x.id === t.id), what = t.kind === 'asset' ? `The picture ${t.id}` : `${t.id}, in ${t.kind},`;
+    if (!was) continue;
+    if (was.label !== t.label) no(`${what} was called ${was.label}, and would be called ${t.label}. Whatever uses it would change without anyone choosing that.`, `put the name back, or give ${t.label} an ID of its own.`);
+    else if (was.sum !== (t.src ? sum(t.src) : null)) no(`${what} is another file than before. Whatever uses it would change without anyone choosing that.`, 'put the file back, or give the new picture an ID of its own. People then choose it where they want it.');
+  }
+  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. Whoever could use every one there was can use ${them.length === 1 ? 'it' : 'them'}.`; });
+  const dropped = now.targets.filter(t => !p.targets.some(x => x.kind === t.kind && x.id === t.id));
+  if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
+
+  about('Names', names); about('Fields', fields); about('Pictures and lists', lists); about('Ready for', ready);
+  const lent = now.agents.filter(a => a.fields.some(f => gone.some(g => g.id === f)));
+  if (lent.length) about('Agents', lent.map(a => `${a.client} can no longer set ${few(gone.filter(g => a.fields.includes(g.id)).map(g => g.label))}. Whatever else it was lent stays.`));
+  return { refused, says };
+}
+
+/** The project as this installation would have it: with the fields an owner added, and with its real entries in place of the fixtures. */
+function installed(now: Now, p: Project): Project {
+  const theirs = now.fields.filter(f => now.known[f.id]?.owner === 'site'), fields = [...p.schema.fields, ...theirs];
+  const { ready: _, ...schema } = p.schema;
+  return {
+    ...p, schema: { ...schema, fields },
+    links: [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : [])],
+    // A stand-in for each picture. Only whether it is there matters here.
+    targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:,${encodeURIComponent(t.id)}` } : {}) }])).values(),
+      ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name })))],
+    fixtures: Object.fromEntries(now.entries.map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
+  };
+}
+/** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
+async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
+  const site = installed(now, p), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, `<${String(body[now.titleField] || id)}>`), words);
+  const problems = now.entries.length ? check(site).problems.map(q => ({ ...q, says: `With what is on this site: ${named(q.says)}` })) : [];
+  if (problems.length) return { problems, lines: [] };
+  const look: Look = (field, value) => { const kind = site.links.find(l => l.field === field)?.kind, t = site.targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
+  const drawn = (template: Project['template'], records: { [id: string]: Body }) => new Map(template.pages(records).map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look }).html]));
+  const after = drawn(p.template, site.fixtures as { [id: string]: Body });
+  let before: Map<string, string>;
+  // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
+  try { before = drawn(await import(`data:text/javascript;base64,${Buffer.from(now.template).toString('base64')}`), Object.fromEntries(now.entries.map(e => [e.id, e.body]))); }
+  catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
+  const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = [];
+  const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x) !== before.get(x));
+  if (come.length) lines.push(`New: ${list(come)}.`);
+  if (go.length) lines.push(`Gone: ${list(go)}.`);
+  lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
+  return { problems, lines };
+}
+
+async function read(client: PoolClient): Promise<Now | undefined> {
+  const { rows: [r] } = await client.query(`SELECT s.id, s.name, s.digest, s.template, c.id AS collection, n.revision::int, c.name_field AS "titleField", n.definition,
+      (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
+      (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural',
+        'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
+        FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site') AS others,
+      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', encode(sha256(convert_to(t.src, 'UTF8')), 'hex')) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
+      (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
+        CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,
+      (SELECT count(*)::int FROM releases.candidates k WHERE k.site = s.id AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = k.id)
+        AND k.base_generation = (SELECT max(a.generation) FROM releases.activations a WHERE a.site = k.site AND a.destination = k.destination)) AS waiting,
+      (SELECT coalesce(json_agg(json_build_object('client', d.client, 'fields', (SELECT json_agg(DISTINCT g.field) FROM draft_grants g WHERE g.site = s.id AND g.actor = d.actor AND g.action = 'save')) ORDER BY d.client, d.actor), '[]')
+        FROM delegations d WHERE d.site = s.id AND d.expires_at > clock_timestamp()) AS agents,
+      EXISTS (SELECT FROM releases.destinations d WHERE d.site = s.id) AS publishes
+    FROM installation.sites s JOIN collections c ON c.site = s.id AND c.owner = 'project' CROSS JOIN LATERAL newest(s.id, c.id) n`);
+  if (!r) return undefined;
+  const { definition: { label, plural, fields, retired = [], ready = [] }, ...rest } = r;
+  return { ...rest, label, plural, fields, retired, ready, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
+}
+
+/** Pages are drawn without holding anyone up, so they aren’t part of what is compared again under the lock. The rest is. */
+const markOf = (now: Now, p: Project, plan: Plan) => sum(JSON.stringify([now.digest, p.digest, now.revision, plan.says])).slice(0, 8);
+
+/**
+ * Puts a newer version of the installation’s own project in the place of the one it has, and keeps everything people made
+ * there. For the operator’s terminal, like the import, and with the same trust in the project’s code. Without `agreed` it
+ * only says what would happen. With the mark that gave, it does exactly that, or nothing if it would be something else by now.
+ */
+export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds }: { agreed?: string | undefined; builds?: string | undefined } = {}): Promise<Updated> {
+  const project = await sound(at), p: Project = project, admin = adminPool(s); // Checked before the database is asked for anything.
+  try {
+    const client = await admin.connect();
+    try {
+      const now = await read(client);
+      if (!now) throw new Stop('There is no site here yet. Import it instead. Nothing was changed.');
+      if (now.id !== p.id) throw new Stop(`The site here is ${now.name} (${now.id}), and this is another project, ${p.name} (${p.id}). An update takes a newer version of the same one. Nothing was changed.`);
+      if (now.digest === p.digest) return { project: p, status: 'already' };
+      const plan = planUpdate(now, p);
+      if (plan.refused.length) throw refusal(plan.refused);
+      const mark = markOf(now, p, plan), pages = await tryPages(now, p);
+      if (pages.problems.length) throw refusal(pages.problems);
+      const whole = shown(now, plan, pages.lines);
+      if (agreed === undefined || agreed !== mark) return { project: p, status: agreed === undefined ? 'shown' : 'moved', plan: whole, mark };
+
+      // Built as publishing will, before anything is stored, so a design that can’t be is found now.
+      if (builds) await templateDesign(p.id, p.schema, p.code, builds);
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '5s'");
+      await client.query('SELECT FROM installation.installation FOR UPDATE'); // Another update waits here, then finds this one.
+      await client.query('SELECT pg_advisory_xact_lock(structure_turn($1))', [p.id]);
+      await client.query('SELECT hold_entries($1, $2)', [p.id, now.collection]);
+      // Every save waits now, for as short a time as this takes.
+      const held = (await read(client))!;
+      if (held.digest === p.digest) return { project: p, status: 'already' };
+      const last = planUpdate(held, p);
+      if (last.refused.length) throw refusal(last.refused);
+      if (markOf(held, p, last) !== mark) return { project: p, status: 'moved', plan: shown(held, last, pages.lines), mark: markOf(held, p, last) };
+      await store(client, held, p);
+      if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the update did not commit');
+      return { project: p, status: 'done' };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if ((error as { code?: string }).code === '55P03') throw new Stop('Someone’s work held this up for too long. Nothing was changed. Try again.');
+      throw error;
+    } finally { client.release(true); } // Closing it also ends a transaction that returned early.
+  } finally { await admin.end(); }
+}
+const refusal = (problems: Problem[]) => new Broken(problems, 'Nothing was changed. The site goes on with the version it has.');
+
+function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
+  const last = [`Every ${lower(now.label)}, its history, everyone’s access and what an owner made here ${now.entries.length ? 'stay as they are' : 'are left alone'}.`,
+    ...(now.publishes ? [`Visitors see no change until someone publishes one.${now.waiting ? ` ${now.waiting === 1 ? 'A copy that waits' : `${now.waiting} copies that wait`} to be published ${now.waiting === 1 ? 'keeps' : 'keep'} the design ${now.waiting === 1 ? 'it was' : 'they were'} made with.` : ''}`] : [])];
+  return { refused, says: [...says, { about: 'Pages', lines: pages }, { about: 'Not touched', lines: last }] };
+}
+
+async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
+  const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id));
+  if (added.length) {
+    // Owners, and whoever could use every picture and list entry there was, until the first of those rights ends. If there were none, whoever may make an entry.
+    const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
+        SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
+        UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
+        UNION ALL SELECT actor, expires_at, 1 FROM draft_creators WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
+      WHERE NOT EXISTS (SELECT FROM delegations d WHERE d.actor = w.actor) ORDER BY actor, rank`, [p.id]);
+    for (const t of added) {
+      await client.query('INSERT INTO link_targets (site, kind, id, label, src) VALUES ($1, $2, $3, $4, $5)', [p.id, t.kind, t.id, t.label, t.src ?? null]);
+      for (const { actor, ends } of people) await client.query('INSERT INTO link_grants (site, kind, id, actor, expires_at) VALUES ($1, $2, $3, $4, $5)', [p.id, t.kind, t.id, actor, ends]);
+    }
+  }
+  await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]);
+  await client.query('UPDATE installation.sites SET name = $2, digest = $3, schema = $4, template = $5 WHERE id = $1', [p.id, p.name, p.digest, JSON.stringify(p.schema), p.code]);
+}
+
+/** The plan as the terminal shows it. */
+export const planned = ({ says }: Plan): string => says.map(({ about, lines }) => `${about}\n${lines.map(l => `  ${l}`).join('\n')}`).join('\n');
