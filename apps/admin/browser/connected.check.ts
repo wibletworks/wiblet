@@ -25,7 +25,7 @@ let shelf: Map<string, MemoryDrafts> | null = null, creates: string[] = [], crea
 /** What this person may point each exhibition’s fields at now. Null is a server without lists. */
 let library: { [entry: string]: { cover: Choice[]; artist: Choice[] } } | null = null, choicesSay: number | null = null, choicesHeld: { [entry: string]: Promise<void> } = {};
 /** Holds an answer after it is worked out, as a slow network does. `refusal` is what every save is told. */
-let draftHeld: Promise<void> | null = null, listHeld: Promise<void> | null = null, refusal: unknown = null;
+let draftHeld: Promise<void> | null = null, onHeld = () => {}, listHeld: Promise<void> | null = null, refusal: unknown = null;
 const names = (body: any) => ({ cover: body.cover?.asset, artist: body.artist }) as { [field: string]: string | undefined };
 
 before(async () => {
@@ -67,7 +67,7 @@ before(async () => {
       }
       if (req.method === 'POST' && refusal) return send(refusal);
       const said = await (req.method === 'POST' ? drafts.save(body) : drafts.read(entry));
-      if (req.method === 'GET') await draftHeld;
+      if (req.method === 'GET') { if (draftHeld) onHeld(); await draftHeld; }
       return send(said);
     }
     switch (`${req.method} ${req.url}`) {
@@ -888,7 +888,7 @@ async function reopening() {
   at.page.on('dialog', (d: any) => d.accept());
   await at.page.reload(); await at.page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
   let release = () => {}; draftHeld = new Promise(r => { release = r; });
-  const asked = at.page.waitForRequest((r: any) => r.method() === 'GET' && r.url().endsWith('/e-1/draft'), { timeout: 8000 });
+  const asked = new Promise<void>((r, no) => { onHeld = r; setTimeout(no, 8000, new Error('the draft was never asked for')); }); // Held here, not only sent: a test that lets go sooner would get its answer at once.
   tides.offline = false; await asked;
   // The first page asks every four seconds. What it says next is only this answer.
   return { ...at, words, stored: () => tides.current('e-1').body.summary, answer: async () => { release(); draftHeld = null; await at.page.waitForTimeout(400); } };
