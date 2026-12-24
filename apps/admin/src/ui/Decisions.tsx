@@ -47,7 +47,7 @@ export function Decisions({ schema, session, state, lists, onReadList, onReturn,
     {kept.map(f => { const unsure = unsureOf(state, f.id), newer = unsure === 'newer'; return <div key={f.id} role="group" aria-label={`Your change to ${f.label}`} {...about(f.id)}>
       <Notice actions={button('Discard my change', () => { session.discard(f.id); onDrop(f.id); onReturn(f.id); })}><strong>{f.label}.</strong> You can’t change this now{unsure && !newer ? '. Yours may or may not be saved' : ', so your value isn’t saved'}: {f.type === 'menu' ? showValue(f, state.body[f.id]) : state.typed[f.id] ?? showValue(f, state.body[f.id])}. {unsure ? 'The last value confirmed in the draft is' : 'The draft has'} {showValue(f, state.saved[f.id])}.</Notice></div>; })}
     {first && <div key={`two ${first.id}`} {...about(first.id)}><Choice field={first} mine={state.conflicts[first.id]!.mine} theirs={state.conflicts[first.id]!.theirs} by={state.conflicts[first.id]!.by} undo={!!state.conflicts[first.id]!.undo}
-      phase={lists[first.id]?.phase} kept={state.kept} more={waiting.length - 1} onRead={() => onReadList(first.id)} onKeep={k => { held.current = null; session.resolve(first.id, k); onReturn(first.id); }} /></div>}
+      phase={lists[first.id]?.phase} kept={state.kept} more={waiting.length - 1} onRead={() => onReadList(first.id)} onKeep={k => { held.current = null; if (k === 'theirs' && first.type !== 'date') session.hold(first.id, null); session.resolve(first.id, k); onReturn(first.id); }} /></div>}
   </Notices>;
 }
 

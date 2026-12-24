@@ -95,7 +95,7 @@ const timer = (run: () => void, ms: number) => { const t = setTimeout(run, ms); 
 
 /** The last draft the server acknowledged, as far as this person may see it. */
 interface Base { revision: number; body: Body; readOnly: string[] | null }
-interface Kept { base: Base; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed']; /** Values a save may have stored, once it won’t be repeated. */ unsure?: Body; /** The server refused this. Only the person may send it again. */ held?: boolean }
+interface Kept { base: Base; local: Body; inflight: SaveRequest | null; conflicts: SessionState['conflicts']; typed: SessionState['typed']; /** What each of those began from. */ from?: Body; /** Values a save may have stored, once it won’t be repeated. */ unsure?: Body; /** The server refused this. Only the person may send it again. */ held?: boolean }
 
 /** Owns one draft’s unsent work. At most one save is outstanding, and its outcome is settled before the next. */
 export class DraftSession {
@@ -103,6 +103,8 @@ export class DraftSession {
   readonly #o: Required<Omit<SessionOptions, 'recovery'>> & Pick<SessionOptions, 'recovery'>;
   readonly #listeners = new Set<() => void>();
   #typed: SessionState['typed'] = {};
+  /** The value each of those began from, to tell when someone else has replaced it since. */
+  #from: Body = {};
   #halt: 'loading' | 'unavailable' | 'missing' | 'denied' | null = 'loading';
   #base: Base = { revision: 0, body: {}, readOnly: null };
   #local: Body = {};
@@ -169,7 +171,7 @@ export class DraftSession {
     // Access was checked above; only now may kept work reach the screen.
     const kept = this.#load();
     if (!kept) { this.#adopt(draft); return this.#emit(); }
-    this.#base = { ...kept.base, readOnly: kept.base.readOnly ?? null }; this.#local = kept.local; this.#conflicts = kept.conflicts; this.#typed = kept.typed; this.#held = !!kept.held; this.#unsure = kept.unsure ?? {};
+    this.#base = { ...kept.base, readOnly: kept.base.readOnly ?? null }; this.#local = kept.local; this.#conflicts = kept.conflicts; this.#typed = kept.typed; this.#from = kept.from ?? {}; this.#held = !!kept.held; this.#unsure = kept.unsure ?? {};
     if (kept.inflight && !Object.keys(kept.inflight.body).every(f => Object.hasOwn(draft.body, f))) { this.#held = true; this.#unsure = this.#sent(kept.inflight); } // It names a hidden field, so the server would refuse even a repeat. What the draft holds now shows whether it arrived.
     else if (kept.inflight) {
       this.#inflight = kept.inflight; this.#unsure = this.#sent(); this.#allow(draft);
@@ -203,9 +205,18 @@ export class DraftSession {
   /** Marks text the person has typed but not finished, such as half a date. */
   hold(fieldId: string, text: string | null): void {
     if (this.#halt || this.#closed || (this.#typed[fieldId] ?? null) === text || (text !== null && !this.#may(fieldId))) return;
-    const { [fieldId]: _, ...rest } = this.#typed;
+    const { [fieldId]: before, ...rest } = this.#typed;
     this.#typed = text === null ? rest : { ...rest, [fieldId]: text };
+    if (text === null) delete this.#from[fieldId]; else if (before === undefined) this.#from[fieldId] = this.#local[fieldId] ?? null;
     this.#persist(); this.#emit();
+  }
+
+  /** What was held is a value now. If someone replaced the one it began from meanwhile, nobody has seen both, so ask. */
+  finish(fieldId: string, value: Json): void {
+    const now = this.#local[fieldId] ?? null, from = this.#typed[fieldId] !== undefined && Object.hasOwn(this.#from, fieldId) ? this.#from[fieldId]! : now;
+    this.hold(fieldId, null);
+    if (same(value, now) || (same(value, from) && !same(from, now))) return; // Nothing of theirs is new.
+    if (same(from, now)) this.edit(fieldId, value); else this.clash(fieldId, value);
   }
 
   /** The person has left this field. What they change when they come back is undone by itself. */
@@ -473,7 +484,7 @@ export class DraftSession {
       if (!Object.hasOwn(theirs, f)) {
         const { [f]: typed, ...rest } = this.#typed;
         if ((typed !== undefined || !same(mine[f], before[f])) && !this.#withdrawn.includes(f)) this.#withdrawn = [...this.#withdrawn, f];
-        this.#typed = rest; delete this.#issues[f]; delete this.#arrivals[f];
+        this.#typed = rest; delete this.#from[f]; delete this.#issues[f]; delete this.#arrivals[f];
         this.#purge = true;
         continue;
       }
@@ -519,7 +530,7 @@ export class DraftSession {
     this.#halt = halt;
     this.#cancel?.(); this.#cancel = null;
     this.#base = { revision: 0, body: {}, readOnly: null }; this.#local = {}; this.#unsure = {}; this.#held = false; this.#withdrawn = []; this.#purge = false;
-    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {}; this.#arrivals = {}; this.#mine.clear(); this.#undoing.clear();
+    this.#conflicts = {}; this.#issues = {}; this.#changedBy = {}; this.#typed = {}; this.#from = {}; this.#arrivals = {}; this.#mine.clear(); this.#undoing.clear();
     this.#done(); this.#uncleared = !this.#erase(); this.#emit();
   }
 
@@ -533,7 +544,7 @@ export class DraftSession {
     try {
       if (!this.#inflight && !this.#dirty().length && !Object.keys(this.#typed).length) this.#o.recovery.clear(this.draftId);
       else {
-        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed, ...(!this.#inflight && Object.keys(this.#unsure).length ? { unsure: this.#unsure } : {}), ...(this.#held ? { held: true } : {}) };
+        const kept: Kept = { base: this.#base, local: this.#local, inflight: this.#inflight, conflicts: this.#conflicts, typed: this.#typed, ...(Object.keys(this.#typed).length ? { from: Object.fromEntries(Object.entries(this.#from).filter(([f]) => this.#typed[f] !== undefined)) } : {}), ...(!this.#inflight && Object.keys(this.#unsure).length ? { unsure: this.#unsure } : {}), ...(this.#held ? { held: true } : {}) };
         this.#o.recovery.store(this.draftId, JSON.stringify(kept));
       }
       this.#kept = true;
@@ -552,7 +563,7 @@ export class DraftSession {
       const k = JSON.parse(text) as Kept;
       const plain = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
       const op = k.inflight;
-      if (Number.isInteger(k.base?.revision) && plain(k.base.body) && (k.base.readOnly == null || Array.isArray(k.base.readOnly)) && plain(k.local) && plain(k.conflicts) && (k.unsure === undefined || plain(k.unsure)) && Object.values(k.conflicts).every(plain)
+      if (Number.isInteger(k.base?.revision) && plain(k.base.body) && (k.base.readOnly == null || Array.isArray(k.base.readOnly)) && plain(k.local) && plain(k.conflicts) && (k.unsure === undefined || plain(k.unsure)) && (k.from === undefined || plain(k.from)) && Object.values(k.conflicts).every(plain)
         && plain(k.typed) && Object.values(k.typed).every(t => typeof t === 'string')
         && (op === null || (op.draftId === this.draftId && !!op.operationId && Number.isInteger(op.baseRevision) && plain(op.body)))) return k;
     } catch { /* Unreadable: fall through and say so. */ }

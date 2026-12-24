@@ -101,7 +101,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       aria-labelledby={labelId} {...watch}>
       <header {...(locked ? { tabIndex: -1, 'data-lock': '', 'aria-describedby': noteId } : {})}><span id={labelId}>{field.label}</span>{sign}</header>
       {hasSiteValue(field, tools) ? (
-        <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
+        <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} finish={v => session.finish(field.id, v)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'date' ? (
         <DateField key={p.dropped[field.id] ?? 0} follows={away} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
           readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
@@ -149,7 +149,7 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
     ...(undo ? [{ label: 'Undo my change', onSelect: () => { session.undo(id); if (undo.changed) p.onChoose(id); else p.onReturn(id); } }] : []),
     ...(different && !conflict && state.phase !== 'read-only' ? [
       ...(p.onReview ? [{ label: 'Review just this change', disabled: state.unsaved.includes(id), onSelect: () => p.onReview!(id) }] : []),
-      ...(may ? [{ label: `Put back what ${first.destination.label} serves`, onSelect: () => { session.edit(id, first.body[id] ?? null); p.onReturn(id); } }] : []),
+      ...(may ? [{ label: `Put back what ${first.destination.label} serves`, onSelect: () => { if (field.type !== 'date') session.hold(id, null); session.edit(id, first.body[id] ?? null); p.onReturn(id); } }] : []),
     ] : []),
     ...(retry ? [{ label: 'Read the list again', onSelect: () => { void p.onReadList(id); p.onReturn(id); } }] : []),
     ...(pages ?? []).filter(l => l.path !== p.path).map(l => ({ label: `Show it on ${l.label}`, onSelect: () => p.onPage(l.path, id) })),
