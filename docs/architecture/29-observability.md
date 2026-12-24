@@ -41,7 +41,7 @@ Use the public SDK to declare effect identity, retry guarantees, reconciliation 
 
 ## Acceptance rehearsals, not implementation evidence
 
-1. With admin stopped accept a synthetic enquiry on independent intake. Reconnect twice. Follow one receipt across an upgrade. Simulate rejection, timeout after acceptance, duplicate webhook and a late bounce. One logical intent, no duplicate automatic delivery. Test restricted views, forged correlation IDs and expired traces.
+1. With admin stopped accept a synthetic enquiry on an eligible form, inside its policy window, on independent intake. Check that a form that is not eligible is refused with no receipt. Reconnect twice. Follow one receipt across an upgrade. Simulate rejection, timeout after acceptance, duplicate webhook and a late bounce. One logical intent, no duplicate automatic delivery. Test restricted views, forged correlation IDs and expired traces.
 2. Break email alert delivery and crash a noisy plugin. Persist one grouped incident without recursive sends. Verify recovery separately from backlog. Stop exporter and fill diagnostic quota. Check durable writes and bounded memory. Simulate unknown host status from a stale probe.
 3. Plant synthetic secret and personal canaries. Inspect UI, CLI JSON, MCP, logs, export, support pack and outbound headers. Revoke access mid-investigation. Check no secret or restricted counts escape. Stop management and compare host-side evidence against an independent synthetic probe.
 
