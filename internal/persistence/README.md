@@ -98,7 +98,7 @@ A draft on a site with no collection stays exactly as it was. Storage tests use 
 
 ### Changing the structure
 
-`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. Nothing else writes these tables after the import.
+`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
 
 ```sql
 SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
@@ -142,6 +142,31 @@ It waits for a change to the structure or a new entry that is under way, locks t
 **Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out: a date that has to follow another names it only to someone who can read both.
 
 `apps/server/test/collections.test.ts` checks these, with changes, saves and ends of access that wait for each other.
+
+### A newer version of the project
+
+`update_project` puts the project’s fields as they are now in place of the ones it brought before. It is for [the operator’s command](../../docs/setup.md#update-a-site), as the administrator. The server’s own login can’t call it.
+
+```sql
+SELECT update_project('north', '{"label": "Exhibition", "titleField": "title", "fields": [
+  {"id": "title", "label": "Title", "type": "text"}, {"id": "room", "label": "Room", "type": "text"}]}', '{}');
+```
+
+The second value says what each choice and picture field links to, as in `{"cover": "asset"}`. The answer is the collection’s newest revision. The same again adds none. **It changes no entry.**
+
+| The project’s version now | What happens |
+| --- | --- |
+| Has a field with an ID it had before | It carries on, with its values, grants and links. Its label, help and place can differ. `text` can become `long-text` and the other way round, because both hold text |
+| Has a new ID | The field is added empty. Whoever has the entry’s name gets it: the same right, with the same end. That includes the right to make entries. An agent gets nothing |
+| Leaves one out | The field is **retired**. It goes from the definition’s `fields` to its `retired`, so no form shows it. Every value, grant and edit stays. A later version that has it brings it back with what was in it |
+| Gives an ID another type or target, names entries by another field, or uses an ID that an owner’s field has | It stops with an error and changes nothing. The command finds these first and says why |
+
+- **What an owner added stays,** after the project’s own fields, in the order it had.
+- **A retired field can still be saved by a person.** Their page may have been open when it went, and what they had typed must not be lost, or hold back the rest of what they sent.
+- **An agent can’t read or write one,** because nobody would see what it wrote. It can again once the field is back.
+- **It waits for saves, and they wait for it.** `hold_entries` takes the locks for this and for `change_structure`, in one order. `open_field` says who gets a new field, for both.
+
+`apps/server/test/structure.test.ts` checks this, and `apps/server/test/update.test.ts` checks the whole command.
 
 ## Who may read and save
 
