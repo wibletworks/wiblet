@@ -176,6 +176,12 @@ async function ready(file: string, data: string | Buffer): Promise<{ place(): Pr
 const run = promisify(execFile);
 /** When a process began, or null if there is none. With its number, that names it even after the number is used again. */
 async function began(pid: number): Promise<string | null> {
+  if (process.platform === 'linux') { // Read here, because a container may have no `ps`. The clock ticks count from the start of this computer, so that is named too.
+    const gone = (error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT' || error.code === 'ESRCH') return null; throw error; };
+    const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8').catch(gone);
+    const [state, ...rest] = stat?.slice(stat.lastIndexOf(')') + 2).split(' ') ?? []; // The name before it can hold anything.
+    return !state || 'ZX'.includes(state) ? null : `${(await fs.readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim()} ${rest[18]}`;
+  }
   return run('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } })
     .then(({ stdout }) => /^\s*([^\sZ])\S*\s+(.+?)\s*$/.exec(stdout)?.[2] ?? null, error => { if (error.code === 1) return null; throw error; }); // Z has ended and only waits to be cleared away.
 }

@@ -28,6 +28,7 @@ COPY apps/admin/src apps/admin/src
 COPY apps/admin/connected apps/admin/connected
 COPY apps/server/src apps/server/src
 COPY apps/server/docker apps/server/docker
+COPY apps/site/package.json apps/site/
 COPY apps/site/src apps/site/src
 COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
 # New volumes take their owner from these.

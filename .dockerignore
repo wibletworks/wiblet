@@ -11,6 +11,7 @@
 !apps/server/package.json
 !apps/server/src
 !apps/server/docker
+!apps/site/package.json
 !apps/site/src
 apps/admin/connected/main.tsx
 apps/server/src/local.ts
