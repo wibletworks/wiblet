@@ -110,13 +110,13 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its
   const title = dialog.getByRole('textbox', { name: 'Title' }), address = dialog.getByRole('textbox', { name: 'Address' }), make = dialog.getByRole('button', { name: 'Make the page' }), signs = dialog.locator('.wb-sign');
   /** One sign, beside its field. The field has the keyboard, is read out with why, and has the line round it once it is left. */
   const refused = async (input: typeof title, about: string, why: string | RegExp) => {
-    await dialog.getByRole('button', { name: `${about} wasn’t accepted` }).waitFor(); assert.equal(await signs.count(), 1);
+    await dialog.getByRole('button', { name: `${about} wasn’t accepted` }).waitFor(); await dialog.getByRole('alert').getByText('Not done yet. Look at what is marked.').waitFor(); assert.equal(await signs.count(), 1);
     assert.equal(await input.evaluate((e: Element) => e === document.activeElement), true);
     assert.equal(await input.getAttribute('aria-invalid'), 'true'); assert.equal(await input.getAttribute('data-wrong'), 'stop');
     assert.match(String(await input.evaluate((e: Element) => document.getElementById(e.getAttribute('aria-describedby')!)!.textContent)), typeof why === 'string' ? new RegExp(`^${why}$`) : why);
   };
   assert.deepEqual(await moved(page, async () => { await make.click(); await refused(title, 'Title', /^Give the page a title\./); }), []);
-  await title.fill('Find us at last'); assert.equal(await signs.count(), 0, 'it goes as soon as something is written'); assert.equal(await address.inputValue(), '/find-us-at-last');
+  await title.fill('Find us at last'); assert.equal(await signs.count(), 0, 'it goes as soon as something is written'); assert.equal(await dialog.getByRole('alert').textContent(), ''); assert.equal(await address.inputValue(), '/find-us-at-last');
   await address.fill('about'); await title.fill('Find us'); await address.blur(); assert.equal(await address.inputValue(), '/about');
   const still = await moved(page, async () => { await make.click(); await refused(address, 'Address', 'About the quarry has the address /about already.'); });
   assert.deepEqual(still, []);
@@ -124,7 +124,15 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its
   await shot(page, `new-page${name}`);
   await address.fill('https://example.test/find-us'); await make.click(); await refused(address, 'Address', /^Use letters, digits and dashes/);
   await address.fill('/find-us'); assert.equal(await signs.count(), 0); await dialog.getByRole('radio', { name: /^Visit/ }).check();
-  quarry.says['POST /api/collections/pages/entries'] = 'done, then lost';
+  // The server has the last word. Someone else took the address a moment ago, so this screen doesn’t know it yet.
+  const asking = 'POST /api/collections/pages/entries', { visit } = quarry.content.entries;
+  quarry.content.entries.other = { ...visit!, body: { ...visit!.body, page_path: '/find-us' } };
+  await make.click(); await refused(address, 'Address', 'Another page has the address /find-us already.'); delete quarry.content.entries.other;
+  await address.fill('/find-us-here'); quarry.says[asking] = [{ error: 'title' }, 422];
+  await make.click(); await refused(title, 'Title', /^That title wasn’t accepted\./);
+  await title.fill('Find us'); quarry.says[asking] = [{ error: 'values' }, 422];
+  await make.click(); await dialog.getByRole('alert').getByText('That template isn’t offered any more. Choose another.').waitFor(); assert.equal(await signs.count(), 0, 'it isn’t about one of the two fields');
+  await address.fill('/find-us'); quarry.says[asking] = 'done, then lost';
   await make.click(); await dialog.getByText('Trying again can’t make a second one.').waitFor(); quarry.says = {};
   if (size === PHONE) { // Closed instead, it is said where they are now.
     await dialog.getByRole('button', { name: 'Cancel' }).click(); await page.getByText('“Find us” may or may not have been made. If it was, it is in this list.', { exact: false }).waitFor(); await row('Find us').waitFor(); return close();

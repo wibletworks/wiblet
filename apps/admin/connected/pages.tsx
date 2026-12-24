@@ -71,6 +71,7 @@ const taken = (all: Everything, path: string, except?: string): string | null =>
   return !other ? null : other.entry ? `${titleOf(all, other.entry)} has the address ${path} already.` : `The site’s code has a page at ${path} already.`;
 };
 
+const MARKED = 'Not done yet. Look at what is marked.';
 function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connection; pages: Collection; all: Everything; /** With the title of one that may or may not have been made. */ onClose(unclear?: string): void; onMade(id: string): void; /** It may have been made, so the list is worth reading again. */ onUnsure(): void }) {
   const templates = pages.templates ?? [], id = useId();
   const [template, setTemplate] = useState(templates[0]?.id ?? ''), [title, setTitle] = useState(''), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [issues, setIssues] = useState<Record<string, string>>({}), unclear = useRef<string | undefined>(undefined), close = () => onClose(unclear.current);
@@ -79,8 +80,8 @@ function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connec
   const here = useRef(true), form = useRef<HTMLFormElement>(null), [refused, setRefused] = useState(0);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => { if (refused) form.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus(); }, [refused]);
-  /** What is wrong with a field goes beside it, and the keyboard goes there. What concerns the whole form goes in its own line. */
-  const refuse = (wrong: Record<string, string>) => { setIssues(wrong); setRefused(n => n + 1); };
+  /** What is wrong with a field goes beside it, and the keyboard goes there. The form’s own line says to look, which is also read out when the keyboard was there already. */
+  const refuse = (wrong: Record<string, string>) => { setIssues(wrong); setSaid(MARKED); setRefused(n => n + 1); };
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -99,11 +100,11 @@ function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connec
     if (!here.current) return onUnsure(); // They have gone elsewhere, so don’t take them anywhere.
     if (now.status === 'created') return onMade(now.entry.id);
     if (now.status === 'unknown') { unclear.current = name; onUnsure(); }
-    if (now.status === 'invalid' && now.about !== 'values') return refuse(now.about === 'address' ? { address: `Another page has the address ${path} already.` } : { title: 'That title wasn’t accepted. Change it.' });
+    if (now.status === 'refused' && now.about !== 'values') return refuse(now.about === 'address' ? { address: `Another page has the address ${path} already.` } : { title: 'That title wasn’t accepted. Change it.' });
     setSaid(now.status === 'unknown' || (now.status === 'denied' && before) ? 'The server gave no clear answer, so the page may or may not be there. Trying again can’t make a second one.'
       : now.status === 'denied' ? 'You don’t have permission to make a page.' : 'That template isn’t offered any more. Choose another.');
   };
-  const right = (part: string) => setIssues(({ [part]: _, ...rest }) => rest);
+  const right = (part: string) => { if (issues[part]) { setIssues({}); setSaid(''); } };
   const wrong = (part: string) => ({ id: `${id}-${part}`, 'aria-invalid': issues[part] ? true as const : undefined, 'aria-describedby': issues[part] && `${id}-${part}-wrong` });
   const label = (part: string, words: string) => <span><label htmlFor={`${id}-${part}`}>{words}</label> <Caution id={`${id}-${part}-wrong`} about={words} tone="stop">{issues[part]}</Caution></span>;
   return <Dialog title="New page" detail="Only people who work on this site see it until it is published." onClose={close} busy={busy}>

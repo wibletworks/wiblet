@@ -16,7 +16,7 @@ export interface Stand extends ExampleSite {
   /** What visitors have. */
   published: { [id: string]: Body };
   /** The next request that starts with `METHOD /path` answers this, or isn’t answered at all, once or until taken away. */
-  says: { [request: string]: number | 'lost' | 'done, then lost' };
+  says: { [request: string]: number | [said: unknown, status: number] | 'lost' | 'done, then lost' };
   posts: { path: string; body: any }[];
   /** Holds every answer back that starts with this, until it is let go. */
   held: { path: string; until: Promise<void> } | null;
@@ -89,6 +89,7 @@ export async function stand(name: string): Promise<Stand> {
     if (here.held && pathname.startsWith(here.held.path)) await here.held.until;
     if (now === 'lost') return void res.destroy();
     if (typeof now === 'number') return send('application/json', '{}', now);
+    if (Array.isArray(now)) return send('application/json', JSON.stringify(now[0]), now[1]);
     const [said, status] = reply(req.method!, pathname, searchParams, body);
     if (now) return void res.destroy();
     send('application/json', JSON.stringify(said), status);

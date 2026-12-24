@@ -1,1 +1,1 @@
-new-page,new-page-phone,new-page-phone-320,new-page-ink,page,menu-phone,template-phone,design-phone
+new-page,new-page-phone,new-page-phone-320
