@@ -109,7 +109,7 @@ The database trusts this server to say who is acting. The limited draft login ca
 
 ## Letting an external agent in
 
-An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. There is no screen for this yet, and no adapter in this checkout uses it. This is a private prototype: use only synthetic data and tokens.
+An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. An owner does that under [**Agents**](../admin/README.md#let-an-agent-in) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
 
 ### Issue, list and end
 
@@ -183,7 +183,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 
 Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
 
-**Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
+**Not built or decided:** reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
 ## Who did what
 
@@ -319,7 +319,9 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 
 The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
-It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+`browser/agents.check.ts` runs with it. An owner lets an agent in from the Workbench, and the real MCP program, started from the settings on that screen, saves with that token. A page that was open all along shows the change without a reload. The owner ends the agent, its next call is refused and nothing is stored, and **Who did what** lists all four steps. Someone who doesn’t own the site is offered none of it. It keeps its own copy in `.wiblet-local/agents/`, so it can run beside the journeys.
+
+The journeys keep theirs in `.wiblet-local/journey/`. Neither touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
 

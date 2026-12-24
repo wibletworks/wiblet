@@ -6,6 +6,7 @@ import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices,
 // The synthetic exhibition’s fields and page template. No other example data, and none of its stand-in servers.
 import { schema } from '../example/fixture.ts';
 import { pages, renderSite, type Look } from '../example/site.ts';
+import { Agents } from './agents.tsx';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Person } from './connection.ts';
 
 /** What an older server’s single draft is called here. */
@@ -114,6 +115,8 @@ function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
 }
 
 const LIST = '#/exhibitions';
+/** Beside the list, not an exhibition: unsaved work holds the way here back like any other switch. */
+const AGENTS = '#/agents';
 const addressOf = (id: string) => id ? `${LIST}/${id}` : LIST;
 const untitled = `Untitled ${schema.label.toLowerCase()}`;
 const nothing = { subscribe: () => () => {}, get: () => null };
@@ -166,7 +169,7 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '';
+  const atList = shown?.id === '', atAgents = atList && !!entries && hash === AGENTS;
   useEffect(() => {
     const look = () => { if (document.visibilityState !== 'visible') return; void open.current?.session.refresh(); open.current?.choices.recover(); };
     const back = () => { look(); void open.current?.choices.read(); if (atList && entries !== null) void readList(); };
@@ -187,9 +190,11 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
       shut(); onSignOut();
     }}>Sign out</button>}
     status={state ? <DraftLine state={state} served={[]} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>}
-    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] }]}>
+    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList && !atAgents }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] },
+      ...(entries ? [{ label: 'Site', items: [{ label: 'Agents', href: AGENTS, current: atAgents }] }] : [])]}>
     {leaving && state && <Leaving state={state} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
     {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
+      : atAgents ? <Agents person={person} link={link} entries={entries} schema={schema} />
       // Nothing is published from here yet, so there is no served version to compare with.
       : <div className="wb-list"><h1>Exhibitions</h1>
         {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
