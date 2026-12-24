@@ -132,6 +132,10 @@ export interface Connection {
   create(title: string, operationId: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
+  /** One other request as this person, such as about a release. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
+  request(path: string, body: unknown): Promise<unknown>;
+  /** A corner of this person’s store in this tab. It goes when they sign out. */
+  keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */
   hasKept(): boolean;
   /** Stop everything, ignore answers still on their way and clear kept work. */
@@ -209,6 +213,21 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
         return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
+    },
+    async request(path, body) {
+      live();
+      await stillUs(); // Before, so nothing is done in someone else’s name.
+      const said = await answered(path, body);
+      await stillUs(); // After, so an answer meant for someone else is never shown.
+      return said;
+    },
+    keep(name) {
+      const key = (id: string) => `${mine}${name}:${id}`;
+      return {
+        load: id => stop.signal.aborted ? null : storage.getItem(key(id)),
+        store: (id, value) => { if (!stop.signal.aborted) storage.setItem(key(id), value); },
+        clear: id => { if (!stop.signal.aborted) storage.removeItem(key(id)); },
+      };
     },
     open(entry, recordId) {
       const path = entry === null ? '/api/draft' : `/api/exhibitions/${encodeURIComponent(entry)}/draft`;

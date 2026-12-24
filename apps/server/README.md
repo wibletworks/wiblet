@@ -358,7 +358,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey # also runs setup.check.ts, below
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. `journey.check.ts` has four journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser). `journey.check.ts` has four journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**. The warning says the description **may not be saved**, because the save was sent and got no answer.

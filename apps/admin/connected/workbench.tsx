@@ -5,6 +5,8 @@ import './connected.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
+import { ReleaseArea, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
+import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Ownership, type Person } from './connection.ts';
 
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
@@ -38,12 +40,13 @@ const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
   };
 };
 /** Drawn from the selected draft alone, so other exhibitions don’t appear on the site’s own pages. */
-const previewOf = (project: Project, id: string, lists: ChoiceState): PreviewAdapter => {
+const previewOf = (project: Project, id: string, lists: ChoiceState, releases: Releases): PreviewAdapter => {
   const look = lookIn(project.schema, lists), links = project.pagesOf(id);
   return {
     pages: () => links,
     async render({ path, source }) {
-      if (source.kind !== 'draft') throw new Error('Only the draft can be shown here');
+      if (source.kind === 'served') return servedPreview(releases, path);
+      if (source.kind !== 'draft') throw new Error('A fixed copy has its own screen');
       return project.render(path, { [id]: source.body }, 'preview', look);
     },
     async showing({ fieldId, body }) {
@@ -158,6 +161,9 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     catch { if (turn === asked.current) setUnread(true); }
   }, [link]);
 
+  const releases = useMemo(() => releaseConnection(link), [link]);
+  /** Where this person may publish, if anywhere. */
+  const place = usePlace(releases);
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** Where the address points, and what is open. They differ while unsaved work holds a switch back. '' is the list, and '#…' another screen. */
@@ -185,7 +191,10 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id);
+  const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id), route = atList && place ? releaseRoute(hash) : null;
+  const servedNow = useServed(releases, shown?.session ? shown.id : '', !!place);
+  const served = place ? servedNow : [];
+  const prepares = !!place?.may.includes('prepare');
   useEffect(() => {
     const look = () => { if (document.visibilityState !== 'visible') return; void open.current?.session.refresh(); open.current?.choices.recover(); };
     const back = () => { look(); void open.current?.choices.read(); if (atList && entries !== null) void readList(); };
@@ -196,21 +205,25 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
 
   const titled = (id: string, title: string) => (shown?.id === id && state && Object.hasOwn(state.body, schema.titleField) ? String(state.body[schema.titleField] ?? '') : title) || untitled;
   const listed = entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
-  const preview = useMemo(() => previewOf(project, shown?.id ?? '', lists), [project, shown?.id, lists]);
+  const preview = useMemo(() => previewOf(project, shown?.id ?? '', lists, releases), [project, shown?.id, lists, releases]);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
-  return <Shell site={project} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
+  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
     account={<button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); onSignOut();
     }}>Sign out</button>}
-    status={state ? <DraftLine state={state} served={[]} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>}
-    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] },
+    status={status}
+    sections={[{ label: 'Exhibitions', items: [{ label: 'All exhibitions', href: LIST, current: atList && !route }, ...listed.map(e => ({ label: titled(e.id, e.title), href: addressOf(e.id), current: shown?.id === e.id }))] },
+      ...(place ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
       ...(screens.length ? [{ label: 'Owner', items: screens.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
+    {content}</Shell>;
+  if (route && place) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={schema} own={id => project.pagesOf(id)[0]!} open={id => link.open(id, id)} frame={frame} />;
+  return frame(<>
     {leaving && state && <Leaving state={state} schema={schema} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}
-    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={[]} listing={{ label: 'Exhibitions', href: LIST }} />
-      // Nothing is published from here yet, so there is no served version to compare with.
+    {shown?.session ? <RecordEditor key={shown.id} recordId={shown.id} schema={schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: 'Exhibitions', href: LIST }}
+      {...(prepares ? { onReview: (field: string) => { location.hash = `#/review/${shown.id}/${field}`; }, actions: <a className="wb-button" href={`#/review/${shown.id}`}>Review changes</a> } : {})} />
       : screen ? screen.render(entries ?? []) : <div className="wb-list"><h1>Exhibitions</h1>
         {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
@@ -221,7 +234,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
             location.hash = addressOf(entry.id);
           }} />}</>}
       </div>}
-  </Shell>;
+  </>, state ? <DraftLine state={state} served={served} /> : <span role="status">{entries ? `${entries.length} ${entries.length === 1 ? 'exhibition' : 'exhibitions'}` : entries === null ? 'One exhibition' : 'Exhibitions'}</span>);
 }
 
 /** Shown while unsaved work holds a switch back. If saving finishes, the switch happens by itself. */

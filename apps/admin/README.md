@@ -275,6 +275,7 @@ An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx),
 
 Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add an owner screen, put it in the `screens` list there. The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
 
+- **[`connected/release-connection.ts`](connected/release-connection.ts) asks about releases** at `POST /api/release/<name>`, in the shapes of [`src/release-contracts.ts`](src/release-contracts.ts). [The publishing guide](../../internal/publishing/README.md#over-http) lists them. An action whose answer is lost is only ever looked up by its operation ID.
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
 - **Creating carries an operation ID,** so [the server makes only one](../server/README.md#creating-one-once), however often the request arrives. Chromium can send it again by itself when a connection drops. The page never does. After a lost reply `create` says `unknown`, and the page keeps that title and ID until the person tries again and gets a clear answer. This outlasts the form, but not a reload or signing out. While one is out, this tab won’t send another. A repeat that is `denied` leaves the first try unknown.
 - **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
@@ -314,7 +315,7 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
 
 ### Use it
 
@@ -322,7 +323,8 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
 3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
 4. Write in **Description** while someone else does too. Their words join yours when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
-5. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+5. If you may take part in publishing, **Review changes** and **Releases of Test site** appear. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer), then follow [the release screens](releases.md).
+6. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
@@ -443,7 +445,7 @@ Playwright isn’t a workspace dependency yet, so point at an existing install w
 
 ## Releasing a reviewed change
 
-[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. It is a frontend proposal: no server implements it yet. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
+[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. [The local server](../server/src/releases/gateway.ts) implements it. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
 
 A copy starts from **what the destination serves now** plus explicit values. It never starts from the draft minus some fields, so a correction can be 12 February while the draft keeps 19 February. Freezing, approving, publishing and checking are four separate acts.
 
