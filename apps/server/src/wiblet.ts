@@ -10,7 +10,8 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
-import { DESTINATION, installedPublishing, openPublishing, type Folders } from './releases/installed.ts';
+import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
+import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
 import { a, lower } from '../../admin/connected/words.ts';
@@ -22,7 +23,13 @@ import { serveSite } from '../../site/src/serve.ts';
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? PORTS.installation), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
+/** `main` refuses one that can’t be a port. */
+const wrong: string[] = [];
+const port = (name: string, usual: number) => { const said = process.env[name]; if (!said) return usual; const n = /^\d{1,5}$/.test(said) ? Number(said) : NaN; if (!(n >= 1 && n <= 65535)) wrong.push(name); return n; };
+const PORT = port('PORT', PORTS.installation), PREVIEW_PORT = port('PREVIEW_PORT', 4321), SITE_PORT = port('SITE_PORT', 4322);
+/** Each stage is a site at a port of its own. */
+const STAGE_PORTS: { [stage in StageId]: number } = { dev: port('DEV_PORT', 4323), test: SITE_PORT, production: port('PRODUCTION_PORT', 4324) };
+const addressOf = (stage: StageId) => `http://127.0.0.1:${STAGE_PORTS[stage]}`;
 /** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
 const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
@@ -31,7 +38,10 @@ const listening = (port: number, inside: number) => CONTAINED ? { port: inside, 
 /** This checkout’s own, beside the example and never sharing its database. The browser check keeps another beside that. */
 const checkout = () => fileURLToPath(new URL(`../../../.wiblet-local/${process.env.WIBLET_LOCAL_COPY ? 'setup-check' : 'installation'}/`, import.meta.url));
 /** In the container what is published has a volume of its own, so the test site never holds the private files. */
-const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs') });
+const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs'),
+  ...(process.env.WIBLET_STAGES ? { apart: Object.fromEntries((['dev', 'production'] as const).map(id => [id, join(process.env.WIBLET_STAGES!, id)])) } : {}) });
+/** In a container each stage is another one, which this finds by name. */
+const reach: Reach = { test: process.env.WIBLET_SITE_REACH, dev: process.env.WIBLET_DEV_REACH, production: process.env.WIBLET_PRODUCTION_REACH };
 
 async function here(): Promise<Here> {
   if (CONTAINED) {
@@ -62,11 +72,24 @@ const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1
 const quoted = (at: string) => /^[\w@%+=:,./-]+$/.test(at) ? at : `'${at.replaceAll("'", `'\\''`)}'`;
 const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
 
+const kitIn = async (dir: string, state: Installation) => {
+  const accounts = identityPool(state.database);
+  try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
+};
+const listed = (all: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(all);
+const warn = ({ open, elsewhere }: Ajar) => (open.length ? `\n${listed(open)} still ${open.length === 1 ? 'shows its' : 'show their'} pages to anyone, because ${open.length === 1 ? 'it was' : 'they were'} started before this. Restart ${open.length === 1 ? 'it' : 'them'}. Nothing can be published there until then.` : '')
+  + (elsewhere.length ? `\nWhat answers at the address of ${listed(elsewhere)} was started for another one. Start ${elsewhere.length === 1 ? 'it' : 'them'} again with the same ports. Nothing can be published there until then.` : '');
+/** What `wiblet stage` can set, one at a time. */
+const SETTINGS: { [word: string]: { change: Partial<Terms>; says: string } } = {
+  open: { change: { access: 'open' }, says: 'is open to anyone on this computer' }, private: { change: { access: 'private' }, says: 'is private' },
+  search: { change: { search: true }, says: 'lets search engines list its pages' }, 'no-search': { change: { search: false }, says: 'asks search engines to stay away' },
+};
+
 /** Each takes the words after its name, exactly as many as `needs` allows. */
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -117,18 +140,45 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    const { a: any, several } = called(await openPublishing(state.database, folders(dir), url, mode, async () => {
-      const accounts = identityPool(state.database);
-      try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
-    }));
+    const { a: any, several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
       + (CONTAINED ? `It is at ${url}/, with no ${several} until ${any} is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no ${several} until ${any} is published.`));
   } },
+  stages: { needs: [0, 1], how: 'stages [solo or team]', async run(mode) {
+    if (mode !== undefined && mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
+    if (new Set([PORT, ...Object.values(STAGE_PORTS)]).size < 4) throw new Stop('PORT, DEV_PORT, SITE_PORT and PRODUCTION_PORT have to differ. Nothing was changed.');
+    const { dir, state } = await ready();
+    const { mode: now, added, moved, arranged, empty, ajar } = await openStages(state.database, folders(dir), { dev: addressOf('dev'), test: addressOf('test'), production: addressOf('production') }, mode, () => kitIn(dir, state), reach);
+    const where = arranged.length === Object.keys(STAGES).length ? 'all three' : listed(arranged);
+    console.log([
+      added.length ? `Added ${listed(added)}.` : 'All three stages are here already.',
+      ...(moved.length ? [`${listed(moved)} ${moved.length === 1 ? 'has' : 'have'} another address now. A copy made for the old one has to be made again.`] : []),
+      arranged.length ? now === 'solo' ? `The owner prepares, approves and publishes on ${where}.` : `The owner prepares, and Kit Example, an invented second person, approves and publishes on ${where}. ${signIn(dir)}` : 'Who may do what there stays as it was.',
+      ...(empty.length ? [`Nobody takes part in ${listed(empty)}. Run this again with solo or team, or use the allow command.`] : []),
+      ...(Object.keys(STAGES) as StageId[]).map(id => `  ${STAGES[id].label}: ${addressOf(id)}/`),
+      `A private one opens for whoever is signed in and takes part, at http://127.0.0.1:${PORT}/open/dev and http://127.0.0.1:${PORT}/open/test`,
+      CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
+    ].join('\n') + warn(ajar));
+  } },
+  stage: { needs: [2, 2], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}>`, async run(id, setting) {
+    if (!Object.hasOwn(SETTINGS, setting!)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}. Nothing was changed.`);
+    const { dir, state } = await ready(), { change, says } = SETTINGS[setting!]!, { label, changed, ajar } = await setStage(state.database, folders(dir), id!, change, reach);
+    console.log(changed ? `${label} ${says}. What was approved there and hasn’t gone out needs approval again.${warn(ajar)}` : `${label} ${says} already. Nothing was changed.${warn(ajar)}`);
+  } },
+  allow: { needs: [3, 5], how: 'allow <email> <stage> <prepare, approve, publish or nothing>', async run(email, id, ...rights) {
+    if (rights.join() !== 'nothing' && !rights.every((r): r is Right => ['prepare', 'approve', 'publish'].includes(r))) throw new Stop('Say prepare, approve and publish, as many as you want, or nothing. Nothing was changed.');
+    const { dir, state } = await ready(), may = [...new Set(rights.filter((r): r is Right => r !== 'nothing'))], { name, label } = await allowOn(state.database, folders(dir), email!, id!, may);
+    console.log(may.length ? `${name} may ${listed(may)} on ${label}, and nothing else there.` : `${name} takes no part in ${label} any more.`);
+  } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
-  site: { needs: [0, 0], how: 'site', async run() {
+  site: { needs: [0, 1], how: 'site [stage or all]', async run(which = DESTINATION) {
     if (CONTAINED) throw new Stop(`It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
-    const { origin } = await serveSite(join(folders(checkout()).delivery, DESTINATION), SITE_PORT);
-    console.log(`Test site: ${origin}/\nIt keeps serving when Wiblet stops. Stop it with Ctrl+C.`);
+    if (which !== 'all' && !isStage(which)) throw new Stop(`Say one of ${Object.keys(STAGES).join(', ')}, or all.`);
+    for (const id of which === 'all' ? Object.keys(STAGES) as StageId[] : [which as StageId]) {
+      const { origin } = await serveSite(folderOf(folders(checkout()), id), STAGE_PORTS[id]);
+      console.log(`${STAGES[id].label}: ${origin}/`);
+    }
+    console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
     const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);
@@ -159,6 +209,7 @@ const [name = '', ...rest] = process.argv.slice(2);
 async function main() {
   const command = Object.hasOwn(commands, name) ? commands[name]! : undefined;
   if (!command || rest.length < command.needs[0] || rest.length > command.needs[1]) throw new Stop(`Use one of:\n${Object.values(commands).map(c => `  wiblet ${c.how}`).join('\n')}`);
+  if (wrong.length) throw new Stop(`${listed(wrong)} ${wrong.length === 1 ? 'isn’t a port' : 'aren’t ports'}. Use a number from 1 to 65535. Nothing was changed.`);
   await command.run(...rest);
 }
 main().catch(error => {

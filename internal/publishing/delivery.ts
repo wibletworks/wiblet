@@ -101,8 +101,8 @@ export interface Next extends Omit<Activation, 'format' | 'generation' | 'releas
   expected: number;
 }
 
-/** Writing. One process may hold it at a time, and only management does. */
-export function writeDelivery(root: string, at: (step: Step) => Promise<void> | void = () => {}) {
+/** Writing. One process may hold it at a time, and only management does. `letter` begins the name of each release here, as in `t-4`. */
+export function writeDelivery(root: string, at: (step: Step) => Promise<void> | void = () => {}, letter = 't') {
   const reader = readDelivery(root);
 
   return {
@@ -122,7 +122,7 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
         await stage(bundle);
         await at('staged');
         const { expected, ...rest } = next, generation = expected + 1;
-        const record: Activation = { format: 1, ...rest, generation, releaseId: `t-${generation}`, previous: before };
+        const record: Activation = { format: 1, ...rest, generation, releaseId: `${letter}-${generation}`, previous: before };
         const text = JSON.stringify(record), name = `${generation}-${sha256(text).slice(0, 16)}.json`;
         await durable(join(root, 'records', name), text);
         await at('recorded');
@@ -158,7 +158,7 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
 }
 
 /** Whole and on disk, or not there. A reader sees the old file or the new one. */
-const durable = async (file: string, data: string | Buffer) => (await ready(file, data)).place();
+export const durable = async (file: string, data: string | Buffer) => (await ready(file, data)).place();
 async function ready(file: string, data: string | Buffer): Promise<{ place(): Promise<void>; drop(): Promise<void> }> {
   const fresh = `${file}.${randomUUID()}.new`;
   const handle = await fs.open(fresh, 'wx', 0o644);

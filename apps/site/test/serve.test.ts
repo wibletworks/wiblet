@@ -74,5 +74,5 @@ test('nothing it loads can reach a database or the drafts', () => {
     }
   };
   look(new URL('../src/serve.ts', import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/publishing/delivery.ts', 'site/src/serve.ts']);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/publishing/access.ts', 'internal/publishing/delivery.ts', 'site/src/serve.ts']);
 });

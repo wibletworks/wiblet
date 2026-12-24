@@ -9,5 +9,5 @@ test('no two parts that can run side by side want the same port', () => {
   assert.deepEqual(ports(compose, /\$\{PORT:-(\d+)\}/g), [PORTS.installation, PORTS.installation]);
   const [admin] = ports(read('apps/admin/example/serve.ts'), /process\.env\.PORT \?\? (\d+)/g), [guides] = ports(read('tools/docs-site/start.mts'), /process\.env\.DOCS_PORT \?\? (\d+)/g);
   const all = [...Object.values(PORTS), ...ports(compose, /"127\.0\.0\.1:\$\{(?!PORT)\w+:-(\d+)\}/g), admin, admin! + 1, guides];
-  assert.equal(all.length, 7); assert.equal(new Set(all).size, 7, all.join());
+  assert.equal(all.length, 9); assert.equal(new Set(all).size, 9, all.join());
 });

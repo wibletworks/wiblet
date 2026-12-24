@@ -32,6 +32,6 @@ COPY apps/site/package.json apps/site/
 COPY apps/site/src apps/site/src
 COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
 # New volumes take their owner from these.
-RUN install -d -o node -g node -m 700 /var/lib/wiblet && install -d -o node -g node -m 755 /database /var/lib/wiblet-published
+RUN install -d -o node -g node -m 700 /var/lib/wiblet && install -d -o node -g node -m 755 /database /var/lib/wiblet-published /var/lib/wiblet-stages /var/lib/wiblet-stages/dev /var/lib/wiblet-stages/production
 USER node
 CMD ["wiblet", "start"]

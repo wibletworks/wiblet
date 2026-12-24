@@ -1,0 +1,187 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Json } from '../../admin/src/contracts.ts';
+import type { Candidate } from '../../admin/src/release-contracts.ts';
+import { serveSite } from '../../site/src/serve.ts';
+import { freePort } from '../src/checkout.ts';
+import { identityPool } from '../src/database.ts';
+import { addPerson } from '../src/identity.ts';
+import { importSite } from '../src/import.ts';
+import { newClaimCode, type Installation } from '../src/installation.ts';
+import { allowOn, installedPublishing, openPublishing, openStages, setStage } from '../src/releases/installed.ts';
+import { updateSite } from '../src/update.ts';
+import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
+
+// An installation with one test site and a history, whose template was updated between releases, and what stages make of it.
+const work = mkdtempSync(join(tmpdir(), 'wiblet-stages-')), entry = join(work, 'main.ts'), folders = { delivery: join(work, 'delivery'), apart: { dev: join(work, 'one'), production: join(work, 'two') }, builds: join(work, 'designs') };
+writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
+const gallery = fileURLToPath(new URL('../../../projects/gallery', import.meta.url)), fixtures = JSON.parse(readFileSync(join(gallery, 'fixtures.json'), 'utf8'));
+const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' }, kit = { name: 'Kit Example', email: 'kit@example.test', password: 'synthetic password 2' };
+let state: Installation, on: Running, owner: string, show = '', ports: { dev: number; test: number; production: number }, waiting: Candidate;
+const sites: Awaited<ReturnType<typeof serveSite>>[] = [];
+
+const ask = async (cookie: string, name: string, body: object = {}) => { const r = await on.http('POST', `/api/release/${name}`, { cookie, body }); assert.equal(r.status, 200, `${name}: ${r.text}`); return r.json; };
+const url = (id: keyof typeof ports, path = '') => `http://127.0.0.1:${ports[id]}${path}`;
+const visit = async (id: keyof typeof ports, path: string, cookie = '') => { const r = await fetch(url(id, path), { headers: { cookie }, redirect: 'manual' }); return { status: r.status, text: await r.text(), headers: r.headers }; };
+const reviewer = async () => { const accounts = identityPool(state.database); try { return await addPerson(accounts, state.secret, kit); } finally { await accounts.end(); } };
+const NONE = { open: [], elsewhere: [] };
+const stages = (mode?: 'solo' | 'team', reach = {}) => openStages(state.database, folders, { dev: url('dev'), test: url('test'), production: url('production') }, mode, reviewer, reach);
+async function save(cookie: string, change: { [fieldId: string]: Json }) {
+  const path = `/api/exhibitions/${show}/draft`, now = (await on.http('GET', path, { cookie })).json.draft;
+  assert.equal((await on.http('POST', path, { cookie, body: { draftId: show, operationId: randomUUID(), baseRevision: now.revision, body: { ...now.body, ...change } } })).json.status, 'saved');
+}
+async function freeze(cookie: string, id: string, body: { [fieldId: string]: Json }, more: object = {}): Promise<Candidate> {
+  const { serving } = await ask(cookie, 'compare', { recordId: show, destinationId: id });
+  const r = await ask(cookie, 'freeze', { operationId: randomUUID(), destinationId: id, expectedGeneration: serving.generation, note: '', changes: Object.entries(body).filter(([, v]) => v !== null && v !== '').map(([fieldId, value]) => ({ recordId: show, fieldId, value })), ...more });
+  assert.equal(r.status, 'frozen', JSON.stringify(r));
+  return (await ask(cookie, 'candidate', { candidateId: r.candidateId })).candidate;
+}
+const intent = (c: Candidate) => ({ operationId: randomUUID(), candidateId: c.id, digest: c.digest, destinationId: c.destination.id, expectedGeneration: c.base.generation, policyVersion: c.policyVersion });
+async function publish(cookie: string, c: Candidate) {
+  for (const act of ['approve', 'activate']) assert.deepEqual(await ask(cookie, act, intent(c)), { status: 'applied' }, act);
+  await ask(cookie, 'check', { candidateId: c.id, generation: c.base.generation + 1 });
+  assert.equal((await ask(cookie, 'candidate', { candidateId: c.id })).candidate.activation.check.state, 'matched');
+}
+const enter = async (cookie: string, id: string) => { const { url: at } = await ask(cookie, 'visit', { destinationId: id }); const r = await fetch(at, { redirect: 'manual' }); assert.equal(r.status, 303); return r.headers.get('set-cookie')!.split(';')[0]!; };
+
+before(async () => {
+  ports = { dev: await freePort(), test: await freePort(), production: await freePort() };
+  sites.push(await serveSite(join(folders.delivery, 'test'), ports.test));
+  state = await bare(); on = await run(state, entry, { publishing: installedPublishing(folders) });
+  assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
+  owner = await on.signIn(ada);
+  await importSite(state.database, gallery);
+  await openPublishing(state.database, folders, url('test'), 'solo', reviewer);
+  show = (await on.http('POST', '/api/exhibitions', { cookie: owner, body: { title: 'Paper weather', operationId: randomUUID() } })).json.id;
+  await save(owner, fixtures['paper-weather']);
+  await publish(owner, await freeze(owner, 'test', fixtures['paper-weather']));
+  // A newer template, which nothing published has yet.
+  const next = join(work, 'next'); cpSync(gallery, next, { recursive: true });
+  const file = join(next, 'template/components/page.ts'), code = readFileSync(file, 'utf8'), changed = code.replace('</title>', '</title><meta name="edition" content="second">');
+  assert.notEqual(changed, code); writeFileSync(file, changed);
+  const looked = await updateSite(state.database, next, { builds: folders.builds }) as { mark: string };
+  assert.equal((await updateSite(state.database, next, { agreed: looked.mark, builds: folders.builds })).status, 'done');
+  await save(owner, { title: 'Paper weather, later' });
+  waiting = await freeze(owner, 'test', { title: 'Paper weather, later' });
+  assert.deepEqual(await ask(owner, 'approve', intent(waiting)), { status: 'applied' });
+});
+after(async () => { await on?.stop(); await Promise.all(sites.map(s => s.stop())); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
+
+test('until its operator adds stages, a test site from before them stays what it was', async () => {
+  assert.equal((await visit('test', `/exhibitions/${show}`)).status, 200);
+  assert.ok(!existsSync(join(folders.delivery, 'test/stage.json')));
+  assert.deepEqual((await ask(owner, 'destinations')).map((d: { id: string }) => d.id), ['test']);
+  assert.equal((await ask(owner, 'candidate', { candidateId: waiting.id })).candidate.approval.by, 'Ada Example');
+  await assert.rejects(setStage(state.database, folders, 'test', { access: 'private' }), /has no stages yet/);
+  assert.deepEqual(await ask(owner, 'visit', { destinationId: 'test' }), { url: url('test', '/') });
+});
+
+test('stages keep its releases, history and address, make it private and end what was approved, without a restart', async () => {
+  const page = (await visit('test', `/exhibitions/${show}`)).text, history = (await ask(owner, 'history', { destinationId: 'test' })).releases;
+  assert.deepEqual(await stages(), { mode: 'solo', added: ['Development', 'Production'], moved: [], arranged: ['Development', 'Production'], empty: [], ajar: NONE });
+  sites.push(await serveSite(join(folders.apart.dev, 'dev'), ports.dev), await serveSite(join(folders.apart.production, 'production'), ports.production));
+  assert.deepEqual((await ask(owner, 'destinations')).map((d: any) => [d.id, d.url, d.alone]), [['test', url('test'), true], ['dev', url('dev'), true], ['production', url('production'), true]]);
+  assert.deepEqual((await ask(owner, 'history', { destinationId: 'test' })).releases, history);
+  assert.equal((await visit('test', `/exhibitions/${show}`)).status, 401);
+  assert.equal((await visit('test', `/exhibitions/${show}`, await enter(owner, 'test'))).text, page);
+  assert.equal((await visit('production', '/')).status, 200); assert.equal((await visit('production', '/')).headers.get('x-wiblet-release'), 'p-0');
+  // The same by an ordinary link, for whoever is signed in.
+  const link = await on.http('GET', '/open/test', { cookie: owner });
+  assert.equal(link.status, 303); assert.ok(link.headers.location.startsWith(url('test', '/-/enter?t=')));
+  assert.equal((await fetch(link.headers.location, { redirect: 'manual' })).status, 303);
+  assert.equal((await on.http('GET', '/open/production', { cookie: owner })).headers.location, url('production', '/'));
+  assert.equal((await on.http('GET', '/open/test')).headers.location, '/workbench/');
+  assert.equal((await on.http('GET', '/open/elsewhere', { cookie: owner })).status, 404);
+  assert.equal((await on.http('GET', '/open/test', { cookie: owner, 'sec-fetch-site': 'cross-site' })).status, 403);
+  const { candidate } = await ask(owner, 'candidate', { candidateId: waiting.id });
+  assert.deepEqual([candidate.digest, candidate.approval, candidate.approvalEnded], [waiting.digest, null, 'The review rules changed after this was approved.']);
+  await publish(owner, candidate);
+
+  // Repeating it changes nothing that is there.
+  const next = await freeze(owner, 'test', {}, { design: (await ask(owner, 'compare', { recordId: show, destinationId: 'test' })).design.next });
+  assert.deepEqual(await ask(owner, 'approve', intent(next)), { status: 'applied' });
+  for (const word of [undefined, 'solo'] as const) assert.deepEqual(await stages(word), { mode: 'solo', added: [], moved: [], arranged: [], empty: [], ajar: NONE });
+  assert.ok((await ask(owner, 'candidate', { candidateId: next.id })).candidate.approval);
+});
+
+test('each stage has its own version of the site’s design', async () => {
+  const design = (await ask(owner, 'compare', { recordId: show, destinationId: 'test' })).design;
+  // Production begins with the design the site has now. Test still serves the one from before the update.
+  await publish(owner, await freeze(owner, 'production', fixtures['paper-weather']));
+  assert.match((await visit('production', `/exhibitions/${show}`)).text, /content="second"/);
+  assert.doesNotMatch((await visit('test', `/exhibitions/${show}`, await enter(owner, 'test'))).text, /content="second"/);
+  await publish(owner, await freeze(owner, 'test', { title: 'Paper weather, on Test' }));
+  assert.doesNotMatch((await visit('test', `/exhibitions/${show}`, await enter(owner, 'test'))).text, /content="second"/);
+  assert.match((await visit('production', `/exhibitions/${show}`)).text, /<h1[^>]*>Paper weather<\/h1>/);
+  assert.ok(design.next && design.live !== design.next);
+});
+
+test('its operator can open a stage, name who may do what there, and is told of one that isn’t private yet', async () => {
+  assert.deepEqual(await setStage(state.database, folders, 'test', { access: 'open' }), { label: 'Test site', changed: true, ajar: NONE });
+  assert.equal((await visit('test', '/exhibitions')).status, 200);
+  await stages('solo');
+  assert.equal((await visit('test', '/exhibitions')).status, 200, 'what someone chose stays');
+  // A program that doesn’t know the file goes on showing pages.
+  const old = createServer((_, res) => { res.end('pages'); }); await new Promise<void>(ok => old.listen(0, '127.0.0.1', ok));
+  const reach = { test: `http://127.0.0.1:${(old.address() as { port: number }).port}` };
+  assert.deepEqual(await setStage(state.database, folders, 'test', { access: 'private' }, reach), { label: 'Test site', changed: true, ajar: { open: ['Test site'], elsewhere: [] } });
+  assert.deepEqual(await stages('solo', reach), { mode: 'solo', added: [], moved: [], arranged: [], empty: [], ajar: { open: ['Test site'], elsewhere: [] } });
+  old.close();
+  assert.deepEqual(await setStage(state.database, folders, 'test', { access: 'private' }), { label: 'Test site', changed: false, ajar: NONE });
+  await assert.rejects(setStage(state.database, folders, 'live', { access: 'open' }), /no stage called live. Use dev, test, production/);
+
+  assert.deepEqual((await stages('team')).arranged, ['Development', 'Test site', 'Production']);
+  const theirs = await on.signIn(kit), may = async () => Object.fromEntries((await ask(theirs, 'destinations')).map((d: any) => [d.id, d.may.join()]));
+  assert.deepEqual(await may(), { test: 'approve,publish', dev: 'approve,publish', production: 'approve,publish' });
+  assert.deepEqual(await allowOn(state.database, folders, 'Kit@example.test', 'production', ['approve']), { name: 'Kit Example', label: 'Production' });
+  assert.deepEqual(await may(), { test: 'approve,publish', dev: 'approve,publish', production: 'approve' });
+  // Neither running it again nor moving a stage to another port gives back what was taken away, or lets the owner approve their own work.
+  const from = ports.dev; ports.dev = await freePort();
+  assert.deepEqual([(await stages()).moved, (await stages('team')).arranged], [['Development'], []]);
+  ports.dev = from; await stages();
+  assert.deepEqual(await may(), { test: 'approve,publish', dev: 'approve,publish', production: 'approve' });
+  assert.deepEqual((await ask(owner, 'destinations')).map((d: any) => d.may.join()), ['prepare', 'prepare', 'prepare']);
+  await allowOn(state.database, folders, kit.email, 'production', []);
+  assert.deepEqual(await may(), { test: 'approve,publish', dev: 'approve,publish' });
+  // Nobody has a part there now, as when adding the stages was cut short. It is said, and one word gives the parts out again.
+  await allowOn(state.database, folders, ada.email, 'production', []);
+  const said = await stages();
+  assert.deepEqual([said.arranged, said.empty], [[], ['Production']]);
+  assert.deepEqual((await stages('team')).arranged, ['Production']); assert.equal((await may()).production, 'approve,publish');
+  // The command for one test site would have let the owner approve alone again.
+  await assert.rejects(openPublishing(state.database, folders, url('test'), 'solo', reviewer), /This site has stages/);
+  assert.equal((await ask(owner, 'destinations'))[0].may.join(), 'prepare');
+  rmSync(join(folders.apart.dev, 'dev/stage.json'));
+  assert.equal((await visit('dev', '/')).status, 500);
+  assert.deepEqual((await stages()).ajar, NONE); assert.equal((await visit('dev', '/')).status, 401, 'put right');
+  await assert.rejects(allowOn(state.database, folders, 'nobody@example.test', 'test', []), /Nobody here signs in as nobody@example\.test/);
+});
+
+test('another address is another version of the terms, and a folder left half-changed is put right when the server starts', async () => {
+  await stages('solo');
+  await save(owner, { title: 'Paper weather, moved' });
+  const c = await freeze(owner, 'production', { title: 'Paper weather, moved' });
+  assert.deepEqual(await ask(owner, 'approve', intent(c)), { status: 'applied' });
+  const before = ports.production; ports.production = await freePort();
+  await stages('solo');
+  assert.equal((await ask(owner, 'destinations'))[2].url, url('production'));
+  const { candidate } = await ask(owner, 'candidate', { candidateId: c.id });
+  assert.equal(candidate.approval, null);
+  assert.match((await ask(owner, 'approve', intent(candidate))).message, /another address since this copy was made/);
+  ports.production = before; await stages('solo');
+
+  rmSync(join(folders.apart.dev, 'dev/stage.json'));
+  writeFileSync(join(folders.delivery, 'test/stage.json'), readFileSync(join(folders.apart.production, 'production/stage.json')));
+  assert.equal((await visit('test', '/exhibitions')).status, 200, 'the wrong file lies there');
+  await on.stop(); on = await run(state, entry, { publishing: installedPublishing(folders) });
+  for (let i = 0; i < 40 && (await visit('test', '/exhibitions')).status !== 401; i++) await new Promise(r => setTimeout(r, 100)); // Nobody has asked for anything.
+  assert.equal((await visit('test', '/exhibitions')).status, 401);
+  owner = await on.signIn(ada);
+  assert.equal((await visit('dev', '/exhibitions', await enter(owner, 'dev'))).status, 200);
+});

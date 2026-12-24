@@ -28,6 +28,16 @@ DO $setup$ BEGIN
     PRIMARY KEY (site, destination, version),
     FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
   );
+  -- What a stage is set to, from one version of its rules on. The newest up to the version that counts. Only a test site may have none, and
+  -- then it is as it was before there were stages. Written with a version of the rules, so a change ends approvals as theirs does.
+  CREATE TABLE IF NOT EXISTS releases.terms (
+    site text NOT NULL,
+    destination text NOT NULL,
+    version bigint NOT NULL,
+    body jsonb NOT NULL CHECK (jsonb_typeof(body) = 'object' AND body ->> 'access' IN ('open', 'private') AND jsonb_typeof(body -> 'search') = 'boolean'),
+    PRIMARY KEY (site, destination, version),
+    FOREIGN KEY (site, destination, version) REFERENCES releases.policies(site, destination, version)
+  );
   -- One row, one act. Editing a draft or owning the site includes none of these.
   CREATE TABLE IF NOT EXISTS releases.grants (
     site text NOT NULL,
@@ -139,12 +149,24 @@ DO $setup$ BEGIN
   END;
   $fn$;
   CREATE OR REPLACE TRIGGER note_owner AFTER UPDATE OR DELETE ON drafts.site_owners FOR EACH ROW EXECUTE FUNCTION releases.note_owner();
+  -- A program from before there were terms doesn't ask what they say, so it makes and approves nothing on a site that has them.
+  CREATE OR REPLACE FUNCTION releases.know_terms() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  DECLARE here text;
+  BEGIN
+    IF current_setting('wiblet.terms', true) = '1' THEN RETURN NEW; END IF;
+    IF TG_TABLE_NAME = 'candidates' THEN here := NEW.site; ELSE SELECT c.site INTO here FROM releases.candidates c WHERE c.id = NEW.candidate; END IF;
+    IF EXISTS (SELECT FROM releases.terms t WHERE t.site = here) THEN RAISE EXCEPTION 'this site has stages, which this version of Wiblet doesn’t know'; END IF;
+    RETURN NEW;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.candidates FOR EACH ROW EXECUTE FUNCTION releases.know_terms();
+  CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.approvals FOR EACH ROW EXECUTE FUNCTION releases.know_terms();
   CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
   CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,ended,files,contents,bundles,candidates,approvals,operations,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,operations,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;

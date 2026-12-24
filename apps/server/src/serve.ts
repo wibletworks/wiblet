@@ -34,7 +34,7 @@ export interface ServerSettings {
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
-  publishing?: Publishing | ((pool: Pool) => Promise<Publishing | undefined>) | undefined;
+  publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
 }
 
 const LIMIT = 200_000;
@@ -198,6 +198,15 @@ export async function serve(settings: ServerSettings) {
       if (said === 'invalid') throw new Refused(400, 'invalid');
       return reply(said.answer);
     }
+    const stage = req.method === 'GET' && /^\/open\/([\w-]{1,100})$/.exec(path);
+    if (stage) {
+      // An ordinary link, so a stage opens in a tab of its own. The address it leads to works once, so no page elsewhere may send someone here.
+      if (from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
+      if (!await identity.current(request(req).headers)) return send(303, 'text/plain', '', { location: '/workbench/' });
+      const url = await (await (await signedIn(req)).people())?.visit(stage[1]!);
+      return url ? send(303, 'text/plain', '', { location: url })
+        : send(404, 'text/plain; charset=utf-8', 'There is nothing here that you can open. You need a part in this stage, and to be able to see everything it shows. Ask a site administrator.');
+    }
     const choosing = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
@@ -260,6 +269,8 @@ export async function serve(settings: ServerSettings) {
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
   origin = `http://127.0.0.1:${settings.publicPort ?? (server.address() as { port: number }).port}`;
   identity = betterAuthIdentity(accounts, origin, settings.secret);
+  // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
+  if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
   return {
     origin, workbench: Boolean(workbench),
     async stop() {

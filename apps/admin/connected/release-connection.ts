@@ -21,7 +21,7 @@ export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGatew
   places(): Promise<Place[]>;
   /** A page as a copy, or the release it starts from, has it. Null when it can’t be shown to this person. */
   page(candidateId: string, side: 'before' | 'after', path: string): Promise<string | null>;
-  servedPage(path: string): Promise<string | null>;
+  servedPage(path: string, destinationId: string): Promise<string | null>;
 }
 
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -80,6 +80,6 @@ export function releaseConnection(line: Line): Releases {
       return check<{ served: Served[] }>(v, plain(v) && Array.isArray(v.served) && v.served.every(s => plain(s) && destination(s.destination) && texts(s, 'releaseId', 'activatedAt') && plain(s.body))).served;
     },
     page: (candidateId, side, path) => html('page', { candidateId, side, path }),
-    servedPage: path => html('served-page', { path }),
+    servedPage: (path, destinationId) => html('served-page', { path, destinationId }),
   };
 }

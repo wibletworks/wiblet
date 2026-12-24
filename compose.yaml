@@ -13,6 +13,13 @@ x-app: &app
   mem_limit: 512m
   dns: 127.0.0.1 # Nobody there. Docker would otherwise pass on names it doesn't know, even from a network that can't reach the internet.
 
+x-stage: &stage
+  <<: *app
+  profiles: [stages]
+  depends_on: { prepare: { condition: service_completed_successfully } }
+  restart: unless-stopped
+  networks: [front]
+
 services:
   # Runs once at each `up`, before the database. It makes the secrets and stops if the two volumes don't belong together.
   prepare:
@@ -20,7 +27,7 @@ services:
     command: [wiblet, prepare]
     network_mode: none
     environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database }
-    volumes: ["private:/var/lib/wiblet", "database:/database", "published:/var/lib/wiblet-published"] # The last only so that it is made for the right user.
+    volumes: ["private:/var/lib/wiblet", "database:/database", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production"] # The last three only so that they are made for the right user.
 
   db:
     image: wiblet-local-database
@@ -48,8 +55,9 @@ services:
     restart: unless-stopped
     networks: [inside, front]
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}" }
-    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "./projects:/app/projects:ro"]
+    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
+      WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}" }
+    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production", "./projects:/app/projects:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
       interval: 5s
@@ -67,6 +75,21 @@ services:
     ports: ["127.0.0.1:${SITE_PORT:-4322}:4322"]
     environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${SITE_PORT:-4322}" }
     volumes: ["published:/var/lib/wiblet-published:ro"]
+
+  # The two stages that `wiblet stages` adds beside the test site. Only with COMPOSE_PROFILES=stages, which docs/setup.md puts in `.env`, so that `stop` and `down` know of them too. Each has a
+  # volume of its own, so none can read what another serves.
+  site-dev:
+    <<: *stage
+    command: [node, apps/site/src/serve.ts, /var/lib/wiblet-stages/dev/dev]
+    ports: ["127.0.0.1:${DEV_PORT:-4323}:4322"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${DEV_PORT:-4323}", WIBLET_SITE_NAME: Development }
+    volumes: ["published-dev:/var/lib/wiblet-stages/dev:ro"]
+  site-production:
+    <<: *stage
+    command: [node, apps/site/src/serve.ts, /var/lib/wiblet-stages/production/production]
+    ports: ["127.0.0.1:${PRODUCTION_PORT:-4324}:4322"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${PRODUCTION_PORT:-4324}", WIBLET_SITE_NAME: Production }
+    volumes: ["published-production:/var/lib/wiblet-stages/production:ro"]
 
   # Only when asked for: `docker compose up preview` draws a project's fixtures. It has no secrets and no database.
   preview:
@@ -91,3 +114,5 @@ volumes:
   private:
   database:
   published:
+  published-dev:
+  published-production:

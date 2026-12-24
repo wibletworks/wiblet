@@ -28,11 +28,13 @@ const run = (command: string, args: string[], env: object = {}) => new Promise<S
 });
 const docker = (...args: string[]) => run('docker', args);
 async function project(name: string) {
-  const PORT = String(await freePort()), SITE_PORT = String(await freePort());
-  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], { PORT, SITE_PORT });
+  const [PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT] = [String(await freePort()), String(await freePort()), String(await freePort()), String(await freePort())];
+  // `stages` is what the line in `.env` does.
+  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '' };
+  const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], ports);
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {
-    name, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, compose, good,
+    name, stages: () => { ports.COMPOSE_PROFILES = 'stages'; }, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, dev: `http://127.0.0.1:${DEV_PORT}`, production: `http://127.0.0.1:${PRODUCTION_PORT}`, compose, good,
     up: () => compose('up', '-d', '--pull', 'never'),
     wiblet: (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args),
     inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
@@ -41,7 +43,7 @@ async function project(name: string) {
       assert.fail(`never healthy: ${(await compose('logs')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
-    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`); },
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`); },
   };
 }
 const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
@@ -209,6 +211,37 @@ test('a newer version of the project keeps what is there, and an open page takes
   assert.equal(await page.getByRole('textbox', { name: 'Space', exact: true }).inputValue(), 'Upper loft', 'without a reload');
   assert.match((await main.wiblet('update', '/tmp/next', code)).text, /from these same files/);
   assert.equal(await visit('/visit'), before, 'visitors see it once it is published');
+});
+
+test('three stages, two of them private, each in a container that has only its own pages', { timeout: 200_000 }, async () => {
+  const page = browser.contexts()[0].pages()[0], other = await browser.contexts()[0].newPage(), stranger = async (origin: string, path: string) => { const r = await fetch(origin + path); return [r.status, await r.text()] as const; };
+  const list = (await stranger(main.site, '/exhibitions'))[1], [path] = /\/exhibitions\/[\w-]+/.exec(list.split('<ul')[1]!)!;
+  const said = await main.wiblet('stages');
+  console.log(said.text.trim());
+  assert.equal(said.code, 0, said.text); assert.doesNotMatch(said.text, /still shows/, 'the site that is running already asks its folder each time');
+  main.stages(); assert.equal((await main.up()).code, 0); await main.healthy();
+  for (let i = 0; i < 60 && await stranger(main.production, '/').then(() => false, () => true); i++) await delay(250);
+  // Test keeps what it had, and shows it to nobody who hasn’t come from Wiblet.
+  for (const origin of [main.site, main.dev]) for (const at of [path!, '/', '/nothing']) { const [status, text] = await stranger(origin, at); assert.equal(status, 401); assert.match(text, /This site is private/); }
+  assert.deepEqual([(await stranger(main.production, '/'))[0], (await stranger(main.production, path!))[0]], [200, 404]);
+  // An ordinary link in the browser that is signed in, through both servers, and the cookie comes along.
+  await other.goto(new URL('/open/test', main.url).href);
+  assert.equal(new URL(other.url()).origin, main.site); assert.doesNotMatch(other.url(), /-\/|\?/);
+  await other.goto(main.site + path); await other.getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
+  await other.goto(new URL('/open/production', main.url).href); assert.equal(other.url(), `${main.production}/`);
+
+  // Each has one folder, which it can’t change, and no way to the others’.
+  for (const [service, folder] of [['site', 'published/test'], ['site-dev', 'stages/dev/dev'], ['site-production', 'stages/production/production']] as const) {
+    const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /database /var/lib/wiblet-published /var/lib/wiblet-stages -name pointer.json; touch /var/lib/wiblet-${folder}/x`);
+    assert.match(has.text, new RegExp(`^/var/lib/wiblet-${folder}/pointer\\.json\n.*Read-only file system`)); assert.equal(has.text.split('pointer.json').length, 2);
+  }
+  // Without management, and after a start of its own, the one who was let in still is and a stranger still isn’t.
+  await main.good('stop', 'wiblet', 'db'); await main.good('restart', 'site');
+  for (let i = 0; i < 60 && await stranger(main.site, '/').then(() => false, () => true); i++) await delay(250);
+  await other.goto(main.site + path); await other.getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
+  assert.equal((await stranger(main.site, path!))[0], 401);
+  await other.close();
+  assert.equal((await main.up()).code, 0); await main.healthy(); await page.reload();
 });
 
 test('a first start cut short carries on', { timeout: 200_000 }, async () => {

@@ -50,7 +50,7 @@ const previewOf = (project: Project, schema: RecordSchema, id: string, lists: Ch
   return {
     pages: () => links,
     async render({ path, source }) {
-      if (source.kind === 'served') return servedPreview(releases, path);
+      if (source.kind === 'served') return servedPreview(releases, path, source.destinationId);
       if (source.kind !== 'draft') throw new Error('A fixed copy has its own screen');
       return project.render(path, { [id]: source.body }, 'preview', look);
     },

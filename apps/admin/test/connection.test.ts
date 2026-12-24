@@ -259,6 +259,12 @@ test('a server from before publishing offers nowhere to publish, and one that ca
   await assert.rejects(asked(async () => { throw Object.assign(new Error('unavailable'), { status: 503 }); }));
 });
 
+test('a served page is asked of the stage that was chosen', async () => {
+  const sent: unknown[] = [], line = { request: async (path: string, body: unknown) => { sent.push([path, body]); return { html: '<h1>Tides</h1>' }; }, keep: () => ({ load: () => null, store() {}, clear() {} }) } as never;
+  for (const id of ['test', 'production']) assert.equal(await releaseConnection(line).servedPage('/exhibitions/tides', id), '<h1>Tides</h1>');
+  assert.deepEqual(sent, ['test', 'production'].map(destinationId => ['/api/release/served-page', { path: '/exhibitions/tides', destinationId }]));
+});
+
 test('an entry whose access ended before it was read still loses its kept copy', async () => {
   const kept = storage();
   const first = linked({ 'GET /api/exhibitions/e-1/draft': () => ({ status: 'ok', draft }) }, kept).whole.open('e-1', 'e-1');
