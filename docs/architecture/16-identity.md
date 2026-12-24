@@ -69,7 +69,7 @@ On Connect agent show the actual client, installation, requested actions, data e
 - Successful and refused writes are recorded, without what was written.
 - Approval and publication stay with people throughout G1.
 
-This covers a private prototype with synthetic data. The server now does all of this for one field of one draft at a time. There is no Connect agent screen and no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
+This covers a private prototype with synthetic data. The server now does all of this for one field of one draft at a time. An owner does this under Agents in the Workbench. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
 
 Human approval and human publication are the default. After G1 allow owners to delegate either or both independently through a separate release connection. Preserve the [release checks](08-publishing.md). Example: allow a named agent to activate a human-approved documentation release, but refuse if the same candidate changes site navigation or a shared shell. An agent may not inherit a solo owner’s self-approval. Apply contributor tests to the entire delegation chain. A service account cannot become an agent approver by requesting a different client type.
 
