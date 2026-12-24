@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
-import { activityOf, personDrafts } from './activity.ts';
+import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
@@ -121,6 +121,13 @@ export async function serve(settings: ServerSettings) {
         const answered = await identity.handle(request(req, '{}'));
         if (await identity.current(request(req).headers)) throw new Error('still signed in');
         return pass(req, reply, undefined, answered);
+      }
+      case 'GET /api/sign-ins': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        const before = new URL(req.url!, origin).searchParams.get('before');
+        if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, before) ?? { status: 'denied' });
       }
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': {

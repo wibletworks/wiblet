@@ -50,6 +50,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
+| `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -250,9 +251,32 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **The rows can’t be changed or removed** by the server, and the database refuses it to anyone who doesn’t own the tables. The server’s login adds refusals, so they are only as trustworthy as the server.
 - **An edit from before setup added this** is listed last, without `at`.
 
-**Not recorded:** signing in and out, a session that ended, a save sent without a session, reads, creating that was refused, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
+**Not recorded:** a save sent without a session, reads, creating that was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 
 `test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
+
+### Who signed in and out
+
+`GET /api/sign-ins` answers the owner with `{status: "ok", more, signIns}`: the newest 100, newest first. While `more` is true, `?before=<the last id>` gives the 100 before it. In an installation the owner is the person who claimed it, also before there is a site. In the local example it is an owner of the site. Anyone else signed in gets `{status: "denied"}`.
+
+```json
+{ "id": 12, "at": "2026-12-24T10:15:00Z", "what": "ended", "person": { "id": "…", "name": "Jo Example" } }
+```
+
+| `what` | Means |
+| --- | --- |
+| `signed-in` | A session of theirs began |
+| `signed-out` | They signed out |
+| `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided). Each session has its own entry |
+| `removed` | Someone took it out of the database, or brought its end forward there, some other way |
+
+- **The database writes it,** in the transaction that begins or ends the session. A sign-in that can’t be recorded doesn’t happen.
+- **It holds who, when and which of those four.** No token, email address, password, network address or browser, and nothing that says which of someone’s sessions it was.
+- **A session that reaches its 12 hours isn’t listed.** It was over by then, and nothing happens in the database at that moment. Clearing it away later isn’t listed either.
+- **`sign_ins` can’t be changed or removed** through either of the server’s logins, or by an ordinary statement as the administrator. The accounts login owns the sessions, so it could be used to stop them being recorded: the record is as trustworthy as this server.
+- **A session from before setup added this** has only its end.
+
+**Not recorded:** a sign-in that was refused, sessions emptied out with `TRUNCATE`, and reading this list. Nothing prunes the table.
 
 ## The same edit, three ways
 
@@ -415,6 +439,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `test/project.test.ts` copies the gallery project, breaks it in one way at a time and reads what the commands say. It needs neither Docker nor a network.
 
+`test/sessions.test.ts` signs people in and out of an installation, ends their sessions with the real command and reads the record as its owner.
+
 `test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing gets out, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
@@ -423,7 +449,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 ## Not done
 
-- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of refused sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
