@@ -42,8 +42,11 @@ function OptionValue({ field, value, locked, common, set }: ControlProps & { fie
 
 function ColourValue(p: ControlProps) {
   const { field, value, locked, common } = p, now = typeof value === 'string' && isColour(value) ? value : null;
+  /** What was there when the browser’s own window opened, or what was last picked in it. */
+  const begun = useRef(value);
   const { text, type, finish, wrong } = useText(p, t => t.trim() === '' ? '' : tidyColour(t) ?? t, t => t === '' || isColour(t) ? null : 'Write a colour as # and six letters or digits, as in #1d2526.');
-  return <span className="wb-with"><input type="color" aria-label={`Choose ${field.label}`} disabled={locked} value={now ?? '#808080'} data-none={now ? undefined : ''} onChange={e => p.finish(e.currentTarget.value)} />
+  return <span className="wb-with"><input type="color" aria-label={`Choose ${field.label}`} disabled={locked} value={now ?? '#808080'} data-none={now ? undefined : ''} onFocus={() => { begun.current = value; }} onClick={() => { begun.current = value; }}
+    onChange={e => { const picked = e.currentTarget.value; p.finish(picked, begun.current); begun.current = picked; }} />
     <input {...common} data-focus="" type="text" autoComplete="off" spellCheck={false} placeholder="Not set" readOnly={locked} value={text} aria-invalid={wrong ? true : undefined}
       onChange={e => type(e.currentTarget.value)} onBlur={() => { if (!locked) finish(); }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!locked) finish(); } else common.onKeyDown(e); }} /></span>;
 }
