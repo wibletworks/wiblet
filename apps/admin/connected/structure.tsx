@@ -120,7 +120,7 @@ function NewCollection({ link, main, onRead, after, onUnsure }: Asking & { main:
     setOpen(false); setOne(''); setSeveral(null); setNameLabel('Name'); setSeenBy('everyone'); setKeptBy('creators');
     if (now.make === 'collection') await after(`${now.plural} is under Content now, back at the site. To use ${lower(now.plural)} elsewhere, add a field that links to them.`);
   }), { wrong } = change;
-  return <><button ref={change.opener} type="button" className="wb-button" data-main="" onClick={() => setOpen(true)}><Icon name="add" />New collection</button>
+  return <><button ref={change.opener} type="button" className="wb-button" data-main="" aria-label="New collection" onClick={() => setOpen(true)}><Icon name="add" /><span>New<span className="wb-wide"> collection</span></span></button>
     {open && <Ask title="New collection" detail="For something this site has several of, that entries can share. An artist with a name is one example." does="Make the collection" doing="Making it…" {...{ change, onUnsure }} onOpen={setOpen} onSubmit={() =>
       void change.send({ make: 'collection', label: one.trim(), plural: (several ?? (one.trim() && `${one.trim()}s`)).trim(), nameLabel: nameLabel.trim(), seenBy, keptBy: seenBy === 'owners' ? 'owners' : keptBy })}>
       <Text label="What one is called" value={one} onChange={e => setOne(e.currentTarget.value)} {...wrong('label')} hint="Such as Artist" autoFocus />
