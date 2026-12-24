@@ -124,7 +124,13 @@ export interface SiteParts {
  * `id` is used once on the page and stays the same from one drawing to the next, so build it from the slot and record, not a position.
  * `fieldIds` are this record’s fields that the area may open. List only what the person may see and edit.
  */
-export interface Occurrence { id: string; fieldIds: string[] }
+export interface Occurrence {
+  id: string; fieldIds: string[];
+  /** The entry whose fields these are, where the end of `id` doesn’t say. A template that draws the whole site can give it. */
+  entry?: string;
+  /** For the editor: this area is another entry’s, so choosing it changes nothing and offers to open that. `says` names it, as in “Title of Slow granite”. */
+  other?: { says: string; href: string };
+}
 export interface RenderedPage {
   /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`.
    * A mark that isn’t in `occurrences`, or a part whose field isn’t in its area’s `fieldIds`, is removed before drawing and can’t be chosen. */
@@ -140,6 +146,8 @@ export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; de
 export interface PreviewAdapter {
   /** Pages this record can appear on. The first is its own page. Empty when it has none. */
   pages(recordId: string): PageLink[];
+  /** Another page of the site that a link on one leads to. Leave it out if only the pages above can be drawn. */
+  reach?(path: string): PageLink | undefined;
   render(request: { recordId: string; path: string; source: PreviewSource }): Promise<RenderedPage>;
   /** Pages that actually show this field in the given draft. */
   showing(request: { recordId: string; fieldId: string; body: Body }): Promise<PageLink[]>;

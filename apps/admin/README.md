@@ -189,12 +189,25 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 - Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
 - Use the renderer that serves visitors, and leave the marks out of public output. The preview must otherwise be the same HTML.
-- Return only occurrences the person may see and edit. The frame removes any other mark before drawing, so another record’s area is plain page content: no outline, no keyboard stop. A part naming a field that isn’t in its area’s list is removed too, and pressing it opens the area. The admin checks every choice against the list again.
+- Return the occurrences the person may see and edit. The frame removes any mark that isn’t among them before drawing. An area of another entry can be returned with `other`, which names it and says where it opens: choosing it never edits it. Without that it is plain page content, with no outline and no keyboard stop. A part naming a field that isn’t in its area’s list is removed too, and pressing it opens the area. The admin checks every choice against the list again.
 - Render a draft from the body it is given, and a served page from the release of the destination in `source`. There can be several, so the server is asked for that one by name.
 
 [`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
 The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
+
+### The whole site around one draft
+
+An installation draws every page from [`GET /api/site`](#what-the-server-provides), with the open draft in place of what is stored. [`connected/site-content.ts`](connected/site-content.ts) keeps that answer and the pictures that pages have needed. [`connected/site-preview.ts`](connected/site-preview.ts) makes the `PreviewAdapter` from it, through [the function a release uses](../../docs/architecture/01b-site-parts.md#what-a-template-gets).
+
+- **`pages`** gives the entry’s own page and then those that show it. A page is drawn with and without the entry to find out, at most 40 of them, and never another entry’s own page. `reach` answers for any other page that a link leads to.
+- **A page keeps the address it was listed under** while someone changes that address, until the site is read again. One that is off the site is drawn at an address that only its editor has.
+- **Whose a mark is** comes from its `entry`, from the end of its ID, as in `cover:paper-weather`, or from a field that only one entry has, such as the site’s phone number. A mark that none of these explains is dropped.
+- **`showing`** also finds what leaves no mark, such as a colour or a menu, by drawing the page with another value.
+- **A picture** is asked for when a page first needs it. The page waits 600 milliseconds for it and is then drawn with words in its place, and once more when the picture is there.
+- **The site is read again** every few seconds, by its mark. What is on screen stays until something newer has come, and also when a read fails.
+
+`test/site-preview.test.ts` shows each of these on a small invented template.
 
 ## Typing on the page
 
