@@ -18,12 +18,12 @@ export type Phase =
 /** With `undo`, `mine` is the value from before this person’s last change, not a new one. */
 export interface Conflict { mine: Json | undefined; theirs: Json | undefined; by?: string; undo?: true }
 
-/** Someone else’s words came into a text on this screen. */
+/** Someone else changed a text that is on this screen. */
 export interface Arrival {
   /** How many times. */
   count: number;
-  /** The latest was put together with an edit made here that hadn’t been saved. */
-  merged: boolean;
+  /** The latest: `joined` was put together with an edit made here that hadn’t been saved, `alone` took the place of what was here, and `apart` left it as it was, for the person to compare or copy. */
+  how: 'joined' | 'alone' | 'apart';
   by?: string;
 }
 
@@ -448,12 +448,12 @@ export class DraftSession {
       }
       if (same(mine[f], theirs[f])) continue;
       const by = draft.changedBy?.[f]?.name, open = this.#conflicts[f];
-      if (same(mine[f], before[f])) { this.#arrive(f, false, by); continue; }
+      if (same(mine[f], before[f])) { this.#arrive(f, 'alone', by); continue; }
       local = put(local, f, mine[f]);
       if (same(theirs[f], before[f])) { if (open) conflicts[f] = open; continue; }
       // `before` is the text both began from only if no choice is open, and no save may have stored some of mine already. Otherwise my own words could come back twice, or theirs be dropped.
       const both = !this.#o.merges.includes(f) || !this.#may(f) || open || Object.hasOwn(unsure, f) ? null : merged(before[f], mine[f], theirs[f]);
-      this.#arrive(f, both !== null && !same(both, theirs[f]), by);
+      this.#arrive(f, both === null ? 'apart' : same(both, theirs[f]) ? 'alone' : 'joined', by);
       if (both !== null) { local = put(local, f, both); continue; }
       conflicts[f] = { mine: mine[f], theirs: theirs[f], ...(by ? { by } : {}), ...(this.#undoing.has(f) || open?.undo ? { undo: true } : {}) };
     }
@@ -480,8 +480,8 @@ export class DraftSession {
     return all;
   }
 
-  #arrive(f: string, merged: boolean, by: string | undefined): void {
-    if (this.#o.merges.includes(f) && Object.hasOwn(this.#base.body, f)) this.#arrivals = { ...this.#arrivals, [f]: { count: (this.#arrivals[f]?.count ?? 0) + 1, merged, ...(by ? { by } : {}) } };
+  #arrive(f: string, how: Arrival['how'], by: string | undefined): void {
+    if (this.#o.merges.includes(f) && Object.hasOwn(this.#base.body, f)) this.#arrivals = { ...this.#arrivals, [f]: { count: (this.#arrivals[f]?.count ?? 0) + 1, how, ...(by ? { by } : {}) } };
   }
 
   #wipe(halt: 'denied'): void {
