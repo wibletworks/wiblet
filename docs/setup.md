@@ -110,7 +110,7 @@ With Docker, an installation is two volumes: `wiblet_private` holds its secrets 
 
 Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes both. **There is no backup command yet,** and nothing here has been tested as one.
 
-A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`.
+A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
 
 ## What is kept, and who can read it
 
@@ -121,7 +121,7 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It can reach the same programs on this computer.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It and the database can reach the same programs on this computer.
 
 ## What was tried, and what wasn’t
 

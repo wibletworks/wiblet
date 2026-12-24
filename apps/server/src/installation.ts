@@ -42,14 +42,16 @@ const installationSql = readFileSync(new URL('./installation.sql', import.meta.u
 export async function establish(state: Installation): Promise<void> {
   const admin = adminPool(state.database);
   try {
-    // PostgreSQL fails one of two that create the same thing at once, so the starting server and every command take
-    // turns. The connection holds the turn, so it ends with the program however that stops.
-    const turn = await admin.connect();
-    turn.on('error', () => {});
+    // PostgreSQL fails one of two that create the same thing at once, so the starting server and the commands take
+    // turns. The connection holds the turn, so it ends with the program however that stops. Losing it loses the turn.
+    const turn = await admin.connect(), lost = new Promise<never>((_, no) => { turn.on('error', no); });
+    lost.catch(() => {});
     try {
       await turn.query("SET statement_timeout = '60s'");
-      await turn.query("SELECT pg_advisory_lock(hashtext('wiblet set-up'))");
-      await inTurn(admin, state);
+      await turn.query("SELECT pg_advisory_lock(hashtext('wiblet set-up'))").catch(error => {
+        throw error.code === '57014' ? new Stop('Another Wiblet command has been setting up the database for a minute. Wait for it, then try again.') : error;
+      });
+      await Promise.race([inTurn(admin, state), lost]);
     } finally { turn.release(true); }
   } finally { await admin.end(); }
 }

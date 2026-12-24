@@ -67,8 +67,8 @@ services:
     volumes: ["./projects:/app/projects:ro"]
 
 networks:
-  # None reaches the internet. The last two let this computer in. They can also reach programs on it that listen beyond
-  # 127.0.0.1, which Docker can't close without closing the way in. A preview runs a project's code, so it can't reach
+  # None reaches the internet. The last two let this computer in. A container on any of them can reach programs on this
+  # computer that listen beyond 127.0.0.1, and Docker has no setting that closes that and keeps the way in. A preview runs a project's code, so it can't reach
   # Wiblet's containers.
   inside: { internal: true }
   front: &front
