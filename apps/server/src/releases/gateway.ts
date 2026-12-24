@@ -279,8 +279,10 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).map(f => [f, null]));
         records[c.recordId]![c.fieldId] = c.value;
         included.push({ recordId: c.recordId, recordTitle: titleOf(c.recordId, content.records[c.recordId], draft), fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
-        // Also when the draft has moved on since: the value may still be theirs, and nobody can tell.
-        for (const a of difference?.authors ?? []) contributors.push(a.actor, ...(a.sponsor ? [a.sponsor] : []));
+        // Also when the draft has moved on since: the value may still be theirs, and nobody can tell. And whoever once wrote exactly this,
+        // because the draft can have gone back to what is live in between.
+        contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]),
+          ...await json<string[]>(value, "SELECT coalesce(json_agg(w), '[]') FROM releases.writers($1, $2, $3, $4::jsonb) w", [site, c.recordId, c.fieldId, JSON.stringify(c.value)]) ?? []);
       }
       if (!await sees(value, included)) throw denied(); // They would make a copy they can’t open.
       // A new design can need more of every page, not only of those with a change.

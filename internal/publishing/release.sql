@@ -5,6 +5,10 @@ DO $setup$ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('wiblet publishing setup', 0));
 
   CREATE SCHEMA IF NOT EXISTS releases;
+  -- Nothing here alters a table, and an early test copy kept this in another place.
+  IF to_regclass('releases.candidates') IS NOT NULL AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('releases.candidates') AND attname = 'heads') THEN
+    RAISE EXCEPTION 'This copy was set up by an earlier version of publishing. Set up a new one.';
+  END IF;
 
   -- Locking this row is how everything about one destination takes turns: freezing, approving, switching, and changing who may.
   CREATE TABLE IF NOT EXISTS releases.destinations (
@@ -126,6 +130,15 @@ DO $setup$ BEGIN
   END;
   $fn$;
   CREATE OR REPLACE TRIGGER note_end AFTER UPDATE OR DELETE ON releases.grants FOR EACH ROW WHEN (OLD.action = 'approve') EXECUTE FUNCTION releases.note_end();
+  -- An owner may approve their own work under some rules, so that ends with owning the site.
+  CREATE OR REPLACE FUNCTION releases.note_owner() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
+  BEGIN
+    PERFORM 1 FROM releases.destinations d WHERE d.site = OLD.site ORDER BY d.id FOR UPDATE;
+    INSERT INTO releases.ended (site, destination, actor) SELECT d.site, d.id, OLD.actor FROM releases.destinations d WHERE d.site = OLD.site;
+    RETURN NULL;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER note_owner AFTER UPDATE OR DELETE ON drafts.site_owners FOR EACH ROW EXECUTE FUNCTION releases.note_owner();
   CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
   CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
 END $setup$;
@@ -154,6 +167,15 @@ RETURNS TABLE (actor text, sponsor text, client text, revision bigint) LANGUAGE 
   SELECT h.actor, d.sponsor, d.client, max(h.revision) FROM h LEFT JOIN drafts.delegations d ON d.actor = h.actor
   WHERE h.v <> h.was AND h.revision > (SELECT coalesce(max(x.revision), 0) FROM h x WHERE x.v = coalesce(live, 'null'))
   GROUP BY 1, 2, 3 ORDER BY 4 DESC;
+$fn$;
+
+-- Everyone who ever put exactly this value in one field, with the person behind each agent.
+CREATE OR REPLACE FUNCTION releases.writers(place text, label text, field text, val jsonb)
+RETURNS SETOF text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH h AS (
+    SELECT e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
+    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label)
+  SELECT DISTINCT who FROM h LEFT JOIN drafts.delegations d ON d.actor = h.actor, unnest(ARRAY[h.actor, d.sponsor]) who WHERE h.v = val AND h.v <> h.was AND who IS NOT NULL;
 $fn$;
 
 -- Approving one's own work, where the policy allows it, takes owning the site. The server's login can't read that table.
