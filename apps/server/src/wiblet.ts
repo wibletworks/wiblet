@@ -1,9 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addColleague } from './colleague.ts';
+import { adminPool } from './database.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
-import { compose, freePort, projectName, startDatabase } from './local.ts';
+import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './local.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
 import { serve } from './serve.ts';
@@ -54,6 +56,14 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
       : `${p.name} is imported: ${p.schema.fields.length} fields, ${p.targets.filter(t => t.kind !== 'asset').length} records to choose from and ${p.targets.filter(t => t.kind === 'asset').length} pictures.`
         + `\nThe owner can create its first exhibition at http://127.0.0.1:${PORT}/workbench/. Fixtures aren’t imported.`);
+  } },
+  'add-colleague': { needs: [0, 0], how: 'add-colleague', async run() {
+    const { dir, state } = await ready(), admin = adminPool(state.database);
+    let site: string | undefined;
+    try { site = (await admin.query('SELECT id FROM installation.sites')).rows[0]?.id; } finally { await admin.end(); }
+    if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
+    const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
+    console.log(`Kit Example, an invented second person, can create exhibitions and edit ${n === 1 ? 'the one' : `all ${n}`} there ${n === 1 ? 'is' : 'are'} now.\nSign-in details: ${join(dir, COLLEAGUE)}`);
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {
