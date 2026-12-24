@@ -106,6 +106,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 
 **The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see. `served` gives a field added since the release as empty, and leaves out what never goes out, such as an artist’s other fields or one the project no longer has.
 
+**Whose work a difference is.** `mine` on a difference means that everything done to that value, since the draft last matched what is served, was done by the person asking. `others` names everyone else with a part in it, newest first. Typing over a colleague’s words doesn’t make them one’s own, and neither does having lent an agent the right, or putting back what is served and then undoing that. It asks who ever had a part in exactly that value, as a copy does when it is made. A difference with neither has no known author.
+
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
 ### Entries that exhibitions link to
@@ -141,6 +143,8 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve or stops owning the site, and giving the right back doesn’t revive it. It doesn’t count while the approver can’t see every value. All of this is asked again just before the switch, and so is whether the publisher may publish and can see every value.
 - **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. The answer is `denied`, as for a copy that isn’t there. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
+
+**One person, one act.** `alone` in a comparison and in `destinations` says that this person has all three rights, owns the site, and the rules let them approve their own work. A screen may then offer it as one act. It is advice: the act is still a `freeze`, an `approve` and an `activate`, each recorded and each checked again here, and the last two name the digest of the copy that was made. No call does all three, so a request can’t skip one.
 
 `waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
 
@@ -223,7 +227,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
 5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
 6. On a phone, a new exhibition’s **Review changes** opens with the keyboard at its start. A field taken away while the review is open leaves the screen within seconds. Kit can’t prepare a copy, even at the right address.
-7. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+7. With the rules for one person, Jo publishes a correction with two presses on a 390 pixel screen. The approval is recorded all the same.
 
 It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
 

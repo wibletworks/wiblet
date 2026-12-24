@@ -9,7 +9,11 @@ export interface Line {
   keep(name: string): RecoveryStore;
 }
 export type Part = 'prepare' | 'approve' | 'publish';
-export interface Place extends Destination { may: Part[] }
+export interface Place extends Destination {
+  may: Part[];
+  /** One person may prepare, approve and publish here without anyone else, and this is such a person. */
+  alone?: true;
+}
 export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway {
   /** Where this person takes part in publishing. Empty when this server doesn’t publish at all. */
   places(): Promise<Place[]>;
