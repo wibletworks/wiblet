@@ -59,7 +59,7 @@ function SignIns({ link, tool }: { link: Pick<Connection, 'signIns'>; tool: stri
     <p>A session also ends by itself 12 hours after signing in. That isn’t listed, and neither is a sign-in that was refused.</p>
     {unread && <p role="alert">Can’t read who signed in.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
     {seen === 'denied' ? <p role="alert">You can’t see who signed in now.</p> : !seen ? !unread && <p>Reading…</p>
-      : seen.signIns.length ? <ol className="wb-sign-ins" aria-labelledby="wb-sign-ins">{seen.signIns.map(s => <li key={s.id}><time dateTime={s.at}>{when(s.at)}</time><div>{s.person.name || 'Someone no longer here'} {DID[s.what]}</div></li>)}</ol> : <p>Nothing yet.</p>}
+      : seen.signIns.length ? <ol className="wb-log" aria-labelledby="wb-sign-ins">{seen.signIns.map(s => <li key={s.id}><time dateTime={s.at}>{when(s.at)}</time><div>{s.person.name || 'Someone no longer here'} {DID[s.what]}</div></li>)}</ol> : <p>Nothing yet.</p>}
     {seen && seen !== 'denied' && seen.more && <p><button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}>{busy ? 'Reading…' : 'Show older'}</button></p>}
     <h2>Sign someone out everywhere</h2><p>In a terminal in Wiblet’s folder, run this with their email address. An open Workbench stops at its next request, and changes it hasn’t saved are lost. They can sign in again.</p>
     <pre><code>{tool} end-sessions &lt;email&gt;</code></pre></>;
