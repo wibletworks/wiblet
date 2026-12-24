@@ -115,7 +115,7 @@ All colours are in the first rule of [`src/ui/admin.css`](src/ui/admin.css), onc
 
 ## Check a screen
 
-`pnpm --filter @wiblet-internal/admin test` works out the contrast of the colours that words, fields and focus use, on what they lie on, in both looks. It refuses a colour anywhere else, and anything fetched from outside: [`test/looks.test.ts`](test/looks.test.ts).
+`pnpm --filter @wiblet-internal/admin test` works out the contrast of the colours that words, fields and focus use, on what they lie on, in both looks. It refuses a colour anywhere else, anything fetched from outside, and a rule for a class that nothing has any more: [`test/looks.test.ts`](test/looks.test.ts).
 
 For each new screen, [in a browser](README.md#check-it-in-a-browser):
 

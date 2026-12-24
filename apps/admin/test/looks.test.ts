@@ -34,8 +34,8 @@ for (const [name, c] of Object.entries({ Day: day, Ink: ink })) {
   });
 }
 
+const sheets = ['src/ui/admin.css', ...readdirSync(new URL('../connected/', import.meta.url)).filter(f => f.endsWith('.css')).map(f => `connected/${f}`)];
 test('the admin asks for nothing from outside, and keeps its colours in one place', () => {
-  const sheets = ['src/ui/admin.css', ...readdirSync(new URL('../connected/', import.meta.url)).filter(f => f.endsWith('.css')).map(f => `connected/${f}`)];
   for (const path of sheets) {
     const rules = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(rules, /url\(|@import|@font-face|https?:/, path);
@@ -43,4 +43,12 @@ test('the admin asks for nothing from outside, and keeps its colours in one plac
     const rest = path === 'src/ui/admin.css' ? rules.replaceAll(/^(?:@media \(prefers-color-scheme:dark\)\{)?\.wb-app\{[^}]*\}/gm, '') : rules;
     assert.doesNotMatch(rest, /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|lab|lch|oklab|oklch)a?\(|:\s*(?:white|black|red|gr[ae]y)\b/i, `${path} uses the named colours`);
   }
+});
+
+test('every class that has a rule is still used', () => {
+  const code = ['src', 'connected', 'example'].flatMap(dir => (readdirSync(new URL(`../${dir}/`, import.meta.url), { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f)).map(f => read(`${dir}/${f}`))).join('\n');
+  // An ID isn’t a class, though it can have the same name.
+  const used = new Set([...code.matchAll(/(?<!#|\bid=\{?["'`]|\baria-[a-z]+=\{?["'`]|Id\(')\bwb-[\w-]+/g)].map(m => m[0]));
+  for (const path of sheets)
+    assert.deepEqual([...new Set([...read(path).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(wb-[\w-]+)/g)].map(m => m[1]!))].filter(c => !used.has(c)), [], path);
 });
