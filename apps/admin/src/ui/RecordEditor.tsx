@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
 import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
 import { accessOf, type DraftSession } from '../draft-session.ts';
@@ -6,6 +6,7 @@ import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
 import { describeDraft, stateWord } from '../status.ts';
 import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
+import { FieldToolsContext } from './field-tools.ts';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
@@ -36,7 +37,7 @@ const noLists: ChoiceState = {};
 const none = { subscribe: () => () => {}, get: () => noLists };
 
 export function RecordEditor(p: RecordEditorProps) {
-  const { session, preview, recordId, choices } = p;
+  const { session, preview, recordId, choices } = p, { warn } = useContext(FieldToolsContext);
   const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
   const schema = useMemo(() => withChoices(p.schema, lists), [p.schema, lists]);
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
@@ -172,9 +173,9 @@ export function RecordEditor(p: RecordEditorProps) {
   };
   const shownNotes = useRef<FieldNotes>({});
   const notes = useMemo(() => settleNotes(shownNotes.current, Object.fromEntries(schema.fields.flatMap((f): [string, FieldNotes[string]][] => {
-    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0) });
+    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0), warn: warn(f.id, state.body) });
     return note ? [[f.id, note]] : [];
-  })), inside), [schema, state, lists, mistyped, inside, read]);
+  })), inside), [schema, state, lists, mistyped, inside, read, warn]);
   useEffect(() => { shownNotes.current = notes; }, [notes]);
   // Someone who asks to choose is taken there, once it is on screen.
   const [asked, setAsked] = useState<{ id: string; n: number } | null>(null);
