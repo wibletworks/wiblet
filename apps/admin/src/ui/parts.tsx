@@ -28,7 +28,9 @@ function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: Ref
     const place = () => {
       const a = from.getBoundingClientRect(), p = el.getBoundingClientRect(), left = side === 'end' ? a.right - p.width : a.left - 8;
       el.style.left = `${Math.max(8, Math.min(left, innerWidth - p.width - 8))}px`;
-      el.style.top = `${Math.max(8, a.bottom + 4 + p.height <= innerHeight ? a.bottom + 4 : a.top - p.height - 4)}px`;
+      const under = a.bottom + 4, over = a.top - p.height - 4;
+      // A menu goes under what opened it. A tip goes over it, so that it doesn’t cover the field it is about.
+      el.style.top = `${Math.max(8, side === 'end' ? (under + p.height <= innerHeight ? under : over) : over >= 8 ? over : under)}px`;
     };
     // A press on the page being edited doesn’t reach this window, but it takes the window’s focus.
     const away = () => last.current(false), outside = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !from.contains(e.target as Node)) away(); };
@@ -63,8 +65,14 @@ export const Words = ({ of, show }: { of: string[]; show: number }) => <span cla
 export const Waiting = ({ label, rows = 3 }: { label: string; rows?: number }) => <div className="wb-waiting"><p className="wb-vh" role="status">{label}</p>
   <ul className="wb-rows" aria-hidden="true">{Array.from({ length: rows }, (_, n) => <li key={n} className="wb-row"><div><i className="wb-pic" /><i className="wb-bone" style={{ '--long': `${[220, 150, 190][n % 3]}px` } as React.CSSProperties} /></div></li>)}</ul></div>;
 
-/** For what someone must decide or know before going on. It lies over the foot of the sheet and stays until it is settled. */
-export const Notice = ({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) => <div className="wb-notice" role="alert"><p>{children}</p>{actions}</div>;
+/** What a form as a whole has to say, such as why it wasn’t accepted, in a line that is kept for it above its button. Point the field it is about at `id`. */
+export const Said = ({ id, children }: { id?: string; children?: React.ReactNode }) => <p id={id} className="wb-said" role="alert">{children && <><Icon name="caution" /><span>{children}</span></>}</p>;
+
+/** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. `choice` is for two values of which one stays. */
+export const Notice = ({ children, actions, choice }: { children: React.ReactNode; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
+  <div className="wb-notice" role="alert"><p>{children}</p>{actions}{choice && <div className="wb-choice" role="group" aria-label={choice.label}>{choice.of.map(c => <button key={c.does} type="button" aria-disabled={c.disabled} onClick={() => { if (!c.disabled) c.onSelect(); }}><strong>{c.value}</strong><span>{c.does}</span></button>)}</div>}</div>;
+/** Where a screen puts its notices. Several stack up from the foot, so put the newest first. */
+export const Notices = ({ children }: { children?: React.ReactNode }) => <div className="wb-notices">{children}</div>;
 
 /** Ways to see less of a list. Each has its own address. */
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
@@ -126,7 +134,7 @@ export function Dialog({ title, detail, onClose, busy, children }: { title: stri
 
 export interface MoreItem { label: string; onSelect(): void; disabled?: boolean; /** For what takes something away. */ stop?: boolean }
 /** The rest of what can be done with one thing. `label` names that thing, as in “More for Visit”. */
-export function More({ label, items, text }: { label: string; items: MoreItem[]; /** Words on the button, in place of the three dots. */ text?: string }) {
+export function More({ label, items, text, about }: { label: string; items: MoreItem[]; /** A quiet line or two above them, read out with them, such as who changed this last. */ about?: React.ReactNode; /** Words on the button, in place of the three dots. */ text?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), id = useId();
   const all = () => [...box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -139,6 +147,6 @@ export function More({ label, items, text }: { label: string; items: MoreItem[];
     if (to !== undefined) { e.preventDefault(); now[(to + now.length) % now.length]?.focus(); }
   };
   return <span className="wb-more"><button ref={button} type="button" className={text ? 'wb-button' : 'wb-square'} data-quiet={text ? '' : undefined} aria-label={text ? undefined : `More for ${label}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}>{text ?? <Icon name="more" />}</button>
-    {open && <div ref={box} id={id} popover="manual" className="wb-pop" role="group" aria-label={label} onKeyDown={keys} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false); }}>
-      {items.map(i => <button key={i.label} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
+    {open && <div ref={box} id={id} popover="manual" className="wb-pop" role="group" aria-label={label} aria-describedby={about ? `${id}-about` : undefined} onKeyDown={keys} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false); }}>
+      {about && <p id={`${id}-about`}>{about}</p>}{items.map(i => <button key={i.label} type="button" disabled={i.disabled} data-stop={i.stop ? '' : undefined} onClick={() => { shut(); i.onSelect(); }}>{i.label}</button>)}</div>}</span>;
 }

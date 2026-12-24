@@ -78,10 +78,10 @@ test('a caution’s words open for a pointer, the keyboard and a tap, and close 
   const sign = button('Tickets wasn’t accepted'), tip = page.getByRole('tooltip').filter({ hasText: 'Not saved.' }), shown = () => tip.isVisible();
   await sign.scrollIntoViewIfNeeded(); assert.equal(await shown(), false);
   await sign.hover(); await tip.waitFor(); await shot(page, 'parts-tip'); await tip.hover(); assert.ok(await shown(), 'it can be pointed at');
-  await page.keyboard.press('Escape'); assert.equal(await shown(), false, 'Escape puts it away without moving the pointer');
+  await page.keyboard.press('Escape'); await tip.waitFor({ state: 'hidden' }); // Without moving the pointer.
   await page.mouse.move(5, 5); await sign.hover(); await tip.waitFor(); await page.mouse.move(5, 5); await tip.waitFor({ state: 'hidden' });
   await page.getByRole('textbox', { name: 'Description' }).focus(); await page.keyboard.press('Tab'); assert.equal(await on(), 'Tickets wasn’t accepted'); assert.ok(await shown());
-  await page.keyboard.press('Tab'); assert.equal(await shown(), false);
+  await page.keyboard.press('Tab'); await tip.waitFor({ state: 'hidden' });
   await close();
   const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), there = phone.page.getByRole('tooltip').filter({ hasText: 'Not saved.' });
   const spot = phone.button('Tickets wasn’t accepted'); await spot.scrollIntoViewIfNeeded(); const box = await spot.boundingBox();
@@ -89,6 +89,19 @@ test('a caution’s words open for a pointer, the keyboard and a tap, and close 
   const at = await there.boundingBox(); assert.ok(at.x >= 0 && at.x + at.width <= 390); await shot(phone.page, 'parts-tip-phone');
   await phone.page.touchscreen.tap(20, box.y - 60); await there.waitFor({ state: 'hidden' });
   await phone.close();
+});
+
+test('the rest of what a field can do waits at the end of its row, next after the field, and says who changed it', async () => {
+  const { page, button, on, did, close } = await open();
+  const dots = button('More for Opens'), field = page.getByRole('textbox', { name: 'Opens' }), seen = () => dots.evaluate((e: Element) => getComputedStyle(e).opacity);
+  await field.scrollIntoViewIfNeeded(); await page.mouse.move(5, 5); assert.equal(await seen(), '0');
+  const [box, at] = [await field.boundingBox(), await dots.boundingBox()]; assert.ok(at.x >= box.x + box.width - 1 && Math.abs(at.y - box.y) < 8, 'beside it');
+  assert.deepEqual(await moved(page, () => field.focus()), []); assert.equal(await seen(), '1');
+  await page.keyboard.press('Tab'); assert.equal(await on(), 'More for Opens'); await page.keyboard.press('Enter');
+  const menu = page.getByRole('group', { name: 'Opens' }); assert.equal(await menu.evaluate((e: Element) => document.getElementById(e.getAttribute('aria-describedby')!)!.textContent), 'Ana changed this last. Visitors have 9 May 2027.');
+  await shot(page, 'parts-field-more'); await page.keyboard.press('Enter'); await did('undone');
+  const words = await page.getByRole('textbox', { name: 'Words' }).boundingBox(), over = await button('More for Words').boundingBox(); assert.ok(over.y + over.height <= words.y + 1 && over.x + over.width <= words.x + words.width + 9, 'on the line of the name, for a long text');
+  await close();
 });
 
 for (const [name, more] of Object.entries({ 'on a computer': {}, 'on a narrow screen': { viewport: { width: 840, height: 700 } }, 'on a phone': { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } }))
@@ -104,10 +117,11 @@ for (const [name, more] of Object.entries({ 'on a computer': {}, 'on a narrow sc
     await still('a caution that comes and goes', async () => { await alt.fill(''); await alt.blur(); await button('Description needs attention').waitFor(); await alt.fill('A'); });
     await still('a tip', async () => { await button('Tickets wasn’t accepted').click(); await page.getByRole('tooltip').filter({ hasText: 'Not saved.' }).waitFor(); await page.keyboard.press('Escape'); });
     await still('a notice', async () => { await button('Leave').click(); await page.getByRole('alert').waitFor(); await button('Stay here').click(); });
+    await still('two values to choose from', async () => { await button('Two values').click(); await page.getByRole('group', { name: 'Two values for Title' }).waitFor(); await shot(page, `parts-choice-${name.replace(/\W+/g, '-')}`); assert.ok(await page.locator('.wb-notice').evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })); await page.getByRole('button', { name: /Use yours/ }).click(); });
     await button('Read again').scrollIntoViewIfNeeded();
     await still('a list being read', async () => { await button('Read again').click(); await page.locator('.wb-waiting').waitFor(); await page.waitForTimeout(600); await shot(page, `parts-waiting-${name.replace(/\W+/g, '-')}`); await button('Read again').click(); await page.locator('.wb-waiting').waitFor({ state: 'detached' }); });
     await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = 0; });
-    await still('a dialog', async () => { await button('New page').click(); await page.getByRole('dialog').waitFor(); await page.keyboard.press('Escape'); });
+    await still('a dialog', async () => { await button('New page').click(); await page.getByRole('dialog').waitFor(); await button('Make the page').click(); await page.getByRole('alert').getByText('Give it a title first.').waitFor(); await page.keyboard.press('Escape'); });
     await close();
   });
 
@@ -118,7 +132,7 @@ for (const [name, more] of Object.entries({ 'at 390px': { viewport: { width: 390
     await fits('the screen'); await shot(page, `parts-${name.replace(/\W+/g, '-')}`);
     await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = e.scrollHeight; }); await shot(page, `parts-${name.replace(/\W+/g, '-')}-below`); await page.locator('.wb-body').evaluate((e: Element) => { e.scrollTop = 0; });
     if (name.endsWith('px')) {
-      const small = () => page.evaluate(() => [...document.querySelectorAll('.wb-row>a,.wb-act button,.wb-acts button,.wb-filters a,.wb-pop button,.wb-control select,.wb-control input,.wb-menu')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent));
+      const small = () => page.evaluate(() => [...document.querySelectorAll('.wb-row>a,.wb-act button,.wb-acts button,.wb-filters a,.wb-pop button,.wb-control select,.wb-control input,.wb-cell input,.wb-cell button,.wb-menu')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent));
       await button('More for Visit').click(); await page.locator('.wb-pop').waitFor(); await fits('the actions'); assert.deepEqual(await small(), []); await page.keyboard.press('Escape');
       const words = await page.locator('.wb-bar h1').boundingBox(), menu = await button('Menu').boundingBox(); assert.ok(words.x >= menu.x + menu.width, 'Menu covers no words');
     }

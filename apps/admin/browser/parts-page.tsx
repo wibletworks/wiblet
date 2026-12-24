@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
-import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, PageHead, Row, Rows, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
+import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
 
 /** For parts.check.ts only: every shared piece on one screen, with invented words. */
 const square = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#c9553c" d="M0 0h8v8H0z"/></svg>')}`;
 function Page() {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [did, setDid] = useState(''), [state, setState] = useState('');
-  const [alt, setAlt] = useState('A square'), [left, setLeft] = useState(false), [link, setLink] = useState('dune.example'), [read, setRead] = useState(true), [asks, setAsks] = useState(false);
+  const [alt, setAlt] = useState('A square'), [left, setLeft] = useState(false), [link, setLink] = useState('dune.example'), [read, setRead] = useState(true), [asks, setAsks] = useState(false), [said, setSaid] = useState(''), [two, setTwo] = useState(false);
   const say = (what: string) => () => setDid(what);
   return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ name: 'Jo Example', role: 'Owner' }} status={<span role="status">{did}</span>}
     sections={[{ label: 'Content', items: [{ label: 'Pages', href: '#/pages', current: true, count: 3 }, { label: 'Exhibitions', href: '#/exhibitions', count: 12 }] }]}>
@@ -32,13 +32,20 @@ function Page() {
           <SettingRow title="Tickets" tone="stop" caution={!link.startsWith('https://') && 'Not saved. A web address starts with https://'}>{ids => <input {...ids} value={link} onChange={e => setLink(e.currentTarget.value)} />}</SettingRow>
           <SettingRow title="Room">{ids => <><Caution id="room" tone="help" about="Room">Visitors see it under the dates.</Caution><input {...ids} aria-describedby="room" /></>}</SettingRow>
         </Card>
-        <button type="button" className="wb-button" onClick={() => setRead(r => !r)}>Read again</button> <button type="button" className="wb-button" onClick={() => setAsks(true)}>Leave</button>
+        <div className="wb-sheet" style={{ marginTop: 24 }}>
+          {[{ label: 'Opens', type: 'date' }, { label: 'Words', type: 'long-text' }].map(f => <div key={f.label} className="wb-cell" data-type={f.type}><header><label htmlFor={f.label}>{f.label}</label></header>
+            {f.type === 'date' ? <input id={f.label} defaultValue="12 May 2027" /> : <textarea id={f.label} defaultValue="Four artists, one summer." />}<p className="wb-hint">Under it.</p>
+            <More label={f.label} about="Ana changed this last. Visitors have 9 May 2027." items={[{ label: 'Undo my change', onSelect: say('undone') }]} /></div>)}
+        </div>
+        <button type="button" className="wb-button" onClick={() => setTwo(true)}>Two values</button> <button type="button" className="wb-button" onClick={() => setRead(r => !r)}>Read again</button> <button type="button" className="wb-button" onClick={() => setAsks(true)}>Leave</button>
         <Empty title="No menus yet" action={<button type="button" className="wb-button" data-main="">New menu</button>}>A menu is a list of links that every page can show.</Empty>
       </div>
     </div>
-    {asks && <Notice actions={<button type="button" className="wb-button" onClick={() => setAsks(false)}>Stay here</button>}><strong>Room isn’t saved.</strong> Leaving loses it.</Notice>}
+    <Notices>{asks && <Notice actions={<button type="button" className="wb-button" onClick={() => setAsks(false)}>Stay here</button>}><strong>Room isn’t saved.</strong> Leaving loses it.</Notice>}
+      {two && <Notice choice={{ label: 'Two values for Title', of: [{ value: 'A long evening beside the river, with everyone who came', does: 'Use yours', onSelect: () => setTwo(false) }, { value: 'A long evening', does: 'Keep Ana’s, already in the draft', onSelect: () => setTwo(false) }] }}><strong>Title has two values, choose one.</strong> You and Ana both changed it.</Notice>}</Notices>
     {asking && <Dialog title="New page" detail="You can change all of this later." busy={busy} onClose={() => setAsking(false)}>
-      <form className="wb-create" onSubmit={e => { e.preventDefault(); setDid('made'); setAsking(false); }}><label>Title<input name="title" /></label><label><input type="checkbox" onChange={e => setBusy(e.currentTarget.checked)} /> Can’t be stopped now</label>
+      <form className="wb-create" onSubmit={e => { e.preventDefault(); if (!new FormData(e.currentTarget).get('title')) return setSaid('Give it a title first.'); setDid('made'); setAsking(false); }}><label>Title<input name="title" aria-describedby="said" /></label><label><input type="checkbox" onChange={e => setBusy(e.currentTarget.checked)} /> Can’t be stopped now</label>
+        <Said id="said">{said}</Said>
         <div className="wb-actions"><button type="button" className="wb-button" onClick={() => setAsking(false)}>Cancel</button><button className="wb-button" data-main="">Make the page</button></div></form></Dialog>}
   </Shell>;
 }
