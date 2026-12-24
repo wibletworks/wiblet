@@ -290,10 +290,10 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     }
   };
   const pagesOf = (records: Records, fewest = 1) => {
-    const list = attempt('The list of pages could not be made', () => p.template.pages(records));
-    if (list !== undefined && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) {
-      const says = 'pages() must give at least one { path, label }.';
-      if (!problems.some(q => q.says === says)) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
+    const made = attempt('The list of pages could not be made', () => ({ list: p.template.pages(records) })), list = made?.list;
+    if (made && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) {
+      const says = `pages() must give ${fewest ? 'at least one { path, label }' : 'a list of { path, label } for a site with no entries too, and it can be an empty one'}.`;
+      if (!problems.some(q => q.says.startsWith('pages() must give'))) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
       return [];
     }
     return list ?? [];
