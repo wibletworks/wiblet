@@ -34,4 +34,4 @@ docker compose build && pnpm test:container # the Docker path
 
 Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.
 
-Guides: [setup](setup.md), [server](../apps/server/README.md), [MCP](../apps/server/src/mcp/README.md), [admin](../apps/admin/README.md), [storage](../internal/persistence/README.md), [publishing](../internal/publishing/README.md), [the test site](../apps/site/README.md) and [the example project](../projects/gallery/README.md).
+Guides: [for editors](user-guide.md), [setup](setup.md), [server](../apps/server/README.md), [MCP](../apps/server/src/mcp/README.md), [admin](../apps/admin/README.md), [storage](../internal/persistence/README.md), [publishing](../internal/publishing/README.md), [the test site](../apps/site/README.md) and [the example project](../projects/gallery/README.md).
