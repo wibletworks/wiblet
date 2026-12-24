@@ -53,9 +53,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const now = useRef({ picks, typing, unticked });
   now.current = { picks, typing, unticked };
   const [note, setNote] = useState('');
+  /** The design someone chose to include. A still newer one isn’t covered by that. */
+  const [design, setDesign] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
-  const noteId = useId(), problemsId = useId();
+  const noteId = useId(), problemsId = useId(), designId = useId();
   const initial = useRef(p.initial);
   const here = useRef(true);
   const key = `${destinationId}:${recordId}`;
@@ -151,13 +153,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
   if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>{busy && !lost && <p className="wb-alert" role="status">A copy was being made when access ended. It may still be made. We’re waiting for the answer.</p>}{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
 
   const place = comparison.destination.label;
-  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled });
+  const redesign = !!comparison.design && design === comparison.design.next;
+  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, design: redesign });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
   const freeze = async () => {
-    const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note };
+    const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note, ...(redesign ? { design: design! } : {}) };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null);
@@ -182,6 +185,9 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
           <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => `${d.recordTitle}: ${label(d.fieldId)}`).join(', ')}. Look again and tick what should go.</p>}
             {missing.length > 0 && <p>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
+          {comparison.design && <section aria-label="Page design"><h3>Page design</h3><ul className="wb-changes"><li data-picked={redesign ? '' : undefined}>
+            <input id={designId} type="checkbox" checked={redesign} disabled={busy || !!lost} aria-describedby={`${designId}-help`} onChange={e => setDesign(e.currentTarget.checked ? comparison.design!.next : null)} />
+            <div><label htmlFor={designId}>Use the new page design</label><p id={`${designId}-help`} className="wb-small">The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.</p></div></li></ul></section>}
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
           {records.map(id => {
             const rows = comparison.differences.filter(d => d.recordId === id);
@@ -191,7 +197,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
           })}
         </div>
         <aside className="wb-rail" aria-label="This release">
-          <section><h2>Going to {place}</h2>{changes.length ? <ul>{changes.map(c => {
+          <section><h2>Going to {place}</h2>{changes.length || redesign ? <ul>{redesign && <li><strong>Page design</strong> new</li>}{changes.map(c => {
             const f = schema.fields.find(x => x.id === c.fieldId)!;
             return <li key={keyOf(c)}><strong>{label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
           })}</ul> : <p>Nothing yet.</p>}</section>
@@ -203,7 +209,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             {trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}
             {lost ? question
               : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(); }}>
-                {busy ? 'Making a fixed copy…' : `Send ${changes.length === 1 ? '1 change' : `${changes.length} changes`} for approval`}</button>}
+                {busy ? 'Making a fixed copy…' : `Send ${changes.length + Number(redesign) === 1 ? '1 change' : `${changes.length + Number(redesign)} changes`} for approval`}</button>}
             <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`}</p>
             {/* Last, so that Send doesn’t move when this comes and goes. The out-of-date alert above still moves it, but holds it off too. */}
             <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
