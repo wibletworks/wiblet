@@ -110,7 +110,7 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 
 - **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
 - **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.
-- **`team` is for trying two people on one computer.** Kit is the invented person from above, with the same sign-in. Nobody then approves work they had a part in. Kit can read every exhibition there is now, so run it again after adding one. Running it with the other word switches, and ends approvals that haven’t gone out.
+- **`team` is for trying two people on one computer.** Kit is the invented person from above, with the same sign-in. Nobody then approves work they had a part in. Kit can read every exhibition there is now, with the fields and the artists that aren’t kept to the owners, so run it again after adding one. Running it with the other word switches, and ends approvals that haven’t gone out.
 - **The site’s template draws the public pages inside Wiblet’s server.** That is more trust than [its import](#import-a-site) gave it. There it ran in people’s browsers, and here it can read what the server can, including the database’s passwords. One that never ends stops the server. If it stops with an error, the copy isn’t made, and the screen says on which page.
 - **The address is kept from the first time.** To use another port, set `SITE_PORT` before that, on `up` too.
 

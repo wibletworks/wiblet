@@ -190,7 +190,7 @@ pnpm local                           # in another terminal
 
 If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
 
-Repeating it with the other argument switches between the two, which ends earlier approvals. Repeating it with the same one doesn’t. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+Repeating it with the other argument switches between the two, which ends earlier approvals. Repeating it with the same one doesn’t. With `team`, repeat it after adding an exhibition, so that Kit can open it. Kit gets to read every entry there is then: the exhibitions with the fields added to them, and artists. What an owner keeps to the owners, a field or a whole collection, Kit doesn’t get, so a copy that has it needs another reviewer. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
 
 ### In an installation
 

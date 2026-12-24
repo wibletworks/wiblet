@@ -74,7 +74,11 @@ export async function takeParts(s: DatabaseSettings, site: string, destination: 
     if (!reviewer) return void await admin.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
     await allowReleasing(s, site, destination, reviewer, ['approve', 'publish']);
     // A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition.
-    await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', unnest($3::text[]) FROM drafts.site_drafts m WHERE m.site = $1 ON CONFLICT DO NOTHING`, [site, reviewer, fields]);
+    // Each entry has its own collection’s fields. What an owner keeps to the owners, a field or a collection, stays theirs. `fields` is for a site with no collections.
+    await admin.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', f.id FROM drafts.site_drafts m
+      LEFT JOIN drafts.entry_collections e ON e.site = m.site AND e.name = m.name LEFT JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
+      CROSS JOIN LATERAL (SELECT x.id FROM drafts.collection_fields x WHERE x.site = c.site AND x.collection = c.id AND x.shared AND c.seen_by IS DISTINCT FROM 'owners' UNION ALL SELECT unnest($3::text[]) WHERE c.id IS NULL) f
+      WHERE m.site = $1 ON CONFLICT DO NOTHING`, [site, reviewer, fields]);
     await admin.query('INSERT INTO drafts.link_grants (site, kind, id, actor) SELECT site, kind, id, $2 FROM drafts.link_targets WHERE site = $1 ON CONFLICT DO NOTHING', [site, reviewer]);
   } finally { await admin.end(); }
 }
