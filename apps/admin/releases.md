@@ -12,10 +12,10 @@ The screens for sending changes out, approving them and going back. They work th
 
 You need the correction saved in the draft. If the site asks for a second person, someone who didn’t work on it approves.
 
-1. Beside the field choose **Review just this change**, or **Review changes** at the top for all of them. What you came for is ticked. Everything else is listed under **Staying in the draft**.
+1. Beside the field choose **Review just this change**, and it is ticked for you. Or choose **Review changes** at the top, and tick what should go out. Everything else is listed under **Staying in the draft**.
 2. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in. Leaving this screen first drops the ticks and the note.
-3. **To approve,** open the copy: under **Releases of** and the site’s name, choose it from **Waiting to go out**. Look at each page as it is now and as **This copy**, then choose **Approve this copy**. Visitors still get the old page.
-4. **To publish,** choose **Publish**. It reads the pages back and says **Published and checked** only if visitors get exactly what was approved.
+3. **To approve,** open the copy: under **Releases of Test site**, choose it from **Waiting to go out**. Look at each page as it is now and as **This copy**, then choose **Approve this copy for Test site**. Visitors still get the old page.
+4. **To publish,** choose **Publish to Test site**. It reads the pages back and says **Published and checked** only if visitors get exactly what was approved.
 
 What the messages mean, and what to do, is under [Release only that date](README.md#edit-an-exhibition-the-local-example).
 
