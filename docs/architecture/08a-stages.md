@@ -180,13 +180,13 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 
 G3 builds forms. G2 only proves the part under them: [the receipt](07-bridge.md#the-bridge-is-a-receipt-boundary-not-a-proxy).
 
-**A small program of its own, not started unless asked for.** It takes named, synthetic submissions, and writes each to its own storage before it answers. It has no database, no management login and no way to publish. `apps/site` stays read-only.
+**[A small program of its own](../../apps/intake/README.md), not started unless asked for.** It takes named, synthetic submissions, and writes each to its own storage before it answers. It has no database, no management login and no way to publish. `apps/site` stays read-only.
 
 - **The port decides the stage.** Whatever a request says about a stage is refused.
-- **One file for one attempt,** named by the hash of form and attempt key, holding the receipt, what was sent and what is still to be done with it. It is flushed, linked into place, and the folder flushed too, before anyone gets an answer. Two at once make one, and the one that came second flushes the folder as well. The same again gives the first receipt. The same key with other words is refused.
+- **One file for one attempt,** named by the hash of form and attempt key, holding the receipt, what was sent and what is still to be done with it. It is flushed, linked into place, and the folder flushed too, before anyone gets an answer. Two at once make one, and the one that came second flushes the folder as well. The same again gives the first receipt, also once new ones are refused. The same key with other words is refused.
 - **Test and Production never share a receipt,** also for the same form and key.
-- **Management fetches,** commits to `intake.receipts` and then marks it as taken, in a file beside it. The receipt itself is never written again. A lost mark means fetching it again, which adds nothing.
-- **Cut off from management** it follows [23](23-security.md#confirmed-product-decisions--23122026): refuse, except for forms named as low-risk, and those only for their own short time. The server renews the policy file while it runs. The program never renews it.
+- **Management fetches,** commits to `intake.receipts` and then marks it as taken, in a file beside it. The receipt itself is never written again. A lost mark means fetching it again, which adds nothing. When it starts it looks at all of them once, marked or not, because a database put back from an earlier copy may lack some.
+- **Cut off from management** it follows [23](23-security.md#confirmed-product-decisions--23122026): refuse, except for forms named as low-risk, and those only for their own short time. The server renews the policy file while it runs and its database answers, because without that it can’t take what comes. The program never renews it.
 - **It refuses clearly** when storage fails, when too much waits, or when the time is over. What it confirmed stays.
 
 Files and one shared volume are a mechanism for one computer. Pairing two hosts, a real form, sending anything on and [recovering a lost Bridge](31-recovery.md) are not in this.
@@ -263,7 +263,7 @@ From [what G1 measured](../evidence/g1b/README.md#timing), on that kind of machi
 | Cold reads | Every stage started afresh with management and database stopped |
 | Nothing private leaks | Every address of a private stage without, with a wrong and with an old key. A cache in front of all three stages |
 | Late visitors are reported | A front that holds on to pages |
-| Receipts survive an outage | The cases A to F of the Bridge guide that this covers, with the program killed between writing and answering |
+| Receipts survive an outage | [The cases A to F](../../apps/intake/README.md#what-was-tried), from a draft of the Bridge guide, with the program killed between writing and answering |
 | Two approvals in one act | All or nothing, each reason to refuse, and one person’s Production right taken away after Test |
 | An older structure | A site update while Production still serves the design from before it, then a correction there, then a bring |
 | A phone | Choosing on the page, turning or resizing, and coming back to the same place |
@@ -280,7 +280,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time
-6. Receipts
+6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
 7. Findings and reports
 8. The screens
 9. [Evidence](../evidence/) and timings against the budgets

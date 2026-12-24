@@ -162,10 +162,12 @@ export const durable = async (file: string, data: string | Buffer) => (await rea
 async function ready(file: string, data: string | Buffer): Promise<{ place(): Promise<void>; drop(): Promise<void> }> {
   const fresh = `${file}.${randomUUID()}.new`;
   const handle = await fs.open(fresh, 'wx', 0o644);
-  try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
+  // A half that was never put in place isn’t left behind, or a full disk would fill with them.
+  const undo = async (error: unknown): Promise<never> => { await fs.unlink(fresh).catch(() => {}); throw error; };
+  try { await handle.writeFile(data); await handle.sync(); } catch (error) { await undo(error); } finally { await handle.close(); }
   return {
     async place() {
-      await fs.rename(fresh, file);
+      await fs.rename(fresh, file).catch(undo);
       const dir = await fs.open(dirname(file), constants.O_RDONLY);
       try { await dir.sync(); } finally { await dir.close(); }
     },
