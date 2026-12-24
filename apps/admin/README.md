@@ -26,7 +26,7 @@ pnpm --filter @wiblet-internal/admin test
 | Nothing yet | Collects edits for half a second | `waiting` |
 | `saved` | Takes that revision as the new base. Edits made meanwhile stay unsaved and go next | `saved` or `waiting` |
 | No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
-| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
+| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, [puts a text together](#two-people-in-one-text) where it can, and otherwise keeps both values and asks | `waiting` or `conflict` |
 | `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
 | `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, after reading access again, as a new operation. Closing and reopening doesn’t | `held` if some fields can still be changed, otherwise `read-only` |
 | `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
@@ -44,13 +44,29 @@ pnpm --filter @wiblet-internal/admin test
 - Never call `saved` the stored value while `unsure` names that field. `saved` is only the last value confirmed. `unsure` holds what a save with no answer may have stored, and the two outcomes can’t be told apart until the server answers or the draft is read. It stays while the save is repeated and after reopening. `unsaved` includes those fields, even one changed back to its old value.
 - Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
-A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving.
+### Two people in one text
+
+Name the plain-text fields in `merges`, as the schema’s `long-text` ones. When a save is stale, or `refresh()` brings a newer text, the session compares three: the last one the server confirmed here, what is stored now, and what is on this screen. If [they fit together](#merging-text), the result is on screen at once and goes out as a **new** operation on the new revision. The phase is `waiting` until the server accepts it. Every other field, a title included, still asks.
+
+**Why so.** In G1 a description is plain text, stored whole, with one management writer, revision-checked saves and receipts. Merging in the session needs nothing new from storage, permissions, HTTP or MCP, and what is stored is always a whole text that one person’s save named. The price is that this isn’t typing together letter by letter: others see a change once it is saved and they next read the draft, which the workbench does every four seconds. Yjs is still the candidate for rich text. It isn’t used here.
+
+It asks, as for any field, when:
+
+- both changed the same words differently, or there is too much to compare
+- the field is already waiting for a choice. What is on screen then lacks some of theirs, so comparing it with a later text would drop that without a word
+- the person may no longer change the field. Their words stay theirs, to copy
+- a save with no answer can’t be settled. While it can be, nothing is merged until the server has said. It ends unsettled if the repeat is refused, names a field now hidden, or is a `mismatch`. That save may be in the stored text already, and merging would then put the same words in twice
+
+`arrivals` counts how often someone else’s words came into such a text, and says whether the latest was put with an unsaved edit. The host calls `compose(field)` while a character is being composed with an input method, and `compose(null)` afterwards. Their words wait that long. A field that is now hidden doesn’t. `test/draft-merge.test.ts` holds all of this.
 
 **Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
 
-**Following access.** `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
+### Following access
+
+`refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
 
 | In the read | `accessOf` | What the session does |
 | --- | --- | --- |
