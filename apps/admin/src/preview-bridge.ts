@@ -1,6 +1,8 @@
 /** Messages between the admin and the page it previews. The frame reports what was chosen; it never authorises a write. */
 export type ToFrame =
   | { type: 'render'; generation: number; /** Same page: keep the scroll position. */ page: string; html: string; /** The fields each occurrence may lead to, by field ID, with their labels. */ names: { [occurrence: string]: { [fieldId: string]: string } };
+      /** Areas of another entry. They can be chosen, which only offers to open that one, and never typed in. */
+      others: string[];
       /** What each text that may be typed here was when this was drawn. */
       texts: { [fieldId: string]: string };
       /** Which of those may have several lines. */
@@ -65,7 +67,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
 
 /** Runs inside the sandboxed frame, which has an opaque origin and no access to the admin. */
 function bridge(session: string, standIn: string, standInLines: string) {
-  let generation = 0, mode = 'edit', page = '', names: Extract<ToFrame, { type: 'render' }>['names'] = {};
+  let generation = 0, mode = 'edit', page = '', names: Extract<ToFrame, { type: 'render' }>['names'] = {}, others: string[] = [];
   // Content only ever comes over this channel. If the frame is taken elsewhere, the channel dies with this document.
   const { port1: port, port2: theirs } = new MessageChannel();
   let selection: { occurrences: string[]; part: string | null; label: string; follow: boolean } = { occurrences: [], part: null, label: '', follow: false };
@@ -163,7 +165,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   };
   /** Where a click in this area would start typing. Only where the page prints exactly what is stored, all of it. */
   const typable = (zone: HTMLElement, part: string | null) => {
-    const s = spot(zone, part);
+    const s = others.includes(zone.dataset.wbOccurrence!) ? null : spot(zone, part);
     if (!s || !Object.hasOwn(texts, s.field) || !(s.e instanceof HTMLElement) || s.e.closest('button,summary,label,select,option,textarea')) return null;
     const text = texts[s.field]!, many = long.includes(s.field), way = many || !text.trim() ? ways.get(key(zone, s)) : PLAIN;
     if (!way) return null;
@@ -182,8 +184,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
     return zone ? { zone, part: part && zone.contains(part) ? part.dataset.wbPart! : null } : null;
   };
   const place = (e: HTMLElement | undefined, part: string | null | undefined) => e && (ends(e).find(p => p.dataset.wbPart === part) ?? e);
-  const offer = (e: HTMLElement, label: string, stop: number) => {
-    if (mode === 'edit') { e.tabIndex = stop; e.setAttribute('aria-description', `Press Enter to edit ${label}`); }
+  const offer = (e: HTMLElement, label: string, stop: number, elsewhere: boolean) => {
+    if (mode === 'edit') { e.tabIndex = stop; e.setAttribute('aria-description', `Press Enter to ${elsewhere ? 'find where to change' : 'edit'} ${label}`); }
     else { e.removeAttribute('tabindex'); e.removeAttribute('aria-description'); }
   };
   const box = () => {
@@ -204,8 +206,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
       const parts = ends(e), here = (part: string | null) => { const s = mode === 'edit' ? typable(e, part) : null; s?.e.setAttribute('data-wb-type', ''); return s ? ' here' : ''; };
       for (const x of [e, ...own(e)]) x.removeAttribute('data-wb-type');
-      if (e !== writing?.e) offer(e, Object.values(area(e)).join(', ') + (parts.length ? '' : here(null)), parts.length ? -1 : 0);
-      for (const p of parts) if (p !== writing?.e) offer(p, area(e)[p.dataset.wbPart!]! + here(p.dataset.wbPart!), 0);
+      if (e !== writing?.e) offer(e, [...new Set(Object.values(area(e)))].join(', ') + (parts.length ? '' : here(null)), parts.length ? -1 : 0, others.includes(e.dataset.wbOccurrence!));
+      for (const p of parts) if (p !== writing?.e) offer(p, area(e)[p.dataset.wbPart!]! + here(p.dataset.wbPart!), 0, others.includes(e.dataset.wbOccurrence!));
       for (const p of e.querySelectorAll<HTMLElement>('[data-wb-part]')) {
         p.toggleAttribute('data-wb-on', e.hasAttribute('data-wb-on') && p.dataset.wbPart === selection.part);
       }
@@ -451,7 +453,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (m.type === 'render') {
       if (m.page !== page) { finish(false); pressed = null; }
       placed = ''; // What was said of the last drawing may not have been heard.
-      latest = m; generation = m.generation; names = m.names; texts = m.texts;
+      latest = m; generation = m.generation; names = m.names; others = m.others; texts = m.texts;
       long = m.long;
       if (m.trial !== undefined) ways = new Map(!m.trial ? [] : areas(listed(m.trial)).flatMap(a => [null, ...own(a).map(p => p.dataset.wbPart!)].flatMap((part): [string, Way][] => {
         const s = spot(a, part), way = s && (long.includes(s.field) ? wayOf(s.e, standInLines) : !s.e.childElementCount && s.e.textContent!.trim() === standIn ? PLAIN : null);

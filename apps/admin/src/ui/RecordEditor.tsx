@@ -36,6 +36,8 @@ export interface RecordEditorProps {
 const noLists: ChoiceState = {};
 const none = { subscribe: () => () => {}, get: () => noLists };
 
+/** Fields that a page can’t have an area for: it is only different with another value. */
+const NOWHERE = ['address', 'option', 'colour', 'menu'];
 export function RecordEditor(p: RecordEditorProps) {
   const { session, preview, recordId, choices } = p, { warn } = useContext(FieldToolsContext);
   const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
@@ -54,7 +56,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
   const [view, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
-  const [path, setPath] = useState(pages[0]?.path ?? '');
+  const [chosen, setPath] = useState(pages[0]?.path ?? '');
+  // A link on the page can lead further than the pages listed, and a page’s own address can change while it is open.
+  const further = pages.some(l => l.path === chosen) ? undefined : preview.reach?.(chosen), path = further || pages.some(l => l.path === chosen) ? chosen : pages[0]?.path ?? '';
   const [mode, setMode] = useState<'edit' | 'browse'>('edit');
   const [showing, setShowing] = useState('draft');
   const [fit, setFit] = useState<Fit | null>(null);
@@ -63,7 +67,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
   const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number; wrong: boolean } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ says: string; href?: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>('beside');
 
@@ -186,7 +190,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const ready = !['loading', 'unavailable', 'denied', 'missing'].includes(state.phase) || (state.phase === 'missing' && Object.keys(state.body).length > 0);
   useEffect(() => { if (ready) choices?.recover(); }, [choices, ready]); // The draft opened, so the server is back.
   const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
-  const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || `Untitled ${schema.label.toLowerCase()}`;
+  const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || (schema.titleField ? `Untitled ${schema.label.toLowerCase()}` : schema.label);
   const showSheet = view === 'sheet' || fields;
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
@@ -252,7 +256,7 @@ export function RecordEditor(p: RecordEditorProps) {
         <div className="wb-work">
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
-              <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{pages.map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
+              <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{[...pages, ...(further ? [further] : [])].map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
               {/* Always there, so that nothing moves when what is shown changes. */}
               <span className="wb-state" role="status">{servedFrom ? `${servedFrom.destination.label}, ${servedFrom.releaseId}` : 'Draft'}</span>
               <Caution id={leftOutId} about="the page" tone="help">{!servedFrom && away.length > 0 && `Leaves out ${label(away)}, which you can’t see or which has no value yet.`}</Caution>
@@ -267,15 +271,15 @@ export function RecordEditor(p: RecordEditorProps) {
               {room !== 'beside' && view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'}</button>}
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
-              pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
+              pointing={pointing && schema.fields.some(f => pointing.fieldIds.includes(f.id) && !NOWHERE.includes(f.type)) ? pointing : null} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               draft={draft}
               above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
-              onType={to => { type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
-                const target = pages.find(l => l.path === href);
-                if (target) { setPath(href); setNotice(''); } else setNotice(`${href} isn’t part of this preview.`);
+                const target = pages.find(l => l.path === href) ?? preview.reach?.(href);
+                if (target) { setPath(href); setNotice(null); } else setNotice({ says: `${href} isn’t part of this preview.` });
               }} />
-            {notice && <p className="wb-float" role="status">{notice} <button type="button" onClick={() => setNotice('')}>Close</button></p>}
+            {notice && <p className="wb-float" role="status">{notice.says} {notice.href && <a href={notice.href}>Open it</a>} <button type="button" onClick={() => setNotice(null)}>Close</button></p>}
           </section>}
           <section className="wb-fields" aria-label="Fields" hidden={!showSheet}
             onPointerDownCapture={() => { press.current = { down: true, next: null }; }}>
