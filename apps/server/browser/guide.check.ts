@@ -151,16 +151,17 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor();
 
   // Send a change for approval
+  const ticks = (name: string) => jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name, exact: true }); // Other exhibitions are listed too.
   const before = await visitors(); assert.match(before, /5 February/);
   await saved(jo, async () => { await box(jo, 'Opens').fill('12 feb 2027'); await jo.keyboard.press('Enter'); });
   await look(jo); await button(jo, 'Review just this change').click(); await headline(jo, 'Choose what goes in');
-  assert.equal(await jo.getByRole('checkbox', { name: 'Opens' }).isChecked(), true); assert.equal(await jo.getByRole('checkbox', { name: 'Description' }).isChecked(), false);
+  assert.equal(await ticks('Opens').isChecked(), true); assert.equal(await ticks('Description').isChecked(), false);
   await look(jo); await button(jo, 'Send a different date, and keep the draft’s').click(); await button(jo, 'Use the draft’s date').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was wrong.');
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await jo.getByRole('checkbox', { name: 'Description' }).check();
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await jo.getByRole('checkbox', { name: 'Description' }).waitFor();
-  assert.equal(await jo.getByRole('checkbox', { name: 'Description' }).isChecked(), false, 'leaving drops the tick'); await jo.getByRole('checkbox', { name: 'Description' }).check(); // A second copy, which the first will overtake.
+  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await ticks('Description').check();
+  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await ticks('Description').waitFor();
+  assert.equal(await ticks('Description').isChecked(), false, 'leaving drops the tick'); await ticks('Description').check(); // A second copy, which the first will overtake.
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
 
   // Approve and publish

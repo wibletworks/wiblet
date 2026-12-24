@@ -61,7 +61,7 @@ Other people’s changes appear on your screen within a few seconds of being sav
 You need the right to prepare a release. Wait for **Saved to draft** first.
 
 1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
-2. Tick what should go out. Everything under **Staying in the draft** stays behind.
+2. Tick what should go out. Changes in other exhibitions are listed too, under their own titles. Everything under **Staying in the draft** stays behind.
 3. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
 
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address.
