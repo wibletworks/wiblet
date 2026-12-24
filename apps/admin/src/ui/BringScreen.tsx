@@ -5,7 +5,7 @@ import { withFields, withNames } from '../choice-lists.ts';
 import type { Between, BringLine, BringRequest, Destination, ReleaseGateway, ReleaseHistory, StageGateway, Take } from '../release-contracts.ts';
 import { entryName, valueName } from '../release-status.ts';
 import { sideBySide } from '../values.ts';
-import { Both, Card, Empty, More, Notice, Notices, PageHead, SettingRow, TickRow, Waiting, Words, room } from './parts.tsx';
+import { Both, Card, Empty, More, Notice, Notices, PageHead, SettingRow, Several, TickRow, Waiting, Words, room } from './parts.tsx';
 
 export interface BringScreenProps {
   from: Destination;
@@ -20,8 +20,6 @@ export interface BringScreenProps {
 }
 
 const UNMADE = { text: 'The copy wasn’t made. You can try again.' };
-/** How many of a long list are drawn before someone asks for the rest. */
-const FIRST = 30;
 
 /** What one stage would get from another, line by line. Whatever both changed waits for a choice, and any line can be turned round. It makes a fixed copy and publishes nothing. */
 export function BringScreen({ from, to, schema: own, gateway, back, onFrozen, recovery, newId }: BringScreenProps) {
@@ -186,10 +184,4 @@ export function BringScreen({ from, to, schema: own, gateway, back, onFrozen, re
       {news && <Notice actions={<button type="button" className="wb-button" {...track} onClick={() => setNews('')}>OK</button>}>{news}</Notice>}
       {said && settled && said.wrong.length > 0 && <Notice><strong>No copy can be made of this as it stands.</strong> {said.wrong.slice(0, 3).join(' ')}{said.wrong.length > 3 && ` And ${said.wrong.length - 3} more.`}</Notice>}
     </Notices></>;
-}
-
-/** The first of a long list, and the rest when someone asks. */
-function Several<T>({ of, what, children }: { of: T[]; what: string; children(some: T[]): React.ReactNode }) {
-  const [all, setAll] = useState(false), rest = of.length - FIRST;
-  return <>{children(all || rest <= 0 ? of : of.slice(0, FIRST))}{!all && rest > 0 && <SettingRow title={`${rest} more`}><button type="button" className="wb-button" aria-label={`Show ${rest} more, ${what}`} onClick={() => setAll(true)}>Show them</button></SettingRow>}</>;
 }

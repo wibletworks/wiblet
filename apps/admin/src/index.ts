@@ -19,5 +19,5 @@ export { BringScreen } from './ui/BringScreen.tsx';
 export { StageList, type Stage } from './ui/StageList.tsx';
 export { DraftLine, Shell, type NavItem, type ShellProps } from './ui/Shell.tsx';
 export { Icon, type IconName } from './ui/icons.tsx';
-export { Both, Card, Caution, Dialog, Empty, Filters, More, Notice, Notices, PageHead, room, Row, Rows, Said, SettingRow, Status, TickRow, Waiting, Words, type MoreItem, type Tone } from './ui/parts.tsx';
+export { Both, Card, Caution, Dialog, Empty, Filters, More, Notice, Notices, PageHead, room, Row, Rows, Said, SettingRow, Several, Status, TickRow, Waiting, Words, type MoreItem, type Tone } from './ui/parts.tsx';
 export { FieldToolsContext, type ControlProps, type FieldTools } from './ui/field-tools.ts';

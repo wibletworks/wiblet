@@ -31,7 +31,7 @@ async function open(hash: string, width = 1280, first = '') {
   page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message));
   if (first) await page.addInitScript(`let w; Object.defineProperty(window, 'world', { configurable: true, get: () => w, set: v => { w = v; const world = v; ${first} } })`);
   await page.goto(`${url}${hash}`);
-  return { page, button: (name: string | RegExp) => page.getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) }), set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what),
+  return { page, context, button: (name: string | RegExp) => page.getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) }), set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what),
     on: () => page.evaluate('document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent'),
     /** Nothing goes past the side. */
     fits: async () => assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("main, .wb-body, .wb-scroll")].every(e => e.scrollWidth <= e.clientWidth)'), true, `at ${width}px`),
@@ -311,4 +311,58 @@ test('without such a copy its place says so, and a stage that can’t have one s
   const dev = await open('#/releases/c-9', 1280, 'world.copy = copy("dev")');
   await dev.button('Approve this copy for Development').waitFor(); assert.equal(await dev.page.getByText(/^The same pages for/).count(), 0);
   await dev.close();
+});
+
+const finding = '(state, message, more = {}) => ({ kind: "link", state, pages: [{ path: "/exhibitions/tides", label: "Tides" }], on: 1, message, ...more })';
+const report = '(state, message, found = [], more = {}) => ({ check: "phone-controls", version: "1", state, message, said: state === "missing" ? [] : [{ passed: state === "passed", version: "1", at: "2026-12-24T10:05:00Z", counts: true, found }], ...more })';
+for (const width of WIDTHS) test(`at ${width}px, a copy lists what is wrong with its pages and what reports say, and counts them once at the top`, async () => {
+  const s = await open('#/releases/c-9', width, `const finding = ${finding}, report = ${report}; window.report = report; world.copy = copy("production", { findings: [
+    finding("new", "On /exhibitions/tides and 11 more pages, a picture or file is missing: /media/a.webp. This copy doesn’t have it.", { kind: "file", stops: true, on: 12, pages: Array.from({ length: 10 }, (_, n) => ({ path: "/exhibitions/e-" + n, label: "E" })) }), finding("there", "On /exhibitions/tides, a link leads to no page: /old. It does so now, too."), finding("fixed", "No link leads to /gone any more, or there is a page now.")], reports: [report("missing", "The report “phone-controls” is missing. It hasn’t come yet. That doesn’t mean that something is wrong with the site.")] });
+    world.copy.blockers = [{ id: "finding-0", recordId: "", fieldId: "", message: world.copy.findings[0].message }, { id: "report-phone-controls", recordId: "", fieldId: "", message: world.copy.reports[0].message }, { id: "after", recordId: "", fieldId: "", message: "Test site has to serve exactly these pages, checked, before they can go to Production. Bring them there first." }]`);
+  await s.page.getByRole('heading', { name: 'Blocked' }).waitFor();
+  await s.page.getByText('Bring them there first. Listed below: 1 thing wrong with its pages and 1 report still to come.').waitFor();
+  const wrong = s.page.getByRole('region', { name: 'What is wrong with its pages' }), reports = s.page.getByRole('region', { name: 'Reports' });
+  assert.deepEqual(await wrong.locator('.wb-word').allTextContents(), ['Stops it', 'There already', 'Put right']); await wrong.getByText('/exhibitions/e-0, /exhibitions/e-1, /exhibitions/e-2 and 9 more', { exact: true }).waitFor();
+  await reports.getByText('Missing', { exact: true }).waitFor(); await s.fits(); await shot(s.page, `stages-findings-${width}`);
+  // The report comes while they look, and then a better one, once Test site serves this too. Everything under each stays, and under the words at the top.
+  const comes = (reports: string, blockers: string) => s.set(`world.copy.reports = [${reports}]; world.copy.blockers = [{ ...world.copy.blockers[0] }${blockers}]; dispatchEvent(new Event("focus"))`), failed = 'report("failed", "The check “phone-controls” failed. /exhibitions/tides: Book is cut off. /: Menu is cut off. /about: Find us is cut off. And 1 more.", ["/exhibitions/tides", "/", "/about", "/exhibitions"].map(path => ({ path, what: "A button is cut off" })))';
+  const first = await s.get('world.copy.blockers[2].message'), late = `, { id: "report-phone-controls", recordId: "", fieldId: "", message: world.copy.reports[0].message }, { id: "after", recordId: "", fieldId: "", message: ${JSON.stringify(first)} }`;
+  assert.deepEqual(await moved(s.page, async () => { await comes(failed, late); await reports.getByText('Failed', { exact: true }).waitFor(); await s.page.getByText('Bring them there first. Listed below: 1 thing wrong with its pages and 1 bad report.').waitFor(); }), []);
+  assert.deepEqual(await moved(s.page, async () => { await comes('report("passed", "The check “phone-controls” passed.")', ''); await reports.getByText('Passed', { exact: true }).waitFor(); await s.page.getByText('Listed below: 1 thing wrong with its pages.', { exact: true }).waitFor(); }), []);
+  await comes(failed, late);
+  await reports.getByRole('button', { name: 'All 4 from phone-controls' }).press('Enter'); const box = s.page.getByRole('dialog', { name: 'What phone-controls found' }); assert.equal(await box.getByRole('listitem').count(), 4);
+  await s.page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }); assert.equal(await s.on(), 'All 4 from phone-controls');
+  await s.set('world.copy.findings = []; world.copy.reports = [report("passed", "The check “phone-controls” passed.")]; world.copy.blockers = []; dispatchEvent(new Event("focus"))');
+  await wrong.getByText('Nothing was found').waitFor(); await reports.getByText('Passed', { exact: true }).waitFor(); await s.page.getByRole('heading', { name: 'Waiting for approval' }).waitFor();
+  assert.equal(await s.on(), 'Waiting for approval', 'the link to all that was found is gone, and the keyboard isn’t');
+  await s.close();
+});
+
+test('the whole copy opens in a window of its own that can’t reach back, and says until when or why not', async () => {
+  const s = await open('#/releases/c-9', 390, 'world.copy = copy("test"); world.slow = { preview: [500] }'), look = s.button('Open this copy, made for Test site'), card = s.page.getByRole('region', { name: 'The whole copy' });
+  let shown: any;
+  assert.deepEqual(await moved(s.page, async () => { [shown] = await Promise.all([s.context.waitForEvent('page'), look.click()]); await card.getByText('Opening it…').waitFor(); await card.getByText(/^It is there until 24 Dec, .*You are let in for 15 minutes at a time\./).waitFor(); }), []);
+  await shown.waitForURL('**/whole'); assert.equal(await shown.evaluate('opener'), null);
+  assert.deepEqual(await s.asked('preview'), [{ candidateId: 'c-9' }]); await shot(s.page, 'stages-whole');
+  // Each press asks for an address of its own, because one works only once.
+  await Promise.all([s.context.waitForEvent('page'), look.click()]); await s.page.waitForFunction('world.asked.filter(a => a[0] === "preview").length === 2');
+  await card.getByText(/^It is there until/).waitFor();
+  // Something newer goes live there, and that ends every open copy.
+  await s.set('world.copy.serving = { releaseId: "t-5", generation: 5 }; dispatchEvent(new Event("focus"))'); await card.getByText('Opens in a window of its own, as visitors would get it.').waitFor();
+  await s.button('End it, for copy c-9').click(); await card.getByText('It has ended in every window where you had it open.').waitFor(); assert.deepEqual(await s.asked('end-preview'), [{ candidateId: 'c-9' }]);
+  for (const [change, words] of [['world.preview = null', 'It can’t be opened here.'], ['world.down = ["preview"]', 'The server didn’t answer. Try again.']]) {
+    await s.set(change!); const [none] = await Promise.all([s.context.waitForEvent('page'), look.click()]); await card.getByText(words!).waitFor();
+    for (let i = 0; i < 50 && !none.isClosed(); i++) await s.page.waitForTimeout(50);
+    assert.equal(none.isClosed(), true, 'no empty window stays behind');
+  }
+  await s.set('window.open = () => null'); await look.click(); await card.getByText('Your browser didn’t open a window.').waitFor(); assert.equal((await s.asked('preview')).length, 4, 'and no address was made for nothing');
+  await s.close();
+});
+
+test('a site with one place from before stages keeps the copy screen it had', async () => {
+  const s = await open('#/releases/c-9', 1280, `world.places = [{ ...world.places[0], private: undefined }]; const finding = ${finding}; world.copy = copy("test", { findings: [finding("new", "On /, a link leads to no page: /x.")] })`);
+  await s.page.getByRole('heading', { name: 'Waiting for approval' }).waitFor(); await s.button('Approve this copy for Test site').waitFor();
+  for (const name of ['The whole copy', 'What is wrong with its pages', 'Reports']) assert.equal(await s.page.getByRole('region', { name }).count(), 0, name);
+  assert.equal(await s.page.getByText('The same pages for').count(), 0); assert.equal(await s.page.getByRole('link', { name: 'Open Test site' }).getAttribute('href'), 'http://test.example.test');
+  await s.close();
 });

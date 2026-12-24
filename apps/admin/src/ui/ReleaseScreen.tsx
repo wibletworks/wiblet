@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
-import type { BringLine, Candidate, Change } from '../release-contracts.ts';
+import type { BringLine, Candidate, Change, Finding, Report, StageGateway } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeCheck, describeRelease, entryName, pageAt, pageWords, togetherWords, valueName } from '../release-status.ts';
+import { byWeight, describeCheck, describeRelease, entryName, foundOn, pageAt, pageWords, togetherWords, valueName } from '../release-status.ts';
 import { showValue, sideBySide } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
-import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, Words, room } from './parts.tsx';
+import { Both, Card, Dialog, Notice, Notices, PageHead, Said, SettingRow, Several, Status, Words, room } from './parts.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
 export interface ReleaseScreenProps {
@@ -16,6 +16,8 @@ export interface ReleaseScreenProps {
   back: { label: string; href: string };
   /** Where its destination is opened, if not at its own address: the link that lets this person into a private one. */
   open?: string | undefined;
+  /** Its destination is one of several stages, or could be. The screen then also lists what is wrong with its pages and what reports say, and shows the whole copy for a limited time. */
+  stage?: { look: () => ReturnType<StageGateway['preview']>; end(): Promise<void> } | undefined;
   /** Where a copy with the very same pages could go too, so that one approval may cover both. Its row is there from the start. */
   beside?: { label: string } | undefined;
   /** Where what came from another stage is brought again, for someone who may. */
@@ -35,10 +37,10 @@ const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? 
   : c.brings ? 'from' in c.brings ? c.brings.exact ? `This is exactly what ${c.brings.from.label} served as ${c.brings.from.releaseId}.` : `This was brought from ${c.brings.from.label}, which served ${c.brings.from.releaseId}.` : 'This was brought from another stage.'
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, beside, again, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, stage, beside, again, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
-  const status = describeRelease(state), can = session.can();
+  const status = describeRelease(state, !!stage), can = session.can();
   const headline = useRef<HTMLHeadingElement>(null);
   const was = useRef(doing);
   useEffect(() => {
@@ -46,13 +48,14 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
     if (was.current && !doing && (document.activeElement === document.body || (document.activeElement as HTMLButtonElement | null)?.disabled)) headline.current?.focus();
     was.current = doing;
   }, [doing]);
-  // Look again goes when the copy opens. If it still had the keyboard, hand that to the result.
-  const look = useRef<HTMLElement | null>(null);
+  // An answer can take away what had the keyboard, such as Look again, or a link to what a report found. Hand that to the result.
+  const held = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (!look.current || look.current.isConnected) return;
-    look.current = null;
+    if (!held.current || held.current.isConnected) return;
+    held.current = null;
     if (document.activeElement === document.body) headline.current?.focus();
   });
+  const track = { onFocus: (e: React.FocusEvent<HTMLElement>) => { held.current = e.target; }, onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; } };
   const schema = withNames(withFields(fields, c?.fields), c?.names);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
@@ -77,8 +80,8 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
 
   return <>
     <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={opened ?? c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}><span>Open<span className="wb-wide"> {place}</span></span></a>} />
-    <div className="wb-body"><div className="wb-column">
-      <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 500) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 4))}</p></div>
+    <div className="wb-body"><div className="wb-column" {...track}>
+      <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 500) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, stage ? room(2, 6) : room(2, 4))}</p></div>
       <Said>{state.refusal}</Said>
       {c && <>
         {/* Each step has its button in its own row. In one place, a second press meant for the first would publish. */}
@@ -96,6 +99,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
           <SettingRow title="Reading the pages back" detail={two(a ? [describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ') : open('publish') ? waits : 'Each page is read as a visitor gets it, and compared.')}>{end((can.check || doing === 'check') && !uncertain
             ? button(a!.check.state === 'not-checked' ? 'Check the pages' : 'Check again', 'Check', () => void session.check(), false) : !a && open('publish') ? unknown : done(!!a && a.check.state !== 'not-checked', status.tone))}</SettingRow>
         </Card>
+        {stage && <Whole key={c.id} id={c.id} place={place} serving={c.serving?.generation} {...stage} />}
         {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
         <Card title="What goes out" detail={what(c) || undefined}>
           {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId), [before, after] = !f ? ['Something else', 'Rewritten'] : c.brings ? sideBySide(f, i.before, i.after, c.names?.[f.id]) : [showValue(f, i.before), showValue(f, i.after)]; return { name: valueName(i, label(i.fieldId)),
@@ -108,6 +112,8 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
           {c.pages.map(l => <SettingRow key={l.path} title={l.label} detail={<code>{l.path}</code>}>{read(l.path)}</SettingRow>)}
           {!c.pages.length && <SettingRow title="No page of the site shows what goes out." />}
         </Card>
+        {stage && c.findings && <Findings findings={byWeight(c.findings)} from={c.base.releaseId} />}
+        {stage && c.reports && <Reports reports={c.reports} place={place} />}
         {!!c.removes?.length && <Card title={c.removes.length === 1 ? '1 page goes' : `${c.removes.length} pages go`} detail="Visitors get “Page not found” there.">{c.removes.map(l => <SettingRow key={l.path} title={l.label} detail={<code>{l.path}</code>}>{read(l.path)}</SettingRow>)}</Card>}
         <Card title="Left out" detail={!c.leftOut.length ? undefined : `${c.leftOut.length === 1 ? '1 other draft change is' : `${c.leftOut.length} other draft changes are`} left out, and still in the draft.`}>
           {!c.leftOut.length && <SettingRow title="The draft had no other changes." />}
@@ -119,9 +125,58 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
       {c && <Compare candidate={c} preview={preview} label={label} />}
     </div>
     <Notices>{uncertain && c ? <Notice actions={button('Find out', 'Find out', () => void session.settle())}><strong>Nothing more can be sent until this is known.</strong> It is asked about by itself every few seconds.</Notice>
-      : lookAgain ? <Notice actions={<button type="button" className="wb-button" data-main="" onFocus={e => { look.current = e.currentTarget; }} onBlur={e => { if (document.activeElement !== e.currentTarget) look.current = null; }} onClick={() => void session.open()}>Look again</button>}>{c ? 'Nothing here can be decided until the server has answered.' : 'Looking again only reads. It sends nothing.'}</Notice>
+      : lookAgain ? <Notice actions={<button type="button" className="wb-button" data-main="" {...track} onClick={() => void session.open()}>Look again</button>}>{c ? 'Nothing here can be decided until the server has answered.' : 'Looking again only reads. It sends nothing.'}</Notice>
       : can.rebuild && onRebuild && c ? <Notice actions={button(`Start again from ${c.serving!.releaseId}`, 'Start again', () => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined))}><strong>This copy can’t go out any more.</strong> The same changes can go into a new one, built on {c.serving!.releaseId}.</Notice>
       : moved && again && <Notice actions={<a className="wb-button" data-main="" href={again.href}>{again.label}</a>}><strong>This copy can’t go out any more.</strong> Compare the two stages again, and make a new one.</Notice>}</Notices></>;
+}
+
+const FOUND = { hidden: 'Search engines', file: 'A picture or file that is missing', link: 'A link that leads to no page' };
+/** What is wrong with the pages, in the server’s words. What was there already is said too, so that nobody takes it for new. */
+function Findings({ findings, from }: { findings: Finding[]; from: string }) {
+  return <Card title="What is wrong with its pages" detail={`Compared with ${from}, which it starts from.`}>
+    {!findings.length && <SettingRow title="Nothing was found" detail="Links inside the site and missing files were looked for." />}
+    <Several of={findings} what="found on its pages" first={10}>{some => some.map((f, n) => <SettingRow key={n} title={FOUND[f.kind]} detail={<>{f.message}{f.on > 1 && <> <code>{foundOn(f)}</code></>}</>}>
+      {f.stops ? <Status tone="stop">Stops it</Status> : f.state === 'new' ? <Status tone="draft">New</Status> : f.state === 'there' ? <Status tone="none">There already</Status> : <Status tone="ok">Put right</Status>}</SettingRow>)}</Several></Card>;
+}
+
+const REPORTED = { missing: { tone: 'busy', word: 'Missing' }, failed: { tone: 'stop', word: 'Failed' }, unstable: { tone: 'stop', word: 'Unstable' }, passed: { tone: 'ok', word: 'Passed' } } as const;
+/** What each check that this destination waits for has said. One can come at any time, so each has its room. */
+function Reports({ reports, place }: { reports: Report[]; place: string }) {
+  const [open, setOpen] = useState<string | null>(null), found = (r: Report) => r.said.find(s => s.counts && !s.passed)?.found ?? [], shown = reports.find(r => r.check === open);
+  return <Card title="Reports" detail={`${place} takes a copy only once each of these has passed.`}>
+    {reports.map(r => <SettingRow key={r.check} title={r.check} detail={<span style={{ display: 'block', minHeight: room(3, 7) }}>{r.message}{found(r).length > 3 && <> <button type="button" className="wb-link" onClick={() => setOpen(r.check)}>All {found(r).length} from {r.check}</button></>}</span>}>
+      <span className="wb-step"><Status tone={REPORTED[r.state].tone}>{REPORTED[r.state].word}</Status></span></SettingRow>)}
+    {shown && <Dialog title={`What ${shown.check} found`} onClose={() => setOpen(null)}><div className="wb-create"><ul className="wb-plainlist">{found(shown).map((f, n) => <li key={n}><code>{f.path}</code> {f.what}</li>)}</ul>
+      <div className="wb-actions"><button type="button" className="wb-button" onClick={() => setOpen(null)}>Close</button></div></div></Dialog>}</Card>;
+}
+
+const NOT_OPENED = 'Your browser didn’t open a window. Allow windows for this address, then try again.';
+/** The whole copy in a window of its own, for a limited time. Its address works once, so each press asks for a new one. */
+function Whole({ id, place, serving, look, end }: { id: string; place: string; /** Which release its stage serves, if that can be read. */ serving: number | undefined; look: () => ReturnType<StageGateway['preview']>; end(): Promise<void> }) {
+  /** What was last said, and what the stage served then. A new release there ends every open copy, so nothing said before it still holds. */
+  const [last, setLast] = useState({ words: '', on: serving }), [busy, setBusy] = useState(false), here = useRef(true), over = !busy && last.on !== undefined && serving !== undefined && last.on !== serving;
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // What it served then couldn’t be read, so it is the first that can.
+  useEffect(() => { if (serving !== undefined) setLast(was => was.on === undefined ? { ...was, on: serving } : was); }, [serving]);
+  const says = (words: string) => setLast({ words, on: serving }), tell = (words: string) => { if (here.current) { says(words); setBusy(false); } };
+  const open = async () => {
+    if (busy) return;
+    // In the press itself, because a browser opens no window for an answer that comes later. It gets no way back to this one.
+    const w = window.open('', '_blank');
+    if (!w) return says(NOT_OPENED);
+    w.opener = null;
+    setBusy(true); says('Opening it…');
+    const got = await look().catch(() => undefined);
+    if (!got) w.close(); else if (!w.closed) w.location.replace(got.url);
+    tell(got ? `It is there until ${when(got.until)}. You are let in for 15 minutes at a time. To go on after that, open it again.` : got === null ? 'It can’t be opened here.' : 'The server didn’t answer. Try again.');
+  };
+  const stop = async () => {
+    if (busy) return;
+    setBusy(true);
+    await end().then(() => tell('It has ended in every window where you had it open.'), () => tell('The server didn’t answer, so it may still be open. Try again.'));
+  };
+  return <Card title="The whole copy"><SettingRow title="See all of it" detail={<span role="status" style={{ display: 'block', minHeight: room(2, 4) }}>{!over && last.words || 'Opens in a window of its own, as visitors would get it.'}</span>}>
+    <span className="wb-acts"><button type="button" className="wb-button" data-quiet="" aria-disabled={busy} aria-label={`End it, for copy ${id}`} onClick={() => void stop()}>End it</button><button type="button" className="wb-button" aria-disabled={busy} aria-label={`Open this copy, made for ${place}`} onClick={() => void open()}>Open this copy</button></span></SettingRow></Card>;
 }
 
 /** What a copy that came from another stage leaves as it was here, and what stops showing. */

@@ -1,5 +1,5 @@
 import type { PageLink } from './contracts.ts';
-import type { Activation, PageCheck, Together } from './release-contracts.ts';
+import type { Activation, Candidate, Finding, PageCheck, Together } from './release-contracts.ts';
 import type { ReleaseState } from './release-session.ts';
 import { changesOf } from './stage-status.ts';
 
@@ -40,6 +40,18 @@ export function togetherWords(t: Together, label: (fieldId: string) => string): 
     drops.length > 0 && `${some(drops)} ${drops.length === 1 ? 'stops' : 'stop'} showing.`, t.note && `“${t.note}”`].filter(Boolean).join(' ');
 }
 
+/** The first pages that have it, and how many more there are. */
+export const foundOn = ({ pages, on }: Finding): string => { const first = pages.slice(0, 3).map(p => p.path), rest = on - first.length; return rest > 0 ? `${first.join(', ')} and ${rest} more` : some(first); };
+/** What was found on a copy, what stops it first. The server says it in this order too. */
+export const byWeight = (all: Finding[]): Finding[] => { const at = (f: Finding) => f.stops ? 0 : ['new', 'there', 'fixed'].indexOf(f.state) + 1; return [...all].sort((a, b) => at(a) - at(b)); };
+/** Why a copy is held up. What has a list of its own on the screen is only counted here, so that nobody reads it twice and wonders if it is the same. It is one short sentence for all of that, because a report can come while someone looks, and the room over the cards is only so high. */
+function heldUp(c: Candidate, listed: boolean): string {
+  const wrong = listed ? (c.findings ?? []).filter(f => f.stops).map(f => f.message) : [], reports = listed ? (c.reports ?? []).filter(r => r.state !== 'passed') : [];
+  const its = (message: string) => wrong.includes(message) || reports.some(r => r.message === message), missing = reports.filter(r => r.state === 'missing').length, bad = reports.length - missing;
+  const count = (n: number, one: string, many: string) => n ? [`${n} ${n === 1 ? one : many}`] : [], below = [...count(wrong.length, 'thing wrong with its pages', 'things wrong with its pages'), ...count(bad, 'bad report', 'bad reports'), ...count(missing, 'report still to come', 'reports still to come')];
+  return [...c.blockers.filter(b => !its(b.message)).map(b => b.message), below.length > 0 && `Listed below: ${new Intl.ListFormat('en-GB').format(below)}.`].filter(Boolean).join(' ');
+}
+
 /** Which release each of these still gives. More than two only say that they are earlier ones. */
 function held(late: { path: string; release: string }[]): string[] {
   const from = new Set(late.map(l => l.release)), say = (these: typeof late, what: string) => `${some(these.map(l => l.path))} still ${these.length === 1 ? 'gives' : 'give'} ${what}.`;
@@ -55,8 +67,8 @@ export function describeCheck(check: Activation['check'], changed: PageLink[]): 
   return wrong.length ? 'Not everything matches' : late.length ? 'Some pages are still from an earlier release' : silent.length ? 'Not every page answered' : check.state === 'matched' ? 'Not every page was checked' : 'The check failed';
 }
 
-/** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. */
-export function describeRelease(s: ReleaseState): ReleaseStatus {
+/** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. `listed`: the screen has lists of its own for what is wrong with its pages and for reports. */
+export function describeRelease(s: ReleaseState, listed = false): ReleaseStatus {
   const c = s.candidate;
   const lost = s.uncertain && `The reply was lost, so your ${s.uncertain.what === 'publish' ? 'publish' : 'approval'} may or may not have happened.`;
   if (!c) {
@@ -89,7 +101,7 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
       detail: `${place} serves ${a.releaseId}. ${found || (a.check.pages.length ? 'The check didn’t say which page.' : 'No page was read back.')} The switch did happen. Publishing again won’t help; check again in a moment.` };
   }
   if (now.generation !== c.base.generation) return { tone: 'stop', short: 'Out of date', detail: `${place} has moved from ${c.base.releaseId} to ${now.releaseId} since this copy was made. Publishing it could undo that. Make a new copy and have it approved.` };
-  if (c.blockers.length) return { tone: 'stop', short: 'Blocked', detail: c.blockers.map(b => b.message).join(' ') };
+  if (c.blockers.length) return { tone: 'stop', short: 'Blocked', detail: heldUp(c, listed) };
   if (!c.approval) return { tone: 'busy', short: 'Waiting for approval', detail: c.approvalEnded ? `${c.approvalEnded} It needs approving again.` : `${place} still serves ${now.releaseId}.` };
   return { tone: 'busy', short: 'Approved, not published', detail: `${place} still serves ${now.releaseId}.` };
 }

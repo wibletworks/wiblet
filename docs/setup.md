@@ -254,10 +254,9 @@ docker compose up -d
 
 The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
 
-1. Open the copy in Wiblet. Its ID, such as `c-7`, is at the end of that address. No screen has a button for the whole copy yet.
-2. Signed in to Wiblet, open `http://127.0.0.1:4320/open/copy/c-7` in the same browser.
+Open the copy in Wiblet and choose **Open this copy**. A link does the same in a browser that is signed in: `http://127.0.0.1:4320/open/copy/` and the copy’s ID, such as `c-7`.
 
-- **It is there for an hour,** and you are let in for 15 minutes at a time. Open the same link to go on. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day, or end it.
+- **It is there for an hour,** and you are let in for 15 minutes at a time. Open it again to go on, or choose **End it**. [A request](../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to a day.
 - **It ends at once** when something goes live on that stage, or when `wiblet allow` takes a right there from anyone. Whoever still may can open it again.
 - **A browser shows one copy at a time,** and asks before a second one takes its place.
 

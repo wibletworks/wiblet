@@ -27,6 +27,8 @@ const world = {
   chosen: [] as unknown[],
   /** What an open copy is. Null for one that isn’t there. */
   copy: null as Candidate | null,
+  /** What a whole copy is shown at, or null if it can’t be. */
+  preview: { url: `${location.origin}/whole`, until: '2026-12-24T11:00:00Z' } as { url: string; until: string } | null,
   operation: { status: 'unknown' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   alone: false, answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
   /** How long the next answers of one kind take, in milliseconds. Below zero, it fails after them. */
@@ -58,6 +60,8 @@ const releases = {
   },
   async freeze(request: unknown) { await ask('freeze', request); if (world.answer === 'lost') throw new Error('lost'); return world.answer; },
   async operation(id: string) { await ask('operation', id); return world.operation; },
+  async preview(request: unknown) { await ask('preview', request); return world.preview; },
+  async endPreview(request: unknown) { await ask('end-preview', request); },
   async approve(request: unknown) { await ask('approve', request); if (world.answer === 'lost') throw new Error('lost'); if (world.copy) { const { together: _, ...copy } = world.copy; world.copy = { ...copy, approval: { by: 'Kit', at: '2026-12-24T11:00:00Z' } }; } return { status: 'applied' }; },
   async releases(id: string) { const said = world.history[id]!; await ask('releases', id); return said; },
   async waiting(id: string) { return world.history[id] && (world.waits[id] ?? []); },

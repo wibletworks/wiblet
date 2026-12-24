@@ -179,6 +179,11 @@ You need the right to approve, and the right to publish. The site can ask for so
 4. In the row under it, choose **Publish**. Wait for **Published and checked**.
 5. **Open Test site** shows what visitors get.
 
+On a site with stages, the copy also has:
+
+- **Open this copy**, under **The whole copy**: all of it as visitors would get it, in a window of its own, for an hour. Only you can open it from there. **End it** closes it sooner.
+- **What is wrong with its pages**, such as a link that leads nowhere. **Stops it** has to be corrected first. **There already** is on the site now, too, and doesn’t hold you up.
+
 If there is a copy for Production with the very same pages, the row under **Approval** offers it too. Read what is different there, and tick it only if you mean both. The button then says **Approve both**, on a phone still **Approve**, and counts for both. Each is still published by itself.
 
 **Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. If there is no such button, as on a copy that brings back an earlier release, make the copy again. The new copy needs its own approval.

@@ -18,7 +18,7 @@ export interface Place extends Destination {
   /** Only for those who take part, who are let in through Wiblet. Left out for a test site from before stages, which has only its address. */
   private?: boolean;
 }
-export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway, Pick<StageGateway, 'between' | 'bring'> {
+export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway, StageGateway {
   /** Where this person takes part in publishing. Empty when this server doesn’t publish at all. */
   places(): Promise<Place[]>;
   /** A page as a copy, or the release it starts from, has it. Null when it can’t be shown to this person. */
@@ -47,11 +47,14 @@ const isBetween = (v: unknown, from: string, to: string): v is Between => plain(
 const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string' && (v.removes === undefined || links(v.removes))));
 const isTogether = (t: unknown): t is Together => plain(t) && texts(t, 'id', 'digest', 'policyVersion', 'note') && destination(t.destination) && serving(t.base) && Number.isSafeInteger(t.changes) && (t.design === undefined || (plain(t.design) && texts(t.design, 'before', 'after')))
   && (t.restores === undefined || (plain(t.restores) && texts(t.restores, 'releaseId', 'part'))) && (t.removes === undefined || links(t.removes)) && (t.drops === undefined || strings(t.drops));
+const isFinding = (f: unknown) => plain(f) && ['hidden', 'file', 'link'].includes(String(f.kind)) && ['new', 'there', 'fixed'].includes(String(f.state)) && links(f.pages) && Number.isSafeInteger(f.on) && texts(f, 'message') && (f.stops === undefined || f.stops === true);
+const isReport = (r: unknown) => plain(r) && texts(r, 'check', 'version', 'message') && ['missing', 'failed', 'unstable', 'passed'].includes(String(r.state)) && Array.isArray(r.said) && r.said.every(s => plain(s) && texts(s, 'version', 'at') && typeof s.passed === 'boolean' && typeof s.counts === 'boolean' && each(s.found, 'path', 'what'));
 /** For whoever may see where it came from, all of it. For anyone else, only what stops showing here. */
 const isBrings = (b: unknown) => plain(b) && strings(b.drops) && (b.elsewhere === true || (destination(b.from) && serving(b.from) && releaseNames(b.base) && typeof b.exact === 'boolean' && lines(b.kept)));
 const isCandidate = (c: unknown): c is Candidate => plain(c) && texts(c, 'id', 'digest', 'preparedBy', 'preparedAt', 'note', 'policyVersion') && destination(c.destination) && serving(c.base)
   && each(c.included, 'recordId', 'recordTitle', 'fieldId') && each(c.leftOut, 'recordId', 'recordTitle', 'fieldId') && links(c.pages) && (c.removes === undefined || links(c.removes)) && each(c.blockers, 'message')
   && (c.approval === null || (plain(c.approval) && texts(c.approval, 'by', 'at'))) && (c.serving === null || serving(c.serving)) && plain(c.may) && [c.may.approve, c.may.publish].every(m => m === true || typeof m === 'string')
+  && (c.findings === undefined || (Array.isArray(c.findings) && c.findings.every(isFinding))) && (c.reports === undefined || (Array.isArray(c.reports) && c.reports.every(isReport)))
   && (c.brings === undefined || isBrings(c.brings)) && (c.together === undefined || (isTogether(c.together) && c.together.destination.id !== c.destination.id))
   && (c.activation === null || (serving(c.activation) && plain(c.activation) && texts(c.activation, 'by', 'at') && plain(c.activation.check) && ['not-checked', 'matched', 'failed'].includes(String(c.activation.check.state)) && each(c.activation.check.pages, 'path', 'result')));
 
@@ -99,6 +102,11 @@ export function releaseConnection(line: Line): Releases {
       const v = await ask('between', r).catch(none);
       return check<Between | null>(v, v === null || isBetween(v, r.from, r.to));
     },
+    async preview(r) {
+      const v = await ask('preview', r).catch(none);
+      return check<{ url: string; until: string } | null>(v, v === null || (plain(v) && texts(v, 'url', 'until') && /^https?:\/\//.test(String(v.url)) && !Number.isNaN(Date.parse(String(v.until)))));
+    },
+    async endPreview(r) { await ask('end-preview', r).catch(none); },
     async served(recordId) {
       const v = await ask('served', { recordId });
       return check<{ served: Served[] }>(v, plain(v) && Array.isArray(v.served) && v.served.every(s => plain(s) && destination(s.destination) && texts(s, 'releaseId', 'activatedAt') && plain(s.body))).served;

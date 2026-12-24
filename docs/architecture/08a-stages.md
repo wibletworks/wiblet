@@ -224,12 +224,13 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 
 ## In the admin
 
-After the screens other threads are rebuilding. [The rules](../../apps/admin/ui-guide.md) hold.
+**There.** [How each works](../../apps/admin/releases.md). [The rules](../../apps/admin/ui-guide.md) hold.
 
-- **Stages:** one row each: what it serves, since when, whether it was checked, and how it stands to the next, as in “Based on p-10. Production has changed since.”
-- **Changes** asks where to. Someone who takes part in one stage isn’t asked.
-- **Bring to Production:** Goes, Kept, Needs a choice, then the ordinary copy screen.
-- **One approval for both** appears only where the server says it may.
+- **Stages**, at **Releases**: a card each, with what it serves, since when and by whom, whether it was checked, what waits there, and how it stands to the next, as in “Test site has 2 changes that Production doesn’t. Production has corrections of its own.”
+- **Changes** and a review ask where to. The last choice stays for that tab, and without one it is the test site. Someone who takes part in one stage isn’t asked.
+- **Bring to Production:** Needs a choice, Goes, Kept, and last what Production loses, because every choice can change that. Then the ordinary copy screen.
+- **One approval for both** appears only where the server says it may, and is never ticked for anyone.
+- **A copy** lists what is wrong with its pages and what reports say, and opens whole in a window of its own.
 - The destination is named in every button that does something there.
 
 A solo owner with one stage sees what they see today.
@@ -284,10 +285,10 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another), and [its screen](../../apps/admin/releases.md#bringing-work-to-another-stage)
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
-5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
+5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time), and [its button](../../apps/admin/releases.md#on-a-stage)
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
-7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) hasn’t been run with a browser yet. No screen lists either
-8. The screens
+7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) hasn’t been run with a browser yet. [The copy’s screen](../../apps/admin/releases.md#on-a-stage) lists both
+8. The screens. **There:** [how each works](../../apps/admin/releases.md#stages)
 9. [Evidence](../evidence/) and timings against the budgets
 
 ## What the review changed

@@ -289,6 +289,21 @@ test('another copy that could be approved with it is taken only whole, and never
   for (const odd of [null, {}, { ...twin, destination: at('test', 0) }, { ...twin, base: undefined }, { ...twin, digest: 7 }, { ...twin, changes: '1' }, { ...twin, removes: ['/a'] }, { ...twin, drops: [1] }, { ...twin, design: 'new' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
 });
 
+test('what was found on a copy, and what reports say, count only in a shape that is known', async () => {
+  const copy = { id: 'c-7', digest: 'sha256:0', destination: at('test', 0), base: { releaseId: 't-4', generation: 4 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (more: object) => (await said({ status: 'ok', candidate: { ...copy, ...more } }).candidate('c-7') as { candidate: unknown }).candidate;
+  const finding = { kind: 'file', state: 'new', stops: true, address: '/a.webp', pages: [{ path: '/a', label: 'A' }], on: 12, message: 'On /a.' }, report = { check: 'phone-controls', version: '1', state: 'failed', message: 'It failed.', said: [{ passed: false, version: '1', at: '2026-12-24T10:05:00Z', counts: true, found: [{ path: '/a', what: 'Cut off' }] }] };
+  for (const good of [{ findings: [], reports: [] }, { findings: [finding, { ...finding, kind: 'link', state: 'fixed', stops: undefined }], reports: [report, { ...report, state: 'missing', said: [] }] }]) assert.deepEqual(await ask(good), { ...copy, ...good });
+  for (const odd of [{ findings: {} }, { findings: [{ ...finding, kind: 'other' }] }, { findings: [{ ...finding, state: 'old' }] }, { findings: [{ ...finding, stops: 'yes' }] }, { findings: [{ ...finding, on: undefined }] }, { reports: 'none' }, { reports: [{ ...report, state: 'fine' }] }, { reports: [{ ...report, said: [{}] }] }, { reports: [{ ...report, said: [{ ...report.said[0], found: ['/a'] }] }] }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+});
+
+test('a whole copy is opened only at a web address, with its end, and a server without that has none', async () => {
+  const open = (answer: unknown) => said(answer).preview({ candidateId: 'c-7' }), shown = { url: 'http://127.0.0.1:4328/-/enter?t=x', until: '2026-12-24T11:00:00Z' };
+  assert.deepEqual(await open(shown), shown); assert.equal(await open(null), null); assert.equal(await open(404), null); await assert.rejects(open(503));
+  for (const odd of [{}, { url: shown.url }, { ...shown, url: 'javascript:alert(1)' }, { ...shown, url: '/open/copy/c-7' }, { ...shown, until: 'soon' }]) await assert.rejects(open(odd), JSON.stringify(odd));
+  await said({}).endPreview({ candidateId: 'c-7' }); await said(404).endPreview({ candidateId: 'c-7' }); await assert.rejects(said(503).endPreview({ candidateId: 'c-7' }));
+});
+
 test('a copy that came from another stage says where from in full, or only what stops showing', async () => {
   const copy = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
   const ask = async (brings: unknown) => (await said({ status: 'ok', candidate: { ...copy, brings } }).candidate('c-9') as { candidate: unknown }).candidate;

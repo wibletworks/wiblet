@@ -184,7 +184,7 @@ Some faults show only in a browser. Wiblet brings none. So a stage can wait for 
 - **`wiblet runner <name> remove`** ends its token at once. What it said stays on record and stops counting, so a copy that needs it waits again.
 - **Only Production can need a report,** says the command. The code asks whichever stage has the term.
 
-[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. No screen shows `reports` yet. What holds a copy is among `blockers`, which it does show.
+[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. [The copy’s own screen](../../apps/admin/releases.md#on-a-stage) shows each, beside `findings`.
 
 ### Entries that exhibitions link to
 
