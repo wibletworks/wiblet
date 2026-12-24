@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bringAt, homeOf, inOrder, openAt, releaseRoute, releasesOf, reviewAt, screenOf, usual } from '../connected/places.ts';
+import { besideOf, bringAt, homeOf, inOrder, openAt, releaseRoute, releasesOf, reviewAt, screenOf, usual } from '../connected/places.ts';
 import type { Place } from '../connected/release-connection.ts';
 
 const at = (id: string, may: Place['may'] = ['prepare']): Place => ({ id, label: id, url: '', may });
@@ -52,6 +52,12 @@ test('a private stage is opened through Wiblet, and any other at its address', (
   assert.equal(openAt({ id: 'test', url, private: true }), '/open/test');
   assert.equal(openAt({ id: 'test', url, private: false }), url); assert.equal(openAt({ id: 'test', url }), url, 'one from before stages');
   assert.deepEqual(releaseRoute(releasesOf('production')), { at: 'history', of: 'production' }); assert.deepEqual(releaseRoute(bringAt('dev', 'test')), { at: 'bring', from: 'dev', to: 'test' });
+});
+
+test('one approval can only cover Test site and Production, for someone who takes part in both', () => {
+  const all = ['dev', 'test', 'production'].map(id => at(id)), of = (places: Place[], id: string) => besideOf(places, id)?.id;
+  assert.deepEqual(['dev', 'test', 'production', 'north'].map(id => of(all, id)), [undefined, 'production', 'test', undefined]);
+  assert.equal(of([at('test')], 'test'), undefined);
 });
 
 test('a copy goes by its own place, and one for a place that isn’t known here is never taken for another’s', () => {

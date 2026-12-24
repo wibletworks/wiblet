@@ -129,8 +129,10 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-alert{margin:10px 0!important;padding:9px 14px;border-radius:8px;background:color-mix(in srgb,var(--stop) 8%,var(--sheet));max-width:74ch}
 :is(.wb-app input[type=checkbox],.wb-app .wb-tick input){width:18px;height:18px;margin:0;flex:none;accent-color:var(--action)}.wb-app dt{color:var(--ink-3)}.wb-app dd{margin:0;overflow-wrap:anywhere}
 .wb-other{max-width:300px;margin-top:6px}.wb-other .wb-date input[type=text]{width:100%;height:auto;min-height:32px;padding:2px 9px;border:1px solid var(--edge);border-radius:var(--round);background:var(--raise)}
+@media not all and (max-width:700px){.wb-thin{display:none}}
 .wb-plainlist{list-style:none}.wb-step{display:flex;align-items:center;justify-content:flex-end;width:72px;min-height:var(--tall);white-space:nowrap}.wb-control>.wb-acts{padding-right:0}.wb-control>.wb-acts:has(>.wb-word){gap:12px}.wb-ticked>.wb-opened:only-child{padding-inline-start:16px}
 .wb-compare{margin-top:28px;border:1px solid var(--rule);border-radius:8px;overflow:hidden}.wb-compare .wb-preview{height:460px}
+@media (min-width:701px){.wb-step[data-wide]{width:104px}}
 @media (max-width:700px){:is(.wb-app input[type=checkbox],.wb-app .wb-tick input){width:24px;height:24px}.wb-other .wb-date input[type=text]{min-height:44px;font-size:16px}}
 
 /* Framing one use of a picture */

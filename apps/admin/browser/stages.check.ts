@@ -281,3 +281,34 @@ test('a copy for a stage that this page doesn’t know yet isn’t taken for the
   await s.button('Send 1 change for approval on Production').waitFor(); assert.equal(await s.get('location.hash'), '#/review/to/production/tides');
   await s.close();
 });
+
+const twin = '{ id: "c-10", digest: "sha256:9", destination: place("production"), base: serving("production"), policyVersion: "p3", changes: 2, note: "After the redesign" }';
+for (const width of WIDTHS) test(`at ${width}px, one approval can cover the same pages for Production too, only when someone ticks it`, async () => {
+  const s = await open('#/releases/c-9', width, `world.copy = copy("test", { together: ${twin} })`), tick = s.page.getByRole('checkbox', { name: 'Also approve copy c-10 for Production' });
+  await s.page.getByText('Tick to approve copy c-10 too. There it replaces p-11, with 2 changes. “After the redesign”').waitFor(); assert.equal(await tick.isChecked(), false);
+  assert.equal(await s.page.getByRole('link', { name: 'Look at copy c-10' }).getAttribute('href'), '#/releases/c-10');
+  await s.button('Approve this copy for Test site').waitFor(); await s.fits();
+  assert.deepEqual(await moved(s.page, async () => { await tick.focus(); await s.page.keyboard.press('Space'); await s.button('Approve for Test site and Production').waitFor(); }), []);
+  // A phone has room for one word, and the name says the rest. It has to be there to see, not only to be read out.
+  await s.page.getByText(width > 700 ? 'Approve both' : 'Approve', { exact: true }).filter({ visible: true }).first().waitFor();
+  await shot(s.page, `stages-both-${width}`);
+  // Another copy, or the same one on top of something newer, isn’t what was ticked.
+  assert.deepEqual(await moved(s.page, async () => { await s.set('world.copy.together.base = { releaseId: "p-12", generation: 12 }; dispatchEvent(new Event("focus"))'); await s.button('Approve this copy for Test site').waitFor(); }), []);
+  await tick.check(); await s.set('world.slow = { approve: [400] }');
+  assert.deepEqual(await moved(s.page, async () => { await s.button('Approve for Test site and Production').press('Enter'); await s.page.getByText('Copy c-10 was approved in the same act. It is published by itself, on its own screen.').waitFor(); }), []);
+  const [sent] = await s.asked('approve'); assert.deepEqual([sent.candidateId, sent.destinationId, sent.also.candidateId, sent.also.destinationId, sent.also.expectedGeneration], ['c-9', 'test', 'c-10', 'production', 12]);
+  await s.button('Publish to Test site').waitFor(); assert.equal(await s.page.getByRole('link', { name: 'Open copy c-10 for Production' }).getAttribute('href'), '#/releases/c-10');
+  await s.close();
+});
+
+test('without such a copy its place says so, and a stage that can’t have one says nothing', async () => {
+  const s = await open('#/releases/c-9', 1280, 'world.copy = copy("test")');
+  await s.page.getByText('There is no copy for it that you could approve together with this one.').waitFor();
+  // One that somebody makes meanwhile moves nothing.
+  assert.deepEqual(await moved(s.page, async () => { await s.set(`world.copy.together = ${twin}; dispatchEvent(new Event("focus"))`); await s.page.getByRole('checkbox', { name: 'Also approve copy c-10 for Production' }).waitFor(); }), []);
+  await s.button('Approve this copy for Test site').click(); await s.page.getByRole('heading', { name: 'Approved, not published' }).waitFor(); assert.equal('also' in (await s.asked('approve'))[0], false);
+  await s.close();
+  const dev = await open('#/releases/c-9', 1280, 'world.copy = copy("dev")');
+  await dev.button('Approve this copy for Development').waitFor(); assert.equal(await dev.page.getByText(/^The same pages for/).count(), 0);
+  await dev.close();
+});

@@ -1,6 +1,7 @@
 import type { PageLink } from './contracts.ts';
-import type { Activation, PageCheck } from './release-contracts.ts';
+import type { Activation, PageCheck, Together } from './release-contracts.ts';
 import type { ReleaseState } from './release-session.ts';
+import { changesOf } from './stage-status.ts';
 
 /** An entry in a list: “Artist: Iris Calloway” for one that only others show, in the site’s own words, and otherwise its title. */
 export const entryName = (r: { recordTitle: string; kind?: string | undefined }) => r.kind ? `${r.kind}: ${r.recordTitle}` : r.recordTitle;
@@ -29,6 +30,15 @@ export const pageWords = ({ result, release }: PageCheck) => ({ matched: 'Matche
 
 /** Three at most, because a new page design changes them all. */
 const some = (paths: string[]) => paths.length < 4 ? paths.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${paths.slice(0, 3).join(', ')} and ${paths.length - 3} more`;
+
+/** What is different where the other copy goes. The pages are the same, so this is all that approving both adds. */
+export function togetherWords(t: Together, label: (fieldId: string) => string): string {
+  const drops = (t.drops ?? []).map(label), again = t.restores;
+  return [`There it replaces ${t.base.releaseId}, with ${t.changes ? changesOf(t.changes) : 'no field changes'}${t.design && t.design.before !== t.design.after ? ' and another page design' : ''}.`,
+    again && (again.part === 'all' ? `It brings back ${again.releaseId}.` : `It brings back the page design of ${again.releaseId}.`),
+    t.removes?.length && `${t.removes.length === 1 ? 'A page goes' : `${t.removes.length} pages go`}: ${some(t.removes.map(r => r.path))}.`,
+    drops.length > 0 && `${some(drops)} ${drops.length === 1 ? 'stops' : 'stop'} showing.`, t.note && `“${t.note}”`].filter(Boolean).join(' ');
+}
 
 /** Which release each of these still gives. More than two only say that they are earlier ones. */
 function held(late: { path: string; release: string }[]): string[] {

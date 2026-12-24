@@ -112,6 +112,16 @@ What reading a page back found is in that page’s own row, which is there from 
 
 In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered. If no copy was made, the window is back with the note in it. After a reload only the question is left, because the note is never stored.
 
+### One approval for two stages
+
+If a copy for Test site and one for Production have the very same pages, [one act can approve both](../../internal/publishing/README.md#two-stages-one-approval). The row under **Approval** offers it while the server gives [`together`](src/release-contracts.ts), and says what is different there: the release it replaces, how many changes, another page design, what goes or stops showing, and its note.
+
+- **Never ticked for anyone.** With the tick, the button says **Approve for Test site and Production**.
+- **The tick is for the other copy exactly as it was shown.** If anything about it changes, the tick comes off.
+- `ReleaseSession.approve(also)` sends both intents in one request. A lost reply is one question, and its answer is about both.
+- **Each copy is still published by itself.** Afterwards the row links to the other one. The server doesn’t say later that two were approved together, so after a reload that link is gone. The other copy is under **Waiting to go out**, approved.
+- The row is there from the start for someone who takes part in both, and keeps its name, so that a copy someone makes meanwhile moves nothing.
+
 ## Copies that wait
 
 **Waiting to go out** is there also when nothing waits. It lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.

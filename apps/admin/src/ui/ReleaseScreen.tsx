@@ -3,10 +3,10 @@ import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.t
 import { withFields, withNames } from '../choice-lists.ts';
 import type { BringLine, Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeCheck, describeRelease, entryName, pageAt, pageWords, valueName } from '../release-status.ts';
+import { describeCheck, describeRelease, entryName, pageAt, pageWords, togetherWords, valueName } from '../release-status.ts';
 import { showValue, sideBySide } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
-import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, room } from './parts.tsx';
+import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, Words, room } from './parts.tsx';
 import { PreviewFrame } from './PreviewFrame.tsx';
 
 export interface ReleaseScreenProps {
@@ -16,6 +16,8 @@ export interface ReleaseScreenProps {
   back: { label: string; href: string };
   /** Where its destination is opened, if not at its own address: the link that lets this person into a private one. */
   open?: string | undefined;
+  /** Where a copy with the very same pages could go too, so that one approval may cover both. Its row is there from the start. */
+  beside?: { label: string } | undefined;
   /** Where what came from another stage is brought again, for someone who may. */
   again?: { label: string; href: string } | undefined;
   /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
@@ -33,7 +35,7 @@ const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? 
   : c.brings ? 'from' in c.brings ? c.brings.exact ? `This is exactly what ${c.brings.from.label} served as ${c.brings.from.releaseId}.` : `This was brought from ${c.brings.from.label}, which served ${c.brings.from.releaseId}.` : 'This was brought from another stage.'
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, again, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, beside, again, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
   const status = describeRelease(state), can = session.can();
@@ -60,12 +62,14 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
   const others = [...new Set(a?.check.pages.filter(x => x.result !== 'matched' && ![...c!.pages, ...c!.removes ?? []].some(l => l.path === x.path)).map(x => x.path))];
   const moved = c && c.serving && c.serving.generation !== c.base.generation && !a;
 
+  /** The other copy as it was when it was ticked. If anything about it changes, the tick is about something else and comes off. */
+  const [both, setBoth] = useState(''), twin = c?.together, other = beside?.label ?? twin?.destination.label, ticked = !!twin && both === JSON.stringify(twin);
   /** While it works it can’t be pressed, and the words at the top say what is going on. Its name is whole, and what is shown is short enough for a phone. */
-  const button = (words: string, short: string, act: () => void, main = true) => <button type="button" className="wb-button" data-main={main ? '' : undefined} disabled={!!doing} aria-label={words} onClick={act}>{short}</button>;
+  const button = (words: string, short: React.ReactNode, act: () => void, main = true) => <button type="button" className="wb-button" data-main={main ? '' : undefined} disabled={!!doing} aria-label={words} onClick={act}>{short}</button>;
   const lookAgain = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
   const done = (yes: boolean, tone: 'ok' | 'busy' | 'stop' = 'ok') => <Status tone={yes ? tone : 'none'}>{yes ? 'Done' : 'Not yet'}</Status>;
   /** As much room for a button as for a word, or a phone would put one of them on a line of its own and the steps under it would move. A wide one reaches into the gap beside it. */
-  const end = (what: React.ReactNode) => <span className="wb-step">{what}</span>;
+  const end = (what: React.ReactNode, wide = false) => <span className="wb-step" data-wide={wide ? '' : undefined}>{what}</span>;
   /** Room for what a step says next is kept, so that a step that is done moves nothing under it. */
   const two = (words: React.ReactNode, lines = room(1, 2)) => <span style={{ display: 'block', minHeight: lines }}>{words}</span>;
   /** Its reply was lost, so nobody can say yet that it happened or that it didn’t. */
@@ -81,7 +85,11 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
         <Card title="How far it is">
           <SettingRow title="Fixed copy" detail={two(<>{c.preparedBy} made this from {c.base.releaseId}, {when(c.preparedAt)}. Later edits to the draft don’t get in.</>)}>{end(done(true))}</SettingRow>
           <SettingRow title="Approval" detail={two(c.approval ? `${c.approval.by} approved this exact copy for ${place}, ${when(c.approval.at)}.`
-            : open('approve') ? waits : moved ? 'A new copy is needed first.' : c.may.approve === true ? 'Allows exactly this copy to go out. It doesn’t publish it.' : c.may.approve)}>{end((can.approve || doing === 'approve') && !uncertain ? button(`Approve this copy for ${place}`, 'Approve', () => void session.approve()) : !c.approval && open('approve') ? unknown : done(!!c.approval))}</SettingRow>
+            : open('approve') ? waits : moved ? 'A new copy is needed first.' : c.may.approve === true ? 'Allows exactly this copy to go out. It doesn’t publish it.' : c.may.approve)}>{end((can.approve || doing === 'approve') && !uncertain ? button(ticked ? `Approve for ${place} and ${other}` : `Approve this copy for ${place}`, other ? <><span className="wb-wide"><Words of={['Approve', 'Approve both']} show={ticked ? 1 : 0} /></span><span className="wb-thin">Approve</span></> : 'Approve', () => void session.approve(ticked ? twin : undefined)) : !c.approval && open('approve') ? unknown : done(!!c.approval), !!other)}</SettingRow>
+          {/* Its name is the same with a copy, without one and afterwards, because a longer one takes a line more on a phone. */}
+          {other && <SettingRow title={`The same pages for ${other}`} detail={two(state.also ? `Copy ${state.also.id} was approved in the same act. It is published by itself, on its own screen.`
+            : twin ? <>Tick to approve copy {twin.id} too. {togetherWords(twin, label)} <a href={`#/releases/${twin.id}`}>Look at copy {twin.id}</a></> : 'There is no copy for it that you could approve together with this one.', room(2, 6))}>{state.also ? end(<a className="wb-button" href={`#/releases/${state.also.id}`} aria-label={`Open copy ${state.also.id} for ${state.also.label}`}>Open</a>)
+            : twin ? <label className="wb-step"><input type="checkbox" aria-label={`Also approve copy ${twin.id} for ${other}`} checked={ticked} disabled={!can.approve} onChange={e => setBoth(e.currentTarget.checked ? JSON.stringify(twin) : '')} /></label> : end(<Status tone="none">None</Status>)}</SettingRow>}
           <SettingRow title={`Publishing to ${place}`} detail={two(a ? `${a.by} published ${a.releaseId}, ${when(a.at)}.`
             : open('publish') ? waits : moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : c.brings ? ` Bring it ${'from' in c.brings ? `from ${c.brings.from.label} ` : ''}again.` : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ` Open any ${schema.label.toLowerCase()}, choose Review changes and tick the new page design.`}`
               : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish)}>{end((can.publish || doing === 'publish') && !uncertain ? button(`Publish to ${place}`, 'Publish', () => void session.publish()) : !a && open('publish') ? unknown : done(!!a))}</SettingRow>
