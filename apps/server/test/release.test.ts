@@ -198,6 +198,24 @@ test('someone who can’t see a value in a copy can’t open or approve it, and 
   await w.admin.query("INSERT INTO link_grants VALUES ($1, 'artist', 'sam-ray', 'kit')", [SITE]);
   assert.equal((await w.as('kit').candidate(c.id)).status, 'ok');
 
+  // The same when the hidden one is what visitors have now. It isn't named to them as live either, and it can't be replaced unseen.
+  await w.admin.query("DELETE FROM link_grants WHERE id = 'alex-lee' AND actor IN ('jo', 'kit')");
+  assert.deepEqual(await w.as('kit').candidate(c.id), { status: 'denied' });
+  assert.doesNotMatch(JSON.stringify([await w.as('jo').compare({ recordId: 'tides', destinationId: 'test' }), await w.as('jo').served('tides')]), /alex-lee/);
+  assert.deepEqual(await w.freeze([w.change('tides', 'artist', 'sam-ray')]), { status: 'denied' });
+  await w.admin.query("INSERT INTO link_grants SELECT $1, 'artist', 'alex-lee', a FROM unnest('{jo,kit}'::text[]) a", [SITE]);
+
+  // Nor does the title of something unpublished show in what a copy leaves out.
+  await w.exhibition('secret', { jo: ['read', 'save'], kit: ['read'] });
+  await w.edit('jo', 'secret', { title: 'Not announced', summary: 'Soon.' });
+  await w.admin.query("DELETE FROM draft_grants WHERE actor = 'kit' AND name = 'secret' AND field = 'title'");
+  const beside = await w.frozen([w.change('tides', 'artist', 'sam-ray')]);
+  assert.deepEqual(beside.leftOut.filter(l => l.recordId === 'secret').map(l => [l.recordTitle, l.fieldId]), [['secret', 'summary']]);
+  assert.doesNotMatch(JSON.stringify(beside), /Not announced/);
+  assert.deepEqual(await w.as('kit').candidate('c-9999'), { status: 'denied' }, 'as for one that is there and hidden');
+  assert.deepEqual(await w.as('sam').operation('sam-1'), { status: 'unknown' });
+  assert.equal((await w.admin.query("SELECT FROM releases.operations WHERE actor = 'sam' AND id = 'sam-1'")).rowCount, 0);
+
   await w.admin.query("DELETE FROM draft_grants WHERE actor = 'jo' AND name = 'tides' AND field = 'summary'");
   assert.ok(!(await w.as('jo').compare({ recordId: 'tides', destinationId: 'test' }))!.differences.some(d => d.recordId === 'tides' && d.fieldId === 'summary'));
   assert.deepEqual(await w.freeze([w.change('tides', 'summary', 'Guess')]), { status: 'denied' });
