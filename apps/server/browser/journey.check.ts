@@ -1,14 +1,16 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { adminPool } from '../src/database.ts';
+import { adminPool, identityPool } from '../src/database.ts';
 import { SITE } from '../src/fixture.ts';
+import { addPerson } from '../src/identity.ts';
 import { fixtureLogin, localState } from '../src/local.ts';
 
 // No doubles: the documented commands, the real server, Better Auth, PostgreSQL and the Workbench.
@@ -40,19 +42,25 @@ async function stop() {
 after(async () => { await browser?.close(); await stop(); });
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 
+const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
+const dir = join(root, '.wiblet-local/journey/');
+const asOwner = async (statement: string, values: unknown[]) => { const admin = adminPool((await localState(dir)).database); try { return await admin.query(statement, values); } finally { await admin.end(); } };
+/** Starts from the documented commands. A copy kept from before some of these existed needs them all. */
+async function begin(): Promise<string> {
+  await stop();
+  await local('fixture'); await local('allow-create'); await local('add-choices'); await local('make-owner');
+  const url = await start('0');
+  await asOwner("DELETE FROM link_grants WHERE id LIKE 'journey-%'", []); // An artist an interrupted run may have lent.
+  browser ??= await chromium.launch();
+  return url;
+}
+const signIn = async (p: any, who: { email: string; password: string }) => { await p.getByLabel('Email').fill(who.email); await p.getByLabel('Password').fill(who.password); await p.getByRole('button', { name: 'Sign in' }).click(); };
+
 test('create two exhibitions, edit both through an outage, start again and find each as it was left', { timeout: 200_000 }, async () => {
-  const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
-  await local('fixture');
-  // A copy kept from before these existed needs them.
-  await local('allow-create'); await local('add-choices'); await local('make-owner');
-  const dir = join(root, '.wiblet-local/journey/'), login = fixtureLogin(dir), stamp = Date.now();
-  const url = await start('0'), hidden = `hidden-${stamp}`;
-  const settings = (await localState(dir)).database;
-  const asOwner = async (statement: string, values: string[]) => { const admin = adminPool(settings); try { return (await admin.query(statement, values)).rowCount; } finally { await admin.end(); } };
+  const url = await begin(), login = fixtureLogin(dir), stamp = Date.now(), hidden = `hidden-${stamp}`;
   // On this site, but nobody has access to it.
   await asOwner("SELECT create_draft($1, $2, '{title}'::text[])", [SITE, hidden]);
 
-  browser = await chromium.launch();
   const problems: string[] = [];
   const visit = async (width: number, height: number) => {
     const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
@@ -61,11 +69,6 @@ test('create two exhibitions, edit both through an outage, start again and find 
     page.on('console', (m: any) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
     await page.goto(url);
     return page;
-  };
-  const signIn = async (p: any, password: string) => {
-    await p.getByLabel('Email').fill(login.email);
-    await p.getByLabel('Password').fill(password);
-    await p.getByRole('button', { name: 'Sign in' }).click();
   };
   const stored = (p: any, id: string) => p.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => ({ status: r.status, draft: (await r.json() as any).draft })), id);
   const page = await visit(1440, 900);
@@ -82,10 +85,10 @@ test('create two exhibitions, edit both through an outage, start again and find 
     return await image.getAttribute('src') as string;
   };
 
-  await signIn(page, 'not the password at all');
+  await signIn(page, { ...login, password: 'not the password at all' });
   await page.getByText('That email and password don’t match an account.').waitFor();
   assert.equal((await stored(page, 'tides')).status, 401);
-  await signIn(page, login.password);
+  await signIn(page, login);
 
   // Two exhibitions, each with its own words.
   const make = async (title: string, artist: string, asset: string, described: string, words: string, dates: { typed: readonly string[]; printed: readonly string[] }) => {
@@ -171,7 +174,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await shot(page, 'connected-lists-back');
 
   // A picture taken away after it was offered is refused beside its field, and nothing in that save is stored.
-  const taken = (asset: string) => asOwner('DELETE FROM link_grants WHERE site = $1 AND id = $2', [SITE, asset]);
+  const taken = async (asset: string) => (await asOwner('DELETE FROM link_grants WHERE site = $1 AND id = $2', [SITE, asset])).rowCount;
   assert.equal(await taken('tide-lines-red'), 1);
   await cover.locator('select').selectOption('tide-lines-red');
   await cover.getByText('This isn’t available to you. Choose another.').waitFor();
@@ -202,7 +205,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   assert.deepEqual(after.draft.body, { ...before.draft.body, summary: 'Saved without seeing the cover.' });
 
   // The right to see one date ends. The date leaves the answer and the screen, the other end and other words still save, and nothing is lost.
-  assert.equal(await asOwner("DELETE FROM draft_grants WHERE site = $1 AND name = $2 AND field = 'closes'", [SITE, low.id]), 2);
+  assert.equal((await asOwner("DELETE FROM draft_grants WHERE site = $1 AND name = $2 AND field = 'closes'", [SITE, low.id])).rowCount, 2);
   await preview.locator('.when').getByText('Not shown to you').waitFor(); await date('Closes').waitFor({ state: 'detached' });
   assert.doesNotMatch(JSON.stringify(await stored(page, low.id)) + await page.locator('body').innerText() + await preview.locator('body').innerHTML() + await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
     + (await page.locator('input').evaluateAll((all: any[]) => all.map(i => i.value))).join(), /2027-04-11|11 apr/i);
@@ -219,7 +222,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
 
   // Another browser has nothing kept locally, so what it shows came from the database.
   const phone = await visit(390, 844);
-  await signIn(phone, login.password);
+  await signIn(phone, login);
   for (const [x, words] of [[low, 'Saved without seeing when it closes.'], [high, 'Clay from three rivers.']] as const) {
     await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
     assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
@@ -248,4 +251,138 @@ test('create two exhibitions, edit both through an outage, start again and find 
   assert.equal((await stored(phone, low.id)).status, 200, 'signing out ends this session, not the other one');
   assert.deepEqual(problems, []);
   assert.ok(!said.join('').includes(login.password), 'sign-in details are never printed');
+});
+
+test('an artist withdrawn during a conflict is refused or hidden, and the work goes on', { timeout: 150_000 }, async () => {
+  const url = await begin(), jo = fixtureLogin(dir), stamp = Date.now(), title = `Slack water ${stamp}`;
+  const kit = { name: 'Kit Example', email: `kit-${stamp}@example.test`, password: randomBytes(24).toString('base64url') };
+  const state = await localState(dir), accounts = identityPool(state.database), kitId = await addPerson(accounts, state.secret, kit); await accounts.end();
+  const joId = (await asOwner('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
+  // Kit may use them all: nobody can replace an artist they can’t see. Jo is lent Mia later, and is never given Noor.
+  const alex = { id: 'alex-lee', name: 'Alex Lee' }, sam = { id: 'sam-ray', name: 'Sam Ray' }, mia = { id: `journey-mia-${stamp}`, name: `Mia Cole ${stamp}` }, never = { id: `journey-noor-${stamp}`, name: `Noor Vale ${stamp}` };
+  for (const a of [mia, never]) await asOwner("INSERT INTO link_targets VALUES ($1, 'artist', $2, $3, NULL)", [SITE, a.id, a.name]);
+  const lend = (who: string, ...ids: string[]) => asOwner("INSERT INTO link_grants SELECT $1, 'artist', id, $2 FROM unnest($3::text[]) id ON CONFLICT DO NOTHING", [SITE, who, ids]);
+  const withdraw = async (...ids: string[]) => assert.equal((await asOwner("DELETE FROM link_grants WHERE site = $1 AND kind = 'artist' AND actor = $2 AND id = ANY($3)", [SITE, joId, ids])).rowCount, ids.length);
+  await lend(kitId, alex.id, sam.id, mia.id, never.id);
+
+  const problems: string[] = [];
+  const visit = async (who: typeof jo, width: number, height: number) => {
+    const p = await (await browser.newContext({ viewport: { width, height } })).newPage();
+    p.setDefaultTimeout(12_000); p.on('pageerror', (e: Error) => problems.push(e.message));
+    await p.goto(url); await signIn(p, who); await p.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+    return p;
+  };
+  const page = await visit(jo, 1440, 900), other = await visit(kit, 1024, 768);
+  // Every answer the real server gives Jo is read on its way in and passed on as it was.
+  const heard: string[] = [], sent: any[] = [], since = (mark: number) => heard.slice(mark).join('\n');
+  let blind = false, held: Promise<void> | null = null;
+  await page.route('**/api/**', async (route: any) => {
+    const q = route.request(), saving = q.method() === 'POST' && q.url().endsWith('/draft');
+    if (saving) { sent.push(JSON.parse(q.postData()).body.artist); await held; }
+    if (blind && q.url().includes('/choices/')) return route.abort();
+    try { const r = await route.fetch(); heard.push(await r.text()); await route.fulfill({ response: r }); } catch { await route.abort().catch(() => {}); } // The server is down, or the page was left.
+  });
+  page.on('dialog', (d: any) => d.accept().catch(() => {}));
+
+  const status = page.locator('.wb-status'), strip = page.locator('.wb-strip[role=alert]'), preview = page.frameLocator('iframe');
+  const cell = page.locator('[data-field=artist]'), artist = page.getByRole('combobox', { name: 'Artist' }), both = page.getByRole('group', { name: 'Two values for Artist' });
+  const about = page.getByRole('textbox', { name: 'Description', exact: true }), saved = () => status.getByText('Saved to draft').first().waitFor();
+  /** Everything on screen or offered to a screen reader, here and in the page it previews. Not the markup. */
+  const shown = async () => await page.locator('body').ariaSnapshot() + await page.locator('body').innerText() + await preview.locator('body').innerText();
+  const markup = async () => await page.evaluate(() => (globalThis as any).document.body.innerHTML) + await preview.locator('body').innerHTML();
+  const kept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage })) as Promise<string>;
+  const none = (text: string, ...gone: { id: string; name: string }[]) => { for (const a of gone) for (const x of [a.id, a.name]) assert.ok(!text.includes(x), x); };
+  const tabTo = async (name: string) => {
+    for (let i = 0; i < 60; i++) { if (await page.evaluate(() => (globalThis as any).document.activeElement.innerText?.replace(/\s+/g, ' ')) === name) return; await page.keyboard.press('Tab'); }
+    assert.fail(`${name} was never reached`);
+  };
+
+  await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
+  const id: string = new URL(page.url()).hash.split('/').at(-1)!;
+  await about.fill('Before.'); await saved();
+  await asOwner("INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest('{title,artist,summary}'::text[]) field", [SITE, id, kitId]);
+  /** Coming back to the window is what asks for a list again when it was read without trouble. */
+  const comeBack = () => page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
+  /** What PostgreSQL holds, whoever may see it. */
+  const stored = async () => (await asOwner('SELECT e.actor, e.body, e.revision::int AS revision FROM edits e JOIN site_drafts d ON d.draft = e.draft WHERE d.site = $1 AND d.name = $2 ORDER BY e.revision DESC LIMIT 1', [SITE, id])).rows[0];
+  let n = 0;
+  const kitChooses = async (value: string) => assert.equal((await other.evaluate(async ([id, operationId, value]: string[]) => {
+    const at = `/api/exhibitions/${id}/draft`, { draft } = await (await fetch(at)).json() as any;
+    return (await fetch(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draftId: id, operationId, baseRevision: draft.revision, body: { ...draft.body, artist: value } }) })).json();
+  }, [id, `kit-${++n}`, value])).status, 'saved');
+  /** Jo picks one by keyboard, and Kit’s is stored before Jo’s arrives. */
+  const race = async (key: string, mine: string, theirs: string) => {
+    let release!: () => void; const out = sent.length; held = new Promise(r => { release = r; });
+    await artist.focus(); await page.keyboard.press(key); assert.equal(await artist.inputValue(), mine);
+    for (let i = 0; sent.length === out; i++) { assert.ok(i < 100, 'nothing was sent'); await delay(50); }
+    await kitChooses(theirs); held = null; release();
+  };
+  /** The page is loaded again while the lists can’t be read, so nothing can name either. */
+  const unname = async () => { blind = true; await page.reload(); await both.getByText(/^Can’t show either of these now\./).waitFor(); none(await shown() + await markup(), alex, sam); };
+
+  // 1. Jo’s own choice is withdrawn before Jo settles the conflict with it.
+  await race('a', alex.id, sam.id); await both.waitFor(); await unname();
+  await withdraw(alex.id); let mark = heard.length; sent.length = 0;
+  const base = await stored(); assert.deepEqual([base.actor, base.body.artist], [kitId, sam.id]);
+  await tabTo('A choice we can’t show Use yours'); await page.keyboard.press('Enter'); await both.waitFor({ state: 'detached' });
+  const words: string[] = []; for (let i = 0; i < 12; i++) { words.push(await status.innerText()); await delay(100); }
+  assert.doesNotMatch(words.join(' | '), /Saved/, 'a refused choice is never called saved');
+  await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await cell.getByText('This isn’t available to you. Choose another.').first().waitFor();
+  assert.ok(heard.slice(mark).includes('{"status":"invalid","issues":{"artist":"This isn’t available to you. Choose another."}}'), 'the real server refused it');
+  assert.deepEqual([sent, await stored()], [[alex.id], base], 'nothing was stored');
+  blind = false; await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
+  assert.ok(!(await shown() + await markup()).includes(alex.name)); await shot(page, 'connected-artist-refused');
+  // Jo’s browser still knows the ID Jo chose: it is Jo’s unsaved work. The server never repeats it, and it is not shown.
+  assert.ok((await kept()).includes(alex.id)); assert.ok(!(await shown()).includes(alex.id)); none(since(mark), alex);
+  // Opened again, it is still unsaved work, still refused and still nameless.
+  await page.reload(); await strip.getByText(/Not saved\. The server refused this value/).waitFor(); await artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' });
+  none(since(mark), alex); assert.ok(!(await shown() + await markup()).includes(alex.name)); assert.deepEqual(await stored(), base);
+  // Given back, the same choice goes through.
+  await local('add-choices'); await comeBack(); await artist.locator('option', { hasText: alex.name }).waitFor({ state: 'attached' });
+  await strip.getByRole('button', { name: 'Try again' }).click(); await saved(); await strip.waitFor({ state: 'detached' });
+  await preview.getByText(alex.name, { exact: true }).first().waitFor();
+  const back = await stored(); assert.deepEqual([back.actor, back.body.artist, back.body.summary], [joId, alex.id, 'Before.']);
+
+  // 2. On a narrow screen, both are withdrawn during another conflict.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const show = page.getByRole('button', { name: /Show fields/ });
+  if (await show.isVisible()) await show.click();
+  await kitChooses(never.id); await cell.getByText('Not available to you').waitFor(); // First, one Jo was never given.
+  none(await shown() + await markup() + await kept(), alex, never);
+  await kitChooses(sam.id); await artist.waitFor(); assert.equal(await artist.inputValue(), sam.id);
+  await kitChooses(alex.id); await page.waitForFunction(() => (globalThis as any).document.querySelector('[data-field=artist] select')?.value === 'alex-lee');
+  await lend(joId, mia.id);
+  await comeBack(); await artist.locator('option', { hasText: mia.name }).waitFor({ state: 'attached' });
+  await race('M', mia.id, sam.id); await both.waitFor(); blind = true; await page.reload();
+  await strip.getByText(/Two values, choose one/).waitFor(); if (await show.isVisible()) await show.click();
+  await both.getByText(/^Can’t show either of these now\./).waitFor(); none(await shown() + await markup(), mia, sam);
+  const during = await stored(); sent.length = 0;
+  await withdraw(mia.id, sam.id); mark = heard.length; blind = false;
+  await cell.getByText('Not available to you').waitFor(); await both.waitFor({ state: 'detached' }); await page.locator('.wb-strip').getByText('You can no longer see Artist.').waitFor();
+  none(await shown() + await markup() + await kept(), mia, sam); await shot(page, 'connected-artists-withdrawn');
+  await delay(4500); mark = Math.max(mark, heard.length); await delay(4500); // Whole rounds of asking again, after any answer already on its way.
+  assert.ok(heard.length > mark, 'the page kept asking'); none(since(mark), mia, sam);
+  assert.deepEqual([sent, await stored()], [[], during], 'nothing was sent, and Kit’s stays in the draft');
+  // Other words still save, around a value Jo can’t see.
+  await about.fill('Written beside a hidden artist.'); await saved();
+  let last = await stored();
+  for (const until = Date.now() + 10_000; last.body.summary !== 'Written beside a hidden artist.' && Date.now() < until; await delay(200)) last = await stored();
+  assert.deepEqual([last.actor, last.body], [joId, { ...during.body, summary: 'Written beside a hidden artist.' }]);
+  assert.deepEqual(sent.filter(a => a !== undefined), [], 'and it was never sent');
+
+  // 3. The server and PostgreSQL restart. Opened again it is still hidden, here and in a browser that never knew it.
+  await stop(); assert.equal(await start(new URL(url).port), url); mark = heard.length;
+  await page.reload(); await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
+  await preview.getByText('Written beside a hidden artist.').waitFor();
+  none(await shown() + await markup() + await kept() + since(mark), mia, sam);
+  const fresh = await visit(jo, 1440, 900), raw = await fresh.evaluate((id: string) => Promise.all(['', `/${id}/draft`, `/${id}/choices/artist`].map(p => fetch(`/api/exhibitions${p}`).then(r => r.text()))), id);
+  none(raw.join(), mia, sam); assert.ok(!('artist' in JSON.parse(raw[1]).draft.body));
+  assert.deepEqual(JSON.parse(raw[2]), { status: 'denied' }, 'nor what could take its place');
+  assert.deepEqual(await stored(), last);
+  // Given back, it is there as Kit left it.
+  await lend(joId, sam.id); await fresh.getByRole('link', { name: title }).first().click();
+  await fresh.frameLocator('iframe').getByText(sam.name, { exact: true }).first().waitFor();
+  none(heard.join('\n'), never); // In the whole visit, the server never said what Jo was never given.
+  assert.deepEqual(problems, []); assert.ok(![jo.password, kit.password].some(p => said.join('').includes(p)));
 });

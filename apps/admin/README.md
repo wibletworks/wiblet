@@ -256,7 +256,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 - **Both artists are withdrawn.** Their names and IDs leave the page, the preview and the tab’s storage. Nothing is sent, and the draft keeps the colleague’s choice.
 - **Only yours is withdrawn, and you choose it before anything can say so.** The save is refused and never called saved, and the draft keeps the colleague’s choice. The withdrawn name isn’t shown. When the list comes back you can choose another artist. Until you do, the refused ID stays in the page’s markup as the value of your own unsaved choice, though not as text anyone can read or hear.
 
-Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
+Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The [connected journey](../server/README.md#test-it) checks that with artists, against PostgreSQL. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
 
 ### Check it against the real server
 

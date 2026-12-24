@@ -82,7 +82,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src`, is `invalid` without `issues`.
 - **If access to the current one ends,** the read leaves that field out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
 - **One refused choice stops the whole save,** including text sent with it. Offer only what this list holds.
-- **The list can be out of date** as soon as it arrives. After a refused save, read the draft and the choices again.
+- **The list can be out of date** as soon as it arrives. If a choice is given back, the Workbench shows it once the person returns to the window or opens the exhibition again. After a refused save, read the draft and the choices again.
 
 Draft and choice results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
 
@@ -208,7 +208,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has two journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
@@ -221,7 +221,15 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 9. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
 10. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
 
-It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds two exhibitions there, and one that nobody can open. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+In the second, two people with their own sign-ins choose different artists for one exhibition. The first person's page is loaded again while their lists can't be read, so nothing can name either artist. Only that failure to read the lists, and the moment the first save arrives, are arranged in the browser. Every answer comes from the real server and PostgreSQL.
+
+1. **Refused.** The first person's own choice is withdrawn, and they choose it by keyboard before anything can say so. The save is refused, nothing is stored and it is never called saved. Opened again, it is still unsaved and still refused. Given back, **Try again** saves it.
+2. **Hidden.** At 390 pixels wide, both artists are withdrawn. Their names and IDs leave the screen, the page's markup, the preview and the tab's storage. Nothing is sent, and the other person's choice stays in the draft. Other words still save beside it.
+3. **Opened again** after the server and PostgreSQL restart, in the same browser and in a new one, the artist is still hidden and its list is `denied`. Given back, it is as it was left.
+
+**What a browser already knows is not a disclosure.** In step 1 the refused ID stays in that tab's storage and in the page's markup, because it is the person's own unsaved choice. It isn't shown, and the server never repeats it. For the rest, the check reads every answer the server gives that person. After artists are withdrawn, none has their ID or name. An artist this person was never given is in no answer at all, even while the draft names it.
+
+It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds three exhibitions there, one that nobody can open, a person and two artists. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, other browsers, screen readers, or whether someone new understands the screen.
 
