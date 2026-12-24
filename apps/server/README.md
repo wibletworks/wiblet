@@ -586,7 +586,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
-`pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
+`pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, cuts a first start short, and takes away or swaps each volume. It also updates the site to a newer version of its project while an entry is open. At that width an entry opens on its page, so it brings the fields up first. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 

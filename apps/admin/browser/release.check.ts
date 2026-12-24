@@ -1291,7 +1291,7 @@ test('a copy started again shows what it sends in place of the draft’s value',
   await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
   await button(page, 'Show changes in Tides').click();
   await button(page, 'Send a different date, and keep the draft’s').click();
-  await page.getByRole('textbox', { name: 'Opens to send out' }).fill('12 feb'); await page.keyboard.press('Enter');
+  await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 feb'); await page.keyboard.press('Enter');
   await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
   await release('2027-02-19', '1');
   await page.reload(); await button(page, 'Start again from t-2').click();
