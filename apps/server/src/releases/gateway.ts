@@ -100,6 +100,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, person, act]) === 't';
   const involved = async (value: Value) => await may(value, 'prepare') || await may(value, 'approve') || await may(value, 'publish');
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
+  /** Whether this person may do all of it, also with work of their own. `mayApprove` still decides for each copy. */
+  const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, actor]) === 't';
   const linked = (kind: string, v: Json | undefined): string | null => {
     const id = kind === 'asset' ? (v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null) : v;
     return typeof id === 'string' && id ? id : null;
@@ -511,7 +513,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         const designs = [await designed(was.design), p.design], unused = found.filter(d => !designs.some(b => shows(s, b, d.recordId, d.fieldId)));
         return { destination: await place(value), serving: { releaseId: live.releaseId, generation: live.generation }, differences: told(s, found), records, fields: fieldsOf(s, found),
           blockers: unused.map(({ recordId, fieldId }) => ({ id: `unused-${recordId}.${fieldId}`, recordId, fieldId, message: notShown(s, recordId, fieldId) })), names: await namesOf(value, s, found.map(d => ({ fieldId: d.fieldId, values: [d.live, d.draft] })), content),
-          ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }) };
+          ...(was.design === p.design.id ? {} : { design: { live: was.design, next: p.design.id } }), ...(await alone(value) ? { alone: true as const } : {}) };
       }, false);
     },
 
@@ -555,11 +557,11 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     },
 
     /** Where this person can take part in publishing, and how. */
-    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[] })[]> {
+    async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[]; alone?: true })[]> {
       return run(async (value, s) => {
         const mine: ('prepare' | 'approve' | 'publish')[] = [];
         for (const a of ['prepare', 'approve', 'publish'] as const) if (await may(value, a)) mine.push(a);
-        return mine.length ? [{ ...await place(value), may: mine }] : [];
+        return mine.length ? [{ ...await place(value), may: mine, ...(await alone(value) ? { alone: true as const } : {}) }] : [];
       }, false);
     },
     /** One page of a copy or of the release it was built on: the stored public bytes, with pictures put inside, because the preview may not fetch. */

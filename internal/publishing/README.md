@@ -142,6 +142,8 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. The answer is `denied`, as for a copy that isn’t there. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
 
+**One person, one act.** `alone` in a comparison and in `destinations` says that this person has all three rights, owns the site, and the rules let them approve their own work. A screen may then offer it as one act. It is advice: the act is still a `freeze`, an `approve` and an `activate`, each recorded and each checked again here, and the last two name the digest of the copy that was made. No call does all three, so a request can’t skip one.
+
 `waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
 
 ### When an answer is lost
