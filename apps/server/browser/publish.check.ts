@@ -169,8 +169,12 @@ test('the screens follow what someone may see and do, and keep the keyboard', { 
   const jo = await person(fixtureLogin(dir), { width: 390, height: 844 }), kit = await person(colleagueLogin(dir));
   try {
     // A new exhibition has nothing served yet, so this link is the only way to its review.
-    await jo.getByLabel('Title').fill('Low water'); await button(jo, 'Create exhibition').click();
+    await button(jo, 'New exhibition').click(); await jo.getByLabel('Title of the new exhibition').fill('Low water'); await button(jo, 'Create exhibition').click();
     await jo.getByRole('link', { name: 'Review changes' }).waitFor(); await shot(jo, 'publish-phone-new');
+    // The list says so too, to someone who may prepare a release and to nobody else.
+    const changed = (page: any) => page.locator('.wb-entries li').filter({ hasText: 'Low water' }).getByText('Changed'), mine = new URL(jo.url()).hash;
+    await go(jo, '#/exhibitions'); await changed(jo).waitFor(); await go(jo, mine);
+    await go(kit, '#/exhibitions'); await kit.locator('.wb-entries li').first().waitFor(); assert.equal(await kit.locator('.wb-entries').getByText('Changed').count(), 0);
     await jo.getByRole('link', { name: 'Review changes' }).press('Enter');
     await jo.getByRole('heading', { name: 'Review changes' }).waitFor();
     assert.equal(await at(jo), 'wb-main');

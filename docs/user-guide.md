@@ -19,7 +19,7 @@ Later edits never slip into a copy that was already sent for approval.
 You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
 
 1. Sign in and choose **All exhibitions**. On a phone it is under **Menu**.
-2. Under **Title of the new exhibition**, type a title. Choose **Create exhibition**. It opens with its page beside its fields.
+2. Choose **New exhibition**. Type a title, then choose **Create exhibition**. It opens with its page beside its fields.
 3. Choose the **Artist**.
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
 5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
@@ -111,7 +111,7 @@ If that release had another page design, **Use only the page design of t-1** bri
 
 A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
 
-1. Choose **All venues**. Under **Name of the new venue**, type its name, then choose **Create venue**.
+1. Choose **All venues**, then **New venue**. Type its name and choose **Create venue**.
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
@@ -121,7 +121,7 @@ Above its fields, the venue says where it is used, as far as you can see. **No n
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-1. Choose **Structure**. Under **New collection**, fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+1. Choose **Structure**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
 3. Choose **Make the collection**. It is on the left now.
 4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
@@ -134,10 +134,10 @@ For owners of a site. Nothing has to be restarted, and no text or picture change
 
 For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
 
-1. Choose **Agents**. Fill in **Name of the agent**, choose the exhibition, or whatever your site calls it, and tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose.
-2. Choose **For how long**, then **Make its token**.
+1. Choose **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
+2. Tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose. Then choose **Make its token**.
 3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
-4. To stop it, choose **End**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
+4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
 
 ## Finish
 

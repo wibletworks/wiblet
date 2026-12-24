@@ -114,7 +114,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   const said = await main.wiblet('import', 'projects/gallery');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text);
-  await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await heading();
@@ -158,12 +158,12 @@ test('the owner publishes to the test site, which has nothing private and stays 
 });
 
 test('an agent connects from this computer with the settings on the screen, and hears when Wiblet stops', { timeout: 100_000 }, async t => {
-  const page = browser.contexts()[0].pages()[0], region = (name: string | RegExp) => page.getByRole('region', { name });
-  await page.goto(`${main.url}#/agents`);
-  const form = region('Let an agent in');
+  const page = browser.contexts()[0].pages()[0], opened = (name: string) => page.getByRole('dialog', { name });
+  await page.goto(`${main.url}#/agents`); await page.getByRole('button', { name: 'Let an agent in', exact: true }).click();
+  const form = opened('Let an agent in');
   await form.getByLabel('Name of the agent').fill('Example agent'); await form.getByLabel('Exhibition').selectOption({ label: 'Salt paper' });
   await form.getByLabel('Description', { exact: true }).check(); await form.getByRole('button', { name: 'Make its token' }).click();
-  const shown = region('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue(), draftId: string = await shown.locator('code').innerText();
+  const shown = opened('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue(), draftId: string = await shown.locator('code').innerText();
   const { command, args, env } = JSON.parse(await shown.locator('pre').last().innerText()).mcpServers.wiblet;
   assert.deepEqual([command, args, env], ['sh', ['/path/to/wiblet/apps/server/docker/agent.sh'], undefined]);
 

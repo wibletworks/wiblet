@@ -100,7 +100,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
 
   // Two exhibitions, each with its own words.
   const make = async (title: string, artist: string, asset: string, described: string, words: string, dates: { typed: readonly string[]; printed: readonly string[] }) => {
-    await page.getByLabel('Title of the new exhibition').fill(title);
+    await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title);
     await page.getByRole('button', { name: 'Create exhibition' }).click();
     await opened(title);
     const id: string = new URL(page.url()).hash.split('/').at(-1)!;
@@ -234,7 +234,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const phone = await visit(390, 844);
   await signIn(phone, login);
   for (const [x, words] of [[low, 'Saved without seeing when it closes.'], [high, 'Clay from three rivers.']] as const) {
-    await phone.locator('.wb-list').getByRole('link', { name: x.title }).click();
+    await phone.locator('.wb-entries').getByRole('link', { name: x.title }).click();
     assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
     await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
     await phone.getByRole('button', { name: 'Menu' }).click();
@@ -309,7 +309,7 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
     assert.fail(`${name} was never reached`);
   };
 
-  await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(page.url()).hash.split('/').at(-1)!;
   await about.fill('Before.'); await saved();
@@ -451,7 +451,7 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
     };
   };
   const a = await arrive(jo), b = await arrive(kit);
-  await a.page.getByLabel('Title of the new exhibition').fill(title); await a.page.getByRole('button', { name: 'Create exhibition' }).click();
+  await a.page.getByRole('button', { name: 'New exhibition' }).click(); await a.page.getByLabel('Title of the new exhibition').fill(title); await a.page.getByRole('button', { name: 'Create exhibition' }).click();
   await a.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(a.page.url()).hash.split('/').at(-1)!, address = `${url}#/exhibitions/${id}`;
   await a.choose(lines); await a.shows(lines);
@@ -606,7 +606,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     assert.ok(all.length, 'the server was asked'); return words.filter(word => all.some(text => text.includes(word))); };
 
   const first = await open(); await enter(first.page, jo);
-  await first.page.getByLabel('Title of the new exhibition').fill(title); await first.page.getByRole('button', { name: 'Create exhibition' }).click();
+  await first.page.getByRole('button', { name: 'New exhibition' }).click(); await first.page.getByLabel('Title of the new exhibition').fill(title); await first.page.getByRole('button', { name: 'Create exhibition' }).click();
   await first.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const id: string = new URL(first.page.url()).hash.split('/').at(-1)!;
   const edits = async () => (await asOwner('SELECT e.actor, e.operation, e.body FROM edits e JOIN site_drafts d ON d.draft = e.draft WHERE d.site = $1 AND d.name = $2 ORDER BY e.revision', [SITE, id])).rows;

@@ -105,7 +105,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
 
 test('the owner makes the first exhibition and sees it in the imported template, on a phone too', async () => {
   await page.getByRole('link', { name: 'All exhibitions' }).click();
-  await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   const frame = page.frameLocator('iframe'), box = (name: string) => page.getByRole('textbox', { name, exact: true });
@@ -132,7 +132,7 @@ test('the owner makes the first exhibition and sees it in the imported template,
   const phone = await visit(390, 844);
   await type(phone, 'Email', ada.email); await type(phone, 'Password', ada.password);
   await phone.getByRole('button', { name: 'Sign in' }).click();
-  await phone.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
+  await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   const small = phone.frameLocator('iframe');
   await reads(small);
   const width = await small.locator('html').evaluate((e: any) => [e.scrollWidth, e.clientWidth]);
@@ -157,7 +157,7 @@ test('a second person joins from the command and both see one edit', async () =>
   const theirs = await visit(1280, 800);
   await type(theirs, 'Email', kit.email); await type(theirs, 'Password', kit.password);
   await theirs.getByRole('button', { name: 'Sign in' }).click();
-  await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
+  await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   assert.equal(await theirs.getByRole('link', { name: 'This installation' }).count(), 0, 'only the owner has that screen');
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.

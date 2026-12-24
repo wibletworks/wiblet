@@ -47,6 +47,21 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
   return served;
 }
 
+const none: ReadonlySet<string> = new Set();
+/** The entries whose draft differs from what a destination serves, for someone who may prepare a release there. None while that isn’t known. */
+export function useChanged(releases: Releases, destinationId: string): ReadonlySet<string> {
+  const [changed, setChanged] = useState(none);
+  useEffect(() => {
+    if (!destinationId) return;
+    let turn = 0;
+    // The whole site is compared, so this looks once, and again only when someone comes back to the window.
+    const look = () => { const mine = ++turn; releases.compare({ recordId: 'all', destinationId }).then(c => { if (mine === turn) setChanged(new Set(c?.differences.map(d => d.recordId))); }, () => {}); };
+    look(); addEventListener('focus', look);
+    return () => { turn = Infinity; removeEventListener('focus', look); };
+  }, [releases, destinationId]);
+  return destinationId ? changed : none;
+}
+
 /** Counts up when the comparison on screen is no longer what the server would answer, also when only what this person may see has changed. */
 function useWatch(releases: Releases, recordId: string | null, destinationId: string): { gateway: Releases; changed: number } {
   const [changed, setChanged] = useState(0);

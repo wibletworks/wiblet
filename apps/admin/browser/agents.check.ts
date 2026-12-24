@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { moved } from './still.ts';
 
 /**
  * TRANSPORT DOUBLE. These checks cover what the agents screen asks, says and forgets. Its server is a stand-in in this file, so
@@ -64,32 +65,34 @@ async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   page.setDefaultTimeout(5000);
   const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));
   await page.goto(url); await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
-  const now = page.getByRole('region', { name: 'Agents with access' }), form = page.getByRole('region', { name: 'Let an agent in' }), log = page.getByRole('region', { name: 'Who did what' }), token = page.getByRole('region', { name: /^The token for/ });
-  const fill = async (name = 'Label writer') => { await form.getByLabel('Name of the agent').fill(name); await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').check(); };
+  const now = page.getByRole('region', { name: 'Agents with access' }), form = page.getByRole('dialog', { name: 'Let an agent in' }), log = page.getByRole('region', { name: 'Who did what' }), token = page.getByRole('dialog', { name: /^The token for/ }), sure = page.getByRole('dialog', { name: /^End / });
+  const ask = () => page.getByRole('button', { name: 'Let an agent in', exact: true }).click();
+  const fill = async (name = 'Label writer') => { if (!await form.count()) await ask(); await form.getByLabel('Name of the agent').fill(name); await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').check(); };
   const make = () => form.getByRole('button', { name: 'Make its token' }).click();
-  return { page, context, now, form, log, token, fill, make, errors, text: (): Promise<string> => page.locator('body').innerText(), close: () => context.close() };
+  return { page, context, now, form, log, token, sure, ask, fill, make, errors, text: (): Promise<string> => page.locator('body').innerText(), close: () => context.close() };
 }
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };
 
 test('an owner lets an agent in by keyboard, and its token is shown once', async () => {
   const { page, context, form, token, now, errors, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] }), key = (k: string) => page.keyboard.press(k);
-  await form.getByLabel('Name of the agent').focus(); await page.keyboard.type('Label writer'); await key('Tab');
-  await page.keyboard.type('Tides'); await key('Tab'); await form.getByLabel('Title').waitFor();
+  await page.getByRole('button', { name: 'Let an agent in', exact: true }).focus(); await key('Enter'); await form.waitFor();
+  await page.keyboard.type('Label writer'); await key('Tab');
+  await page.keyboard.type('Tides'); await form.getByLabel('Title').waitFor(); await key('Tab'); await page.keyboard.type('8');
   assert.deepEqual(await form.locator('fieldset').first().locator('label').allTextContents(), ['Title', 'Artist'], 'not the locked date, and not the picture');
-  // Reading what can be lent came after the Tab, so step back into it.
-  await form.getByLabel('Exhibition').focus(); await key('Tab'); await key('Space'); await key('Tab'); await key('Space');
+  await key('Tab'); await key('Space'); await key('Tab'); await key('Space');
   await form.getByText('With none ticked, it can only clear Artist.').waitFor();
   await key('Tab'); await key('Tab'); await key('Space');
   assert.equal(await form.getByLabel('Sam Ray').isChecked(), true);
-  await key('Tab'); await page.keyboard.type('8'); await key('Tab'); await key('Enter');
+  await key('Tab'); await key('Tab'); await key('Enter');
   await token.waitFor();
   const { operationId } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/);
   assert.deepEqual(posts, [{ path: '/api/agents', body: { operationId, client: 'Label writer', draftId: 'tides', fields: ['title', 'artist'], links: { artist: ['sam-ray'] }, hours: 8 } }]);
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'The token for Label writer');
+  assert.equal(await token.evaluate((e: any) => e.contains(document.activeElement)), true, 'the keyboard is with it');
+  await key('Escape'); assert.equal(await token.count(), 1, 'Escape would lose it for good');
   await token.getByText('It is shown once.').waitFor();
   await token.getByText(/can change Title and Artist in Tides/).waitFor();
   assert.equal(await form.count(), 0, 'one at a time, so a second can’t push the first away');
-  await key('Tab'); await key('Tab'); await key('Enter'); await token.getByText('Token copied.').waitFor();
+  await token.getByRole('button', { name: 'Copy token' }).focus(); await key('Enter'); await token.getByText('Token copied.').waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), TOKEN);
   await token.getByRole('button', { name: 'Copy settings' }).click(); await token.getByText('Settings copied.').waitFor();
   const settings = await page.evaluate(() => navigator.clipboard.readText());
@@ -118,9 +121,9 @@ test('everything is called what the site calls it', async () => {
   const { page, form, log, token, now, make, close } = await open(), says: string[] = [], look = async () => { says.push(await page.locator('body').innerText()); };
   agents = [{ ...one, lent: [{ draftId: 'elsewhere', fields: ['title'] }] }];
   await page.goto(`${url}#shows`); await page.reload(); await now.getByText('Title in a show you can’t open').waitFor(); await look();
-  await form.getByLabel('Name of the agent').fill('Label writer'); await make(); await form.getByText('Choose the show it may work on.').waitFor();
+  await page.getByRole('button', { name: 'Let an agent in', exact: true }).click(); await form.getByLabel('Name of the agent').fill('Label writer'); await make(); await form.getByText('Choose the show it may work on.').waitFor();
   await form.getByLabel('Show').selectOption('tides'); await form.getByLabel('Title').check(); await look(); await make();
-  await token.getByText(/needs the ID of the show,/).waitFor(); await look();
+  await token.getByText(/needs the ID of the show,/).waitFor(); await look(); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
   await log.getByLabel('Show for').selectOption('banks'); await log.getByText('You can’t see who did what in this show now.').waitFor(); await look();
   for (const words of says) assert.doesNotMatch(words, /exhibition/i);
   await close();
@@ -131,7 +134,7 @@ test('without a clear answer it says so, sends nothing again, and shows no token
     posts = []; agents = []; says = { 'POST /api/agents': how };
     const { page, form, token, now, fill, make, text, close } = await open();
     await fill(); await make();
-    await form.getByText('The server didn’t give a clear answer, so Label writer may have been let in.').waitFor();
+    await form.getByText('No clear answer came back, so Label writer may have been let in.').waitFor();
     await page.waitForTimeout(300);
     // When a connection drops, Chromium may send the same request again by itself. It is never a new one.
     assert.equal(new Set(posts.map(p => p.body.operationId)).size, 1); if (typeof how === 'number') assert.equal(posts.length, 1);
@@ -146,8 +149,8 @@ test('without a clear answer it says so, sends nothing again, and shows no token
 test('a refusal says that nothing was made', async () => {
   for (const [status, words] of [[403, 'That was refused, and nothing was made.'], [422, 'That wasn’t accepted, and nothing was made.']] as const) {
     says = { 'POST /api/agents': status };
-    const { form, fill, make, close } = await open();
-    await make(); await form.getByText('Give the agent a name').waitFor(); assert.equal(posts.length, 0);
+    const { form, ask, fill, make, close } = await open();
+    await ask(); await make(); await form.getByText('Give the agent a name').waitFor(); assert.equal(posts.length, 0);
     await fill(); await make(); await form.getByText(words).waitFor(); posts = [];
     await close();
   }
@@ -163,17 +166,17 @@ test('pressed twice while the server is slow, it asks once', async () => {
 });
 
 test('ending asks first, and says ended only when the server has', async () => {
-  const { page, now, log, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
+  const { page, now, log, sure, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
   await now.getByText('Title and Artist in Tides. May choose Sam Ray').waitFor();
-  page.once('dialog', (d: any) => d.dismiss()); await end.click(); assert.equal(posts.length, 0);
-  page.on('dialog', (d: any) => d.accept());
-  says = { '/api/agents/a-1/end': 503 }; await end.click();
-  const unsure = now.getByText('The server didn’t give a clear answer, so Example agent may still be able to save. End it again to be sure.');
-  await unsure.waitFor(); assert.equal(await now.getByText('has ended').count(), 0);
-  says = { '/api/agents/a-1/end': 403 }; await end.click(); await now.getByText('You can’t end Example agent. It still has access.').waitFor();
+  const yes = async (press = () => end.click()) => { await press(); await sure.getByRole('button', { name: 'End it' }).click(); };
+  await end.click(); await sure.getByRole('button', { name: 'Cancel' }).click(); await sure.waitFor({ state: 'detached' }); assert.equal(posts.length, 0);
+  says = { '/api/agents/a-1/end': 503 }; await yes();
+  const unsure = page.getByText('The server didn’t give a clear answer, so Example agent may still be able to save. End it again to be sure.');
+  await unsure.waitFor(); assert.equal(await page.getByText('has ended').count(), 0);
+  says = { '/api/agents/a-1/end': 403 }; await yes(); await page.getByText('You can’t end Example agent. It still has access.').waitFor();
   // It was ended although its answer was lost, and the list then says so.
-  says = { '/api/agents/a-1/end': 'done, then lost' }; await end.focus(); await page.keyboard.press('Enter');
-  await now.getByText('Example agent has ended. Nothing it sends from now on is saved.').waitFor();
+  says = { '/api/agents/a-1/end': 'done, then lost' }; await yes(async () => { await end.focus(); await page.keyboard.press('Enter'); });
+  await page.getByText('Example agent has ended. Nothing it sends from now on is saved.').waitFor();
   assert.equal(await unsure.count(), 0); await end.waitFor({ state: 'detached' });
   await page.waitForFunction(() => document.activeElement?.id === 'wb-agents-now');
   await now.getByText('No agent has access now.').waitFor(); await now.getByText('Ended (1)').click(); await now.getByText(/Ended 2 Jan 2027/).waitFor();
@@ -182,10 +185,9 @@ test('ending asks first, and says ended only when the server has', async () => {
 });
 
 test('the keyboard goes to the heading when the button goes, even if the list comes later', async () => {
-  const { page, now, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
-  page.on('dialog', (d: any) => d.accept());
-  await end.focus(); says = { '/api/agents': 503 }; await page.keyboard.press('Enter');
-  await now.getByText('Example agent has ended.').waitFor(); assert.equal(await end.count(), 1);
+  const { page, now, sure, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
+  await end.focus(); says = { '/api/agents': 503 }; await page.keyboard.press('Enter'); await sure.getByRole('button', { name: 'End it' }).click();
+  await page.getByText('Example agent has ended.').waitFor(); assert.equal(await end.count(), 1);
   says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await end.waitFor({ state: 'detached' }); await now.locator('h2:focus').waitFor();
   await close();
@@ -215,7 +217,7 @@ test('someone who isn’t an owner sees only what they lent, and an ended sessio
   owner = false;
   const { page, now, form, log, fill, make, token, text, close } = await open();
   await now.getByText('Let in by you.').waitFor(); await page.getByText('Only an owner of this site can let an agent in').waitFor();
-  assert.deepEqual([await form.count(), await log.count()], [0, 0]);
+  assert.deepEqual([await page.getByRole('button', { name: 'Let an agent in', exact: true }).count(), await log.count()], [0, 0]);
   owner = true; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await fill(); await make(); await token.waitFor();
   who = { ...jo, id: 'u-kit' }; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
@@ -226,11 +228,32 @@ test('someone who isn’t an owner sees only what they lent, and an ended sessio
   await next.page.getByRole('heading', { name: 'Connection expired' }).waitFor(); await next.close();
 });
 
+test('nothing on the screen or in its windows moves by itself', async () => {
+  const { page, now, sure, form, token, ask, make, close } = await open();
+  await now.getByText('Example agent').waitFor();
+  assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await page.getByText('Can’t read the list of agents. What you see may be out of date.').waitFor(); }), []);
+  says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await ask(); await form.waitFor();
+  assert.deepEqual(await moved(page, make), [], 'a form sent too soon');
+  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').waitFor(); }), [], 'what can be lent arrives in its own room');
+  assert.equal(await form.getByLabel('Sam Ray').isDisabled(), true);
+  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Artist').check(); await form.getByLabel('Sam Ray').check(); }), []);
+  await form.getByLabel('Name of the agent').fill('Label writer'); says = { 'POST /api/agents': 503 };
+  assert.deepEqual(await moved(page, async () => { await make(); await form.getByText(/may have been let in/).waitFor(); }), []);
+  says = {}; await make(); await token.waitFor(); await now.getByText('Label writer').waitFor();
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+  assert.deepEqual(await moved(page, async () => { await token.getByRole('button', { name: 'Copy token' }).click(); await token.getByText(/copy it yourself/).waitFor(); }), []);
+  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
+  says = { '/api/agents/a-1/end': 503 }; await now.getByRole('button', { name: 'End Example agent' }).click();
+  assert.deepEqual(await moved(page, async () => { await sure.getByRole('button', { name: 'End it' }).click(); await page.getByText(/may still be able to save/).waitFor(); }), []);
+  await close();
+});
+
 test('when the browser won’t copy, the token is selected instead', async () => {
   const { page, token, fill, make, close } = await open();
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
   await fill(); await make(); await token.getByRole('button', { name: 'Copy token' }).click();
-  await token.getByText('This browser didn’t let us copy. Token selected, so copy it yourself.').waitFor();
+  await token.getByText('Couldn’t copy. It is selected, so copy it yourself.').waitFor();
   assert.equal(await token.getByLabel('Token', { exact: true }).evaluate((e: any) => e.value.slice(e.selectionStart, e.selectionEnd)), TOKEN);
   await close();
 });
@@ -241,7 +264,7 @@ test('it fits a phone, with targets big enough to touch', async () => {
   const { page, form, token, fill, make, close } = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
   const fits = async (what: string) => {
     assert.ok(await page.locator('.wb-agents').evaluate((e: any) => e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= 390), `${what} is no wider than the screen`);
-    const small = await page.locator('.wb-agents').evaluate((e: any) => [...e.querySelectorAll('button,select,summary,.wb-tick,input:not([type=checkbox])')].filter((x: any) => x.getBoundingClientRect().height < 44).map((x: any) => x.outerHTML.slice(0, 80)));
+    const small = await page.locator('.wb-app').evaluate((e: any) => [...e.querySelectorAll('button,select,summary,.wb-tick,input:not([type=checkbox])')].filter((x: any) => x.getBoundingClientRect().height < 44).map((x: any) => x.outerHTML.slice(0, 80)));
     assert.deepEqual(small, [], what);
   };
   await page.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Artist').check(); await fits('the form'); await shot(page, 'agents-phone');

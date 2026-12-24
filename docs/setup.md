@@ -53,7 +53,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds until there is a site. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds until there is a site. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
 
 | It says | Do this |
 | --- | --- |
@@ -101,7 +101,7 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
 - **One site for each installation, once.** Repeating the import of the same files changes nothing. This version can’t update, replace or remove a site. To try a changed project, use a new installation.
 
-Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **Create exhibition**, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
 
 | It says | Do this |
 | --- | --- |

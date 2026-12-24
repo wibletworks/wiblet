@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './example.css';
 import {
-  DraftLine, DraftSession, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, Shell,
+  DraftLine, DraftSession, PageHead, RecordEditor, ReleaseScreen, ReleaseSession, ReviewChanges, Row, Rows, Shell,
   type Change, type Chosen, type DraftGateway, type PreviewAdapter, type PublishedGateway, type RecoveryStore, type ReleaseGateway, type Served,
 } from '../src/index.ts';
 import { schema, served as servedRecords } from './fixture.ts';
@@ -55,7 +55,7 @@ function App() {
   if (screen === 'changes') return <Everything />;
   if (screen === 'releases' && id) return <Releasing key={id} id={id} />;
   return <Frame current="exhibitions" status={<span>Synthetic example. Choose an exhibition.</span>}>
-    <div className="wb-list"><h1>Exhibitions</h1><ul>{Object.entries(servedRecords).map(([k, r]) => <li key={k}><a href={`#/exhibitions/${k}`}>{String(r.title)}<span>/exhibitions/{k}</span></a></li>)}</ul></div>
+    <PageHead title="Exhibitions" /><div className="wb-body"><Rows>{Object.entries(servedRecords).map(([k, r]) => <Row key={k} title={String(r.title)} detail={`/exhibitions/${k}`} href={`#/exhibitions/${k}`} />)}</Rows></div>
   </Frame>;
 }
 

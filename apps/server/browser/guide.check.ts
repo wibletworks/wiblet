@@ -36,7 +36,6 @@ const ELSEWHERE: { [words: string]: string } = {
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
-  'Where the page shows it': 'apps/server/browser/collections.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
 };
 /** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
@@ -104,7 +103,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   // Add an exhibition
   const jo = await person(fixtureLogin(dir)), page = jo.frameLocator('iframe');
   await nav(jo, 'All exhibitions').click(); await look(jo);
-  await jo.getByLabel('Title of the new exhibition').fill('Salt paper'); await button(jo, 'Create exhibition').click(); await opened(jo, 'Salt paper');
+  await jo.getByRole('button', { name: 'New exhibition' }).click(); await jo.getByLabel('Title of the new exhibition').fill('Salt paper'); await look(jo); await button(jo, 'Create exhibition').click(); await opened(jo, 'Salt paper');
   await jo.getByRole('combobox', { name: 'Artist' }).selectOption({ label: 'Alex Lee' });
   await box(jo, 'Opens').fill('14 aug 2027'); await look(jo); await jo.keyboard.press('Enter');
   assert.equal(await box(jo, 'Opens').inputValue(), 'Sat 14 Aug 2027', 'the day can be read back');
@@ -144,7 +143,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
 
   // On a phone
   const phone = await person(fixtureLogin(dir), { width: 390, height: 844 });
-  await look(phone); await phone.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click(); await opened(phone, 'Salt paper');
+  await look(phone); await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click(); await opened(phone, 'Salt paper');
   await phone.frameLocator('iframe').getByText('Alex Lee', { exact: true }).first().click(); await button(phone, 'Done').waitFor(); await look(phone); await button(phone, 'Done').click();
   await button(phone, /^Show fields/).click(); await box(phone, 'Description').waitFor(); await button(phone, 'Done').click();
   await button(phone, 'Menu').click(); await look(phone); await button(phone, 'Sign out').click(); await phone.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
@@ -208,20 +207,20 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, /Use yours/).click(); await box(jo, 'Title').waitFor(); await kit.locator('.wb-bar h1').getByText('Banks and beds').waitFor();
 
   // Keep something that several exhibitions share, and add a collection or a field
-  await nav(jo, 'Structure').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await nav(jo, 'All venues').waitFor();
-  await jo.getByText('Add a field to exhibitions', { exact: true }).click();
-  const adding = jo.getByRole('region', { name: 'Exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
+  await nav(jo, 'Structure').click(); await look(jo); await button(jo, 'New collection').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await nav(jo, 'All venues').waitFor();
+  await button(jo, 'Add a field to exhibitions').click();
+  const adding = jo.getByRole('dialog', { name: 'Add a field to exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
   await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo);
-  await nav(jo, 'All venues').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
+  await nav(jo, 'All venues').click(); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await nav(jo, 'Upper loft').click(); await opened(jo, 'Upper loft'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 
   // Let a program change a draft
-  await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
+  await nav(jo, 'Agents').click(); await look(jo); await button(jo, 'Let an agent in').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
   await jo.getByRole('group', { name: 'It may change' }).getByRole('checkbox', { name: 'Artist' }).check(); assert.equal(await jo.getByRole('checkbox', { name: 'Cover image' }).count(), 0);
   await jo.getByRole('group', { name: 'For Artist it may choose' }).getByRole('checkbox', { name: 'Sam Ray' }).check(); await look(jo);
   await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await button(jo, 'End Example agent').waitFor(); await look(jo); // Never a picture: it shows the token.
-  await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'End Example agent').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
+  await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'End Example agent').click(); await look(jo); await button(jo, 'End it').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
   await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
   // Finish. Something half typed isn’t saved, so it asks.

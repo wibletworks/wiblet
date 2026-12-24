@@ -38,10 +38,12 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
+| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |
 | **No name yet** in a list of choices | Someone’s artist or venue has an empty name now | Open it from the left and fill in its name |
+| **Give it a title first** | It needs one to be found again | Type one. You can change it later |
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
 | **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
@@ -49,7 +51,7 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
 | **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
 | **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
-| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
+| **Can’t read the list of exhibitions** | The server didn’t answer. If a list is showing, it may be out of date | **Try again** |
 | **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
@@ -116,7 +118,7 @@ Only owners of a site have this screen.
 | **This came with the site’s project, so it can only be renamed there** | A developer’s project owns it | Ask a developer |
 | **The page design has no place for this** | The field will work here. Visitors won’t see it | Go on if that’s fine, or ask a developer to add it to the page |
 | **Someone changed this meanwhile, so nothing was done** | The collection isn’t what your screen had. It has been read again | Look at it again, then repeat what you wanted |
-| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice. If you left the screen, look whether it is there |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. If you closed the window, choose **Open it again** at the foot first. It can’t do it twice. If you left the screen, look whether it is there |
 | **You can’t change this now** | You don’t own this site any more | Ask another owner |
 
 ## Agents
@@ -125,6 +127,8 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
 | **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
+| **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |

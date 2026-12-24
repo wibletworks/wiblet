@@ -48,10 +48,10 @@ const signIn = async (page: any, password = login.password) => {
 };
 /** A server with a list gets a new exhibition through the screen. One without opens its only draft. Returns which it was. */
 const begin = async (page: any, title: string) => {
-  const create = page.getByRole('button', { name: 'Create exhibition' });
+  const create = page.getByRole('button', { name: 'New exhibition' });
   await create.or(field(page, 'Title')).first().waitFor();
   const list = await create.isVisible();
-  if (list) { await page.getByLabel('Title of the new exhibition').fill(title); await create.click(); }
+  if (list) { await create.click(); await page.getByLabel('Title of the new exhibition').fill(title); await page.getByRole('button', { name: 'Create exhibition' }).click(); }
   await field(page, 'Title').waitFor();
   return list;
 };
@@ -88,7 +88,7 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
 
   const other = await visit();
   await signIn(other.page);
-  if (list) await other.page.locator('.wb-list').getByRole('link', { name: title }).click();
+  if (list) await other.page.locator('.wb-entries').getByRole('link', { name: title }).click();
   await other.frame.getByRole('heading', { name: title }).waitFor();
   await other.frame.getByText('12 February').waitFor(); await other.frame.getByText('Alex Lee').waitFor();
   await other.frame.getByText(later).waitFor(); await other.frame.locator('img').waitFor();
@@ -108,7 +108,7 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
 test('two exhibitions keep their own cover and artist, and the server refuses one that isn’t on its list', async t => {
   const { page, frame, errors, context } = await visit();
   await signIn(page);
-  await page.getByRole('button', { name: 'Create exhibition' }).or(field(page, 'Title')).first().waitFor();
+  await page.getByRole('button', { name: 'New exhibition' }).or(field(page, 'Title')).first().waitFor();
   const lists = await page.evaluate(() => Promise.all(['cover', 'artist'].map(f => fetch(`/api/exhibitions/tides/choices/${f}`).then(async r => r.ok ? (await r.json()).choices : null))));
   const [covers, artists] = lists;
   if (!covers && !artists) { await context.close(); return t.skip('This server has no lists'); }
@@ -118,8 +118,8 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
   const image = (value: string) => covers.find((c: any) => c.value === value).src as string;
   const shows = async (asset: string, name: string) => { await frame.locator(`img[src="${image(asset)}"]`).waitFor(); await frame.locator('.by').getByText(name, { exact: true }).waitFor(); };
   const make = async (title: string, asset: string, who: string, name: string) => {
-    if (await page.locator('.wb-list').count() === 0) await nav('All exhibitions');
-    await page.locator('.wb-list').waitFor(); // Leaving waits for a save, with the last exhibition still on screen.
+    if (await page.locator('.wb-entries').count() === 0) await nav('All exhibitions');
+    await page.locator('.wb-entries').waitFor(); // Leaving waits for a save, with the last exhibition still on screen.
     await begin(page, title); await frame.getByRole('heading', { name: title }).waitFor();
     await cover.locator('select').selectOption(asset); await cover.getByLabel('Description for people who can’t see it').fill(`Synthetic, ${title}`);
     await artist.selectOption(who); await shows(asset, name); await saved(page);

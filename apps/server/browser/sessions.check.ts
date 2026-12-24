@@ -56,7 +56,7 @@ test('a creation whose answer is lost is found by trying again, and there is one
     if (route.request().method() !== 'POST' || !lose) return route.continue();
     lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset');
   });
-  await owner.getByLabel('Title of the new exhibition').fill('Salt paper'); await owner.getByRole('button', { name: 'Create exhibition' }).click();
+  await owner.getByRole('button', { name: 'New exhibition' }).click(); await owner.getByLabel('Title of the new exhibition').fill('Salt paper'); await owner.getByRole('button', { name: 'Create exhibition' }).click();
   await owner.getByRole('alert').filter({ hasText: '“Salt paper” may or may not have been created' }).getByRole('button', { name: 'Try again' }).click();
   await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   assert.equal((await on.admin.query('SELECT count(*)::int AS n FROM site_drafts')).rows[0].n, 1);
@@ -65,7 +65,7 @@ test('a creation whose answer is lost is found by trying again, and there is one
 test('ending someone’s sessions closes the Workbench they have open, and the owner reads that it did', { timeout: 60_000 }, async () => {
   await addColleague(state.database, state.secret, 'ninefold-yard', kit);
   const theirs = await enter(kit);
-  await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
+  await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   assert.equal(await theirs.getByRole('link', { name: 'This installation' }).count(), 0, 'only the owner has that screen');
   assert.deepEqual(await endSessions(state.database, kit.email), { name: 'Kit Example', ended: 1 });

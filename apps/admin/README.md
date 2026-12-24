@@ -225,7 +225,7 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
-An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) shows the owner what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Under it is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended by the operator or removed from the database. It can’t end a session. It shows the command that does.
+An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. Whatever either form has to say comes above its button, in a place kept for it, and the field it is about has an outline. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) shows the owner what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Under it is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended by the operator or removed from the database. It can’t end a session. It shows the command that does.
 
 Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add an owner screen, put it in the `screens` list there. The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
 
@@ -275,9 +275,9 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 The site’s own collection is at `#/exhibitions`, under whatever name the site gives it. Each one an owner made is at `#/in/<collection>`, with its own list, form and entries. Its entries have no page, so they open as a sheet, with where they are used above.
 
-- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change in a line that stays in sight at the top, below **Menu** where the screen has one. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
+- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change over the foot of the screen until someone closes it. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
 - **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
-- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks: the database decides. After no clear answer it offers the same request again, with the same operation ID.
+- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks, each time in a window of its own: the database decides. After no clear answer it offers the same request again, with the same operation ID. What was typed is still there if the window is closed and opened again.
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
@@ -286,6 +286,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [Use Wiblet](../../docs/user-guide.md) has the steps, from signing in to signing out. [`browser/guide.check.ts`](../server/README.md#test-it) follows them on the real server. What they rely on:
 
+- **A new entry is made in a window,** from **New exhibition** at the top of the list. Closing the window while it is being made doesn’t stop it, and takes nobody anywhere. The list then shows what became of it. [`connected/entry-list.tsx`](connected/entry-list.tsx) is the same for every collection.
 - **A server with only one draft** opens it straight away, and there is nothing to create.
 - **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
 - **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
@@ -321,7 +322,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 - **It says what the site calls its own entries.** An exhibition is only the example. A production, say, is one everywhere on this screen.
 - **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
-- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. It isn’t in the settings.
+- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. Escape doesn’t close its window. It isn’t in the settings.
 - **End** asks you to confirm. Its token stops working for good.
 - **Who did what** covers one exhibition, newest first. **Show older** gives 100 more.
 
