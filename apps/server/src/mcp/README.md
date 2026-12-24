@@ -48,6 +48,8 @@ If a setting is missing or wrong, the tool is still listed but every call answer
 
 `value` is a string, number, boolean or `null`. With an argument missing or any other, such as `actor`, `site` or a permission, the answer is `invalid-arguments` and nothing is sent. The adapter has no say in who is calling or what they may do.
 
+**Whoever owns the site can read [what the agent did](../../README.md#who-did-what),** with each `operationId` it chose, so the tool tells it to put no words there. One with other characters still works, but is left out of what the owner reads.
+
 **The adapter never reads or merges a draft.** The server's `setField` changes the one field and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
 
 Each answer has a sentence for the agent in `content`, and `status` and `operationId` in `structuredContent`:
@@ -80,6 +82,8 @@ It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.
 - refusal of an old revision, another field, a draft that exists but wasn't lent, an artist that wasn't lent, and an identity in the arguments
 - an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
 - a database outage, then the same call saved once.
+
+[`authority.test.ts`](../../README.md#the-same-edit-three-ways) tries the same edits through this program, over HTTP and as a person.
 
 It needs what the server's own tests need: installed packages, Docker and the PostgreSQL image. It uses their Compose project in `.wiblet-local/test/`, a new database each run, and stops the database at the end. Run one at a time per checkout.
 
