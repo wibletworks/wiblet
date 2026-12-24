@@ -182,6 +182,37 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 **Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
+## Who did what
+
+[`src/activity.sql`](src/activity.sql) keeps the record and answers from it. An owner of the site can read, for one exhibition, who changed it or was refused, and when. It reads the tables that already say this, and adds two:
+
+| Table | Holds | Written by |
+| --- | --- | --- |
+| `edits`, `edit_times` | Each accepted edit, and when it was stored | The database, in the edit’s own transaction. The server’s login can’t choose the time |
+| `refused_saves` | Each save by a person that was refused: when, who, which exhibition, the operation ID and the answer | `personDrafts` in [`src/activity.ts`](src/activity.ts), in the transaction that gave the answer |
+| `delegated_saves`, `delegation_events` | [What agents did](../../internal/persistence/README.md#lending-access-to-an-agent), and who issued or ended each | The functions that already did |
+
+`read_activity(site, exhibition, person, before)` gives the newest 100 as `{more, activity}`, or the 100 before the `id` in `before`:
+
+```json
+{ "id": "20261224101500123456-9f3a01bc", "at": "2026-12-24T10:15:00Z", "what": "refused", "reason": "stale", "operation": "edit-86",
+  "person": { "id": "…", "name": "Jo Example" }, "agent": { "id": "…", "client": "Example agent" } }
+```
+
+- **`what`** is `saved` with a `revision`, `refused` with a `reason`, `repeated` when an agent asked again and got its first answer, or `issued` or `ended` for an agent that was lent this exhibition.
+- **With `agent`, that agent did it** and `person` is its sponsor. For `issued` and `ended`, `person` did it to that agent.
+- **It never holds a value or names a field.** A refused picture or artist is only `invalid`, because the full reason would name the field. The sender chooses the operation ID, so one that doesn’t look like an ID is left out. An agent should never put words there.
+- **Two things are needed:** owning the site, and being able to open that exhibition now. Otherwise the answer is null, the same as for one that doesn’t exist. So an owner who can’t open an exhibition can’t see who changed it either.
+- **A refusal is recorded even if no such exhibition exists.** Refusing then takes the same work, so the time taken shows nothing.
+- **The rows can’t be changed or removed** by the server, and the database refuses it to anyone who doesn’t own the tables. The server’s login adds refusals, so they are only as trustworthy as the server.
+- **An edit from before setup added this** is listed last, without `at`.
+
+`lent_agents(site, person)` is [`list_agents`](../../internal/persistence/README.md#an-owner-lets-an-agent-in) with who issued each agent and what it was lent. An exhibition, field or choice this person may not see is left out, and nothing says that it was.
+
+**Not recorded:** signing in and out, a session that ended, a save sent without a session, reads, creating that was refused, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
+
+`test/activity.test.ts` checks all of this through the server’s own limited login.
+
 ## Libraries
 
 Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install script, which `--ignore-scripts` skips and it does not need. `pnpm audit --prod` reported nothing known.
