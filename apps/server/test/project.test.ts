@@ -172,7 +172,7 @@ test('a project can be ready for a field its site doesn’t have, and is tried w
   const p = await sound(quarry), at = '/exhibitions/slow-granite';
   assert.deepEqual([p.schema.plural, p.schema.ready, p.schema.fields.some(f => f.id === 'artist'), p.targets.every(t => t.kind === 'asset')],
     ['Exhibitions', [{ id: 'artist', label: 'Artist', type: 'choice', sample: 'Iris Calloway' }], false, true]);
-  const draw = (body: object, purpose: 'preview' | 'public') => p.template.render({ path: at, records: { 'slow-granite': { ...p.fixtures['slow-granite'], ...body } }, purpose, look: () => ({ label: 'Oona <Blyth>' }) });
+  const draw = (body: object, purpose: 'preview' | 'public') => p.template.render({ path: at, records: { 'slow-granite': { ...p.fixtures['slow-granite'], ...body } }, purpose, look: () => ({ label: 'Oona <Blyth>' }), site: { pages: {}, menus: {}, details: {}, design: {} }, page: null });
   for (const purpose of ['preview', 'public'] as const) assert.doesNotMatch(draw({}, purpose).html, /artist|class="by"/i, 'nothing to see, or to fill in, before the site has the field');
   assert.match(draw({ artist: 'x' }, 'public').html, /<p class="by">Oona &#60;Blyth&#62;<\/p>/);
   assert.match(draw({ artist: null }, 'preview').html, /No artist yet/); assert.doesNotMatch(draw({ artist: null }, 'public').html, /class="by"/);
