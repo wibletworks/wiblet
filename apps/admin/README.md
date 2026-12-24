@@ -352,6 +352,25 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 `browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
 
+### Pictures
+
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with a `section` of its own and `deep` set, because each picture has an address: `#/pictures/<id>`.
+
+| File | Does |
+| --- | --- |
+| [`picture-connection.ts`](connected/picture-connection.ts) | The requests, through the signed-in connection’s `exchange`. Reads at most four pictures at once, and keeps about 60 MB of them while the person is signed in |
+| [`shrink.ts`](connected/shrink.ts) | Makes the file that is sent. `fit` decides size, type and quality, and is tested without a browser. `prepare` draws |
+| [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
+| [`picture-library.tsx`](connected/picture-library.tsx) | The grid with its search, and the box that takes files |
+
+- **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original.
+- **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
+- **A grid asks for a picture when it is nearly in sight.** The list itself has no pictures in it.
+- **Words are sent with the revision they were read at.** After `stale`, what someone typed stays, and the message says what the server has now.
+- **Focus:** coming back from one picture goes to that picture in the grid, and **Clear this list** gives it to **Add pictures**.
+
+`test/pictures.test.tsx` covers all of this but the drawing.
+
 ### Check it against the real server
 
 In a checkout that also has `apps/server`, from the repository root:

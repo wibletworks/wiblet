@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Structure](#structure) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
 
 ## Editing
 
@@ -107,6 +107,29 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
+
+## Pictures
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Adding 2 of 5. Keep this tab open** | The files go one after another | Wait. You can look at other screens |
+| **… of … added. See below for the rest** | Some files weren’t added, or nobody knows | Read what it says beside each |
+| **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
+| **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
+| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind | Save it as a PNG or JPEG, or use another browser |
+| **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
+| **This isn’t a PNG, JPEG or WebP picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
+| **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
+| **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
+| **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
+| **Not used anywhere you can see** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
+| **Can’t read the pictures** | The server didn’t answer | **Try again** |
+| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from **All pictures** |
+| **Someone corrected this meanwhile** | The words changed after you opened them. Yours aren’t saved. It says what they are now | **Save the words** again to use yours, or choose **All pictures** to leave theirs |
+| **… may or may not have been saved** under the words | The server gave no clear answer | **Save the words** again. It can’t do any harm |
+| **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it and save again |
+| **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
 
 ## Structure
 

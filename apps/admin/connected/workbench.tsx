@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
+import './pictures.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
@@ -11,6 +12,8 @@ import { codeIn } from './people-access.ts';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
+import { PICTURES } from './picture-library.tsx';
+import { PicturesScreen } from './pictures.tsx';
 import { StructureScreen } from './structure.tsx';
 import { a, lower } from './words.ts';
 
@@ -27,8 +30,9 @@ export interface Project {
   pagesOf(id: string): PageLink[];
   render(path: string, records: { [id: string]: Body }, purpose: 'preview', look: Look): RenderedPage;
 }
-/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, and its fields. With `aside` it is reached from elsewhere, and isn’t listed. */
-export interface Screen { label: string; href: string; aside?: true; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
+/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, its fields, and the address it is open at. With `aside` it is reached from elsewhere, and isn’t listed. */
+export interface Screen { label: string; href: string; /** What it is listed under. Left out, it is only for an owner. */ section?: string; /** It has addresses of its own below `href`. */ deep?: true; aside?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
+const isAt = (s: Screen, id: string | undefined) => id === s.href || !!s.deep && !!id?.startsWith(`${s.href}/`);
 /** `what` says which Wiblet this is, for someone who isn’t in yet. Two can run on one computer. */
 interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership>; what?: string }
 export interface Inside { person: Person; link: Connection; onSignOut(): void; /** They changed their own name. */ onNamed(name: string): void }
@@ -41,7 +45,7 @@ const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
   return (fieldId, value) => {
     const f = fields.find(x => x.id === fieldId), phase = lists[fieldId]?.phase;
     const found = f && 'options' in f && f.options.find(o => o.value === value);
-    if (found && (f.type !== 'image' || found.src)) return found;
+    if (found && (f.type !== 'image' || 'src' in found && found.src)) return found;
     const name = f?.label.toLowerCase() ?? '';
     return found || phase === 'reading' ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
   };
@@ -180,7 +184,12 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
-  const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given,
+  /** For whoever has a field that holds one. */
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'All pictures', href: PICTURES, section: 'Pictures', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} place={use => {
+    const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
+    return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
+  }} /> }] : [];
+  const screens: Screen[] = entries && structure !== undefined ? [...pictures, ...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given,
     { label: 'Your account', href: ACCOUNT, aside: true, render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [], tools = screens.filter(s => !s.aside);
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
@@ -219,7 +228,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
-  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => s.href === hash) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const wanted = unsaved && hash === shown?.id ? hash : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
   const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
@@ -247,7 +256,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing, !!releasing && !!place]); // The last draws the screen anew once it is known what they may do.
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null;
+  const atList = shown?.id === '', listing = !!now && !record, screen = screens.find(s => isAt(s, shown?.id)), route = atList ? releaseRoute(hash) : null, paged = kind?.id === null;
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
@@ -282,7 +291,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     sections={[...kinds.map(k => ({ label: k.plural, items: [{ label: `All ${lower(k.plural)}`, href: addressOf(idOf(k)), current: shown?.id === idOf(k) && !route },
       ...listed(k).map(e => ({ label: titled(k, e.id, e.title), href: addressOf(idOf(k, e.id)), current: shown?.id === idOf(k, e.id) }))] })),
       ...(place && main ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
-      ...(tools.length ? [{ label: 'Owner', items: tools.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
+      ...[...new Set(tools.map(s => s.section ?? 'Owner'))].map(label => ({ label, items: tools.filter(s => (s.section ?? 'Owner') === label).map(s => ({ label: s.label, href: s.href, current: isAt(s, shown?.id) })) }))]}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} open={id => link.open(id, id)} frame={frame} />;
@@ -293,7 +302,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></>
-      : screen && (main || screen.aside) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
+      : screen && (main || screen.aside) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
         {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
           {count ? <ul>{listed(kind).map(e => <li key={e.id}><a href={addressOf(idOf(kind, e.id))}>{titled(kind, e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no {lower(kind.plural)} yet.</p>}

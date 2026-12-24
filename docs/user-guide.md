@@ -45,6 +45,26 @@ Choose the cover on the page. Under **Framing here**, move **Zoom** first, then 
 
 This changes the picture in this exhibition only. Others that use the same picture keep theirs.
 
+## Pictures
+
+Choose **All pictures** to see every picture you can use on this site. You can add some if you may create exhibitions, or own the site.
+
+### Add some
+
+1. Choose **Add pictures** and pick one or more files, or drop them on the box.
+2. Wait until it says how many were added. Keep the tab open until then. You can look at other screens meanwhile.
+3. Choose **Added. Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**, then choose **Save the words**. Everyone who uses the site’s pictures has it now.
+
+You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original. An SVG drawing can’t be added here. Save it as a PNG first.
+
+### Find one
+
+Type part of its name, credit or description in the search box. Tick **Not used anywhere you can see** for those that no draft you can open has. Others may use them.
+
+### Correct its words
+
+Choose the picture and change them. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
+
 ## Work on it together
 
 Other people’s changes appear on your screen within a few seconds of being saved.

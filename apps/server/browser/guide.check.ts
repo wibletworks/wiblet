@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, freePort, localState } from '../src/local.ts';
+import { png } from '../test/picture-kit.ts';
 
 // Follows docs/user-guide.md, in nearly the order it is written, on the real server, PostgreSQL, Workbench and test site.
 // Every word the guide prints in bold must have been on a screen on the way, so a renamed button fails here until the guide says it too.
@@ -218,6 +219,11 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await nav(jo, 'All venues').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await nav(jo, 'Upper loft').click(); await opened(jo, 'Upper loft'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
+
+  // Pictures
+  await nav(jo, 'All pictures').click(); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
+  await jo.getByRole('link', { name: 'Added. Describe it' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Added. Describe it' }).click(); await jo.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor();
+  await jo.getByLabel('Name', { exact: true }).fill('Low water'); await jo.getByLabel('Suggested description').fill('Boats at low water.'); await look(jo); await button(jo, 'Save the words').click(); await jo.getByRole('heading', { name: 'Low water', level: 1 }).waitFor();
 
   // Let a program change a draft
   await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
