@@ -495,6 +495,7 @@ RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS 
 DECLARE
   lent record;
   sponsored text[];
+  retired text[];
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'draft access requires READ COMMITTED'; -- an old snapshot can show a revoked grant
@@ -504,12 +505,16 @@ BEGIN
   IF FOUND THEN
     IF lent.site <> place OR lent.expires_at <= clock_timestamp() THEN RETURN '{}'; END IF;
     sponsored := %1$I.granted_fields(place, label, lent.sponsor, act);
+    -- Nobody sees a field that the project no longer has, so a program must not go on writing there. What a person had typed
+    -- when it went is still stored.
+    retired := ARRAY(SELECT f ->> 'id' FROM %1$I.entry_collections e CROSS JOIN LATERAL (SELECT r.definition -> 'retired' AS fields FROM %1$I.schema_revisions r
+      WHERE r.site = place AND r.collection = e.collection ORDER BY r.revision DESC LIMIT 1) n CROSS JOIN LATERAL jsonb_array_elements(n.fields) f WHERE e.site = place AND e.name = label);
   END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
   -- A field that links to something this actor may not see is out of sight with it.
   RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
     WHERE a.site = place AND a.name = label AND a.actor = who AND a.action = act
-      AND (sponsored IS NULL OR a.field = ANY (sponsored))
+      AND (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
       AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
       AND NOT (act = 'read' AND EXISTS (
         SELECT FROM %1$I.link_fields l

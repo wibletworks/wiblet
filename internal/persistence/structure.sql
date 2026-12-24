@@ -59,6 +59,58 @@ BEGIN
 END;
 $fn$;
 
+-- Puts a newer version of the site's own project in place of the one before, for the operator's command. Takes what
+-- record_project takes, and {field: kind} for what each choice or image links to, from a list or pictures that are there already.
+--   A field with an ID the site has carries on, with its values, grants and links. Only its label, help and place can differ,
+--   and text and long text can take each other's place, because they hold the same thing.
+--   A new one is added empty, and starts closed as open_field says.
+--   One that the project no longer has is retired: it leaves the form and every value stays. It comes back if a later version has it.
+--   What an owner made is left alone, and so is every entry.
+-- It refuses, by stopping, whatever would change what a stored value means. The command says why before it comes to that.
+CREATE OR REPLACE FUNCTION drafts.update_project(place text, given jsonb, links jsonb)
+RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  about record;
+  f record;
+  has record;
+  fresh jsonb;
+BEGIN
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'update_project requires READ COMMITTED';
+  END IF;
+  PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
+  SELECT c.id, c.name_field, n.revision, n.definition INTO STRICT about FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place AND c.owner = 'project';
+  PERFORM drafts.hold_entries(place, about.id);
+  IF given ->> 'titleField' IS DISTINCT FROM about.name_field THEN RAISE EXCEPTION 'the field that names an entry cannot change'; END IF;
+  FOR f IN SELECT x.value ->> 'id' AS id, x.value ->> 'type' AS type, links ->> (x.value ->> 'id') AS target FROM jsonb_array_elements(given -> 'fields') WITH ORDINALITY x(value, nth) ORDER BY x.nth LOOP
+    SELECT c.collection, c.owner, c.type, c.target INTO has FROM drafts.collection_fields c WHERE c.site = place AND c.id = f.id;
+    IF FOUND THEN
+      IF has.collection <> about.id OR has.owner <> 'project' OR has.target IS DISTINCT FROM f.target
+         OR has.type <> f.type AND NOT (has.type IN ('text', 'long-text') AND f.type IN ('text', 'long-text')) THEN RAISE EXCEPTION 'the field % cannot become another', f.id; END IF;
+    ELSE
+      INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared) VALUES (place, f.id, about.id, 'project', f.type, f.target, true);
+      IF f.target IS NOT NULL THEN INSERT INTO drafts.link_fields (site, field, kind) VALUES (place, f.id, f.target); END IF;
+      PERFORM drafts.open_field(place, about.id, f.id, true);
+    END IF;
+  END LOOP;
+  -- The project's fields in its own order, then what owners added in theirs.
+  fresh := jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'retired', (
+      SELECT jsonb_agg(o.value ORDER BY o.part, o.nth) FROM (
+        SELECT 1 AS part, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'retired') WITH ORDINALITY x(value, nth)
+        UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)
+          WHERE EXISTS (SELECT FROM drafts.collection_fields c WHERE c.site = place AND c.id = x.value ->> 'id' AND c.owner = 'project')) o
+      WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(given -> 'fields') g WHERE g ->> 'id' = o.value ->> 'id'))))
+    || jsonb_build_object('types', 'core@1', 'label', given ->> 'label', 'plural', coalesce(given ->> 'plural', (given ->> 'label') || 's'),
+      'fields', (SELECT jsonb_agg(o.value ORDER BY o.part, o.nth) FROM (
+        SELECT 1 AS part, x.value - 'options' AS value, x.nth FROM jsonb_array_elements(given -> 'fields') WITH ORDINALITY x(value, nth)
+        UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)
+          WHERE EXISTS (SELECT FROM drafts.collection_fields c WHERE c.site = place AND c.id = x.value ->> 'id' AND c.owner = 'site')) o));
+  IF fresh = about.definition THEN RETURN about.revision; END IF;
+  INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, about.id, about.revision + 1, fresh);
+  RETURN about.revision + 1;
+END;
+$fn$;
+
 -- Whether someone may make an entry in this collection now. Null is the project's own. The rows behind a yes stay held
 -- until the transaction ends. An agent never may: what it made would have no sponsor behind it.
 CREATE OR REPLACE FUNCTION drafts.may_add(place text, who text, what text)
@@ -138,6 +190,39 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn
   SELECT CASE WHEN jsonb_typeof(label) IS DISTINCT FROM 'string' OR btrim(label #>> '{}') = '' THEN 'Give this a name.'
     WHEN length(label #>> '{}') > 60 THEN 'Use 60 characters or fewer.'
     WHEN label #>> '{}' ~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]' OR label #>> '{}' <> btrim(label #>> '{}') THEN 'Use one line, with no space around it.' END;
+$fn$;
+
+-- Holds a collection's entries, and who may make them, until the transaction ends. Take the site's turn first.
+CREATE OR REPLACE FUNCTION drafts.hold_entries(place text, what text)
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  -- Creators before drafts, as making an entry does. No entry can be added now, because that takes the turn too.
+  PERFORM 1 FROM drafts.draft_creators c WHERE c.site = place ORDER BY c.actor FOR UPDATE;
+  -- A save holds its draft, so the structure never changes under one.
+  PERFORM 1 FROM drafts.drafts d JOIN drafts.site_drafts m ON m.draft = d.id JOIN drafts.entry_collections e ON e.site = m.site AND e.name = m.name
+    WHERE e.site = place AND e.collection = what ORDER BY d.id FOR UPDATE OF d;
+END;
+$fn$;
+
+-- Says who gets a field that was just added. Call hold_entries first.
+-- It starts closed. Owners get it wherever they have the entry's name now, and with `everyone` so does everyone who has that.
+-- The same right with the same end, so nobody gains an entry they couldn't open. An agent never gains anything.
+CREATE OR REPLACE FUNCTION drafts.open_field(place text, what text, fid text, everyone boolean)
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  about record;
+BEGIN
+  SELECT c.owner, c.name_field INTO STRICT about FROM drafts.collections c WHERE c.site = place AND c.id = what;
+  INSERT INTO drafts.draft_grants (site, name, actor, action, field, expires_at)
+    SELECT g.site, g.name, g.actor, g.action, fid, g.expires_at FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
+    WHERE e.site = place AND e.collection = what AND g.field = about.name_field AND (everyone OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = g.actor))
+      AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = g.actor);
+  IF about.owner = 'project' THEN
+    UPDATE drafts.draft_creators c SET declared = c.declared || fid,
+      granted = CASE WHEN about.name_field = ANY (c.granted) AND (everyone OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = c.actor)) THEN c.granted || fid ELSE c.granted END
+      WHERE c.site = place;
+  END IF;
+END;
 $fn$;
 
 -- One change to a site's structure, for an owner. See change_structure, and call that.
@@ -234,26 +319,12 @@ BEGIN
   END IF;
   fid := coalesce(slot ->> 'id', drafts.fresh_id(place, asked ->> 'label', 'field'));
 
-  -- Creators before drafts, as making an entry does. No entry can be added now, because that takes the turn too.
-  PERFORM 1 FROM drafts.draft_creators c WHERE c.site = place ORDER BY c.actor FOR UPDATE;
-  -- A save holds its draft, so the structure never changes under one.
-  PERFORM 1 FROM drafts.drafts d JOIN drafts.site_drafts m ON m.draft = d.id JOIN drafts.entry_collections e ON e.site = m.site AND e.name = m.name
-    WHERE e.site = place AND e.collection = what ORDER BY d.id FOR UPDATE OF d;
+  PERFORM drafts.hold_entries(place, what);
   INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared) VALUES (place, fid, what, 'site', asked ->> 'type', asked ->> 'target', everyone);
   IF asked ? 'target' THEN INSERT INTO drafts.link_fields (site, field, kind) VALUES (place, fid, asked ->> 'target'); END IF;
   INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, about.revision + 1,
     jsonb_insert(about.definition, '{fields,-1}', jsonb_strip_nulls(jsonb_build_object('id', fid, 'label', asked -> 'label', 'type', asked -> 'type', 'help', nullif(btrim(asked ->> 'help'), ''))), true), who, attempt, asked);
-  -- It starts closed. Owners get it wherever they have the entry's name now, and with the owner's leave everyone who does.
-  -- The same right with the same end, so nobody gains an entry they couldn't open. An agent never gains anything.
-  INSERT INTO drafts.draft_grants (site, name, actor, action, field, expires_at)
-    SELECT g.site, g.name, g.actor, g.action, fid, g.expires_at FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
-    WHERE e.site = place AND e.collection = what AND g.field = about.name_field AND (everyone OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = g.actor))
-      AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = g.actor);
-  IF about.owner = 'project' THEN
-    UPDATE drafts.draft_creators c SET declared = c.declared || fid,
-      granted = CASE WHEN about.name_field = ANY (c.granted) AND (everyone OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = c.actor)) THEN c.granted || fid ELSE c.granted END
-      WHERE c.site = place;
-  END IF;
+  PERFORM drafts.open_field(place, what, fid, everyone);
   RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision + 1, 'field', fid);
 END;
 $fn$;
@@ -329,5 +400,5 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   FROM drafts.entry_collections e WHERE e.site = place AND e.name = label AND drafts.may_link(place, e.collection, label, who);
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.may_add, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema FROM PUBLIC;
+REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION drafts.change_structure, drafts.read_schema TO wiblet_drafts;
