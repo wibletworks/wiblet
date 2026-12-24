@@ -138,6 +138,10 @@ test('a second person has the same collections, sees a rename and a new field wh
   await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
   await owner.getByText('Add a field to artists', { exact: true }).click();
   const form = owner.getByRole('region', { name: 'Artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');
+  // On a tablet the confirmation stays in sight while the list scrolls, below Menu and not over the middle of the list.
+  await owner.setViewportSize({ width: 760, height: 900 }); await owner.locator('.wb-list').evaluate((l: any) => { l.scrollTop = 300; });
+  const [line, menu] = await Promise.all([owner.getByRole('status').filter({ hasText: 'Born in is now' }), owner.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
+  assert.ok(line.y >= menu.y + menu.height && line.y < 90, `at ${line.y}, under a button that ends at ${menu.y + menu.height}`);
   await page.getByRole('textbox', { name: 'Born in', exact: true }).fill('Hull'); await saved(page);
   await owner.setViewportSize({ width: 390, height: 900 }); await owner.getByText('Add a field to exhibitions', { exact: true }).click();
   assert.ok(await owner.evaluate('(l => l.scrollWidth <= l.clientWidth)(document.querySelector(".wb-list"))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
