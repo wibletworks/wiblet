@@ -92,12 +92,17 @@ async function stageHere(admin: Pool, id: string): Promise<{ site: string; label
   return { site, label: STAGES[id].label };
 }
 /** `wiblet stage`. One setting of one stage. */
-export async function setStage(s: DatabaseSettings, folders: Folders, id: string, change: Partial<Terms>, reach: Reach = {}): Promise<{ label: string; changed: boolean; ajar: Ajar }> {
+/** `front` adds one address to the ones there are. */
+export async function setStage(s: DatabaseSettings, folders: Folders, id: string, { front, ...change }: Partial<Terms> & { front?: string }, reach: Reach = {}): Promise<{ label: string; changed: boolean; ajar: Ajar }> {
   const admin = adminPool(s);
   try {
     const { site, label } = await stageHere(admin, id);
     if ((change.after !== undefined || change.together !== undefined) && id !== 'production') throw new Stop(`Only Production can ${change.after !== undefined ? 'come after another stage' : 'be approved together with another stage'}. Nothing was changed.`);
-    const changed = await setTerms(admin, site, id, folderOf(folders, id), change);
+    const changed = await setTerms(admin, site, id, folderOf(folders, id), was => {
+      if (front === undefined) return change;
+      if (was.access === 'private') throw new Stop(`${label} is private, so nothing may stand in front of it and keep its pages. Nothing was changed.`);
+      return { fronts: [...new Set([...was.fronts ?? [], front])].sort() };
+    });
     const { open, elsewhere } = await ajar(admin, site, reach), its = (l: string) => l === label;
     return { label, changed, ajar: { open: open.filter(its), elsewhere: elsewhere.filter(its) } };
   } finally { await admin.end(); }

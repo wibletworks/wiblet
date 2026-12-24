@@ -180,6 +180,7 @@ A site can have up to three [stages](../../docs/architecture/08a-stages.md), eac
 | `search` | Whether search engines may list its pages |
 | `after` | [A stage that has to serve the same pages first](#from-one-stage-to-another). Left out when there is none |
 | `together` | `false` if [one approval can’t cover it and Test](#two-stages-one-approval). Left out when it can |
+| `fronts` | Other addresses that have to give the same release, as one of a cache in front of it. `check` asks each. Left out when there are none |
 
 ```ts
 const people = releases(host, session, site, [test, dev, production]);   // the first is what a screen that knows one stage shows
@@ -266,6 +267,10 @@ Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even af
 A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
 
 **Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
+
+**A switch is one thing, and visitors having it is another.** So `check` asks as a visitor would, and whatever stands in between may answer with what it kept. For each path it says `matched`, `earlier` with the release it came from, `different`, or `unreachable`. A page is `earlier` only if every byte is what that release had there. One that isn’t right yet is asked again for up to two seconds first, and at least once if it answered. Each address has its own time, 24 pages are asked for at once, and one where nobody answers isn’t asked for all of them. With `fronts`, each address has results of its own, and `after` counts them all.
+
+`release-late.test.ts` has a front that lets go in time, one that doesn’t, one that lies about its release, one shared cache in front of all three stages, and every stage started afresh with the database stopped.
 
 ### Going back
 

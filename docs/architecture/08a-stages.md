@@ -174,7 +174,7 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 | Search | `noindex` | Nothing said, unless `search` is off |
 | `x-wiblet-release` | On pages: the release it came from. Not on a `401` or a picture | The same |
 
-**A switch is one thing, and visitors having it is another.** `check` asks for every page and picture. It says for each: as published, still an earlier release, different, or no answer. It looks again for up to two seconds before it calls a page late. `check` makes itself a visit to a private stage. A stage can have several front addresses, in `fronts`, and each is asked. A picture is judged by its bytes alone, because a kept one is still right. If one is late the screen says which release it still gives. It never says that all visitors have it.
+**A switch is one thing, and visitors having it is another.** `check` asks for every page and picture. It says for each: as published, still an earlier release, different, or no answer. It looks again for up to two seconds before it calls a page late. `check` makes itself a visit to a private stage. An open stage can have several front addresses, in `fronts`, and each is asked. A private one has none, because nothing may keep its pages. A picture is judged by its bytes alone, because a kept one is still right. If one is late the screen says which release it still gives. It never says that all visitors have it.
 
 ## Enquiries while the CMS is down
 
@@ -275,10 +275,10 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `needs` and `fronts`, which come with their own piece
+1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `needs`, which comes with its own piece
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
-4. Late pages, cold reads, races and interruptions
+4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time
 6. Receipts
 7. Findings and reports

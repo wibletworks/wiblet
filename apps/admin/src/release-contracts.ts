@@ -62,7 +62,15 @@ export interface FreezeRequest {
   design?: string;
 }
 
-export interface PageCheck { path: string; result: 'matched' | 'different' | 'unreachable' }
+export interface PageCheck {
+  path: string;
+  /** `earlier`: whole and unharmed, but from the release before or one still older. Whatever stands in between is holding on to it. */
+  result: 'matched' | 'earlier' | 'different' | 'unreachable';
+  /** The release it still came from, for `earlier`. */
+  release?: string;
+  /** The other address it was asked at, for a destination that has some. Left out for its own. */
+  front?: string;
+}
 export interface Activation {
   operationId: string;
   releaseId: string;

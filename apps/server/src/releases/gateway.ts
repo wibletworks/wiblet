@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
@@ -65,7 +66,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. With another stage, both, always in the same order. */
   const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true, also?: string) => host.transact(async value => {
-    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after together', true)", []); // Which terms this program heeds.
+    await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after together fronts', true)", []); // Which terms this program heeds.
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([at, ...(also === undefined ? [] : [also])])]);
     for (const stage of [at, ...(also === undefined || also === at ? [] : [also])].sort()) await (stage === at ? reconcile : other(stage)?.reconcile)?.(value, turn);
     return work(value, await structureOf(value, site, p.schema));
@@ -810,14 +811,28 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const asked = await run(async (value, s) => {
         const c = await row(value, candidateId);
         if (!c || !await opens(value, s, c) || !await now(value)) return null;
-        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, stage: (await terms(value)).access === 'private' && p.folder ? await readStage(p.folder) : null };
+        return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, ...await terms(value).then(async ({ access, fronts }) => access === 'private' ? { fronts: [], stage: p.folder ? await readStage(p.folder) : null } : { fronts: fronts ?? [], stage: null }) };
       }, false);
       if (!asked) return;
       const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file }))];
-      const pages = await Promise.all(wants.map(async ({ path, status, file }): Promise<PageCheck> => {
-        const got = await visit(asked.url, path, p.reach, asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined).catch(() => null);
-        return { path, result: !got || got.status >= 500 ? 'unreachable' : got.status === status && sha256(got.body) === file ? 'matched' : 'different' };
-      }));
+      const cookie = asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined;
+      const all = (await Promise.all([undefined, ...asked.fronts].map(async front => (await look(wants, path => front === undefined ? visit(asked.url, path, p.reach, cookie) : visit(front, path))).map(x => ({ ...x, front }))))).flat();
+      // What each release that was named had, read before the turn is taken, because that can be a lot.
+      const had = await run(async value => {
+        const found = new Map<string, Manifest>();
+        for (const release of new Set(all.flatMap(x => x.matched ? [] : x.got?.release ?? []))) {
+          const bundle = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation <> $4::bigint', [site, at, release, String(generation)]);
+          if (bundle) found.set(release, await manifestOf(value, bundle));
+        }
+        return found;
+      }, false);
+      const files = new Map([...had].map(([release, m]) => [release, new Map([...m.pages, ...m.media].map(x => [x.path, x.file]))]));
+      const pages = all.map(({ path, matched, got, front }): PageCheck => {
+        // A name alone proves nothing: it is an earlier release only if this is exactly what that one had there.
+        const release = got?.release, had_ = release && files.get(release), file = had_ && had_.get(path);
+        const older = !matched && got && had_ && got.status === (file ? 200 : 404) && got.hash === (file ?? had.get(release)!.missing);
+        return { path, result: matched ? 'matched' : !got || got.status >= 500 ? 'unreachable' : older ? 'earlier' : 'different', ...(older ? { release } : {}), ...(front === undefined ? {} : { front }) };
+      });
       await run(async value => {
         // If it moved on meanwhile, this says nothing about either release.
         if (await now(value)) await value('UPDATE releases.activations SET check_state = $4, check_at = clock_timestamp(), check_pages = $5::jsonb WHERE site = $1 AND destination = $2 AND generation = $3::bigint',
@@ -987,12 +1002,38 @@ function shown({ manifest, files }: Bundle, path: string): string {
   return html;
 }
 
-const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<{ status: number; body: Buffer }>((ok, no) => {
+/** How long a page may take to give the new release before it is called late, and how many are asked for at once. */
+const LATE = 2000, AT_ONCE = 24;
+interface Got { status: number; /** Of what it gave, by which one is told from another. */ hash: string; release?: string | undefined }
+interface Want { path: string; status: number; file: string }
+/** Asks one address for all of these. What isn’t right yet may be on its way, so it is asked again until the time is up, and whatever answered at least once more. */
+export async function look(wants: Want[], ask: (path: string) => Promise<Got>): Promise<(Want & { got: Got | null; matched: boolean })[]> {
+  const all = wants.map(want => ({ ...want, got: null as Got | null, matched: false })), until = Date.now() + LATE;
+  for (let left = all, round = 0, pause = 50; left.length; round++, pause *= 2) {
+    const waiting = [...left]; let answered = 0, silent = 0;
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      // An address where nobody answers isn’t asked for every page, and one that answers some isn’t waited for without end.
+      for (let x; (x = waiting.shift()) && silent < (answered ? 5 : 1) * AT_ONCE;) {
+        x.got = await ask(x.path).catch(() => null);
+        if (x.got) answered++; else silent++;
+        x.matched = x.got?.status === x.status && x.got.hash === x.file;
+      }
+    }));
+    left = left.filter(x => !x.matched);
+    const late = Date.now() + pause > until;
+    if (late && round) break;
+    if (late) left = left.filter(x => x.got);
+    await new Promise(r => setTimeout(r, pause));
+  }
+  return all;
+}
+/** As a visitor would, so whatever stands in between may answer with what it kept. */
+const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<Got>((ok, no) => {
   const url = new URL(path, origin);
   if (url.origin !== new URL(origin).origin) return no(new Error('another address'));
-  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { 'cache-control': 'no-cache', host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
-    const got: Buffer[] = [];
-    res.on('data', c => got.push(c)).on('end', () => ok({ status: res.statusCode!, body: Buffer.concat(got) })).on('error', no);
+  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
+    const got = createHash('sha256'), release = res.headers['x-wiblet-release'];
+    res.on('data', c => got.update(c)).on('end', () => ok({ status: res.statusCode!, hash: got.digest('hex'), ...(typeof release === 'string' ? { release } : {}) })).on('error', no);
   }).on('error', no);
   req.end();
 });

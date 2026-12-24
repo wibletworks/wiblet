@@ -234,6 +234,7 @@ docker compose up -d
 | Let anyone on this computer see a stage, or keep it to those who take part | `wiblet stage <stage> open`, or `private` |
 | Say whether search engines may list it | `wiblet stage <stage> search`, or `no-search`. This changes what the pages say. No search engine can reach them here |
 | Have Test site and Production approved separately, also when both would get the same pages | `wiblet stage production apart`, or `together` |
+| Also check another address that gives Production’s pages, such as a cache in front of it. It has to answer on this computer, and Wiblet has to run with Node | `wiblet stage production front http://127.0.0.1:4400`, or `no-fronts` |
 | Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
 | Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing` |
 | Use other ports | Set `DEV_PORT`, `SITE_PORT` and `PRODUCTION_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |

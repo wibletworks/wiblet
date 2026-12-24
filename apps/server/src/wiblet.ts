@@ -85,6 +85,14 @@ const SETTINGS: { [word: string]: { change: Partial<Terms>; says: string } } = {
   'after-test': { change: { after: 'test' }, says: 'takes only pages that Test site serves at that moment and that were checked there' }, 'any-time': { change: { after: null }, says: 'takes a copy at any time, whatever Test site has' },
   together: { change: { together: null }, says: 'can be approved in one act with the same pages for Test site' }, apart: { change: { together: false }, says: 'needs an approval of its own' },
   search: { change: { search: true }, says: 'lets search engines list its pages' }, 'no-search': { change: { search: false }, says: 'asks search engines to stay away' },
+  'no-fronts': { change: { fronts: null }, says: 'is checked at its own address only' },
+};
+/** An address on this computer, without anything after it. */
+const frontAt = (address: string): string => {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (CONTAINED) throw new Stop('Wiblet in Docker can’t ask another address on this computer. Nothing was changed.');
+  if (url?.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || address.replace(/\/$/, '') !== url.origin) throw new Stop('Give an address on this computer, like http://127.0.0.1:4400. Nothing was changed.');
+  return url.origin;
 };
 
 /** Each takes the words after its name, exactly as many as `needs` allows. */
@@ -162,9 +170,11 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
     ].join('\n') + warn(ajar));
   } },
-  stage: { needs: [2, 2], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}>`, async run(id, setting) {
-    if (!Object.hasOwn(SETTINGS, setting!)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}. Nothing was changed.`);
-    const { dir, state } = await ready(), { change, says } = SETTINGS[setting!]!, { label, changed, ajar } = await setStage(state.database, folders(dir), id!, change, reach);
+  stage: { needs: [2, 3], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}, or front and an address>`, async run(id, setting, address) {
+    const known = Object.hasOwn(SETTINGS, setting!) && address === undefined ? SETTINGS[setting!]! : undefined;
+    if (!known && (setting !== 'front' || !address)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}, or front and an address. Nothing was changed.`);
+    const { change, says } = known ?? { change: { front: frontAt(address!) }, says: `is checked at ${address} too` };
+    const { dir, state } = await ready(), { label, changed, ajar } = await setStage(state.database, folders(dir), id!, change, reach);
     console.log(changed ? `${label} ${says}. What was approved there and hasn’t gone out needs approval again.${warn(ajar)}` : `${label} ${says} already. Nothing was changed.${warn(ajar)}`);
   } },
   allow: { needs: [3, 5], how: 'allow <email> <stage> <prepare, approve, publish or nothing>', async run(email, id, ...rights) {

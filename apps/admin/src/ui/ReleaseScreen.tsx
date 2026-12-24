@@ -3,7 +3,7 @@ import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.t
 import { withFields, withNames } from '../choice-lists.ts';
 import type { Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
-import { describeCheck, describeRelease, valueName } from '../release-status.ts';
+import { describeCheck, describeRelease, pageAt, pageWords, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
 import { Dot } from './FieldSheet.tsx';
 import { Both, Card, Notice, Notices, PageHead, Said, SettingRow, Status, room } from './parts.tsx';
@@ -51,8 +51,8 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const place = c?.destination.label ?? '';
   const a = c?.activation;
   /** What reading one page back found. */
-  const read = (path: string) => { if (!a && open('publish')) return unknown; const x = a?.check.pages.find(p => p.path === path); return <Status tone={!x ? 'none' : x.result === 'matched' ? 'ok' : 'stop'}>{!x ? 'Not yet' : x.result === 'matched' ? 'Matches' : x.result === 'different' ? 'Different' : 'No answer'}</Status>; };
-  const others = a?.check.pages.filter(x => x.result !== 'matched' && ![...c!.pages, ...c!.removes ?? []].some(l => l.path === x.path)) ?? [];
+  const read = (path: string) => { if (!a && open('publish')) return unknown; const x = a && pageAt(a.check, path); return <Status tone={!x ? 'none' : x.result === 'matched' ? 'ok' : 'stop'}>{x ? pageWords(x) : 'Not yet'}</Status>; };
+  const others = [...new Set(a?.check.pages.filter(x => x.result !== 'matched' && ![...c!.pages, ...c!.removes ?? []].some(l => l.path === x.path)).map(x => x.path))];
   const moved = c && c.serving && c.serving.generation !== c.base.generation && !a;
 
   /** While it works it can’t be pressed, and the words at the top say what is going on. Its name is whole, and what is shown is short enough for a phone. */
@@ -100,7 +100,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
           {c.leftOut.map(l => <SettingRow key={`${l.recordId}.${l.fieldId}`} title={valueName(l, label(l.fieldId))} detail={l.changedBy && `by ${l.changedBy}`} />)}</Card>
         <Card title="Exact copy" detail={`Goes to ${place}, replacing ${c.base.releaseId}. Review rules ${c.policyVersion}.`}><SettingRow title="Fingerprint" detail={<code className="wb-digest">{c.digest}</code>} /></Card>
         {/* Last, because it is only known once they have been read. */}
-        {others.length > 0 && <Card title="Other addresses that don’t match">{others.map(x => <SettingRow key={x.path} title={x.path}>{read(x.path)}</SettingRow>)}</Card>}
+        {others.length > 0 && <Card title="Other addresses that don’t match">{others.map(path => <SettingRow key={path} title={path}>{read(path)}</SettingRow>)}</Card>}
       </>}</div>
       {c && <Compare candidate={c} preview={preview} label={label} />}
     </div>
