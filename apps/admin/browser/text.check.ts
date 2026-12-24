@@ -119,6 +119,14 @@ test('the same words changed by both ask in the field, by keyboard, and undo sta
   assert.deepEqual(errors, []); await close();
 });
 
+test('words beside a text that can’t be saved any more are not said to be in it', async () => {
+  const { page, about, kit, reads, heard, close } = await open();
+  await caretAfter(about, 'Pencil'); await page.keyboard.type(' and ink'); await page.evaluate(() => { (window as any).drafts.limits.set('Jo', { locked: ['summary'] }); });
+  await page.locator('[data-field=summary]').getByText(/your value isn’t saved: Pencil and ink on card/).waitFor();
+  await kit('summary', 'New work.'); await page.getByText('The draft has New work.').waitFor();
+  assert.equal((await reads()).replace('|', ''), 'Pencil and ink on card. Forty sheets.'); assert.deepEqual(await heard(), []); await close();
+});
+
 test('words wait until a character being composed is finished', async () => {
   const { page, about, kit, reads, saved, close } = await open();
   await caretAfter(about, 'sheets.');

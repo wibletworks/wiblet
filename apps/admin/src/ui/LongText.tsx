@@ -36,8 +36,8 @@ export function LongText({ fieldId, value, locked, session, arrival, common }: L
   useEffect(() => {
     if (!arrival || arrival.count === seen.current) return;
     seen.current = arrival.count;
-    if (arrival.merged) setSaid(both);
-    else if (document.activeElement === box.current) setSaid(was => was || `${name} changed this. The text here was updated.`);
+    if (arrival.how === 'joined') setSaid(both);
+    else if (arrival.how === 'alone' && document.activeElement === box.current) setSaid(was => was || `${name} changed this. The text here was updated.`);
   }, [arrival]);
 
   // The browser’s undo puts back the whole text as it was, without the other person’s words.

@@ -65,11 +65,11 @@ test('two people’s edits in different places are both stored, as one edit each
   kit.type('Pencil on card. Fifty sheets.'); jo.type('Ink on card. Forty sheets.');
   await kit.tick(); await jo.tick();
   assert.deepEqual([jo.now().phase, jo.now().body.summary, jo.now().saved.summary], ['waiting', 'Ink on card. Fifty sheets.', 'Pencil on card. Fifty sheets.'], 'put together here, and not called saved');
-  assert.deepEqual(jo.now().arrivals, { summary: { count: 1, merged: true, by: 'Kit' } });
+  assert.deepEqual(jo.now().arrivals, { summary: { count: 1, how: 'joined', by: 'Kit' } });
   await jo.tick(); await kit.session.refresh();
   assert.deepEqual(summaries(db), [['Kit', 'Pencil on card. Fifty sheets.'], ['Jo', 'Ink on card. Fifty sheets.']]);
   assert.deepEqual([jo.now().phase, kit.now().phase, kit.now().body.summary], ['saved', 'saved', 'Ink on card. Fifty sheets.']);
-  assert.deepEqual(kit.now().arrivals, { summary: { count: 1, merged: false, by: 'Jo' } }, 'Kit had nothing unsaved to put it with');
+  assert.deepEqual(kit.now().arrivals, { summary: { count: 1, how: 'alone', by: 'Jo' } }, 'Kit had nothing unsaved to put it with');
   assert.equal(new Set(db.edits.get('tides')!.map(e => e.operationId)).size, 2);
 });
 
@@ -120,7 +120,7 @@ test('unsent words come back after closing and are put with what arrived meanwhi
   jo.type(`${text} Mine.`); jo.session.close();
   kit.type(`New. ${text}`); await kit.tick();
   const again = await person(db.as('Jo'), store);
-  assert.deepEqual([again.now().phase, again.now().body.summary, again.now().arrivals.summary?.merged], ['waiting', `New. ${text} Mine.`, true]);
+  assert.deepEqual([again.now().phase, again.now().body.summary, again.now().arrivals.summary?.how], ['waiting', `New. ${text} Mine.`, 'joined']);
   await again.tick(); assert.equal(db.current('tides').body.summary, `New. ${text} Mine.`); assert.equal(store.value, null);
 });
 
@@ -129,6 +129,7 @@ test('after the right to save ends, unsent words reach nobody and aren’t mixed
   jo.type(`${text} Mine.`); db.limits.set('Jo', { locked: ['summary'] }); await jo.tick(); await jo.settle();
   kit.type(`New. ${text}`); await kit.tick(); await jo.session.refresh(); await kit.session.refresh();
   assert.deepEqual([jo.now().body.summary, jo.now().saved.summary], [`${text} Mine.`, `New. ${text}`], 'mine is still mine, to copy');
+  assert.equal(jo.now().arrivals.summary!.how, 'apart');
   assert.deepEqual([kit.now().body.summary, db.edits.get('tides')!.length], [`New. ${text}`, 1]);
   db.limits.set('Jo', { hidden: ['summary'] }); await jo.session.refresh();
   assert.doesNotMatch(JSON.stringify(jo.now()) + store.value, /Pencil|Mine|New/); assert.deepEqual([jo.now().withdrawn, jo.now().arrivals], [['summary'], {}]);

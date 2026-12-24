@@ -58,7 +58,7 @@ It asks, as for any field, when:
 - the person may no longer change the field. Their words stay theirs, to copy
 - a save with no answer can’t be settled. While it can be, nothing is merged until the server has said. It ends unsettled if the repeat is refused, names a field now hidden, or is a `mismatch`. That save may be in the stored text already, and merging would then put the same words in twice
 
-`arrivals` counts how often someone else’s words came into such a text, and says whether the latest was put with an unsaved edit. The host calls `compose(field)` while a character is being composed with an input method, and `compose(null)` afterwards. Their words wait that long. A field that is now hidden doesn’t. `test/draft-merge.test.ts` holds all of this.
+`arrivals` counts how often someone else changed such a text, and says whether the latest change **joined** an unsaved edit, came **alone**, or was kept **apart** from what is on screen. The host calls `compose(field)` while a character is being composed with an input method, and `compose(null)` afterwards. Their words wait that long. A field that is now hidden doesn’t. `test/draft-merge.test.ts` holds all of this.
 
 **Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
 
