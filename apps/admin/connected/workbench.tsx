@@ -244,7 +244,7 @@ function Create({ link, busy, onBusy, onCreated, onUnsure }: { link: Connection;
     const title = String(new FormData(e.currentTarget).get('title')).trim();
     if (!title) return setProblem('Give it a title first. You can change it later.');
     onBusy(true); setProblem('');
-    const said = await link.create(title).catch(() => null); // Null when the session ended, which has its own screen.
+    const said = await link.create(title, crypto.randomUUID()).catch(() => null); // Null when the session ended, which has its own screen.
     onBusy(false);
     if (!said) return;
     if (!here.current) return onUnsure(); // They have moved on, so don’t take them anywhere.

@@ -21,7 +21,7 @@ before(async () => {
   owner = await on.signIn(ada);
 });
 after(async () => { await on?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
-const create = async (who: string, title: string): Promise<string> => (await on.http('POST', '/api/exhibitions', { cookie: who, body: { title } })).json.id;
+const create = async (who: string, title: string): Promise<string> => (await on.http('POST', '/api/exhibitions', { cookie: who, body: { title, operationId: title } })).json.id;
 const titles = async (who: string) => (await on.http('GET', '/api/exhibitions', { cookie: who })).json.entries.map((e: any) => e.title);
 
 test('a second person can edit what the owner has made, with everything it can name', async () => {

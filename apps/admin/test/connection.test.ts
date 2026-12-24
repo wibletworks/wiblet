@@ -189,11 +189,11 @@ test('a list answered for someone else is never used', async () => {
 });
 
 test('creating sends a title once and never guesses that it worked', async () => {
-  const make = (a: unknown) => { const l = linked({ 'POST /api/exhibitions': () => a }); return { ...l, done: l.whole.create('Low water') }; };
+  const make = (a: unknown) => { const l = linked({ 'POST /api/exhibitions': () => a }); return { ...l, done: l.whole.create('Low water', 'a') }; };
   const made = make({ id: 'e-3', title: 'Low water' });
   assert.deepEqual(await made.done, { status: 'created', entry: { id: 'e-3', title: 'Low water' } });
-  assert.deepEqual(made.calls.filter(c => c.method === 'POST').map(c => [c.path, c.body]), [['/api/exhibitions', { title: 'Low water' }]]);
-  for (const [a, status] of [[422, 'refused'], [400, 'refused'], [403, 'denied'], [503, 'unknown'], [{}, 'unknown'], [{ id: '', title: 'x' }, 'unknown']] as const) {
+  assert.deepEqual(made.calls.filter(c => c.method === 'POST').map(c => [c.path, c.body]), [['/api/exhibitions', { title: 'Low water', operationId: 'a' }]]);
+  for (const [a, status] of [[422, 'refused'], [400, 'refused'], [409, 'refused'], [403, 'denied'], [503, 'unknown'], [{}, 'unknown'], [{ id: '', title: 'x' }, 'unknown']] as const) {
     const l = make(a);
     assert.deepEqual(await l.done, { status }, JSON.stringify(a));
     assert.equal(l.calls.filter(c => c.method === 'POST').length, 1, 'and never sends it again');
@@ -205,7 +205,7 @@ test('creating sends a title once and never guesses that it worked', async () =>
 
 test('nothing is created as someone else', async () => {
   const { whole, calls, ended } = linked({ 'GET /api/auth/get-session': () => ({ user: { ...jo, id: 'u-kit' } }), 'POST /api/exhibitions': () => entries[0] });
-  await assert.rejects(whole.create('Low water'));
+  await assert.rejects(whole.create('Low water', 'a'));
   assert.equal(calls.filter(c => c.method === 'POST').length, 0);
   assert.deepEqual(ended, [['changed', 'none']]);
 });

@@ -121,6 +121,38 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue TO wiblet_drafts;
+-- Which requests made an exhibition. A browser may send one twice by itself, and a person may ask again after
+-- a lost answer. The title each asked for is the exhibition's first edit, so it isn't here.
+CREATE TABLE IF NOT EXISTS drafts.create_requests (
+  site text NOT NULL,
+  actor text NOT NULL,
+  operation text NOT NULL,
+  name text NOT NULL,
+  PRIMARY KEY (site, actor, operation),
+  FOREIGN KEY (site, name) REFERENCES drafts.site_drafts(site, name)
+);
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.create_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+-- create_own_draft, once for each request: 'new ' or 'again ' and the name, or null if this person may not
+-- create now. A repeat needs that right too, as the repeat of a save does.
+CREATE OR REPLACE FUNCTION drafts.create_once(place text, who text, attempt text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  made text;
+BEGIN
+  -- The same request twice at once takes turns here until the first one's transaction ends.
+  PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('create', place, who, attempt)::text, 0));
+  SELECT r.name INTO made FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt;
+  IF FOUND THEN
+    PERFORM 1 FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) FOR SHARE;
+    RETURN CASE WHEN FOUND THEN 'again ' || made END;
+  END IF;
+  made := drafts.create_own_draft(place, who);
+  IF made IS NOT NULL THEN INSERT INTO drafts.create_requests VALUES (place, who, attempt, made); END IF;
+  RETURN 'new ' || made;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once TO wiblet_drafts;
 GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;
