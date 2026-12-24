@@ -80,18 +80,21 @@ const putPolicy = (c: PoolClient, site: string, destination: string, independent
 
 /**
  * Without a reviewer the site’s owner prepares, approves and publishes alone. With one, the owner prepares and the reviewer does the rest.
- * Everyone else’s rights at this destination end, and every approval that rested on one. `folder` is where a private stage keeps who may look.
+ * Everyone else’s rights at this destination end, and every approval that rested on one. What an owner gave someone under People
+ * isn’t this command’s to end: they get what their job has here, also when the destination is newer than they are.
+ * `folder` is where a private stage keeps who may look. `independent` without a reviewer leaves approving to the people with jobs.
  */
-export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string, folder?: string): Promise<void> {
+export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string, folder?: string, independent = !!reviewer): Promise<void> {
   const admin = adminPool(s);
   try {
     await within(admin, async c => {
       await hold(c, site, destination);
-      await putPolicy(c, site, destination, !!reviewer);
+      await putPolicy(c, site, destination, independent);
       // Only what the new arrangement doesn’t have: a right that ends takes its approvals with it, so repeating this must not.
-      const others = `site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)`, them = [site, destination, owner, reviewer ?? owner];
-      if (folder && (await c.query(`SELECT FROM releases.grants WHERE ${others}`, them)).rowCount) await endVisits(c, site, destination, folder);
-      await c.query(`DELETE FROM releases.grants WHERE ${others}`, them);
+      const them = [owner, reviewer ?? owner], { rowCount: ended } = await c.query(`DELETE FROM releases.grants WHERE site = $1 AND destination = $2 AND NOT (action = 'prepare' AND actor = $3 OR action <> 'prepare' AND actor = $4)
+        AND actor NOT IN (SELECT t.actor FROM drafts.team($1) t WHERE t.actor <> $3)`, [site, destination, ...them]);
+      const { rows: team } = await c.query('SELECT releases.give_acts($1, t.actor, t.jobs, $2) AS ended FROM drafts.team($1) t WHERE t.actor <> ALL ($3::text[])', [site, destination, them]);
+      if (folder && (ended || team.some(t => t.ended))) await endVisits(c, site, destination, folder);
       await give(c, site, destination, owner, reviewer ? ['prepare'] : ['prepare', 'approve', 'publish']);
       if (!reviewer) return void await c.query('INSERT INTO drafts.site_owners VALUES ($1, $2) ON CONFLICT DO NOTHING', [site, owner]);
       await give(c, site, destination, reviewer, ['approve', 'publish']);
@@ -100,7 +103,7 @@ export async function takeParts(s: DatabaseSettings, site: string, destination: 
   } finally { await admin.end(); }
 }
 
-/** A reviewer has to see everything in a copy. There is no screen for sharing yet, so repeat this after adding an exhibition. */
+/** A reviewer has to see everything in a copy. Someone without a job under People gets no new ones by themselves, so repeat this after adding an exhibition. */
 export async function letRead(c: Pick<PoolClient, 'query'>, site: string, reviewer: string, fields: string[]): Promise<void> {
   // Each entry has its own collection’s fields. What an owner keeps to the owners, a field or a collection, stays theirs. `fields` is for a site with no collections.
   await c.query(`INSERT INTO drafts.draft_grants (site, name, actor, action, field) SELECT m.site, m.name, $2, 'read', f.id FROM drafts.site_drafts m

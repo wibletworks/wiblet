@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, freePort, localState } from '../src/local.ts';
+import { png } from '../test/picture-kit.ts';
 import { more, says, sign, state, saved as stored } from './editor.ts';
 
 // Follows docs/user-guide.md, in nearly the order it is written, on the real server, PostgreSQL, Workbench and test site.
@@ -39,6 +40,11 @@ const ELSEWHERE: { [words: string]: string } = {
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
+  'Sign out everywhere else': 'apps/server/browser/sessions.check.ts',
+  // An installation has these, and the local copy this walks through doesn’t.
+  ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
+    'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
+    .map(words => [words, 'apps/server/browser/people.check.ts'])),
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
 const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];
@@ -99,6 +105,10 @@ const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'A
 const choose = async (page: any, menu: string, item: string) => { const open = await more(page, menu); await look(page); await open.getByRole('button', { name: item, exact: true }).click(); };
 /** Points at the sign beside a field, so that its words are on the screen. */
 const point = async (page: any, field: string, text: string | RegExp) => { await sign(page, field, text); const cell = page.locator(`[data-field=${field}]`); await cell.locator('.wb-sign').hover(); await cell.locator('.wb-tip').waitFor(); await look(page); };
+/** To a place on the left. The settings have a list of their own, with the way back. */
+const to = async (page: any, name: string) => { const back = nav(page, 'Back to the site'); if (await back.count()) await back.click(); await nav(page, name).click(); };
+/** Opens an entry as the guide says: its place on the left, then its line in the list. */
+const entry = async (page: any, title: string, list = 'Exhibitions') => { await to(page, list); await page.locator('.wb-entries').getByRole('link', { name: title }).first().click(); await opened(page, title); };
 const opened = (page: any, title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
 /** Types a value and waits until it is stored. The word is “Saving” at once, so an older “Saved” can’t count. */
 const saved = async (page: any, change: () => Promise<unknown>) => { await change(); await state(page, /^(Saving|Saved|Not saved)$/); await page.waitForTimeout(700); await stored(page); };
@@ -107,7 +117,7 @@ const visitors = async () => (await fetch(`http://127.0.0.1:${SITE_PORT}/exhibit
 test('someone who follows the guide adds, edits, frames, shares, sends, approves, publishes and goes back', { timeout: 200_000 }, async () => {
   // Add an exhibition
   const jo = await person(fixtureLogin(dir)), page = jo.frameLocator('iframe');
-  await nav(jo, 'All exhibitions').click(); await look(jo);
+  await nav(jo, 'Exhibitions').click(); await look(jo);
   await jo.getByRole('button', { name: 'New exhibition' }).click(); await jo.getByLabel('Title of the new exhibition').fill('Salt paper'); await look(jo); await button(jo, 'Create exhibition').click(); await opened(jo, 'Salt paper');
   await jo.getByRole('combobox', { name: 'Artist' }).selectOption({ label: 'Alex Lee' });
   await box(jo, 'Opens').fill('14 aug 2027'); await look(jo); await jo.keyboard.press('Enter');
@@ -136,7 +146,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, 'Browse').click(); await button(jo, 'Edit').click();
   await jo.context().setOffline(true);
   await box(jo, 'Description').fill('Prints made with sea water and light.'); await says(jo, 'No answer from the server'); await look(jo);
-  await nav(jo, 'Banks').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
+  await nav(jo, 'Pictures').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
   await jo.context().setOffline(false); // If the connection drops: nothing is pressed, and it saves by itself.
   await stored(jo, { timeout: 65_000 });
   await page.getByText('Prints made with sea water and light.', { exact: true }).waitFor();
@@ -147,7 +157,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   assert.ok(await wide() <= 430, 'as narrow as a phone'); await size('Desktop').click();
 
   // Frame the cover
-  await page.getByRole('img', { name: 'Two dark lines above a blue sea.' }).click(); await jo.getByRole('heading', { name: 'Framing here' }).waitFor();
+  await page.getByRole('img', { name: 'Two dark lines above a blue sea.' }).click(); await jo.locator('[data-field=cover] :focus').waitFor(); await jo.getByRole('heading', { name: 'Framing here' }).waitFor();
   await saved(jo, async () => { for (const [name, key] of [['Zoom', 'ArrowRight'], ['Horizontal', 'End'], ['Vertical', 'End']]) { await jo.getByRole('slider', { name, exact: true }).focus(); await jo.keyboard.press(key!); } });
   const framed = () => page.getByRole('img', { name: 'Two dark lines above a blue sea.' }).evaluate((e: any) => e.style.transform);
   assert.equal(await framed(), 'scale(1.01)'); await shot(jo, 'guide-framed');
@@ -161,7 +171,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(phone, 'Menu').click(); await look(phone); await button(phone, 'Sign out').click(); await phone.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
 
   // Without a mouse
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await page.getByText('5 February').first().waitFor();
+  await entry(jo, 'Tides'); await page.getByText('5 February').first().waitFor();
   await jo.locator('iframe').focus(); const field = jo.locator('[data-field] :focus');
   for (let i = 0; !await field.count(); i++) { assert.ok(i < 15, 'no part of the page opened a field'); await jo.keyboard.press('Tab'); await jo.keyboard.press('Enter'); await jo.waitForTimeout(150); }
   await jo.keyboard.press('Escape'); assert.equal(await jo.evaluate('document.activeElement.localName'), 'iframe', 'back on the page');
@@ -179,16 +189,16 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await look(jo); for (const words of ['Send a different date, and keep the draft’s', 'Use the draft’s date']) { await jo.getByRole('region', { name: 'Tides' }).getByRole('button', { name: 'More for Opens' }).click(); await look(jo); await button(jo, words).click(); }
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was wrong.');
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold(); await ticks('Description').check(); await look(jo);
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold();
+  await entry(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold(); await ticks('Description').check(); await look(jo);
+  await entry(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold();
   assert.equal(await ticks('Description').isChecked(), true, 'the tick waited'); // A second copy, which the first will overtake.
   assert.equal(await ticks('Opens').isChecked(), true, 'Jo’s own change was ticked for them');
   await button(jo, 'Send 2 changes for approval').click(); await headline(jo, 'Waiting for approval');
 
   // Approve and publish
   const kit = await person(colleagueLogin(dir));
-  await nav(kit, 'Tides').click(); await opened(kit, 'Tides'); await point(kit, 'opens', /^Locked\./);
-  await nav(kit, 'Releases of Test site').click(); await kit.getByRole('heading', { name: 'Waiting to go out' }).waitFor(); await shot(kit, 'guide-waiting');
+  await entry(kit, 'Tides'); await point(kit, 'opens', /^Locked\./);
+  await nav(kit, 'Releases').click(); await kit.getByRole('heading', { name: 'Waiting to go out' }).waitFor(); await shot(kit, 'guide-waiting');
   await kit.locator('.wb-setting').filter({ hasText: 'The date was wrong.' }).getByRole('link').click(); await headline(kit, 'Waiting for approval');
   await button(kit, 'Phone size').click(); await button(kit, 't-1').click(); await kit.frameLocator('iframe').getByText('5 February').first().waitFor();
   await button(kit, 'This copy').click(); await kit.frameLocator('iframe').getByText('12 February').first().waitFor(); await look(kit);
@@ -198,15 +208,15 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await headline(jo, 'Out of date'); await look(jo); await button(jo, 'Start again from t-2').click(); await headline(jo, 'Choose what goes in');
 
   // Go back to an earlier release
-  await nav(jo, 'Releases of Test site').click(); await headline(jo, 'Test site serves t-2'); await look(jo); await button(jo, 'Bring back t-1').click(); await look(jo);
+  await nav(jo, 'Releases').click(); await headline(jo, 'Test site serves t-2'); await look(jo); await button(jo, 'Bring back t-1').click(); await look(jo);
   await button(jo, 'Make a fixed copy for approval').click(); await headline(jo, 'Waiting for approval');
   await kit.evaluate(`location.hash = ${JSON.stringify(new URL(jo.url()).hash)}`);
   await button(kit, 'Approve this copy for Test site').click(); await button(kit, 'Publish to Test site').click(); await headline(kit, 'Published and checked');
-  assert.equal(await visitors(), before); await nav(jo, 'Tides').click(); await page.getByText('12 February').first().waitFor(); // The draft is as it was.
+  assert.equal(await visitors(), before); await entry(jo, 'Tides'); await page.getByText('12 February').first().waitFor(); // The draft is as it was.
 
   // Work on it together. Kit may only read so far, so this comes last.
   await run('apps/server/src/local.ts', 'add-colleague');
-  await nav(jo, 'Banks').click(); await opened(jo, 'Banks'); await nav(kit, 'Banks').click(); await opened(kit, 'Banks');
+  await entry(jo, 'Banks'); await entry(kit, 'Banks');
   const words = await box(jo, 'Description').inputValue(); assert.ok(words);
   await jo.context().setOffline(true); await box(jo, 'Description').fill(`${words} Free entry.`); await says(jo, 'No answer from the server');
   await saved(kit, () => box(kit, 'Description').fill(`New. ${words}`));
@@ -219,13 +229,27 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, /Use yours/).click(); await box(jo, 'Title').waitFor(); await kit.locator('.wb-bar h1').getByText('Banks and beds').waitFor();
 
   // Keep something that several exhibitions share, and add a collection or a field
-  await nav(jo, 'Structure').click(); await look(jo); await button(jo, 'New collection').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await nav(jo, 'All venues').waitFor();
+  await nav(jo, 'Settings').click(); await look(jo); await nav(jo, 'Collections and fields').click(); await look(jo); await button(jo, 'New collection').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await jo.getByRole('heading', { name: 'Venues', level: 2, exact: true }).waitFor();
   await button(jo, 'Add a field to exhibitions').click();
   const adding = jo.getByRole('dialog', { name: 'Add a field to exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
   await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo);
-  await nav(jo, 'All venues').click(); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
-  await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
-  await nav(jo, 'Upper loft').click(); await opened(jo, 'Upper loft'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
+  await to(jo, 'Venues'); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
+  await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
+  await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
+
+  // Pictures
+  const picture = (name: string) => jo.locator('.wb-shots a', { hasText: name });
+  await nav(jo, 'Pictures').click(); await button(jo, 'Add pictures').click(); await look(jo); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
+  await jo.getByRole('link', { name: 'Describe it Harbour' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Describe it Harbour' }).click(); await headline(jo, 'Harbour');
+  await jo.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
+  await box(jo, 'Name').fill('Low water'); await box(jo, 'Suggested description').fill('Boats at low water.'); await jo.keyboard.press('Tab'); await jo.locator('.wb-bar').getByRole('status').getByText('Saved', { exact: true }).waitFor(); await headline(jo, 'Low water'); await look(jo);
+  for (const title of ['Salt paper', 'Banks and beds']) { await entry(jo, title); await saved(jo, async () => { await look(jo); await button(jo, 'Choose or add a picture').click(); await jo.getByRole('dialog').getByRole('button', { name: 'Low water' }).click(); }); }
+  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await button(jo, 'Put another in its place').waitFor(); await look(jo); await button(jo, 'Put another in its place').click(); await button(jo, 'Add a new picture').waitFor(); await look(jo);
+  await jo.getByRole('dialog').getByRole('button', { name: 'tide-lines.svg' }).click(); await button(jo, 'Replace in 2 places').waitFor(); await look(jo); await button(jo, 'Replace in 2 places').click();
+  await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced'); await button(jo, 'Close').click();
+
+  // Your account
+  await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');
 
   // Let a program change a draft
   await nav(jo, 'Agents').click(); await look(jo); await button(jo, 'Let an agent in').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
@@ -236,7 +260,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
   // Finish. Something half typed isn’t saved, so it asks.
-  await nav(jo, 'Banks and beds').click(); await opened(jo, 'Banks and beds'); await box(jo, 'Opens').fill('14 au'); await state(jo, 'Not saved');
+  await entry(jo, 'Banks and beds'); await box(jo, 'Opens').fill('14 au'); await state(jo, 'Not saved');
   await button(jo, 'Sign out').click(); await jo.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
   assert.match(asked.at(-1)!, /aren’t saved yet\. Sign out and lose them/);
   assert.deepEqual(problems, []);
@@ -246,6 +270,7 @@ test('every word the guide prints in bold was on a screen', () => {
   const guide = readFileSync(join(root, 'docs/user-guide.md'), 'utf8'), bold = new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map(m => m[1]!)), all = [...seen];
   assert.ok(bold.size > 50);
   const unseen = [...bold].filter(words => !all.some(text => text === words || (PARTS.includes(words) && text.includes(words))));
-  assert.deepEqual(unseen.sort(), Object.keys(ELSEWHERE).sort(), 'correct the guide, or say which other check shows it');
+  // A list of choices says Try again too, if reading its names came due while the network was off.
+  assert.deepEqual(unseen.sort(), Object.keys(ELSEWHERE).filter(words => words !== 'Try again' || unseen.includes(words)).sort(), 'correct the guide, or say which other check shows it');
   for (const [words, file] of Object.entries(ELSEWHERE)) assert.ok(readFileSync(join(root, file), 'utf8').includes(words.replace(/…|t-1$/g, '').trim()), `${file} shows ${words}`);
 });

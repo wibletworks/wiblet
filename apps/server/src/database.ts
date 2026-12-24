@@ -36,8 +36,11 @@ export const draftsPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s
 
 export class SignedOut extends Error {}
 
+/** Changing who has access, or ending anyone’s sessions, waits here first, before it holds even its own session. src/people.sql says why. */
+export const PEOPLE_TURN = "SELECT pg_advisory_xact_lock(hashtextextended('wiblet people', 0))";
 /** One transaction per call, for as long as this session exists. */
-export const sessionHost = (drafts: Pool, session: Session): Host => draftsHost(drafts, async value => {
+export const sessionHost = (drafts: Pool, session: Session, first?: typeof PEOPLE_TURN): Host => draftsHost(drafts, async value => {
+  if (first) await value(first, []);
   // Signing out waits for this transaction. A save that arrives after it finds no session.
   if (await value('SELECT identity.hold_session($1, $2)', [session.id, session.actor]) !== 't') throw new SignedOut();
 });
@@ -70,7 +73,9 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
 }
 
 const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+const membersSql = readFileSync(new URL('../../../internal/persistence/members.sql', import.meta.url), 'utf8');
 const structureSql = readFileSync(new URL('../../../internal/persistence/structure.sql', import.meta.url), 'utf8');
+const picturesSql = readFileSync(new URL('../../../internal/persistence/pictures.sql', import.meta.url), 'utf8');
 const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
@@ -101,11 +106,13 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
     await admin.query(`
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
       GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations,
-        drafts.collections, drafts.collection_fields, drafts.schema_revisions, drafts.entry_collections, drafts.edit_schemas, drafts.entry_links TO wiblet_drafts;
+        drafts.collections, drafts.collection_fields, drafts.schema_revisions, drafts.entry_collections, drafts.edit_schemas, drafts.entry_links, drafts.picture_words TO wiblet_drafts;
       GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
     await admin.query(activitySql);
+    await admin.query(membersSql);
     await admin.query(structureSql);
+    await admin.query(picturesSql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }

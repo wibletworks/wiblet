@@ -205,6 +205,39 @@ test('a site’s update drops a field, Production still serves the design from b
   assert.match(page, /30 September/); assert.doesNotMatch(page, /class="room"/);
 });
 
+test('people have their job on every stage, the operator can make an exception, and who approves is chosen for each', async () => {
+  const people = async (change: object) => { const r = await on.http('POST', '/api/people', { cookie: owner, body: { operationId: randomUUID(), change } }); assert.equal(r.json.status, 'saved', r.text); return r.json; };
+  const bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic password 3' };
+  const join = async () => { const { link } = await people({ do: 'invite', name: bo.name, email: bo.email, jobs: ['reviewer'] }); assert.equal((await on.http('POST', '/api/join', { body: { code: link.code, password: bo.password } })).status, 201); return on.signIn(bo); };
+  const settings = async () => (await on.http('GET', '/api/settings', { cookie: owner })).json.destinations, choose = async (destination: string, independent: boolean) => people({ do: 'approval', destination, version: (await settings()).find((d: any) => d.id === destination).version, independent });
+  await stages('solo');
+  const theirs = await join(), id = (await on.http('GET', '/api/people', { cookie: owner })).json.people.find((p: any) => p.email === bo.email).id;
+  const may = async (cookie = theirs) => Object.fromEntries((await ask(cookie, 'destinations')).map((d: any) => [d.id, d.may.join()])), both = 'approve,publish', all = 'prepare,approve,publish';
+  assert.deepEqual(await may(), { test: both, dev: both, production: both });
+  await allowOn(state.database, folders, bo.email, 'production', []);
+  assert.deepEqual(await may(), { test: both, dev: both });
+  assert.deepEqual((await settings()).map((d: any) => [d.id, d.independent, d.others]), [['dev', false, [bo.name]], ['test', false, [bo.name]], ['production', false, []]]);
+  // Choosing for one stage touches no other, and neither gives back what the operator took.
+  await choose('test', true); await choose('dev', true); await choose('dev', false); await stages();
+  assert.deepEqual([(await settings()).map((d: any) => d.independent), await may(), await may(owner)], [[false, true, false], { test: both, dev: both }, { test: all, dev: all, production: all }]);
+  // Another word sets all three afresh. Whoever loses a right there loses the page they have open, and a job is no reason to.
+  await allowOn(state.database, folders, bo.email, 'dev', ['prepare', 'approve', 'publish']);
+  const [open, spare] = [await enter(theirs, 'dev'), await enter(theirs, 'test')];
+  assert.equal((await visit('dev', '/', open)).status, 200);
+  assert.deepEqual((await stages('team')).arranged, ['Development', 'Test site', 'Production']);
+  assert.deepEqual(await may(), { test: both, dev: both, production: both });
+  assert.deepEqual([(await visit('dev', '/', open)).status, (await visit('test', '/', spare)).status], [401, 401]);
+  await stages('solo');
+  const kept = await enter(theirs, 'dev'); await stages('solo'); assert.equal((await visit('dev', '/', kept)).status, 200);
+  // A private stage tells an owner without a part in it nothing either.
+  await allowOn(state.database, folders, ada.email, 'dev', []);
+  assert.deepEqual((await settings()).map((d: any) => d.id), ['test', 'production']);
+  assert.equal((await on.http('POST', '/api/people', { cookie: owner, body: { operationId: randomUUID(), change: { do: 'approval', destination: 'dev', version: 1, independent: false } } })).json.status, 'stale');
+  await stages('team'); await stages('solo');
+  await people({ do: 'remove', person: id });
+  assert.equal((await on.http('GET', '/open/dev', { cookie: theirs })).headers.location, '/workbench/');
+});
+
 test('another address is another version of the terms, and a folder left half-changed is put right when the server starts', async () => {
   await stages('solo');
   await save(owner, { title: 'Paper weather, moved' });

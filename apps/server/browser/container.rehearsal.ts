@@ -103,15 +103,15 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
   await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
-  await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
-  const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+  await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
+  const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
 
   await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");
   const broken = await main.wiblet('import', '/tmp/broken');
   console.log(broken.text.trim());
   assert.equal(broken.code, 1); assert.match(broken.text, /site\.ts:1:23: There is no \.\/components\/covr\.ts/);
-  await page.reload(); await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
+  await page.reload(); await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory())[1], 'None yet');
 
   const said = await main.wiblet('import', 'projects/gallery');

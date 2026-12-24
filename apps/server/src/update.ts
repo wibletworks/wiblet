@@ -20,8 +20,8 @@ export interface Now {
   others: { id: string; label: string; plural: string; entries: { id: string; name: string }[] }[];
   /** What each earlier version of the project said a field is, in the form or only ready for. A release can still be drawn with that design. */
   past: { [fieldId: string]: string[] };
-  /** Pictures and lists that came with the project. `sum` is of a picture’s bytes. */
-  targets: { kind: string; id: string; label: string; sum: string | null }[];
+  /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
+  targets: { kind: string; id: string; label: string; sum: string | null; added: boolean }[];
   entries: { id: string; body: Body }[];
   /** Copies that could still be published, and what external agents may set now. */
   waiting: number; agents: { client: string; fields: string[] }[]; publishes: boolean;
@@ -119,7 +119,7 @@ export function planUpdate(now: Now, given: Project): Plan {
   const order = (list: Field[]) => list.map(f => f.id).filter(id => mine.has(id) && now.fields.some(f => f.id === id)).join();
   if (order(now.fields) !== order(schema.fields)) fields.push('The fields are in another order.');
   if (theirs.length) fields.push(`Kept as ${theirs.length === 1 ? 'it is' : 'they are'}: ${few(theirs.map(f => f.label), 10)}, which an owner added.`);
-  for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Structure first.');
+  for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Collections and fields first.');
 
   for (const f of p.schema.fields.slice(given.schema.fields.length)) for (const other of given.schema.fields) if (other.label.toLowerCase() === f.label.toLowerCase()) no(`Two fields would be called ${f.label}: ${other.id}, and ${f.id}, which stays in the form because the pages are still ready for it.`, `give one of them another label, or take ${f.id} out of "ready".`);
 
@@ -132,7 +132,7 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (has && (has.collection !== now.collection || !alike(has.type, r.type))) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, but on this site that is ${has.collection === now.collection ? TYPES[has.type] : 'a field of another collection'}.`, 'match its type, or give this another ID.');
     else if (now.others.some(c => c.id === r.id) || r.id === now.collection || (has?.owner !== 'project' && now.targets.some(t => t.kind === r.id))) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
     else if (has?.owner === 'site' && !now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}, which an owner added.`);
-    else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Structure, and the pages show it.`);
+    else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Collections and fields, and the pages show it.`);
   }
   for (const r of now.ready) if (now.known[r.id]?.owner !== 'project' && !mine.has(r.id) && !schema.ready?.some(x => x.id === r.id)) ready.push(now.known[r.id] ? `The pages no longer show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}. The field and what is in it stay.` : `The pages are no longer ready for ${r.label}.`);
 
@@ -151,9 +151,9 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (was.label !== t.label) no(`${what} was called ${was.label}, and would be called ${t.label}. Whatever uses it would change without anyone choosing that.`, `put the name back, or give ${t.label} an ID of its own.`);
     else if (was.sum !== (t.src ? sum(t.src) : null)) no(`${what} is another file than before. Whatever uses it would change without anyone choosing that.`, 'put the file back, or give the new picture an ID of its own. People then choose it where they want it.');
   }
-  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.length ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
+  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.some(t => !t.added) ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
   // One that came with content, under the hash of its bytes, was never in the project.
-  const dropped = now.targets.filter(t => !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
+  const dropped = now.targets.filter(t => !t.added && !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
   if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
 
   about('Names', names); about('Fields', fields); about('Pictures and lists', lists); about('Ready for', ready);
@@ -196,13 +196,17 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   return { problems, lines };
 }
 
+/** Whether the target `t` is a picture that someone added in the admin. */
+const ADDED = "(t.kind = 'asset' AND EXISTS (SELECT FROM pictures x WHERE x.site = t.site AND x.id = t.id))";
+/** Every other target: from the project, or from content. */
+const BROUGHT = `SELECT FROM link_targets t WHERE t.site = $1 AND NOT ${ADDED}`;
 async function read(client: PoolClient): Promise<Now | undefined> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, s.digest, s.template, c.id AS collection, n.revision::int, c.name_field AS "titleField", n.definition,
       (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
       (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural',
         'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
         FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site') AS others,
-      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', encode(sha256(convert_to(t.src, 'UTF8')), 'hex')) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
+      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', CASE WHEN NOT ${ADDED} THEN encode(sha256(convert_to(t.src, 'UTF8')), 'hex') END, 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,
       (SELECT count(*)::int FROM releases.candidates k WHERE k.site = s.id AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = k.id)
@@ -252,8 +256,9 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       if (builds) await templateDesign(p.id, p.schema, p.code, builds);
       await client.query("BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '5s'");
       await client.query('SELECT FROM installation.installation FOR UPDATE'); // Another update waits here, then finds this one.
-      await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]); // Before the turn, as a change to the structure does.
       await client.query('SELECT pg_advisory_xact_lock(structure_turn($1))', [p.id]);
+      // After the turn, as giving someone a job does. A change to the structure holds its owner’s row before it, but only to share, as this does.
+      await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]);
       await client.query('SELECT hold_entries($1, $2)', [p.id, now.collection]);
       // Every save waits now, for as short a time as this takes. Drawing pages would take longer, so the rest is compared.
       const held = (await read(client))!;
@@ -284,18 +289,20 @@ function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
 }
 
 /** Puts pictures and list entries beside the content. Take the site’s turn first, so that none comes in between. */
-export async function addTargets(client: PoolClient, site: string, added: Project['targets'], first: boolean): Promise<void> {
+export async function addTargets(client: PoolClient, site: string, added: Project['targets']): Promise<void> {
   if (!added.length) return;
   // A right that ends just now ends first, or waits for this and then ends here too. So what counts is read after these.
   await client.query('SELECT FROM link_grants WHERE site = $1 ORDER BY kind, id, actor FOR SHARE', [site]);
-  if (first) await client.query('SELECT FROM releases.grants WHERE site = $1 ORDER BY destination, actor, action FOR SHARE', [site]);
-  // Owners, and whoever could use every picture and list entry there was, until the first of those rights ends. If there
-  // were none, whoever may make an entry, and whoever has to see one before it goes out.
+  await client.query(`SELECT FROM releases.grants WHERE site = $1 AND NOT EXISTS (${BROUGHT}) ORDER BY destination, actor, action FOR SHARE`, [site]);
+  // Owners, everyone with a job here, and whoever could use every picture and list entry there was that nobody added in the
+  // admin, until the first of those rights ends. If there were none, whoever may make an entry, and whoever has to see one before it goes out.
   const { rows: people } = await client.query(`SELECT DISTINCT ON (actor) actor, ends FROM (
       SELECT actor, NULL::timestamptz AS ends, 0 AS rank FROM site_owners WHERE site = $1
-      UNION ALL SELECT actor, min(expires_at), 1 FROM link_grants WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) GROUP BY actor HAVING count(*) = (SELECT count(*) FROM link_targets WHERE site = $1)
+      UNION ALL SELECT actor, NULL, 0 FROM team($1)
+      UNION ALL SELECT g.actor, min(g.expires_at), 1 FROM link_grants g JOIN link_targets t USING (site, kind, id) WHERE g.site = $1 AND NOT ${ADDED} AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
+        GROUP BY g.actor HAVING count(*) = (SELECT count(*) FROM (${BROUGHT}) b)
       UNION ALL SELECT actor, expires_at, 1 FROM (SELECT site, actor, expires_at FROM draft_creators UNION ALL SELECT site, actor, expires_at FROM releases.grants WHERE action IN ('approve', 'publish')) c
-        WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (SELECT FROM link_targets WHERE site = $1)) w
+        WHERE site = $1 AND (expires_at IS NULL OR expires_at > clock_timestamp()) AND NOT EXISTS (${BROUGHT})) w
     WHERE NOT EXISTS (SELECT FROM delegations d WHERE d.actor = w.actor) ORDER BY actor, rank, ends DESC NULLS FIRST`, [site]);
   for (const t of added) {
     await client.query('INSERT INTO link_targets (site, kind, id, label, src) VALUES ($1, $2, $3, $4, $5)', [site, t.kind, t.id, t.label, t.src ?? null]);
@@ -303,7 +310,7 @@ export async function addTargets(client: PoolClient, site: string, added: Projec
   }
 }
 async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
-  await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), !now.targets.length);
+  await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)));
   await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])))]);
 }
 

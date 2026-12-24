@@ -166,7 +166,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log([
       added.length ? `Added ${listed(added)}.` : 'All three stages are here already.',
       ...(moved.length ? [`${listed(moved)} ${moved.length === 1 ? 'has' : 'have'} another address now. A copy made for the old one has to be made again.`] : []),
-      arranged.length ? now === 'solo' ? `The owner prepares, approves and publishes on ${where}.` : `The owner prepares, and Kit Example, an invented second person, approves and publishes on ${where}. ${signIn(dir)}` : 'Who may do what there stays as it was.',
+      arranged.length ? now === 'solo' ? `The owner prepares, approves and publishes on ${where}.` : now === 'jobs' ? `On ${where}, everyone does what the job an owner gave them says, and nobody approves what they worked on.` : `The owner prepares, and Kit Example, an invented second person, approves and publishes on ${where}. ${signIn(dir)}` : 'Who may do what there stays as it was.',
       ...(empty.length ? [`Nobody takes part in ${listed(empty)}. Run this again with solo or team, or use the allow command.`] : []),
       ...(Object.keys(STAGES) as StageId[]).map(id => `  ${STAGES[id].label}: ${addressOf(id)}/`),
       `A private one opens for whoever is signed in and takes part, at http://127.0.0.1:${PORT}/open/dev and http://127.0.0.1:${PORT}/open/test`,

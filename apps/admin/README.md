@@ -219,7 +219,7 @@ A date, a choice or a picture isn’t printed as it is stored, so nobody can typ
 
 - **It is the same field.** `FieldSheet` with `just` draws those few with the same session, signs and menus. A half-typed date is in the session, so it goes along both ways, and what was said about pictures chosen before is kept once for both. The field at the side follows, but `elsewhere` keeps it from being read out twice.
 - **Where it lies** comes from the frame, as a `box` with the choice and in `place` when that part moves. It is a claim like any other from there: `readFrameMessage` takes only four sensible numbers, and `Above` uses them for nothing but its own place, inside the window. It goes under that part, or over it, or to its right or left, wherever it covers none of it, and stays on that side while it can.
-- **It ends** with Escape, which gives the keyboard back to that part of the page, or with a press or the keyboard going anywhere else. That press does what it was for. If the page, the version or the width changes instead, the keyboard goes to the same field at the side, or to the page while the fields are hidden. Another window coming to the front doesn’t end it.
+- **It ends** with Escape, which gives the keyboard back to that part of the page, or with a press or the keyboard going anywhere else. That press does what it was for. If the page, the version or the width changes instead, the keyboard goes to the same field at the side, or to the page while the fields are hidden. Another window coming to the front doesn’t end it, and neither does a dialog that was opened from it.
 - **Not everywhere.** On a phone the field comes up from the bottom, as before. On a page that a site serves, the click goes to the field at the side, because that is the draft.
 
 `browser/above.check.ts` does this in Chromium at 1440 and 390 pixels against the local example.
@@ -273,9 +273,9 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
-An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. Whatever either form has to say comes above its button, in a place kept for it, and the field it is about has an outline. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) shows the owner what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Under it is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended by the operator or removed from the database. It can’t end a session. It shows the command that does.
+An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. Whatever either form has to say comes above its button, in a place kept for it, and the field it is about has an outline. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) is **General**, the first of an owner’s settings. It shows what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Then come where the site is published and who may approve there, from [`GET /api/settings`](../server/README.md#who-has-access), which an owner can change. [`connected/asking.tsx`](connected/asking.tsx) sends such a change, here and under **People**, one at a time, and after no clear answer offers only the same one again. Under that is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended for them or removed from the database. It can’t end a session. The card above it has the command that does.
 
-Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add an owner screen, put it in the `screens` list there. The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
+Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add a screen, put it in the `screens` list there, with [where it goes](#the-list-on-the-left). The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
 
 - **[`connected/release-connection.ts`](connected/release-connection.ts) asks about releases** at `POST /api/release/<name>`, in the shapes of [`src/release-contracts.ts`](src/release-contracts.ts). [The publishing guide](../../internal/publishing/README.md#over-http) lists them. An action whose answer is lost is only ever looked up by its operation ID.
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
@@ -303,11 +303,11 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 - **An answer is refused whole** if it repeats a `value` or has a `src` that isn’t a `data:image/` URL. The preview frame can’t fetch, so an address would need a different design. A server that sends `src` in the list, as older ones do, isn’t asked for it again.
 - **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
 
-[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. Lists of names are read every few seconds as well, because a name can be corrected at any time. Pictures never change and can be large, so theirs aren’t. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. Lists of names are read every few seconds as well, because a name can be corrected at any time. Pictures never change and can be large, so theirs aren’t: a corrected name of one shows when the list is next read. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
 
 ### Serve it
 
-[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`, which appear under **Owner** beside the exhibitions. Each has a label, an address starting with `#/` and something to draw. Opening one waits for unsaved work like any other switch.
+[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`. Each has a label, an icon, an address starting with `#/`, [where it goes](#the-list-on-the-left) and something to draw. Opening one waits for unsaved work like any other switch.
 
 Bundle the entry, which mounts into `#root` and imports its own styles. From `apps/admin`:
 
@@ -320,16 +320,50 @@ Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) u
 
 For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
 
-### Collections and Structure
+### The list on the left
+
+[`src/ui/Shell.tsx`](src/ui/Shell.tsx) draws it, and [`connected/workbench.tsx`](connected/workbench.tsx) says what is in it. It has places, never single entries, so it stays the same length however much there is.
+
+| Where | What | `under` |
+| --- | --- | --- |
+| First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
+| **Content** | Each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
+| **Site** | **Releases**, for anyone who may take part in publishing | `site` |
+| At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
+| The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
+
+- **Comments in `workbench.tsx` mark where the next places go:** Home first of all, Pages first under **Content**, and Menus, Site details and Design under **Site**.
+- **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
+- **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing hasn’t answered after three seconds, the rest appears without it. The count has room beside its name.
+- **Changes** is `#/changes`: [the review screen](#use-it) for everything at once, with what is wholly this person’s own work ticked. Its count is asked for on opening, on coming back, after moving to another place, and every 30 seconds while the window is in sight.
+
+### Collections and fields
 
 The site’s own collection is at `#/exhibitions`, under whatever name the site gives it. Each one an owner made is at `#/in/<collection>`, with its own list, form and entries. Its entries have no page, so they open as a sheet, with where they are used above.
 
-- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change over the foot of the screen until someone closes it. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
+- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Collections and fields** confirms a change over the foot of the screen until someone closes it. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
 - **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
-- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks, each time in a window of its own: the database decides. After no clear answer it offers the same request again, with the same operation ID. What was typed is still there if the window is closed and opened again.
+- **That screen**, at `#/structure`, is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks, each time in a window of its own: the database decides. After no clear answer it offers the same request again, with the same operation ID. What was typed is still there if the window is closed and opened again.
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
+
+### Your account
+
+At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A name is saved on leaving its field, and shows on the left at once. A new password has a dialog, because it signs the others out. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing.
+
+### People
+
+An installation’s owners have it at `#/people`, and one person at `#/people/<id>`. [`connected/people.tsx`](connected/people.tsx) only asks: [the server](../server/README.md#who-has-access) decides, and its answers are read in [`connected/people-access.ts`](connected/people-access.ts).
+
+- **What a job permits is in words in [`connected/jobs.ts`](connected/jobs.ts),** shown under the ticks before anything is sent. The rule itself is `due` in the database. If one changes, change the other.
+- **A link is only on the screen that made it.** Its code goes in the address after `#/join/`, which a browser keeps to itself, and from there only into the body of a request. [`connected/join.tsx`](connected/join.tsx) is what it opens, before anyone signs in, also in a browser where someone is. Once it is used, or not wanted, the code goes from the address too.
+- **After no clear answer** the same request can be sent again with the same operation ID. If that made a link, it can’t be shown again, and the screen says so. If what is read next shows that a change of jobs was done, it counts as saved.
+- **An invitation, a new link and taking access away each have a dialog,** so the list stays where it is. The keyboard goes into it, and back to the button after it. What someone may do is changed on their own screen, with **Save** at the top.
+- **What each choice of jobs permits lies in one place,** as tall as the longest, so ticking one moves nothing.
+- **The list is read** on opening, on returning to the window, every ten seconds and after each change. Someone who has gone from it is announced.
+
+`test/people.test.ts` holds the words and what counts as an answer. `apps/server/browser/people.check.ts` walks through it in Chromium.
 
 ### Use it
 
@@ -339,7 +373,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **A server with only one draft** opens it straight away, and there is nothing to create.
 - **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
 - **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
-- **Releases of Test site** appears for anyone who may take part in publishing, and **Review changes** only for someone who may prepare a release. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
+- **Releases** appears for anyone who may take part in publishing, and **Changes** and **Review changes** only for someone who may prepare a release. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
 - **Signing out** removes what isn’t saved, so it asks first.
 
 [The messages here](../../docs/user-messages.md#the-list-and-signing-in) are in the list for editors.
@@ -384,6 +418,34 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Ending an agent takes its button away.** If the keyboard was on it, it moves to the heading, whenever a look at the list first lacks that agent.
 
 `browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
+
+### Pictures
+
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/pictures/<id>`. The ways to see fewer have one too: `#/pictures/~no-description` and `#/pictures/~not-used`, and a picture’s ID can follow either.
+
+| File | Does |
+| --- | --- |
+| [`picture-connection.ts`](connected/picture-connection.ts) | The requests, through the signed-in connection’s `exchange`. Reads at most four pictures at once, and keeps about 60 MB of them while the person is signed in |
+| [`shrink.ts`](connected/shrink.ts) | Makes the file that is sent. `fit` decides size, type and quality, and is tested without a browser. `prepare` draws |
+| [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
+| [`picture-library.tsx`](connected/picture-library.tsx) | What is on screen while the pictures are read, a thumbnail in a box that is there before it is, search, and the dialog that takes files |
+| [`picture-words.ts`](connected/picture-words.ts) | Puts together the words two people wrote about one picture, and says which ones clash |
+| [`replace.ts`](connected/replace.ts) | Puts one picture in another’s place in one draft, through the ordinary draft gateway |
+| [`picture-dialog.tsx`](connected/picture-dialog.tsx) | The same grid over whatever someone was doing |
+| [`picture-replace.tsx`](connected/picture-replace.tsx) | The places a picture is used, with a tick and an answer for each |
+
+- **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original.
+- **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
+- **A grid asks for a picture when it is nearly in sight.** The list itself has no pictures in it.
+- **Words are sent with the revision they were read at.** They go when someone leaves a field. After `stale`, words that only one of the two changed are put together and sent again. If both changed the same ones, the person chooses. What couldn’t be saved waits in `libraryOf(link).typed`, with the words and revision it was written over and any choice still open. It says so under its picture, and is sent when someone comes back to it.
+- **`unfinished(link)`** is true while a file is on its way or words wait. Signing out and closing the tab then ask first.
+- **Focus** goes to the name of the picture that opened, and back to that picture in the grid when it closes.
+- **Nothing moves the pictures.** One opens beside the grid, or over it from below on a narrow screen, and every thumbnail has the same box. One that no longer fits a filter, because it was just described, stays while it is open.
+- **Replacing is an edit of each draft by this person.** `swap` reads the draft, changes that one field and saves with a new operation ID. When it is `stale` it looks again, up to three times, and stops if another picture is there by then. A lost answer is repeated exactly. Places go one after another, because one entry can have the picture twice.
+- **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
+- **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
+
+`test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
 ### Check it against the real server
 

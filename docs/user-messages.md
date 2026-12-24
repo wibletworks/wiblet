@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -41,7 +41,7 @@ One word beside the title says how the draft stands. Anything about one field is
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
 | **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
@@ -52,6 +52,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
 | **Not saved. This isn’t available to you** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **Reading the picture…** | It is on its way. A picture can be large | Wait. It is asked for again by itself |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Read the list again** in the field’s three dots. The page also asks by itself |
 | **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
@@ -119,7 +120,38 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
-## Structure
+## Pictures
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Adding 2 of 5. Keep this tab open.** | The files go one after another | Wait. You can look at other screens |
+| **… of … added. The rest say why.** | Some files weren’t added, or nobody knows | Read what it says under each |
+| **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
+| **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
+| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind | Save it as a PNG or JPEG, or use another browser |
+| **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
+| **This isn’t a PNG, JPEG or WebP picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
+| **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
+| **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
+| **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
+| **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. Close or reload the tab and the words are lost |
+| **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
+| **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
+| **Can’t read the pictures** | The server didn’t answer | **Try again** |
+| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
+| **… has two values, choose one** | A colleague corrected the same words while you were writing. The rest is saved | Choose **Use yours**, or **Keep what a colleague wrote** |
+| **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
+| **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
+| **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
+| **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
+| **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
+| **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
+| **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
+| **That is the same picture** | You chose the picture you want to replace | Close it, and choose another |
+| **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
+
+## Collections and fields
 
 Only owners of a site have this screen.
 
@@ -143,3 +175,64 @@ Only owners of a site have this screen.
 | **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+
+## People
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Other access**, or **Got access outside this screen** | They have it from a command, or from before this screen. Entries that others add don’t reach them | Nothing, or give them a job here |
+| **… claimed this installation, so this can’t be changed** | The first owner keeps their access | Nothing |
+| **There is nobody with access at that address** | It was taken away, or the address is wrong | Choose someone in the list |
+| **Choose at least one** | Nothing is ticked | Tick a job. To give someone nothing, take their access away |
+| **Someone with this address has access already** | One person has one account | Look for them in the list, and change what they may do |
+| **There is an open invitation for this address** | The link you made earlier still works | Take it back first, then make another |
+| **That isn’t an email address someone can sign in with** | It has a mistake in it, or a form that Wiblet doesn’t take | Correct it |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **A link was made, but its answer was lost** | Only its creation is known. The link can’t be shown again | Make another. For an invitation, take that one back first |
+| **This changed meanwhile, so nothing was done** | Someone else changed their access. It has been read again | Look at it again, then repeat what you wanted |
+| **… has no access now** | You took it away, or another owner did while you were looking | Nothing |
+| **Can’t read who has access**, or **what was changed** | The server didn’t answer | **Try again** |
+| **You don’t own this site now** | Another owner changed what you may do | Ask them |
+
+## A link you were given
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **This link doesn’t work** | It has been used, taken back or is over 7 days old. The page doesn’t say which | If you chose a password with it, sign in. Otherwise ask whoever sent it for a new one |
+| **This browser is signed in as …** | Someone else, or you, is signed in here. Carrying on signs them out | Use another browser if that isn’t what you want |
+| **Use 16 to 128 characters for the password** | It was too short or too long. The link still works | Choose another |
+| **No clear answer, so this may be done** | Your password may be stored | Try again with the same password |
+| **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
+| **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
+
+## General
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Nothing can be published yet** | There is no place to publish to | Ask whoever runs the computer to run the command shown there |
+| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out if someone else had to | Under **People**, make someone a Reviewer or an Owner |
+| **Nobody but you may approve now** | The rule asks for someone else, and there is nobody left | The same, or choose **The owner alone** |
+| **Approvals that haven’t been published yet end** | Choosing **Change who approves** does that | Approve those copies again afterwards |
+| **Saved. From now on …** | The new rule holds | Nothing |
+| **This changed meanwhile, so nothing was done** | Another owner changed the rule first | Look at it again, then repeat what you wanted |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
+| **You can’t see these settings now** | You don’t own this site now | Ask another owner |
+
+## Your account
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Saved**, beside **Your account** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Your name may not be saved** | The server gave no clear answer | **Try again**. It is safe |
+| **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
+| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again, or ask an owner for a new sign-in link |
+| **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |
+| **Too many wrong tries** | Five were wrong. This holds wherever you are signed in | Wait 5 minutes |
+| **Your password is changed**, or **You are signed out everywhere else** | It is done. Another browser notices at its next request | Nothing |
+| **… this may or may not have been done** | The server gave no clear answer | Do it again. If it then says that your current password is wrong, the new one is yours already |
+| **Can’t read where you are signed in** | The server didn’t answer | **Try again** |

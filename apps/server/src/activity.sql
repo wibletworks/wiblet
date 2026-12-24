@@ -98,7 +98,7 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
         SELECT g.name, jsonb_agg(g.field ORDER BY g.field) AS fields FROM drafts.draft_grants g
         WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'save' AND g.field = ANY (drafts.granted_fields(place, g.name, who, 'read')) GROUP BY g.name) l), '[]'),
       'choices', coalesce((SELECT jsonb_agg(t.label ORDER BY t.label, t.id) FROM (
-        SELECT i.kind, i.id, i.label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
+        SELECT i.kind, i.id, drafts.target_label(place, i.kind, i.id) AS label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
         UNION ALL SELECT e.collection, e.name, drafts.entry_name(place, e.name) FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
           WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'read' AND NOT EXISTS (SELECT FROM drafts.draft_grants s WHERE s.site = g.site AND s.name = g.name AND s.actor = g.actor AND s.action = 'save')) t
         WHERE drafts.may_link(place, t.kind, t.id, who)), '[]')) ORDER BY a.nth), '[]'))
@@ -167,16 +167,17 @@ CREATE TABLE IF NOT EXISTS drafts.sign_ins (
 );
 CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.sign_ins
   FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
--- In the session's own transaction, so neither happens without the other. The accounts login ends a live session
--- only when its person signs out. src/sessions.ts says when the operator does. Anything else was done to the table by hand.
+-- In the session's own transaction, so neither happens without the other. The operator and an owner say so when they end one,
+-- in src/sessions.ts and src/people.sql. Otherwise the accounts login ends a live session only when its person signs out, here
+-- or everywhere else. Anything else was done to the table by hand.
 CREATE OR REPLACE FUNCTION drafts.record_session() RETURNS trigger LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     INSERT INTO drafts.sign_ins (actor, what) VALUES (NEW."userId", 'signed-in');
   ELSIF OLD."expiresAt" > clock_timestamp() AND (TG_OP = 'DELETE' OR NEW."expiresAt" <= clock_timestamp()) THEN
-    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN session_user = 'wiblet_identity' THEN 'signed-out'
-      WHEN current_setting('wiblet.ending', true) = 'operator' THEN 'ended' ELSE 'removed' END);
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN current_setting('wiblet.ending', true) IN ('operator', 'owner') THEN 'ended'
+      WHEN session_user = 'wiblet_identity' THEN 'signed-out' ELSE 'removed' END);
   END IF;
   RETURN NULL;
 END;

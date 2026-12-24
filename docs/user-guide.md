@@ -4,7 +4,18 @@ For people who look after a site’s words and pictures. You need no technical k
 
 Words in bold are on your screen, spelled the same way. The example is a small gallery with exhibitions, so your own site may have other fields.
 
-> This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases of Test site** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
+> This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
+
+## Find your way
+
+The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
+
+- **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
+- **Content** has each kind of thing you write, such as **Exhibitions**, and **Pictures**.
+- **Site** has **Releases**: what waits to go out, and what went out.
+- **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
+
+A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
 ## Saved isn’t published
 
@@ -16,13 +27,13 @@ Later edits never slip into a copy that was already sent for approval.
 
 ## Add an exhibition
 
-You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
+You need the right to create one. Once an owner has given someone a job under [**People**](#people), everyone who works on the site gets what you add. Until then only you can open it.
 
-1. Sign in and choose **All exhibitions**. On a phone it is under **Menu**.
+1. Sign in and choose **Exhibitions**. On a phone it is under **Menu**.
 2. Choose **New exhibition**. Type a title, then choose **Create exhibition**. It opens with its page beside its fields.
 3. Choose the **Artist**.
 4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
-5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
+5. Under **Cover image**, choose a picture, or **Choose or add a picture** to see them all and add your own. Fill in **Description for people who can’t see it**.
 6. Write in **Description**.
 7. Wait for **Saved** beside the title. There is no save button.
 
@@ -30,7 +41,7 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 ## Change something
 
-Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
+Choose **Exhibitions**, and then the one you want. Click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
 You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, the click takes you to its field instead.
 
@@ -51,6 +62,39 @@ In the row above the page, change **Desktop** to **Phone**, the two small screen
 Choose the cover on the page. Under **Framing here**, move **Zoom** first, then **Horizontal** and **Vertical** until the page shows the part you want. **Reset framing** goes back to the page’s own.
 
 This changes the picture in this exhibition only. Others that use the same picture keep theirs.
+
+## Pictures
+
+Choose **Pictures** to see every picture you can use on this site. You can add some if you may create exhibitions, or own the site.
+
+### Add some
+
+1. Choose **Add pictures**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
+2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
+3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
+
+You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original. An SVG drawing can’t be added here. Save it as a PNG first.
+
+### Find one
+
+Type part of its name, credit or description in the search box. **No description** shows only those that still need one, and each of them has a sign. **Not used** shows those that no draft you can open has. Others may use them.
+
+### Correct its words
+
+Choose the picture. What is said about it opens beside the others, or from below on a phone. Change it there. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
+
+If a colleague corrected the same words while you were writing, you choose between the two.
+
+### Replace one
+
+A picture never changes once it is here. A better version is another picture, which you put in its place.
+
+1. Choose the old picture. **Used in** lists the drafts that have it, as far as you can see.
+2. Choose **Put another in its place** and pick one, or add it there with **Add a new picture**.
+3. Take the tick off any place that should keep the old one. Then choose **Replace in 2 places**. The number is how many are ticked.
+4. Read the answer under each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
+
+Visitors see the new one once [a release includes it](#send-a-change-for-approval).
 
 ## Work on it together
 
@@ -83,7 +127,7 @@ You need the right to prepare a release. Wait for **Saved** first.
 3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. What has no tick stays in the draft.
 4. Add a note for the reviewer if it helps, then choose **Send 1**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
 
-This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
+This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
 - An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button at the foot of the screen adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
@@ -96,7 +140,7 @@ To send what you changed in several exhibitions at once, choose **Changes** on t
 
 You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.
 
-1. Choose **Releases of Test site**. Under **Waiting to go out**, open the copy.
+1. Choose **Releases**. Under **Waiting to go out**, open the copy.
 2. See how far it is, what goes out and what is left out. Under that, compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
 3. Under **How far it is**, choose **Approve**. Visitors still see the old page.
 4. In the row under it, choose **Publish**. Wait for **Published and checked**.
@@ -108,7 +152,7 @@ You need the right to approve, and the right to publish. The site can ask for so
 
 You need the right to prepare a release. This changes what visitors see, not your drafts.
 
-1. Choose **Releases of Test site**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
+1. Choose **Releases**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
 2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
@@ -116,9 +160,9 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 ## Keep something that several exhibitions share
 
-A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own list on the left. This example uses venues.
+A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own place on the left. This example uses venues.
 
-1. Choose **All venues**, then **New venue**. Type its name and choose **Create venue**.
+1. Choose **Venues**, then **New venue**. Type its name and choose **Create venue**.
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
@@ -128,9 +172,9 @@ Above its fields, the venue says where it is used, as far as you can see. **No n
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-1. Choose **Structure**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+1. Choose **Settings**, then **Collections and fields**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
-3. Choose **Make the collection**. It is on the left now.
+3. Choose **Make the collection**. Its place is on the left, under **Content**, when you go back.
 4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
 6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
@@ -141,10 +185,74 @@ For owners of a site. Nothing has to be restarted, and no text or picture change
 
 For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
 
-1. Choose **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
+1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
 2. Tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose. Then choose **Make its token**.
 3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
 4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
+
+## People
+
+For owners of a site. Choose **Settings**, then **People**. **Who has access** lists everyone who can open the admin, with what they may do.
+
+### Invite someone
+
+1. Choose **Invite someone**. Fill in **Their name** and **Their email address**. They sign in with that address.
+2. Tick **What they may do**. One person can have two jobs. Under the ticks it says exactly what they permit, and what they don’t.
+
+   | Job | For someone who |
+   | --- | --- |
+   | **Editor** | Writes: changes everything that is shared, adds to it and sends it for approval |
+   | **Reviewer** | Checks: reads everything that is shared, approves changes and publishes them |
+   | **Owner** | Runs the site: everything, with all the settings |
+
+3. Choose **Make the invitation link**, then **Copy link**. It is shown once. Give it to them yourself, because Wiblet sends no mail. For now it opens only on the computer that Wiblet runs on.
+4. They open it, see who invited them, and choose a password of at least 16 characters. They are signed in, and the link doesn’t work again.
+
+A link ends after 7 days. **Open invitations** lists those that haven’t been used. To stop one, open the three dots beside it and choose **Take it back**.
+
+What someone gets covers what is here now and what anyone adds later. What you keep to the owners, a field or a whole collection, stays with the owners. The first time you give someone a job, the owners get everything that others had made as well.
+
+### Change it, or end it
+
+Choose the person. You can’t change your own access, or that of whoever claimed Wiblet.
+
+- **What they may do** has their jobs. A change holds as soon as you choose **Save**. If they may no longer approve, what they approved and isn’t published yet needs approval again.
+- **Make a sign-in link** is for someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them. An open one ends when you choose **Take it back**, or when they change their password themselves.
+- **Take it away** ends their access. They are signed out everywhere at once and can’t sign in. What they have open of a [private stage](setup.md#three-stages), or of a whole copy, can stay for up to 15 minutes. What they had typed and not saved is lost. The agents they let in end. What they wrote stays, with their name. You can invite them again.
+
+**What was changed here**, under the list, says who did what, and when.
+
+**Other access** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but exhibitions that others add don’t reach them. Give them a job, and they do.
+
+## Settings
+
+For owners of a site. Choose **Settings**, then **General**. People, agents, and collections and fields have places of their own in the same list.
+
+- **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
+- **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which. With [three stages](setup.md#three-stages), each has its address and its own rule here. The link to a private one lets you in.
+- **Sign someone out everywhere** has the command that ends someone’s sessions.
+- **Who signed in and out** lists the newest first.
+
+**Who may approve a change** has two choices. Choose one, read what it does, and choose **Change who approves**:
+
+| Choice | Means |
+| --- | --- |
+| **The owner alone** | An owner may approve what they worked on too |
+| **Someone who didn’t work on the change** | Nobody approves their own work, owners included |
+
+What was approved and isn’t published yet needs approval again. What visitors see stays as it is. You can choose the second one only when somebody else may approve, so make someone a Reviewer or an Owner first.
+
+The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
+
+## Your account
+
+For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
+
+- **Name** is what others see beside what you write. It is saved when you leave the field. Changing it changes that everywhere, also on what you wrote before.
+- **Change password** asks for the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
+- **Where you are signed in** lists each browser and when it ends. **Sign out everywhere else** ends the others. Work that isn’t saved there is lost.
+
+Your email address can’t be changed yet. If you lost your password, ask an owner for [a new sign-in link](#change-it-or-end-it).
 
 ## Finish
 
@@ -164,4 +272,4 @@ Tab moves through the page’s parts, and Enter opens the field, or lets you typ
 | **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check** in the last row of **How far it is**. Publishing again won’t help |
 | **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
 
-[Every message, and what to do](user-messages.md) has the rest. There is no password reset yet, so keep yours somewhere safe.
+[Every message, and what to do](user-messages.md) has the rest. If you lose your password, an owner can make you [a new sign-in link](#change-it-or-end-it). Nobody can for whoever claimed Wiblet, so keep that one somewhere safe.

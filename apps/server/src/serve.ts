@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { ownAccount, signingIn } from './account.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
@@ -11,6 +12,8 @@ import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
+import { peopleOf, readLink, useLink } from './people.ts';
+import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
 
@@ -52,7 +55,7 @@ class Refused extends Error { status: number; constructor(status: number, reason
 
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
   const { tool = 'pnpm wiblet' } = settings;
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -109,6 +112,23 @@ export async function serve(settings: ServerSettings) {
         if (said !== 'claimed') throw new Refused(said === 'closed' ? 409 : said === 'code' ? 403 : 422, said);
         return reply({ status: said }, 201);
       }
+      // A link that works once. Its code is only ever in a body, so it is in no address and no log.
+      case 'POST /api/join/read': case 'POST /api/join': {
+        jsonOnly(req);
+        const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given) : await readLink(accounts, given) ?? 'code';
+        if (said === 'code' || said === 'password') throw new Refused(said === 'code' ? 403 : 422, said);
+        return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
+      }
+      case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        const site = await siteNow();
+        if (!site) throw new Refused(404, 'no-site');
+        const people = peopleOf(pool, session, site);
+        if (req.method === 'POST') { jsonOnly(req); return reply(await people.change(await sentOrNothing(req))); }
+        const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
+        return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
+      }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
@@ -125,7 +145,10 @@ export async function serve(settings: ServerSettings) {
       }
       case 'POST /api/auth/sign-in/email': {
         const { email, password } = Object(parse(await body(req)));
-        return pass(req, reply, JSON.stringify({ email, password }));
+        const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })));
+        const { token } = r.ok ? Object(await r.clone().json()) as { token?: unknown } : {};
+        if (r.ok && !(typeof token === 'string' && await still(token))) throw new Refused(401, 'password');
+        return pass(req, reply, undefined, r);
       }
       case 'GET /api/auth/get-session': return pass(req, reply);
       case 'POST /api/auth/sign-out': {
@@ -135,12 +158,19 @@ export async function serve(settings: ServerSettings) {
         if (await identity.current(request(req).headers)) throw new Error('still signed in');
         return pass(req, reply, undefined, answered);
       }
+      case 'GET /api/account': case 'POST /api/account/name': case 'POST /api/account/password': case 'POST /api/account/sign-out-others': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        if (req.method === 'GET') return reply({ sessions: await own.sessions(session) });
+        jsonOnly(req);
+        const given = parse(await body(req)), said = path.endsWith('/name') ? await own.rename(session, given) : path.endsWith('/password') ? await own.changePassword(session, given) : await own.signOutOthers(session);
+        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, wait: 429 }[said], said);
+        return reply({ status: 'saved', ...said });
+      }
       case 'GET /api/sign-ins': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        const before = new URL(req.url!, origin).searchParams.get('before');
-        if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
-        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, before) ?? { status: 'denied' });
+        return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, beforeIn(req)) ?? { status: 'denied' });
       }
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
       case 'POST /api/exhibitions': return create();
@@ -148,10 +178,7 @@ export async function serve(settings: ServerSettings) {
       case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
-        // Like a save: the client repeats what got no answer, so what can never be done needs a final one.
-        let input: unknown;
-        try { input = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
-        return reply(await here.change(input));
+        return reply(await here.change(await sentOrNothing(req)));
       }
     }
     async function create(collection?: string): Promise<void> {
@@ -224,6 +251,12 @@ export async function serve(settings: ServerSettings) {
       if (!picture) throw new Refused(404, 'not-found');
       return reply(picture);
     }
+    if (path === PICTURES || path.startsWith(`${PICTURES}/`)) {
+      const { pictures } = await signedIn(req);
+      const said = await askPictures(pictures, { method: req.method, path, query: new URL(req.url!, origin).searchParams, bytes: limit => bytes(req, limit), json: async () => { jsonOnly(req); return parse(await body(req)); } });
+      if (!said) throw new Refused(404, 'not-found');
+      return reply(said.answer, said.status);
+    }
     const used = req.method === 'GET' && /^\/api\/entries\/([\w-]{1,100})\/uses$/.exec(path);
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
     const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);
@@ -265,7 +298,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...entriesOf(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }
@@ -290,15 +323,30 @@ export async function serve(settings: ServerSettings) {
 }
 
 const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
+/** For a list that comes in parts: the number of the last one someone has. */
+function beforeIn(req: IncomingMessage): string | null {
+  const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
+  if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+  return before;
+}
+/** Like a save: the client repeats what got no answer, so what can never be done needs a final one. */
+async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
+  try { return parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
+}
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {
+  const all = await bytes(req, LIMIT);
+  if (!all) throw new Refused(413, 'too-large');
+  return all.toString('utf8');
+}
+/** Null if there is more than that. */
+async function bytes(req: IncomingMessage, limit: number): Promise<Buffer | null> {
   const chunks: Buffer[] = []; let size = 0;
   // Read to the end but keep nothing past the limit. Stopping early breaks the connection, and the client would
   // take a final refusal for an unknown outcome. The request timeout bounds how long this can go on.
-  for await (const chunk of req) if ((size += chunk.length) <= LIMIT) chunks.push(chunk);
-  if (size > LIMIT) throw new Refused(413, 'too-large');
-  return Buffer.concat(chunks).toString('utf8');
+  for await (const chunk of req) if ((size += chunk.length) <= limit) chunks.push(chunk);
+  return size > limit ? null : Buffer.concat(chunks);
 }
 
 async function bundle(entry: string): Promise<{ js: Uint8Array; css: Uint8Array | undefined } | null> {

@@ -51,9 +51,9 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
-3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
+3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
+**This installation**, there, lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is what to do next, and who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only an owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
 
 | It says | Do this |
 | --- | --- |
@@ -85,7 +85,7 @@ If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setu
 
 Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
-**There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
+**Nobody can reset your password.** You claimed Wiblet, so keep yours somewhere safe. For anyone else, an owner [makes a new sign-in link](user-guide.md#change-it-or-end-it). If you lose yours, and there is nothing in the installation you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 
 ## Import a site
 
@@ -168,13 +168,13 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 
 ## Try it with two people
 
-`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation: to let in someone of your own, use [**People**](user-guide.md#people) in the browser.
 
 1. Create at least one exhibition, then run the command.
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
 3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
 
-Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone, and the owner can’t open it. To share everything from then on, and what Kit made before, choose Kit under [**People**](user-guide.md#change-it-or-end-it) and tick a job.
 
 ## Publish to a test site
 
@@ -185,7 +185,7 @@ wiblet publishing        # the owner prepares, approves and publishes alone
 wiblet publishing team   # the owner prepares, and Kit approves and publishes
 ```
 
-Go back to the browser. **Releases of Test site** is on the left, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
+Go back to the browser. **Changes** and **Releases** are on the left now, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
 
 - **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
 - **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.
@@ -225,6 +225,7 @@ docker compose up -d
 
 - **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
 - **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
+- **People an owner gave a job have it on every stage,** and no command ends that. If an owner chose that nobody approves their own work, a new stage has that rule too, and no invented reviewer.
 - **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three come later in [G2](architecture/08a-stages.md#order-of-work). The server can already [move work from one to another](../internal/publishing/README.md#from-one-stage-to-another).
 - **You are let in for one release and at most 15 minutes.** After that, or when something newer goes live, open the link again. It works without a new sign-in while your session lasts.
 - **Taking a right away with these commands closes that stage’s open pages at once.** Any other change to someone’s access, and `end-sessions`, can leave a page open until its 15 minutes are over.
@@ -237,7 +238,7 @@ docker compose up -d
 | Have Test site and Production approved separately, also when both would get the same pages | `wiblet stage production apart`, or `together` |
 | Also check another address that gives Production’s pages, such as a cache in front of it. It has to answer on this computer, and Wiblet has to run with Node | `wiblet stage production front http://127.0.0.1:4400`, or `no-fronts` |
 | Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
-| Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing` |
+| Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing`. It lasts until an owner gives them another job, which counts on all three |
 | Use other ports | Set `DEV_PORT`, `SITE_PORT`, `PRODUCTION_PORT` and, for whole copies, `COPIES_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
 
 `<stage>` is `dev`, `test` or `production`. Each change to a stage ends the approvals there that haven’t gone out. With two people, use `kit`’s address from the sign-in details.
@@ -342,4 +343,4 @@ On the same computer a container on Docker’s ordinary network did reach that p
 - **It also updates the site** while a page is open: a new label arrives without a reload, and what was typed stays. By hand, an installation made with an earlier copy of Wiblet took the newer one and then an update, on Linux. An update killed half-way there changed nothing.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

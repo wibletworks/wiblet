@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import type { Json } from '../../admin/src/contracts.ts';
 import { addColleague } from '../src/colleague.ts';
 import { addContent, describeContent, type Said } from '../src/content.ts';
-import { draftsPool } from '../src/database.ts';
+import { draftsPool, identityPool } from '../src/database.ts';
+import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, Stop, type Installation } from '../src/installation.ts';
 import { Broken } from '../src/project.ts';
@@ -263,4 +264,20 @@ test('people go on working, a field that changes meanwhile stops it, and nobody 
   assert.match(await describeContent(state.database), /^  room: Room, nothing yet, because its list is empty$/m);
   assert.equal((await titled('Late two')).revision, 1); assert.deepEqual(await add(example), ALREADY);
   await assert.rejects(add(folder([{ from: 'x', fields: { title: 'X', cover: { file: 'pictures/none.png' } } }])), (e: Error) => e instanceof Stop);
+});
+
+test('what comes in reaches everyone an owner gave a job, and nobody whose access was taken away', async () => {
+  const accounts = identityPool(state.database), ids: string[] = [];
+  try { for (const n of ['Di', 'Eli', 'Finn']) ids.push(await addPerson(accounts, state.secret, { name: `${n} Example`, email: `${n.toLowerCase()}@example.test`, password: 'synthetic password 5' })); } finally { await accounts.end(); }
+  const [di, eli, finn] = ids as [string, string, string], { rows: [{ boss }] } = await on.admin.query('SELECT owner AS boss FROM installation.installation');
+  const give = (who: string, ...jobs: string[]) => on.admin.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who, jobs, boss]);
+  await give(di, 'editor'); await give(eli, 'reviewer'); await give(finn, 'editor'); await give(finn);
+  await bring(folder([{ from: 'jobs/1', fields: { title: 'For everyone here', cover: { file: 'pictures/dot.png', alt: 'A dot', label: 'Dot for everyone' }, artist: 'jobs/2' } }, { from: 'jobs/2', collection: artists, fields: { name: 'Isla Of The Steps' } }], { 'pictures/dot.png': Buffer.concat([PNG, Buffer.from([4])]) }));
+  const show = await titled('For everyone here'), artist = await titled('Isla Of The Steps', artists);
+  /** What someone may do with each entry, how many of its fields they may read, and whether they may use the picture. */
+  const has = async (who: string) => (await on.admin.query(`SELECT array_agg(x ORDER BY x) AS all FROM (SELECT g.action || ' ' || CASE g.name WHEN $2 THEN 'show' ELSE 'artist' END || ' ' || count(*) AS x FROM drafts.draft_grants g WHERE g.actor = $1 AND g.name IN ($2, $3) GROUP BY g.action, g.name
+    UNION ALL SELECT 'picture' FROM drafts.link_grants g JOIN drafts.link_targets t USING (site, kind, id) WHERE g.actor = $1 AND t.label = 'Dot for everyone') all_of_it`, [who, show.id, artist.id])).rows[0].all;
+  const fields = Object.keys(show.body).length, its = Object.keys(artist.body).length;
+  assert.deepEqual(await has(di), ['picture', `read artist ${its}`, `read show ${fields}`, `save artist ${its}`, `save show ${fields}`]);
+  assert.deepEqual([await has(eli), await has(finn)], [['picture', `read artist ${its}`, `read show ${fields}`], null]);
 });
