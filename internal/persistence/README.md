@@ -96,7 +96,11 @@ SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "
 
 A draft on a site with no collection stays exactly as it was. Storage tests use such drafts.
 
+**`fill` looks one row up at a time, by its key.** It runs for every draft that is read. As one join of three tables it depended on what PostgreSQL knew of them, and PostgreSQL gathers no statistics by itself on a table of a few rows, such as a site's fields. With 300 entries it then read all of them again for each field, a minute after an import and from then on: ten times slower. So don't join `collection_fields` to entries for one draft. A site that is there already gets this when its server starts, as with every function here.
+
 `apps/server/test/structure.test.ts` checks all this through the gateway and the server's login.
+
+`apps/server/test/many.test.ts` has 300 entries and only those statistics. It counts the rows that are read, not the time.
 
 ### Changing the structure
 
@@ -324,6 +328,8 @@ Repeat the whole revocation if it fails. One statement that covers several draft
 A read does not wait. One that began before the revocation committed may still return what the actor could see then.
 
 `granted_fields` is the single field policy. Any new way to read or save must call it. Do not copy its rule into an API, MCP tool or screen.
+
+For many drafts, ask in one statement: `SELECT id, granted_fields('north', id, 'ed', 'read') FROM …`. A thousand took 0.4 seconds on one computer. It reads each draft once, and no other, and `many.test.ts` counts that too. `read_draft` and `linked`, which it calls, are in plpgsql because PostgreSQL keeps the plans of that. A function in SQL is planned again in each statement that calls it, and here that took longer than its work: 0.7 seconds.
 
 ### Linking an image or a record
 

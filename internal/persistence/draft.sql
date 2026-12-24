@@ -86,26 +86,34 @@ $fn$;
 
 -- A body with null in each field of its collection that it lacks, so a field added later looks the same to
 -- everyone who reads, saves or repeats. A draft in no collection stays as it is.
+-- One row at a time, each by its key. As one join it was planned by what statistics say, and there are none on a few
+-- fields: with some hundred entries it could go through all of them again for each field.
 CREATE OR REPLACE FUNCTION %1$I.fill(stored text, held jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  nothing jsonb := (SELECT jsonb_object_agg(f.id, NULL) FROM %1$I.site_drafts m
-    JOIN %1$I.entry_collections c ON c.site = m.site AND c.name = m.name
-    JOIN %1$I.collection_fields f ON f.site = c.site AND f.collection = c.collection WHERE m.draft = stored);
+  entry record;
+  kind text;
+  nothing jsonb;
 BEGIN
+  SELECT m.site, m.name INTO entry FROM %1$I.site_drafts m WHERE m.draft = stored;
+  kind := (SELECT c.collection FROM %1$I.entry_collections c WHERE c.site = entry.site AND c.name = entry.name);
+  nothing := (SELECT jsonb_object_agg(f.id, NULL) FROM %1$I.collection_fields f WHERE f.site = entry.site AND f.collection = kind);
   RETURN CASE WHEN nothing IS NULL THEN held ELSE nothing || coalesce(held, '{}') END;
 END;
 $fn$;
 
 -- No row: no such draft. Revision 0: nothing saved yet, and the body is empty_body.
 -- Revision and body come from one snapshot, so the revision is a valid base for that body.
+-- In plpgsql, which keeps its plan. In SQL it was planned again for each draft, and that took longer than reading it.
 CREATE OR REPLACE FUNCTION %1$I.read_draft(target text)
-RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(latest.revision, 0), %1$I.fill(d.id, coalesce(latest.body, %1$I.empty_body(d.id)))
-  FROM %1$I.drafts d LEFT JOIN LATERAL (
-    SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
-  ) latest ON true
-  WHERE d.id = target;
+RETURNS TABLE (revision bigint, body jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  RETURN QUERY SELECT coalesce(latest.revision, 0), %1$I.fill(d.id, coalesce(latest.body, %1$I.empty_body(d.id)))
+    FROM %1$I.drafts d LEFT JOIN LATERAL (
+      SELECT e.revision, e.body FROM %1$I.edits e WHERE e.draft = d.id ORDER BY e.revision DESC LIMIT 1
+    ) latest ON true
+    WHERE d.id = target;
+END;
 $fn$;
 
 -- One stored draft per site and name, and one site and name per stored draft. The stored ID stays
@@ -506,11 +514,14 @@ RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   FROM %1$I.link_targets t WHERE t.site = place AND t.kind = what AND t.id = target;
 $fn$;
 
--- The ID a stored value links to, or null when it links to nothing.
+-- The ID a stored value links to, or null when it links to nothing. In plpgsql for the reason read_draft is.
 CREATE OR REPLACE FUNCTION %1$I.linked(what text, value jsonb)
-RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '')
-  FROM (SELECT CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END) x(v);
+RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  v jsonb := CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END;
+BEGIN
+  RETURN nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '');
+END;
 $fn$;
 -- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait. A crop is
 -- how this use frames its image, so it needs one, and is three whole numbers: percent across, down and zoom.

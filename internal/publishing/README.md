@@ -30,6 +30,7 @@ await site.since(4);   // every later switch, oldest first
 
 **A switch, in order.** Take the lock. Refuse unless the live generation is `expected`. Write each file and read it back. Write the record and the new pointer beside the old one. Run the caller’s last check. Rename the new pointer into place. Files, record, pointer and their folders are each flushed to disk before the next step.
 
+- **Every file is read and checked twice,** before anything is written and once all is there. Up to eight are read at once, because a site has one for each page. They are written one by one, so a switch that stops leaves nothing still writing. The database gives them in answers of up to 8 MB. With 300 exhibitions a visitor had the new page 157 ms after pressing **Publish** over HTTP, 185 at the 95th of 50. One file at a time it was 278 and 327.
 - **The generation rises on every switch,** also when the same release goes live again. An approval given before that no longer fits.
 - **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
 - **After a lost answer, read `live()` or `since()`** and look for the operation ID. Repeating the switch is refused if the first one worked.
@@ -131,6 +132,18 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
 **The site’s fields are read from the database for each request,** so one an owner adds counts at once, without a restart. A site from before they were recorded uses the ones its server started with. `comparison.fields` and `candidate.fields` describe the fields in the lists beside them, because a screen that was open already doesn’t know a new one. A field the page design has no place for is listed with a blocker: **The page design doesn’t show Credit, so this stays in the draft.** `candidates.fixed` keeps the revision of the structure a copy was made under, as `schemas`. No answer gives it out, because a number that jumps would tell of a field someone can’t see. `served` gives a field added since the release as empty, and leaves out what never goes out, such as an artist’s other fields or one the project no longer has.
+
+**How it asks.** `compare`, `freeze`, `candidate` and the checks of who may see a copy ask the database one question for all fields, one for all links and one for all authors, however many there are. The rule for one is still a function in the database, `granted_fields`, `hold_link` or `releases.authors`, and nothing here decides instead of it. Don’t put a question into a loop over fields: `release-many.test.ts` counts them, and puts each answer beside the one that asking field by field gives, for people who see different parts of a site, also of one with a menu that goes to several pages. `freeze` asks about links first, because that is where it can wait for someone who takes a grant away. Only after it does it ask who may save. Two things it still does one at a time: it reads each picture that no release here has pinned yet, and it writes each file of the pages. A picture can be megabytes, so they don’t go into one answer.
+
+| Exhibitions that were never published, with seven fields each | `compare` | One copy with all of them |
+| --- | --- | --- |
+| 300 | 0.8 s | 1.7 s |
+| 700 | 1.6 s | 5 to 7 s |
+| 1,000 | 2.3 s, and 3.0 over HTTP | Refused. PostgreSQL ends it after 7 s, and the answer over HTTP is `503` |
+
+Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × Intel Xeon at 2.30 GHz, with PostgreSQL beside it. A request over HTTP holds 1,000 changes at most, so hundreds of new exhibitions go out as several copies.
+
+**A site can’t grow far past 800 pages yet.** Every copy draws every page, also for one corrected date, and an imported template gets all records afresh for each. So twice as many pages take four times as long to draw. In steps of 160 exhibitions a copy with 640 pages took 4.6 s and one with 800 5.8, and the one with 960 was refused. The part that takes long is built into each site’s page design, so changing it gives every imported site a new design to review.
 
 **Whose work a difference is.** `mine` on a difference means that everything done to that value, since the draft last matched what is served, was done by the person asking. `others` names everyone else with a part in it, newest first. Typing over a colleague’s words doesn’t make them one’s own, and neither does having lent an agent the right, or putting back what is served and then undoing that. It asks who ever had a part in exactly that value, as a copy does when it is made. Exactly is meant: a colleague’s sentence brought back with one character changed counts as the work of whoever changed it. A difference with neither has no known author.
 
