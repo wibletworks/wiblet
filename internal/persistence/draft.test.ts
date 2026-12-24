@@ -870,6 +870,30 @@ test('the gateway settles a lost reply and tells stale from reused operations', 
   assert.equal(sql(`SELECT count(*) FROM edits WHERE draft='${id}'`), '3');
 });
 
+test('a receipt outlives putting the old value back and a restart', { timeout: 60000 }, async t => {
+  const person = sql("SELECT create_draft('back-north','home','{title,summary}')"), agents = sql("SELECT create_draft('back-north','other','{title,summary}')");
+  for (const name of ['home', 'other']) for (const action of ['read', 'save'] as const) allow('ria', 'back-north', name, action, ['title', 'summary']);
+  const agent = lend('back-north', 'ria');
+  for (const action of ['read', 'save'] as const) allow(agent, 'back-north', 'other', action, ['title']);
+  const h = host(t), ria = draftGateway(h, 'ria', 'back-north'), ed = draftGateway(h, agent, 'back-north');
+  const was = { title: 'A', summary: null }, first = edit('a', 1, { ...was, title: 'B' });
+  const one = { draftId: 'other', operationId: 'a', baseRevision: 1, field: 'title', value: 'B' };
+  for (const name of ['home', 'other']) assert.deepEqual(await ria.save(edit('start', 0, was, name)), saved(1));
+  // What Undo does: the old value again, as an edit of its own.
+  assert.deepEqual([await ria.save(first), await ria.save(edit('undo', 2, was))], [saved(2), saved(3)]);
+  assert.deepEqual([await ed.setField(one), await ed.setField({ ...one, operationId: 'undo', baseRevision: 2, value: 'A' })], [saved(2), saved(3)]);
+
+  const started = sql('SELECT pg_postmaster_start_time()');
+  compose('restart', 'db'); compose('up', '-d', '--wait', '--wait-timeout', '45');
+  assert.notEqual(sql('SELECT pg_postmaster_start_time()'), started);
+  assert.deepEqual([await ria.save(first), await ed.setField(one)], [saved(2), saved(2)], 'the first edit’s own answer, not a new edit');
+  assert.deepEqual(await ria.save(edit('a', 1, was)), { status: 'mismatch' });
+  for (const [name, id] of [['home', person], ['other', agents]] as const) {
+    assert.deepEqual(await ria.read(name), holds(3, was, [], name));
+    assert.equal(sql(`SELECT string_agg(operation, ' ' ORDER BY revision) FROM edits WHERE draft='${id}'`), 'start a undo');
+  }
+});
+
 test('matching draft and operation IDs on two sites never share receipts or content', { timeout: 60000 }, async t => {
   const stored = { north: sql("SELECT create_draft('twin-north','home')"), south: sql("SELECT create_draft('twin-south','home')") };
   for (const action of ['read', 'save'] as const) {
