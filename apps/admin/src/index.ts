@@ -9,4 +9,5 @@ export { same } from './json.ts';
 export { RecordEditor } from './ui/RecordEditor.tsx';
 export { ReviewChanges } from './ui/ReviewChanges.tsx';
 export { ReleaseScreen } from './ui/ReleaseScreen.tsx';
+export { ReleaseList } from './ui/ReleaseList.tsx';
 export { DraftLine, Shell } from './ui/Shell.tsx';
