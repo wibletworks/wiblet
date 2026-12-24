@@ -256,6 +256,7 @@ test('an agent lent a page is held to the same rules, and its refusals are on th
   const agent = await one("SELECT issue_agent('lent', 'ada', 'about', 'x', '[]', '{}', 1, 'x')");
   assert.equal(agent, 'invalid'); // no fields, for the shape of the call
   const id = String(await asServer("SELECT issue_agent('lent', 'ada', 'Writer', 'about', '[\"page_path\", \"page_template\", \"lead\"]', '{}', 1, repeat('a', 64))"));
+  assert.equal(await asServer("SELECT issue_agent('lent', 'ada', 'Writer', 'menu_main', '[\"menu_items\"]', '{}', 1, repeat('b', 64))"), 'invalid'); // It would see nothing of it.
   const set = (operationId: string, field: string, value: string, baseRevision = 1) => as(id, 'lent').setField({ draftId: 'about', operationId, baseRevision, field, value });
   assert.deepEqual(await set('a', 'page_path', '/'), TAKEN);
   assert.deepEqual(await set('b', 'page_template', 'gone'), issue('page_template', 'This isn’t one of the choices. Choose another.'));

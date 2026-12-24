@@ -933,6 +933,8 @@ BEGIN
      OR coalesce(proof, '') !~ '^[0-9a-f]{64}$' THEN RETURN 'invalid'; END IF;
   -- Only what the owner may do now. One answer for hidden and absent.
   IF NOT wanted <@ %1$I.granted_fields(place, label, who, 'read') OR NOT wanted <@ %1$I.granted_fields(place, label, who, 'save') THEN RETURN 'denied'; END IF;
+  -- A menu is out of sight with any entry it goes to, and nobody can lend those here. So it is refused, not lent as nothing.
+  IF EXISTS (SELECT FROM %1$I.collection_fields f WHERE f.site = place AND f.id = ANY (wanted) AND f.type = 'menu') THEN RETURN 'invalid'; END IF;
   FOR pick IN SELECT l.kind, t.id FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
       LEFT JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key AND f.key = ANY (wanted) ORDER BY 1, 2 LOOP
     IF pick.kind IS NULL OR NOT %1$I.hold_link(place, pick.kind, pick.id, who) THEN RETURN 'denied'; END IF;
