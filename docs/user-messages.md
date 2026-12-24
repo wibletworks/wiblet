@@ -96,7 +96,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
-| **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page |
+| **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page. If it says that the new page design does show it, tick **Use the new page design** as well |
 | **The page design wrote a picture into … that visitors wouldn’t see**, or a font | The site’s own code has something in it that only the editor can show. No copy was made | What is published stays. Tell whoever works on the site’s design, because [only they can correct it](../projects/gallery/README.md#pictures-and-fonts). They then [update the site](setup.md#update-a-site), and everything in it stays |
 | **Search engines may list … now, and this copy would ask them to stay away** | The page design would hide those pages from searches, perhaps by accident. Nobody can let that through here | Tell whoever works on the site’s design. When it is corrected, make a new copy |
 | **On …, a picture or file is missing: …** | A page asks for something that this copy doesn’t have, so visitors would see a gap | The same |

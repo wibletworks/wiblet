@@ -175,7 +175,7 @@ test('a newer project’s templates go out with its design, and an earlier relea
   const { design, differences } = await compare();
   assert.deepEqual(differences.filter(d => d.recordId === 'menu_foot' || d.fieldId === 'corners'), [], 'what the project no longer has isn’t offered');
   assert.deepEqual((await every(news)).sort(), [[news, 'aside'], [news, 'page_template']]);
-  assert.equal(stopped(await freeze([[news, 'aside']])), 'The page design doesn’t show Aside, so this stays in the draft.');
+  assert.equal(stopped(await freeze([[news, 'aside']])), 'The page design doesn’t show Aside, so this stays in the draft. The site’s new page design does show it, so include that too.');
   assert.equal(stopped(await freeze([[news, 'page_template']])), 'News uses a template that the page design of this copy doesn’t have. Include the newer page design, or leave News out.');
   const c = await publish(await freeze([[news, 'aside'], [news, 'page_template']], { design: design!.next }));
   assert.match((await visit('/about')).text, /<h1>News<\/h1><p>By lamp light/); assert.doesNotMatch((await visit('/')).text, /<img/);
@@ -212,7 +212,7 @@ test('a release from before there were parts still draws, and can come back whol
     assert.equal((await updateSite(state.database, at, { agreed: shown.mark, builds: folders.builds })).status, 'done');
     await share();
     assert.deepEqual(await visit(`/walks/${walk}`), was, 'visitors see nothing of it yet');
-    assert.match(stopped(await freeze([['about', 'page_title']])), /^The page design doesn’t show Title, so this stays in the draft\.$/);
+    assert.match(stopped(await freeze([['about', 'page_title']])), /^The page design doesn’t show Title, so this stays in the draft\. The site’s new page design does show it, so include that too\.$/);
     const { design } = await compare();
     await publish(await freeze(await every(), { design: design!.next }));
     assert.match((await visit(`/walks/${walk}`)).text, /<nav><a href="\/">Tonight/);
