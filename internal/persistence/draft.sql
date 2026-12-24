@@ -287,11 +287,18 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn
   SELECT nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '')
   FROM (SELECT CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END) x(v);
 $fn$;
--- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait.
+-- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait. A crop is
+-- how this use frames its image, so it needs one, and is three whole numbers: percent across, down and zoom.
 CREATE OR REPLACE FUNCTION %1$I.link_shaped(what text, value jsonb)
 RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
-    AND NOT EXISTS (SELECT FROM jsonb_each(value) f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string') ELSE false END;
+    AND NOT EXISTS (SELECT FROM jsonb_each(value - 'crop') f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string')
+    AND CASE jsonb_typeof(value -> 'crop') WHEN 'object' THEN coalesce(value ->> 'asset', '') <> ''
+        AND (value -> 'crop') - '{x,y,zoom}'::text[] = '{}' AND 3 = (
+          SELECT count(*) FROM (VALUES ('x', 0, 100), ('y', 0, 100), ('zoom', 100, 400)) r(k, least, most)
+            CROSS JOIN LATERAL (SELECT CASE jsonb_typeof(value -> 'crop' -> k) WHEN 'number' THEN (value -> 'crop' ->> k)::numeric END) p(n)
+          WHERE n BETWEEN least AND most AND n = trunc(n))
+      ELSE NOT value ? 'crop' END ELSE false END;
 $fn$;
 -- A declaration is for good, and hides a value without a target from everyone. So refuse it while a
 -- draft on the site holds one, or holds something that is no link at all.
