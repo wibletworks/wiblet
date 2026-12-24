@@ -78,4 +78,6 @@ Freezing resolves dependencies from one consistent cut of acknowledged heads. Pi
 
 ## 6. First proof, not a completed implementation
 
+[Collections made in the admin](01a-collections.md) is the G1 design for this.
+
 Use one built-in field through the contribution contract, not a running third-party plugin. Give two exhibitions the same artist. Create a collection through the admin, inspect via MCP, change a label and submit the same valid and invalid operations via all three interfaces. Capture persisted heads, events, browser feedback and filtered responses. Then run [the shared failure cases](02-plugins.md#acceptance-cases). No real site data.
