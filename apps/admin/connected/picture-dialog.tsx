@@ -1,36 +1,37 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Dialog, Said } from '../src/index.ts';
 import type { Connection } from './connection.ts';
-import { AddPictures, Find, Thumb, useLibrary } from './picture-library.tsx';
+import { AddOne, found, many, Search, Thumb, useLibrary } from './picture-library.tsx';
+import { Failed } from './people.tsx';
 
 export interface Picked { id: string; label: string; alt: string }
-interface Choosing { link: Connection; /** The one there now. */ chosen: string | undefined; onPick(p: Picked): void | Promise<void>; children: string; /** Beside `children`, for someone who can’t see what it is for. */ label?: string }
+interface Choosing { link: Connection; /** The one there now. */ chosen: string | undefined; onPick(p: Picked): void | Promise<void> }
 
 /** A button that opens the library over whatever someone was doing. Closing it gives the keyboard back to the button. */
-export function ChoosePicture({ link, chosen, onPick, children, label }: Choosing) {
+export function ChoosePicture({ children, label, ...choosing }: Choosing & { children: string; /** Beside `children`, for someone who can’t see what it is for. */ label?: string }) {
   const [open, setOpen] = useState(false);
   return <><button type="button" className="wb-button" aria-haspopup="dialog" aria-label={label} onClick={() => setOpen(true)}>{children}</button>
-    {open && createPortal(<PictureDialog {...{ link, chosen, onPick }} onClose={() => setOpen(false)} />, document.querySelector('.wb-app')!)}</>;
+    {open && <PictureDialog {...choosing} onClose={() => setOpen(false)} />}</>;
 }
 
-function PictureDialog({ link, chosen, onPick, onClose }: Omit<Choosing, 'children' | 'label'> & { onClose(): void }) {
-  const { pictures, uploads, library, unread, read } = useLibrary(link), box = useRef<HTMLDialogElement>(null), title = useId();
-  const [taking, setTaking] = useState('');
-  useEffect(() => { const at = box.current!; at.showModal(); return () => at.close(); }, []);
+/** The library as a grid to choose from. It is drawn beside the editor rather than in it, whose keys and field styles are not for this. */
+export function PictureDialog({ link, chosen, onPick, onClose }: Choosing & { onClose(): void }) {
+  const { pictures, uploads, library, unread, read } = useLibrary(link), [words, setWords] = useState('');
+  const [taking, setTaking] = useState(''), [said, setSaid] = useState({ words: '', wrong: false });
   const pick = async (p: Picked) => {
     if (taking) return;
     setTaking(p.label);
     await onPick(p);
-    box.current?.close(); // This tells onClose, and the browser puts the keyboard back.
+    onClose();
   };
-  // The role is there by itself, but the editor’s shortcuts look for the attribute.
-  return <dialog ref={box} role="dialog" className="wb-chooser" aria-labelledby={title} onClose={onClose}>
-    <header><h2 id={title}>Choose a picture</h2><button type="button" className="wb-button" onClick={() => box.current?.close()}>Close</button></header>
-    <div>
-      <p role="status">{taking ? `Using ${taking}…` : library || unread ? '' : 'Reading the pictures…'}</p>
-      {unread && <p role="alert">Can’t read the pictures.{library ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
-      {library?.mayAdd && <AddPictures uploads={uploads} onOne={(id, label) => void pick({ id, label, alt: '' })} />}
-      {library && <Find library={library} tile={p => <button type="button" aria-pressed={p.id === chosen} aria-disabled={!!taking} onClick={() => void pick(p)}><Thumb id={p.id} pictures={pictures} /><strong>{p.label}</strong>{p.credit && <span>{p.credit}</span>}{p.id === chosen && <span>Chosen now</span>}</button>} />}
-    </div>
-  </dialog>;
+  const all = library?.pictures.length ?? 0, shown = useMemo(() => found(library?.pictures ?? [], words), [library, words]);
+  return createPortal(<div style={{ display: 'contents' }} onKeyDown={e => e.stopPropagation()}><Dialog title="Choose a picture" busy={!!taking} onClose={onClose}>
+    <div className="wb-choosing">
+      <div className="wb-sift"><Search {...{ words }} onWords={setWords} />{library?.mayAdd && <AddOne uploads={uploads} onOne={(id, label) => void pick({ id, label, alt: '' })} onSaid={setSaid} />}</div>
+      <div className="wb-shots-in">{library ? shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><button type="button" aria-pressed={p.id === chosen} aria-disabled={!!taking} onClick={() => void pick(p)}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b><small>{p.id === chosen ? 'Chosen now' : p.credit}</small></button></li>)}</ul>
+        : <p className="wb-after">{all ? <>No picture matches “{words.trim()}”. <button type="button" className="wb-plain" onClick={() => setWords('')}>Clear the search</button></> : 'There are no pictures for you to use yet.'}</p> : unread ? <Failed what="the pictures" read={() => void read()} /> : <p className="wb-after" role="status">Reading the pictures…</p>}</div>
+      {said.wrong ? <Said>{said.words}</Said> : <p role="status" className="wb-said">{taking ? `Using ${taking}…` : said.words || (!library ? '' : shown.length === all ? many(all) : `${shown.length} of ${many(all)}`)}</p>}
+      <div className="wb-actions"><button type="button" className="wb-button" onClick={onClose}>Cancel</button></div>
+    </div></Dialog></div>, document.querySelector('.wb-app')!);
 }

@@ -62,28 +62,30 @@ Choose **Pictures** to see every picture you can use on this site. You can add s
 
 ### Add some
 
-1. Choose **Add pictures** and pick one or more files, or drop them on the box.
-2. Wait until it says how many were added. Keep the tab open until then. You can look at other screens meanwhile.
-3. Choose **Added. Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**, then choose **Save the words**. Everyone who uses the site’s pictures has it now.
+1. Choose **Add pictures**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
+2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
+3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
 
 You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original. An SVG drawing can’t be added here. Save it as a PNG first.
 
 ### Find one
 
-Type part of its name, credit or description in the search box. Tick **Not used anywhere you can see** for those that no draft you can open has. Others may use them.
+Type part of its name, credit or description in the search box. **No description** shows only those that still need one, and each of them has a sign. **Not used** shows those that no draft you can open has. Others may use them.
 
 ### Correct its words
 
-Choose the picture and change them. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
+Choose the picture. What is said about it opens beside the others, or from below on a phone. Change it there. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
+
+If a colleague corrected the same words while you were writing, you choose between the two.
 
 ### Replace one
 
 A picture never changes once it is here. A better version is another picture, which you put in its place.
 
-1. Choose the old picture. **Where it is used** lists the drafts that have it, as far as you can see.
-2. Choose **Choose the new picture** and pick one, or add it there.
+1. Choose the old picture. **Used in** lists the drafts that have it, as far as you can see.
+2. Choose **Put another in its place** and pick one, or add it there with **Add a new picture**.
 3. Take the tick off any place that should keep the old one. Then choose **Replace in 2 places**. The number is how many are ticked.
-4. Read the answer beside each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
+4. Read the answer under each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
 
 Visitors see the new one once [a release includes it](#send-a-change-for-approval).
 

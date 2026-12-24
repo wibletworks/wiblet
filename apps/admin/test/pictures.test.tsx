@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Connection } from '../connected/connection.ts';
 import { pictureConnection, type Added, type Library, type Picture } from '../connected/picture-connection.ts';
-import { found } from '../connected/picture-library.tsx';
-import { PicturesScreen } from '../connected/pictures.tsx';
+import { found, type Show } from '../connected/picture-library.tsx';
+import { settleWords } from '../connected/picture-words.ts';
+import { pictureRoute, PicturesScreen } from '../connected/pictures.tsx';
 import { swap } from '../connected/replace.ts';
 import { fit, prepare, Unusable, type Draw } from '../connected/shrink.ts';
 import { nameOf, Uploads } from '../connected/uploads.ts';
@@ -94,8 +95,18 @@ test('files go one after another, and one with no answer is asked about again wi
 // ---- Finding and replacing ----
 
 test('search looks through name, credit and description, in any case and without accents', () => {
-  const all = [picture(), picture({ id: 'bank', label: 'Café at dusk', credit: '', alt: '', uses: [{ id: 'tides', field: 'cover', title: '' }] })], ids = (words: string, unused?: boolean) => found(all, words, unused).map(p => p.id);
-  assert.deepEqual([ids(''), ids(' iris BOATS '), ids('cafe'), ids('tide dusk'), ids('', true), ids('cafe', true)], [['sea', 'bank'], ['sea'], ['bank'], [], ['sea'], []]);
+  const all = [picture(), picture({ id: 'bank', label: 'Café at dusk', credit: '', alt: '', uses: [{ id: 'tides', field: 'cover', title: '' }] })], ids = (words: string, show?: Show) => found(all, words, show).map(p => p.id);
+  assert.deepEqual([ids(''), ids(' iris BOATS '), ids('cafe'), ids('tide dusk'), ids('', 'not-used'), ids('cafe', 'not-used'), ids('', 'no-description'), ids('iris', 'no-description')], [['sea', 'bank'], ['sea'], ['bank'], [], ['sea'], [], ['bank'], []]);
+});
+test('a filter has an address of its own, which no picture can take', () => {
+  assert.deepEqual(['#/pictures', '#/pictures/sea', '#/pictures/~not-used', '#/pictures/~not-used/sea', '#/pictures/not-used', '#/pictures/~odd'].map(at => { const { show, id, base } = pictureRoute(at); return [show, id, base]; }), [
+    [undefined, '', '#/pictures'], [undefined, 'sea', '#/pictures'], ['not-used', '', '#/pictures/~not-used'], ['not-used', 'sea', '#/pictures/~not-used'], [undefined, 'not-used', '#/pictures'], [undefined, '~odd', '#/pictures']]);
+});
+test('two people’s corrections go together, unless they are about the same words', () => {
+  const base = { label: 'Sea', credit: '', alt: '' }, settled = (typed: object, theirs: object) => settleWords(base, { ...base, ...typed }, { ...base, ...theirs });
+  assert.deepEqual(settled({ alt: 'Two boats.' }, { credit: 'Iris Calloway' }), { words: { label: 'Sea', credit: 'Iris Calloway', alt: 'Two boats.' }, clash: [] });
+  assert.deepEqual(settled({ label: 'Port' }, { label: 'Harbour' }), { words: { label: 'Port', credit: '', alt: '' }, clash: ['label'] }, 'nobody’s words are dropped without asking');
+  assert.deepEqual(settled({ label: 'Port' }, { label: 'Port' }).clash, []); assert.deepEqual(settled({}, { label: 'Port' }).words.label, 'Port');
 });
 
 /** One draft, whose saves are answered from a list. */
@@ -136,7 +147,7 @@ test('each refusal and each lost answer is told apart, and a repeat is the same 
 
 test('the screen draws, and the field has its list with and without a library', () => {
   const link = { exchange: () => new Promise(() => {}) } as unknown as Connection;
-  assert.match(renderToStaticMarkup(<PicturesScreen link={link} at="#/pictures" place={() => ({ href: '#', field: '', kind: '' })} />), /<h1>Pictures<\/h1>.*Reading the pictures…/s);
+  assert.match(renderToStaticMarkup(<PicturesScreen link={link} at="#/pictures" adds place={() => ({ href: '#', field: '', kind: '' })} />), /<h1>Pictures<\/h1>.*Reading the pictures….*wb-waiting/s);
   const field = { id: 'cover', label: 'Cover image', type: 'image' as const, options: [{ value: 'sea', label: 'Sea' }] };
   const drawn = (locked: boolean, library: React.ContextType<typeof PictureLibrary>) => renderToStaticMarkup(<PictureLibrary value={library}><ImageValue field={field} value={{ asset: 'sea' }} missing="Not available" locked={locked} common={{}} set={() => {}} /></PictureLibrary>);
   assert.match(drawn(false, null), /Reading the picture….*<select/s); assert.doesNotMatch(drawn(false, null), /Choose or add/);

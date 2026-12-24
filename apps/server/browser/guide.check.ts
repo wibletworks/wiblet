@@ -225,13 +225,15 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 
   // Pictures
-  await nav(jo, 'Pictures').click(); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
-  await jo.getByRole('link', { name: 'Added. Describe it' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Added. Describe it' }).click(); await jo.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor();
-  await jo.getByLabel('Name', { exact: true }).fill('Low water'); await jo.getByLabel('Suggested description').fill('Boats at low water.'); await look(jo); await button(jo, 'Save the words').click(); await jo.getByRole('heading', { name: 'Low water', level: 1 }).waitFor();
+  const picture = (name: string) => jo.locator('.wb-shots a', { hasText: name });
+  await nav(jo, 'Pictures').click(); await button(jo, 'Add pictures').click(); await look(jo); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
+  await jo.getByRole('link', { name: 'Describe it Harbour' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Describe it Harbour' }).click(); await headline(jo, 'Harbour');
+  await jo.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
+  await box(jo, 'Name').fill('Low water'); await box(jo, 'Suggested description').fill('Boats at low water.'); await jo.keyboard.press('Tab'); await jo.locator('.wb-bar').getByRole('status').getByText('Saved', { exact: true }).waitFor(); await headline(jo, 'Low water'); await look(jo);
   for (const title of ['Salt paper', 'Banks and beds']) { await entry(jo, title); await saved(jo, async () => { await look(jo); await button(jo, 'Choose or add a picture').click(); await jo.getByRole('dialog').getByRole('button', { name: 'Low water' }).click(); }); }
-  await nav(jo, 'Pictures').click(); await jo.locator('.wb-pictures a', { hasText: 'Low water' }).click(); await button(jo, 'Choose the new picture').waitFor(); await look(jo); await button(jo, 'Choose the new picture').click();
+  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await button(jo, 'Put another in its place').waitFor(); await look(jo); await button(jo, 'Put another in its place').click(); await button(jo, 'Add a new picture').waitFor(); await look(jo);
   await jo.getByRole('dialog').getByRole('button', { name: 'tide-lines.svg' }).click(); await button(jo, 'Replace in 2 places').waitFor(); await look(jo); await button(jo, 'Replace in 2 places').click();
-  await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced');
+  await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced'); await button(jo, 'Close').click();
 
   // Your account
   await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');

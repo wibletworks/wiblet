@@ -11,6 +11,7 @@ import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { png } from '../test/picture-kit.ts';
+import { moved } from '../../admin/browser/still.ts';
 
 // Pictures in Chromium, on an imported site: added from files, described, found, chosen in an entry and replaced. The real
 // server and a new database. Nothing is a double but one lost answer.
@@ -46,7 +47,12 @@ const press = (page: any, name: string | RegExp) => page.getByRole('button', { n
 const status = (page: any, words: string | RegExp) => page.getByRole('status').filter({ hasText: words }).first().waitFor();
 const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
 const focused = (page: any) => page.evaluate('document.activeElement.textContent') as Promise<string>;
-const fits = (page: any) => page.evaluate('(l => document.documentElement.scrollWidth <= innerWidth && l.scrollWidth <= l.clientWidth)(document.querySelector(".wb-list, .wb-editor"))') as Promise<boolean>;
+const fits = (page: any) => page.evaluate('(l => document.documentElement.scrollWidth <= innerWidth && l.scrollWidth <= l.clientWidth)(document.querySelector(".wb-library, .wb-editor"))') as Promise<boolean>;
+/** The pictures in the grid, one of them, and the name of the one beside it. */
+const tiles = (page: any) => page.locator('.wb-library .wb-shots a'), tile = (page: any, name: string) => tiles(page).filter({ hasText: name });
+const shown = (page: any, words: string) => page.getByRole('status').getByText(words, { exact: true }).waitFor({ state: 'attached' });
+const tells = (page: any, words: string) => page.locator('.wb-bar').getByRole('status').getByText(words, { exact: true }).waitFor();
+const filter = (page: any, name: string) => page.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: new RegExp(`^${name}`) });
 const asked = async (path: string) => owner.evaluate((path: string) => fetch(path).then(r => r.json()), path) as Promise<any>;
 const listed = async (label: string) => (await asked('/api/pictures')).pictures.find((p: any) => p.label === label);
 const drawn = (at: any) => at.evaluate((i: any) => i.complete && i.naturalWidth > 0);
@@ -63,33 +69,51 @@ async function photograph() {
 }
 
 test('several files are added at once: turned upright, made smaller, without the camera’s details, and each with its own answer', async () => {
-  await nav(owner, 'Pictures').click(); await heading(owner, 'Pictures'); await status(owner, '3 pictures');
+  // The grid is as it will be before a picture has come, and they fall into their places.
+  await owner.route('**/api/pictures/*', async (route: any) => { await new Promise(r => setTimeout(r, 400)); await route.continue(); });
+  await nav(owner, 'Pictures').click(); await heading(owner, 'Pictures'); await tiles(owner).first().waitFor(); assert.equal(await tiles(owner).count(), 3);
+  assert.deepEqual(await moved(owner, () => tiles(owner).locator('img').nth(2).waitFor()), [], 'pictures arrive without moving anything'); await owner.unroute('**/api/pictures/*');
   // The answer about the first is lost on its way. Trying again can't add it twice.
   let lose = 1;
   await owner.route('**/api/pictures?*', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
+  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Add pictures'); await owner.getByRole('dialog', { name: 'Add pictures' }).waitFor(); }), []);
   await owner.getByLabel('Pictures to add').setInputFiles([{ name: 'Wide wall.png', mimeType: 'image/png', buffer: png(3000, 300) }, { name: 'Harbour.jpg', mimeType: 'image/jpeg', buffer: await photograph() },
     { name: 'plan.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') }, { name: 'holiday.png', mimeType: 'image/png', buffer: Buffer.from('MZ not a picture') }]);
-  await status(owner, '1 of 4 added. See below for the rest.');
+  await status(owner, '1 of 4 added. The rest say why.');
   for (const words of ['can hold a program', 'can’t open it as a picture', 'may or may not have been added']) await owner.getByRole('alert').filter({ hasText: words }).waitFor();
-  await press(owner, 'Try again'); await status(owner, '2 of 4 added.'); await owner.unroute('**/api/pictures?*'); await status(owner, '5 pictures');
+  await press(owner, 'Try again'); await status(owner, '2 of 4 added.'); await owner.unroute('**/api/pictures?*'); await shot(owner, 'pictures-adding');
+  await press(owner, 'Close'); await shown(owner, '5 of 5 shown'); assert.equal(await focused(owner), 'Add pictures');
   const wide = await listed('Wide wall'), harbour = await listed('Harbour');
   assert.deepEqual([wide.width, wide.height, wide.type], [2400, 240, 'image/webp']); assert.deepEqual([harbour.width, harbour.height], [40, 80], 'the right way up');
   const bytes = Buffer.from((await asked(`/api/pictures/${harbour.id}`)).src.split(',')[1], 'base64');
   assert.ok(!bytes.includes('INVENTED PLACE') && !bytes.includes('Exif'));
-  const tile = owner.locator('.wb-pictures a', { hasText: 'Harbour' }); await tile.locator('img').waitFor(); assert.ok(await drawn(tile.locator('img')));
-  await press(owner, 'Clear this list'); assert.equal(await focused(owner), 'Add pictures'); await shot(owner, 'pictures');
-  // Dropped on the box, it is the same.
-  await owner.locator('.wb-drop').evaluate((box: any, data: number[]) => { const page: any = globalThis, d = new page.DataTransfer(); d.items.add(new File([new Uint8Array(data)], 'Dropped.png', { type: 'image/png' })); box.dispatchEvent(new page.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); }, [...png(30, 20)]);
-  await status(owner, '6 pictures'); assert.deepEqual(problems, []);
+  const harbours = tile(owner, 'Harbour').locator('img'); await harbours.waitFor(); assert.ok(await drawn(harbours));
+  await owner.getByRole('button', { name: 'Harbour needs attention' }).waitFor(); await shot(owner, 'pictures');
+  // Dropped anywhere on the pictures, it is the same, and the list of the last time is gone.
+  await owner.locator('.wb-library .wb-shots-in').evaluate((box: any, data: number[]) => { const page: any = globalThis, d = new page.DataTransfer(); d.items.add(new File([new Uint8Array(data)], 'Dropped.png', { type: 'image/png' })); box.dispatchEvent(new page.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); }, [...png(30, 20)]);
+  await status(owner, '1 of 1 added.'); await press(owner, 'Close'); await shown(owner, '6 of 6 shown'); assert.deepEqual(problems, []);
 });
 
-test('its words are corrected, and search finds it by them', async () => {
-  await press(owner, 'Clear this list'); await owner.locator('.wb-pictures a', { hasText: 'Harbour' }).click(); await heading(owner, 'Harbour'); await owner.getByText(/40 × 80 pixels/).waitFor();
-  await owner.getByLabel('Name', { exact: true }).fill('Port'); await owner.getByLabel('Credit').fill('Iris Calloway'); await owner.getByLabel('Suggested description').fill('Red above blue.'); await press(owner, 'Save the words');
-  await status(owner, 'Saved. Lists of pictures have these words now.'); await heading(owner, 'Port'); await shot(owner, 'picture');
-  await owner.getByRole('main').getByRole('link', { name: 'All pictures' }).click(); await heading(owner, 'Pictures');
-  await owner.locator('.wb-pictures a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
-  await owner.getByLabel('Search by name, credit or description').fill('calloway'); await status(owner, '1 of 6 pictures'); await owner.getByLabel('Search by name, credit or description').fill('');
+test('its words are corrected beside the others, which stay where they are, and search and the filters find it', async () => {
+  await filter(owner, 'No description').click(); await shown(owner, '6 of 6 shown');
+  assert.deepEqual(await moved(owner, async () => { await tile(owner, 'Harbour').click(); await owner.getByText(/^40 × 80 pixels/).waitFor(); }), [], 'opening one moves nothing'); assert.equal(await focused(owner), 'Harbour');
+  const name = owner.getByRole('textbox', { name: 'Name', exact: true }), words = owner.getByRole('textbox', { name: 'Suggested description' }); await name.fill('Port'); await owner.getByRole('textbox', { name: 'Credit' }).fill('Iris Calloway');
+  assert.deepEqual(await moved(owner, async () => { await words.fill('Red above blue.'); await words.blur(); await tells(owner, 'Saved'); }), [], 'and neither does saving'); await heading(owner, 'Port', 2);
+  await tile(owner, 'Port').waitFor(); await shot(owner, 'picture'); // Described now, and still in the list while it is open.
+  await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'All').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
+  await owner.locator('.wb-library .wb-shots a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
+  const search = owner.getByLabel('Search by name, credit or description'); await search.fill('calloway'); await shown(owner, '1 of 6 shown'); await search.fill('nothing like it'); await heading(owner, 'No picture matches “nothing like it”', 2); await press(owner, 'Clear the search'); await shown(owner, '6 of 6 shown');
+});
+
+test('two people who correct the same picture both keep their words, and settle the ones that clash', async () => {
+  const port = await listed('Port'); await tile(owner, 'Port').click(); const name = owner.getByRole('textbox', { name: 'Name', exact: true }), credit = owner.getByRole('textbox', { name: 'Credit' });
+  const colleague = (words: object) => owner.evaluate(([id, words]: any) => fetch(`/api/pictures/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words) }).then(r => r.json()), [port.id, words]);
+  assert.equal((await colleague({ base: port.revision, label: 'Port', credit: 'Iris Calloway', alt: 'Red above blue, at dusk.' })).status, 'saved');
+  await name.fill('Old port'); await name.press('Enter'); await tells(owner, 'Saved'); let now = await listed('Old port'); assert.equal(now.alt, 'Red above blue, at dusk.', 'theirs stays, and so does the new name');
+  assert.equal((await colleague({ base: now.revision, label: 'Old port', credit: 'Oona Blyth', alt: now.alt })).status, 'saved');
+  assert.deepEqual(await moved(owner, async () => { await credit.fill('I. Calloway'); await credit.press('Enter'); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor(); }), [], 'the question lies over the page'); await shot(owner, 'picture-two-values');
+  await owner.getByRole('button', { name: /Keep what a colleague wrote/ }).click(); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor({ state: 'detached' }); assert.equal(await credit.inputValue(), 'Oona Blyth');
+  await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.deepEqual([now.credit, now.alt], ['Iris Calloway', 'Red above blue.']);
 });
 
 const cover = (page: any) => page.locator('[data-field=cover]');
@@ -100,7 +124,7 @@ test('in an entry a picture is chosen by how it looks, by keyboard, with its sug
     ids[title] = new URL(owner.url()).hash.split('/').at(-1)!;
     const open = cover(owner).getByRole('button', { name: 'Choose or add a picture' }); await open.focus(); await owner.keyboard.press('Enter');
     const dialog = owner.getByRole('dialog', { name: 'Choose a picture' }); await dialog.getByLabel('Search by name, credit or description').fill('port'); await dialog.getByRole('status').filter({ hasText: '1 of 6 pictures' }).waitFor();
-    await dialog.locator('.wb-pictures button').focus(); await owner.keyboard.press('Enter'); await dialog.waitFor({ state: 'hidden' });
+    await dialog.locator('.wb-shots button').focus(); await owner.keyboard.press('Enter'); await dialog.waitFor({ state: 'hidden' });
     assert.equal(await focused(owner), 'Choose or add a picture', 'the keyboard is back where it was');
     assert.equal(await cover(owner).getByLabel('Description for people who can’t see it').inputValue(), 'Red above blue.');
     await owner.frameLocator('iframe').getByRole('img', { name: 'Red above blue.' }).waitFor(); await saved(owner);
@@ -112,20 +136,20 @@ test('in an entry a picture is chosen by how it looks, by keyboard, with its sug
 });
 
 test('it is replaced where someone wants it, with each description kept, and a colleague adds one on a phone without leaving the entry', async () => {
-  await nav(owner, 'Pictures').click(); await owner.locator('.wb-pictures a', { hasText: 'Port' }).click(); await heading(owner, 'Port');
-  await owner.getByRole('list', { name: 'Where it is used' }).getByRole('link', { name: 'Slow granite' }).waitFor();
-  await press(owner, 'Choose the new picture'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click();
-  await owner.getByRole('checkbox', { name: /Slow granite/ }).uncheck(); await press(owner, 'Replace in 1 place'); await status(owner, 'Replaced in 1 of 1.'); await shot(owner, 'replace');
+  await nav(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await heading(owner, 'Port', 2);
+  await owner.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Slow granite/ }).waitFor();
+  await press(owner, 'Put another in its place'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click(); await owner.getByRole('dialog', { name: 'Replace Port with Wide wall' }).waitFor(); await shot(owner, 'replace-before');
+  await owner.getByRole('checkbox', { name: /Slow granite/ }).uncheck(); assert.deepEqual(await moved(owner, async () => { await press(owner, 'Replace in 1 place'); await status(owner, 'Replaced in 1 of 1.'); }), []); await shot(owner, 'replace'); await press(owner, 'Close');
   const body = async (title: string) => (await asked(`/api/entries/${ids[title]}/draft`)).draft.body, wide = (await listed('Wide wall')).id, port = (await listed('Port')).id;
   assert.deepEqual((await body('A ladder for rain')).cover, { asset: wide, alt: 'Two colours, for this page.' }, 'the words stay and the framing goes');
   assert.equal((await body('Slow granite')).cover.asset, port, 'the one that was unticked is as it was');
 
   await addColleague(state.database, state.secret, 'ninefold-yard', kit); const phone = await enter(kit, 390);
-  await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Pictures'); await status(phone, '6 pictures'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
-  await phone.locator('.wb-pictures a', { hasText: 'Port' }).click(); await heading(phone, 'Port'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
-  for (const target of await phone.getByRole('main').locator('button, .wb-tick').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
+  await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Pictures'); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
+  assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
+  for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
   await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
-  await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.locator('.wb-pictures button').first().waitFor();
+  await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.locator('.wb-shots button').first().waitFor();
   const box = await dialog.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= 390); await shot(phone, 'choose-phone');
   await dialog.getByLabel('Picture to add').setInputFiles({ name: 'From a phone.png', mimeType: 'image/png', buffer: png(60, 40) }); await dialog.waitFor({ state: 'hidden' });
   const fresh = await listed('From a phone'); assert.equal(await cover(phone).locator('select').inputValue(), fresh.id); assert.equal(await cover(phone).getByText('isn’t available to you').count(), 0);

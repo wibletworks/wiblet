@@ -112,8 +112,8 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **Adding 2 of 5. Keep this tab open** | The files go one after another | Wait. You can look at other screens |
-| **… of … added. See below for the rest** | Some files weren’t added, or nobody knows | Read what it says beside each |
+| **Adding 2 of 5. Keep this tab open.** | The files go one after another | Wait. You can look at other screens |
+| **… of … added. The rest say why.** | Some files weren’t added, or nobody knows | Read what it says under each |
 | **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
 | **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
 | **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind | Save it as a PNG or JPEG, or use another browser |
@@ -122,20 +122,21 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
 | **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
-| **Not used anywhere you can see** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
+| **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
 | **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
 | **Can’t read the pictures** | The server didn’t answer | **Try again** |
-| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from **All pictures** |
-| **Someone corrected this meanwhile** | The words changed after you opened them. Yours aren’t saved. It says what they are now | **Save the words** again to use yours, or choose **All pictures** to leave theirs |
-| **… may or may not have been saved** under the words | The server gave no clear answer | **Save the words** again. It can’t do any harm |
-| **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it and save again |
+| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
+| **… has two values, choose one** | A colleague corrected the same words while you were writing. The rest is saved | Choose **Use yours**, or **Keep what a colleague wrote** |
+| **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
+| **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
 | **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
 | **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
 | **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
 | **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
 | **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
-| **That is the same picture** | You chose the picture you want to replace | **Choose a different one** |
-| **Nothing you can see uses the old one now** | It was replaced or taken out meanwhile | Nothing |
+| **That is the same picture** | You chose the picture you want to replace | Close it, and choose another |
+| **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
 
 ## Collections and fields
 

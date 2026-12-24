@@ -372,22 +372,25 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Pictures
 
-[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/pictures/<id>`.
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/pictures/<id>`. The ways to see fewer have one too: `#/pictures/~no-description` and `#/pictures/~not-used`, and a picture’s ID can follow either.
 
 | File | Does |
 | --- | --- |
 | [`picture-connection.ts`](connected/picture-connection.ts) | The requests, through the signed-in connection’s `exchange`. Reads at most four pictures at once, and keeps about 60 MB of them while the person is signed in |
 | [`shrink.ts`](connected/shrink.ts) | Makes the file that is sent. `fit` decides size, type and quality, and is tested without a browser. `prepare` draws |
 | [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
-| [`picture-library.tsx`](connected/picture-library.tsx) | The grid with its search, and the box that takes files |
+| [`picture-library.tsx`](connected/picture-library.tsx) | What is on screen while the pictures are read, a thumbnail in a box that is there before it is, search, and the dialog that takes files |
+| [`picture-words.ts`](connected/picture-words.ts) | Puts together the words two people wrote about one picture, and says which ones clash |
 | [`replace.ts`](connected/replace.ts) | Puts one picture in another’s place in one draft, through the ordinary draft gateway |
 | [`picture-dialog.tsx`](connected/picture-dialog.tsx) | The same grid over whatever someone was doing |
+| [`picture-replace.tsx`](connected/picture-replace.tsx) | The places a picture is used, with a tick and an answer for each |
 
 - **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original.
 - **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
 - **A grid asks for a picture when it is nearly in sight.** The list itself has no pictures in it.
-- **Words are sent with the revision they were read at.** After `stale`, what someone typed stays, and the message says what the server has now.
-- **Focus:** coming back from one picture goes to that picture in the grid, and **Clear this list** gives it to **Add pictures**.
+- **Words are sent with the revision they were read at.** They go when someone leaves a field. After `stale`, words that only one of the two changed are put together and sent again. If both changed the same ones, the person chooses.
+- **Focus** goes to the name of the picture that opened, and back to that picture in the grid when it closes.
+- **Nothing moves the pictures.** One opens beside the grid, or over it from below on a narrow screen, and every thumbnail has the same box. One that no longer fits a filter, because it was just described, stays while it is open.
 - **Replacing is an edit of each draft by this person.** `swap` reads the draft, changes that one field and saves with a new operation ID. When it is `stale` it looks again, up to three times, and stops if another picture is there by then. A lost answer is repeated exactly. Places go one after another, because one entry can have the picture twice.
 - **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
 - **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
