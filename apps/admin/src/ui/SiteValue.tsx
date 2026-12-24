@@ -13,11 +13,11 @@ export function SiteValue(p: ControlProps) {
 }
 
 /** Text that becomes a value once it is right. It is kept as it was typed until then, and never saved half-typed. Why it isn’t right goes to the sign beside the field. */
-function useText({ value, typed, set, hold, onWrong }: ControlProps, tidy: (text: string) => string, issue: (text: string) => string | null) {
+function useText({ value, typed, finish: use, hold, onWrong }: ControlProps, tidy: (text: string) => string, issue: (text: string) => string | null) {
   const stored = typeof value === 'string' ? value : '', text = typed ?? stored, [left, setLeft] = useState(typed !== undefined);
   const type = (next: string) => { setLeft(false); hold(next === stored ? null : next); };
   /** True when it was taken. */
-  const finish = (): boolean => { const meant = tidy(text); setLeft(true); if (issue(meant)) return false; hold(null); if (meant !== stored) set(meant || null); return true; };
+  const finish = (): boolean => { const meant = tidy(text); setLeft(true); if (issue(meant)) return false; if (typed !== undefined) use(meant || null); return true; };
   const wrong = left && typed !== undefined ? issue(tidy(text)) : null, tell = useRef(onWrong);
   tell.current = onWrong;
   useEffect(() => { tell.current(wrong); }, [wrong]);
@@ -50,8 +50,8 @@ function ColourValue(p: ControlProps) {
 
 const ELSEWHERE = '#address';
 /** The items of a menu, in order. While one is unfinished the whole list is kept as it is here, and the draft keeps the last one that was right. */
-function MenuValue({ field, value, locked, typed, common, set, hold }: ControlProps) {
-  const { targets } = useContext(FieldToolsContext), id = useId(), list = useRef<HTMLOListElement>(null), empty = useRef<HTMLButtonElement>(null);
+function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps) {
+  const { targets, unread } = useContext(FieldToolsContext), id = useId(), list = useRef<HTMLOListElement>(null), empty = useRef<HTMLButtonElement>(null);
   const items = typed === undefined ? itemsOf(value) : itemsOf(parsed(typed));
   /** Which item and which of its controls gets the keyboard once the list is drawn again. */
   const next = useRef<{ at: number; what: string } | null>(null), [said, setSaid] = useState('');
@@ -62,7 +62,7 @@ function MenuValue({ field, value, locked, typed, common, set, hold }: ControlPr
     const to = [what, 'up', 'down', 'label'].map(w => row?.querySelector<HTMLElement>(`[data-what="${w}"]:not(:disabled)`)).find(e => e) ?? empty.current;
     to?.focus();
   });
-  const change = (now: MenuItem[]) => { if (now.some(itemIssue)) hold(JSON.stringify(now)); else { hold(null); set(now as { label: string; entry: string }[]); } };
+  const change = (now: MenuItem[]) => { if (now.some(itemIssue)) hold(JSON.stringify(now)); else finish(now as { label: string; entry: string }[]); };
   const put = (at: number, item: MenuItem) => change(items.map((was, n) => n === at ? item : was));
   const move = (at: number, by: -1 | 1) => { const now = [...items]; now.splice(at + by, 0, ...now.splice(at, 1)); next.current = { at: at + by, what: by < 0 ? 'up' : 'down' }; setSaid(`${items[at]!.label || 'This item'} is now ${at + by + 1} of ${items.length}.`); change(now); };
   const remove = (at: number) => { next.current = { at: Math.min(at, items.length - 2), what: 'remove' }; setSaid(`${items[at]!.label || 'The item'} is out of the menu.`); change(items.filter((_, n) => n !== at)); };

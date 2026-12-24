@@ -193,6 +193,20 @@ test('a colour and a choice of the design show on the page at once', async () =>
   await accent.fill('1d4ed8'); await accent.press('Enter'); assert.equal(await accent.inputValue(), '#1d4ed8');
   await field('Letters').locator('select').selectOption('plain'); await saved();
   assert.deepEqual([body('site_design').accent, body('site_design').letters], ['#1d4ed8', 'plain']);
+test('a menu that a colleague changed while an item was unfinished is never replaced unasked', async () => {
+  const { page, field, frame, saved, close } = await open('#/in/menus/menu_main'), items = field('Items'), labels = () => items.locator('[data-what=label]').evaluateAll((all: any[]) => all.map(e => e.value)), kept = () => (body('menu_main').menu_items as { label: string }[]).map(i => i.label);
+  const theirs = (label: string) => { const e = quarry.content.entries.menu_main!; e.body = { ...e.body, menu_items: [...(e.body.menu_items as object[]), { label, href: '/visit' }] } as typeof e.body; e.revision++; quarry.content.mark = label; };
+  const begin = async () => { await items.getByRole('button', { name: 'Add an item' }).click(); await page.keyboard.type('Mine'); }, finish = () => items.getByLabel('Where Mine goes').selectOption({ label: 'Visit' }), menu = frame.getByRole('navigation').getByRole('link');
+  await items.locator('li').first().waitFor(); await begin(); theirs('Kit’s');
+  await menu.getByText('Kit’s').waitFor({ timeout: 10_000 }); await finish();
+  await page.getByText('Items has two values.').waitFor(); assert.deepEqual(kept(), ['Exhibitions', 'Visit', 'About', 'Kit’s']);
+  await page.getByRole('button', { name: /Keep .*already in the draft$/ }).click(); assert.deepEqual(await labels(), ['Exhibitions', 'Visit', 'About', 'Kit’s']);
+  // Put back what visitors have, and what was half done goes too.
+  await begin(); await page.getByRole('button', { name: 'More for Items' }).click(); await page.getByRole('button', { name: 'Put back what Test site serves' }).click(); await saved();
+  assert.deepEqual([await labels(), kept()], [['Exhibitions', 'Visit', 'About'], ['Exhibitions', 'Visit', 'About']]);
+  await close();
+});
+
   await page.waitForTimeout(300); assert.equal(await frame.locator('header > a').evaluate((e: any) => getComputedStyle(e).color), 'rgb(29, 78, 216)');
   const still = await moved(page, async () => { await accent.fill('blueish'); await accent.press('Enter'); });
   assert.deepEqual(still, []); assert.equal(await accent.getAttribute('aria-invalid'), 'true'); assert.equal(body('site_design').accent, '#1d4ed8');
