@@ -12,6 +12,7 @@ import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
+import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
 
@@ -211,6 +212,12 @@ export async function serve(settings: ServerSettings) {
       if (!found) throw new Refused(404, 'not-found');
       return send(200, 'text/javascript; charset=utf-8', found);
     }
+    if (path === PICTURES || path.startsWith(`${PICTURES}/`)) {
+      const { pictures } = await signedIn(req);
+      const said = await askPictures(pictures, { method: req.method, path, query: new URL(req.url!, origin).searchParams, bytes: limit => bytes(req, limit), json: async () => { jsonOnly(req); return parse(await body(req)); } });
+      if (!said) throw new Refused(404, 'not-found');
+      return reply(said.answer, said.status);
+    }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);
       jsonOnly(req);
@@ -268,7 +275,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...entriesOf(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }
@@ -301,12 +308,17 @@ async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
 async function body(req: IncomingMessage): Promise<string> {
+  const all = await bytes(req, LIMIT);
+  if (!all) throw new Refused(413, 'too-large');
+  return all.toString('utf8');
+}
+/** Null if there is more than that. */
+async function bytes(req: IncomingMessage, limit: number): Promise<Buffer | null> {
   const chunks: Buffer[] = []; let size = 0;
   // Read to the end but keep nothing past the limit. Stopping early breaks the connection, and the client would
   // take a final refusal for an unknown outcome. The request timeout bounds how long this can go on.
-  for await (const chunk of req) if ((size += chunk.length) <= LIMIT) chunks.push(chunk);
-  if (size > LIMIT) throw new Refused(413, 'too-large');
-  return Buffer.concat(chunks).toString('utf8');
+  for await (const chunk of req) if ((size += chunk.length) <= limit) chunks.push(chunk);
+  return size > limit ? null : Buffer.concat(chunks);
 }
 
 async function bundle(entry: string): Promise<{ js: Uint8Array; css: Uint8Array | undefined } | null> {
