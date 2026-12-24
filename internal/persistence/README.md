@@ -112,7 +112,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 
 The host can add these rows with ordinary SQL, as above. Such an agent has no token, so it can't call the server. An owner does it with [a function that also stores the proof](#an-owner-lets-an-agent-in).
 
-`delegated_saves` records each answered save an agent tries, in the same transaction: when, the agent, site, draft, operation ID, base revision and outcome, which is `save_draft`'s reply. Refused ones are there too, and so is each retry. It never holds what was written. Join `delegations` for the sponsor and client. An unknown outcome that was rolled back leaves no record, and neither does input the gateway refuses before asking the database. Reads are not recorded. A person's saves are still recorded only as edits, and nothing prunes or limits the table.
+`delegated_saves` records each answered save an agent tries, in the same transaction: when, the agent, site, draft, operation ID, base revision and outcome, which is `save_draft`'s reply. Refused ones are there too, and so is each retry. It never holds what was written. Join `delegations` for the sponsor and client. An unknown outcome that was rolled back leaves no record. Neither does input the gateway refuses before asking the database, so the [local server](../../apps/server/README.md#letting-an-external-agent-in) adds those itself. Reads are not recorded. A person's saves are still recorded only as edits, and nothing prunes or limits the table.
 
 ```sql
 SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_saves s JOIN delegations d USING (actor) ORDER BY s.id;

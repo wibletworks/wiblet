@@ -45,14 +45,31 @@ test('an agent reads and sets only what it was lent, as itself', async () => {
   const agent = await lend(['title']), bot = agentDrafts(pool, agent, SITE), base = await head();
   // No whole-body save, no list and no way to create.
   assert.deepEqual(Object.keys(bot).sort(), ['choices', 'read', 'setField']);
-  const claimed = { ...title('a', base, 'From an agent'), actor: jo, sponsor: jo, site: 'elsewhere' };
-  assert.deepEqual(await bot.setField(claimed), { status: 'saved', revision: base + 1 });
+  assert.deepEqual(await bot.setField(title('a', base, 'From an agent')), { status: 'saved', revision: base + 1 });
   assert.deepEqual(await bot.read(DRAFT), { status: 'ok', draft: { draftId: DRAFT, revision: base + 1, body: { title: 'From an agent' }, readOnly: [] } });
   assert.deepEqual((await admin.query('SELECT actor FROM edits WHERE revision = $1', [base + 1])).rows, [{ actor: agent }]);
   assert.deepEqual(await bot.setField({ ...title('b', base + 1, 'x'), field: 'summary' }), { status: 'denied' });
   assert.deepEqual(await bot.setField({ ...title('c', 0, 'x'), draftId: 'nowhere' }), { status: 'denied' });
   assert.deepEqual(await bot.choices(DRAFT, 'cover'), { status: 'denied' });
   assert.deepEqual(await outcomes(agent), [String(base + 1), 'denied', 'denied']);
+});
+
+test('an agent sends exactly five things, and every refusal is on record without what it sent', async () => {
+  const agent = await lend(['title']), bot = agentDrafts(pool, agent, SITE), base = await head(), good = title('a', base, 'Private words');
+  const { value, ...four } = good;
+  for (const wrong of [{ ...good, actor: jo }, { ...good, site: SITE }, { ...good, sponsor: jo }, { ...good, permissions: ['title'] }, four, { ...good, value: undefined }, { ...good, value: { a: 'Private words' } },
+    { ...good, baseRevision: -1 }, { ...good, operationId: 'Private words'.repeat(40) }, { ...good, operationId: { a: 'Private words' } }, null, [], 'Private words', 7, [good]]) {
+    assert.deepEqual(await bot.setField(wrong), { status: 'invalid' }, JSON.stringify(wrong));
+  }
+  assert.deepEqual(await bot.setField({ ...good, draftId: '' }), { status: 'missing' });
+  assert.equal(await head(), base);
+  assert.deepEqual(await outcomes(agent), [...Array(15).fill('invalid'), 'missing']);
+  const kept = (await admin.query('SELECT json_agg(s)::text AS all FROM delegated_saves s WHERE actor = $1', [agent])).rows[0].all;
+  assert.doesNotMatch(kept, /Private words/);
+  assert.match(kept, /"operation":"a"/);
+  // Refused by the database, it is recorded there and only once.
+  await bot.setField({ ...good, field: 'summary' });
+  assert.equal((await outcomes(agent)).length, 17);
 });
 
 test('a person, an unknown name or another site never passes as an agent', async () => {

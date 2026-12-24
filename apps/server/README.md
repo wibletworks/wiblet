@@ -127,10 +127,10 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 | It throws `NotAnAgent` | Refuse the call and look for a fault. The proof gave an ID that isn't an agent on this site, such as a person's |
 | It throws anything else | Say the outcome is unknown. Repeat exactly the same request, with the same operation ID. The caller chooses that ID before the first try, one for each intended change. Don't pass the error on: it can quote the draft |
 
-- **Keep `actor`, `sponsor`, `site` and any permission out of a tool's arguments.** The binding ignores extra ones, and an adapter should refuse them.
+- **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
 - **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does. Suspending people is [not built](#not-done). When it is, it must end what they lent.
 - **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the running server, which does the proof and the binding.
-- **The [record](../../internal/persistence/README.md#lending-access-to-an-agent) covers saves the database answered,** refused ones too. It does not cover reads, `NotAnAgent`, an unknown outcome, `missing`, or an `invalid` request the gateway stops first. Whatever checks the proof must record its own refusals and `NotAnAgent`.
+- **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
 
 Still to build after that: the address an adapter calls, and the adapter's own replies. Still to decide: what an agent presents as proof, who may create and end a delegation and where, and how long one may last. The [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access) asks for named, short-lived, revocable connections and does not choose a mechanism.
 
