@@ -49,6 +49,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
+| `POST /api/collections/<collection>/entries` with `values` | The same, with [the first values of other fields](#a-new-page) beside the title |
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
@@ -101,6 +102,16 @@ An exhibition is an entry of the collection that the site's project brought. [An
 A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
 
 `src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
+
+### A new page
+
+[A site’s own pages](../../docs/architecture/01b-site-parts.md) are the collection `site_pages`. One is made with its template and address at once:
+
+```json
+{ "title": "Find us", "operationId": "0d7e…", "values": { "page_template": "words", "page_path": "/find-us" } }
+```
+
+`values` can have any other field of the collection, for an entry of any kind. With the title they are its first edit. **If one of them isn’t accepted, nothing is made:** `422` with `address` when another page has that address, and with `values` for anything else. Repeating the request gives its first answer, also after the page has moved. With another value it is `409` `mismatch`.
 
 #### Creating one, once
 
