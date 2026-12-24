@@ -52,6 +52,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
+| `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
 | `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
@@ -144,6 +145,32 @@ Draft and choice results are always `200`, including `denied`. See [what each me
 | `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
 
 An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
+
+### Pictures
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/pictures` | `{mayAdd, pictures}`, every picture this person may use, without the files |
+| `GET /api/pictures/<id>` | `{id, label, src}`, with `src` a `data:` URL. `404` for one they may not use, hidden or absent |
+| `POST /api/pictures?name=<name>&operationId=<id>` with the file as the body | `201` and `{id, label}`, also when repeated. `403` `denied`, `409` `mismatch`, or `413` or `422` with a reason |
+| `POST /api/pictures/<id>` with `{base, label, credit, alt}` | `{status: "saved", revision}`, `stale`, `denied`, or `invalid` with `issues`. Always `200`, like a save |
+
+```json
+{ "mayAdd": true, "pictures": [ { "id": "7c0e…", "label": "Harbour", "revision": 1, "credit": "Iris Calloway", "alt": "Two boats at low tide.",
+  "type": "image/webp", "width": 2400, "height": 1600, "bytes": 412380, "at": "2026-12-24T10:15:00Z", "by": "Jo Example",
+  "uses": [ { "id": "tides", "collection": "exhibition", "field": "cover", "title": "Low water" } ] } ] }
+```
+
+- **[Storage decides](../../internal/persistence/README.md#adding-pictures-and-correcting-their-words)** who may add, who gets a new picture and what each person sees. Owners and people who may create can add and correct. An agent can do neither, and no address here takes its token.
+- **`uses` is where drafts use it now,** as far as this person can read. Nothing says that there are others. An empty `title` is one that isn’t set or that they may not see.
+- **`width`, `height`, `bytes`, `at` and `by` are left out** for a picture that came with the site’s project or from a file.
+- **The file is checked by its own bytes,** never by its name or `Content-Type`. It has to be a whole PNG, JPEG or WebP of at most 1,000,000 bytes and 50 million pixels. A refusal has `error` and, for a person, `message`: `kind`, `svg`, `damaged`, `pixels`, `too-large` or `name`. `operation` has no words, because no person can cause it.
+- **An SVG is refused** because it can hold a program. A site’s project can still bring one, because its operator trusts that code already. That is also why one picture comes as JSON: an SVG opened as a page here could run its program as whoever is signed in.
+- **`operationId`** is the sender’s own ID for this one picture, as [for an exhibition](#creating-one-once). The same person, ID, name and file get the same picture. After no answer or a `503`, repeat the request exactly.
+- **The file is kept as it came,** with the camera’s details, such as the place. Whoever sends one has to take those out first, because a published picture has the same bytes.
+- **`base`** is the `revision` that the words were read at. `stale` means someone corrected them since, and nothing changed. A corrected name shows in every list. A copy or release that has the picture keeps the old one.
+
+`src/pictures.ts` has all of this but one picture’s bytes, which `picture` in the [gateway](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor) gives. `test/pictures.test.ts` tries it over HTTP.
 
 ### Claiming an installation and seeing what is in it
 
@@ -576,7 +603,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, recovery for whoever claimed the installation, suspending someone for a while, a record of refused sign-ins, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
 - **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account. Asking who is signed in isn't counted, because every open Workbench asks every few seconds.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
-- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
+- **The example starts with three drawings and two artists,** kept in the database. [Pictures can be added](#pictures), up to 1 MB each, and not removed. They have no revisions, and nothing limits how many someone adds. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
 - **One site.** There is no way to share a single exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the stages](../site/README.md) on this computer.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.
