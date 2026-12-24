@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { colleagueLogin, compose, fixtureLogin, freePort, localState } from '../src/local.ts';
+import { png } from '../test/picture-kit.ts';
 import { more, says, sign, state, saved as stored } from './editor.ts';
 
 // Follows docs/user-guide.md, in nearly the order it is written, on the real server, PostgreSQL, Workbench and test site.
@@ -145,7 +146,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, 'Browse').click(); await button(jo, 'Edit').click();
   await jo.context().setOffline(true);
   await box(jo, 'Description').fill('Prints made with sea water and light.'); await says(jo, 'No answer from the server'); await look(jo);
-  await nav(jo, 'Exhibitions').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
+  await nav(jo, 'Pictures').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
   await jo.context().setOffline(false); // If the connection drops: nothing is pressed, and it saves by itself.
   await stored(jo, { timeout: 65_000 });
   await page.getByText('Prints made with sea water and light.', { exact: true }).waitFor();
@@ -235,6 +236,15 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await to(jo, 'Venues'); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
+
+  // Pictures
+  const picture = (name: string) => jo.locator('.wb-shots a', { hasText: name });
+  await nav(jo, 'Pictures').click(); await button(jo, 'Add pictures').click(); await look(jo); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
+  await jo.getByRole('link', { name: 'Describe it Harbour' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Describe it Harbour' }).click(); await headline(jo, 'Harbour');
+  await jo.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
+  await box(jo, 'Name').fill('Low water'); await box(jo, 'Suggested description').fill('Boats at low water.'); await jo.keyboard.press('Tab'); await jo.locator('.wb-bar').getByRole('status').getByText('Saved', { exact: true }).waitFor(); await headline(jo, 'Low water'); await look(jo);
+  for (const title of ['Salt paper', 'Banks and beds']) { await entry(jo, title); await saved(jo, () => jo.locator('[data-field=cover] select').selectOption({ label: 'Low water' })); }
+  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await jo.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Salt paper/ }).waitFor(); await look(jo);
 
   // Your account
   await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');

@@ -184,6 +184,8 @@ export interface Connection {
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
   /** One other request as this person, such as about a release. Without a body it only reads. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
   request(path: string, body?: unknown): Promise<unknown>;
+  /** One request with whatever status it gets, for a part of the admin that knows its answers. `file` goes as it is. Rejects when there was no answer. */
+  exchange(path: string, sent?: { json: unknown } | { file: Blob }): Promise<{ status: number; said: unknown }>;
   /** Where this tab keeps the IDs of one kind of request. They go when this person signs out. */
   keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */
@@ -300,6 +302,16 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const said = await answered(path, body);
       await stillUs(); // After, so an answer meant for someone else is never shown.
       return said;
+    },
+    async exchange(path, sent) {
+      live();
+      if (sent) await stillUs(); // Before, so nothing is sent in someone else’s name.
+      const r = await send(path, sent && 'file' in sent ? { ...options(undefined, AbortSignal.any([stop.signal, AbortSignal.timeout(20_000)])), method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: sent.file } : options(sent?.json, signal()));
+      live();
+      if (r.status === 401) end('expired');
+      const said: unknown = await r.json().catch(() => undefined);
+      await stillUs(); // After, so an answer meant for someone else is never shown.
+      return { status: r.status, said };
     },
     keep(name) {
       const key = (id: string) => `${ASKED}${o.person.id}:${name}:${id}`;
