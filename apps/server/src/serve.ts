@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
-import { draftsPool, identityPool, sessionHost, SignedOut, type DatabaseSettings } from './database.ts';
+import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { exhibitions } from './exhibitions.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { claim, isClaimed } from './installation.ts';
@@ -13,7 +13,7 @@ import { claim, isClaimed } from './installation.ts';
 export interface ServerSettings {
   port: number;
   secret: string;
-  database: DatabaseSettings;
+  database: ServingSettings;
   /** The one site this prototype serves. Never taken from a request. Left out, this is an installation, which starts with none. */
   site?: string;
   /** The draft at /api/draft. */

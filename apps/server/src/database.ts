@@ -13,7 +13,12 @@ export interface DatabaseSettings {
   draftsPassword: string;
 }
 
-function pool(s: DatabaseSettings, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
+/** What answering requests needs: the two limited logins. Giving it the administrator's password is a type error. */
+export type ServingSettings = Omit<DatabaseSettings, 'adminPassword'> & { adminPassword?: never };
+export const forServing = ({ adminPassword: _, ...rest }: DatabaseSettings): ServingSettings => rest;
+
+type Address = Pick<DatabaseSettings, 'host' | 'port' | 'database'>;
+function pool(s: Address, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
   const made = new Pool({
     host: s.host ?? '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
     options: `-c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
@@ -21,11 +26,11 @@ function pool(s: DatabaseSettings, user: string, password: string, schema: strin
   made.on('error', () => {}); // An idle connection ended, as in a database restart. The next request opens another.
   return made;
 }
-/** Setup and tests only. The running server never holds this. */
+/** Setup, the local commands and tests only. What answers requests is never given this. */
 export const adminPool = (s: DatabaseSettings) => pool(s, 'postgres', s.adminPassword, 'drafts');
-export const identityPool = (s: DatabaseSettings) => pool(s, 'wiblet_identity', s.identityPassword, 'identity');
+export const identityPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s, 'wiblet_identity', s.identityPassword, 'identity');
 // Every value as PostgreSQL's own text, which is what the gateway expects.
-export const draftsPool = (s: DatabaseSettings) => pool(s, 'wiblet_drafts', s.draftsPassword, 'drafts',
+export const draftsPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s, 'wiblet_drafts', s.draftsPassword, 'drafts',
   { types: { getTypeParser: () => (value: unknown) => value } as unknown as NonNullable<PoolConfig['types']> });
 
 export class SignedOut extends Error {}

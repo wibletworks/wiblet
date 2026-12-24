@@ -1,7 +1,7 @@
 import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { adminPool } from '../src/database.ts';
+import { adminPool, forServing } from '../src/database.ts';
 import { freshInstallation, establish, type Installation } from '../src/installation.ts';
 import { compose, localState, startDatabase } from '../src/local.ts';
 import { serve } from '../src/serve.ts';
@@ -27,7 +27,7 @@ let visitor = 1;
 /** Starts it as `wiblet start` does. */
 export async function run(installation: Installation, entry: string, more: object = {}): Promise<Running> {
   await establish(installation);
-  const running = await serve({ port: 0, secret: installation.secret, database: installation.database, entry, ...more });
+  const running = await serve({ port: 0, secret: installation.secret, database: forServing(installation.database), entry, ...more });
   const admin = adminPool(installation.database);
   const send = (method: string, path: string, o?: More) => http(running.origin, method, path, o);
   return {

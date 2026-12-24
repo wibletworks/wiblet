@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Pool } from 'pg';
-import { adminPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
@@ -36,7 +36,7 @@ before(async () => {
   await admin.query("INSERT INTO link_grants VALUES ($1, 'artist', 'sam-ray', $2)", [SITE, patId]);
   await admin.query("INSERT INTO link_targets VALUES ('elsewhere', 'artist', 'theirs', 'Private name')");
   const entry = join(files, 'main.ts'); writeFileSync(entry, '');
-  running = await serve({ port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry });
+  running = await serve({ port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry });
   owner = await signIn(login);
   // Passes everything on, but can lose an answer after the server has given it.
   relay = createServer((req, res) => {

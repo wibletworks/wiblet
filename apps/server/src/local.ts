@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COLLEAGUE, colleagueLogin, compose, fixtureLogin, localState, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
-import { setUp } from './database.ts';
+import { forServing, setUp } from './database.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from './fixture.ts';
 import { serve } from './serve.ts';
 
@@ -40,7 +40,7 @@ async function main(command: string | undefined) {
     console.log(`A second synthetic person can open and edit ${n === 1 ? 'the one exhibition' : `all ${n} exhibitions`} there ${n === 1 ? 'is' : 'are'} now. Sign-in details: ${join(dir, COLLEAGUE)}`);
     return;
   }
-  const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: state.database, site: SITE, draft: DRAFT });
+  const running = await serve({ port: Number(process.env.PORT ?? 4320), secret: state.secret, database: forServing(state.database), site: SITE, draft: DRAFT });
   console.log(`Local Workbench: ${running.origin}/workbench/\n${running.workbench ? '' : 'This checkout has no connected Workbench entry yet, so only the API answers.\n'}Stop with Ctrl+C. Drafts are kept.`);
   let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {

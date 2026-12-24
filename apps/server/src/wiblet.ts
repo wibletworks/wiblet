@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
-import { adminPool } from './database.ts';
+import { adminPool, forServing } from './database.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { prepare } from './prepare.ts';
@@ -48,7 +48,7 @@ async function ready(): Promise<Here> {
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: state.database, tool: TOOL });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {

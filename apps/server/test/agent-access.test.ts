@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { adminPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
@@ -29,7 +29,7 @@ before(async () => {
   admin = adminPool(database);
   jo = (await admin.query('SELECT id FROM identity."user" WHERE email = $1', [login.email])).rows[0].id;
   console.error = (...a) => { printed.push(a.join(' ')); }; console.log = (...a) => { printed.push(a.join(' ')); };
-  running = await serve({ port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry });
+  running = await serve({ port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry });
   owner = await cookieFor(login); other = await cookieFor(sam);
 });
 after(async () => { Object.assign(console, real); await running?.stop(); await admin?.end(); compose(state, 'stop', 'db'); });

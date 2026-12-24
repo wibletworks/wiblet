@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { adminPool, draftsPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, draftsPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { schema } from '../../admin/example/fixture.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
@@ -23,7 +23,7 @@ const login = fixtureLogin(dir);
 const sam = { name: 'Sam Example', email: 'sam@example.test', password: login.password };
 const entry = join(mkdtempSync(join(tmpdir(), 'wiblet-entry-')), 'main.ts');
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
-const settings: ServerSettings = { port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry };
+const settings: ServerSettings = { port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry };
 
 let running: Awaited<ReturnType<typeof serve>>, admin: Pool, jo: string;
 before(async () => {

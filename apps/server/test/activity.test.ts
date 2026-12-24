@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { activityOf, personDrafts } from '../src/activity.ts';
 import { agentDrafts } from '../src/agents.ts';
-import { adminPool, draftsHost, draftsPool, identityPool, setUp } from '../src/database.ts';
+import { adminPool, draftsHost, draftsPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
@@ -27,7 +27,7 @@ before(async () => {
   jo = (await admin.query('SELECT id FROM identity."user"')).rows[0].id;
   const accounts = identityPool(database); await addPerson(accounts, state.secret, sam); await accounts.end();
   const entry = join(mkdtempSync(join(tmpdir(), 'wiblet-entry-')), 'main.ts'); writeFileSync(entry, '');
-  running = await serve({ port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry });
+  running = await serve({ port: 0, secret: state.secret, database: forServing(database), site: SITE, draft: DRAFT, entry });
 });
 after(async () => { await running?.stop(); await pool?.end(); await admin?.end(); compose(state, 'stop', 'db'); });
 
