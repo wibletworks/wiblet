@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { forgetRecent, needsOf, opened, recentOf } from '../connected/home.ts';
+import { everything, type Template } from '../connected/site-preview.ts';
+import * as quarry from '../../../projects/quarry-steps/template/site.ts';
+import { exampleSite } from './example-site.ts';
+
+const { collections, content } = exampleSite('quarry-steps'), place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may: ['prepare', 'approve', 'publish'] as ('prepare' | 'approve' | 'publish')[] };
+const copy = (candidateId: string, more: object = {}) => ({ candidateId, preparedBy: 'Kit Example', preparedAt: '2027-01-02T10:00:00Z', note: '', changes: 2, approved: false, ...more });
+/** What waits, as words. `over` replaces what is in some entries. */
+const needs = (over: { [id: string]: object } = {}, more: object = {}) => {
+  const entries = Object.fromEntries(Object.entries(content.entries).map(([id, e]) => [id, { ...e, body: { ...e.body, ...over[id] } }]));
+  return needsOf({ all: everything(quarry as unknown as Template, collections, { entries }), content: { entries }, collections, copies: [], place, me: 'Jo Example', address: id => `#to/${id}`, ...more } as Parameters<typeof needsOf>[0]).map(n => [n.title, n.detail, n.href, n.tone].join(' | '));
+};
+
+test('what stops a site from going out, or isn’t whole, is named with the place to mend it', () => {
+  assert.deepEqual(needs(), []);
+  assert.deepEqual(needs({ about: { page_path: null } }), ['Main menu | About goes nowhere. | #to/menu_main | stop']);
+  assert.deepEqual(needs({ about: { page_template: 'gone' }, menu_main: { menu_items: [] } }), ['About the quarry | It needs a template. | #to/about | stop']);
+  const id = Object.keys(content.entries).find(id => content.entries[id]!.collection === collections.find(c => c.main)!.id)!;
+  assert.deepEqual(needs({ about: { page_path: `/exhibitions/${id}` } }), [`About the quarry | Another page has the address /exhibitions/${id} too. | #to/about | stop`]);
+});
+
+test('a new site is led to its first entry, if this person may make one', () => {
+  const main = collections.find(c => c.main)!, none = { entries: Object.fromEntries(Object.entries(content.entries).filter(([, e]) => e.collection !== main.id)) };
+  assert.deepEqual(needs({}, { content: none }), [`${main.label} | There are none yet. Open the list to make the first. | #/exhibitions | draft`]);
+  assert.deepEqual(needs({}, { content: none, collections: collections.map(c => c.main ? { ...c, mayAdd: false } : c) }), []);
+});
+
+test('a picture without a description is named, and one that the page doesn’t show isn’t', () => {
+  const photo = { photo: { asset: 'ladder', alt: ' ' } };
+  assert.deepEqual(needs({ visit: photo }), ['Visit | Picture has no description. | #to/visit | draft']);
+  assert.deepEqual(needs({ about: photo }), [], 'its template has no picture');
+});
+
+test('a copy waits only for someone who may do the next thing with it', () => {
+  const of = (copies: object[], more: object = {}) => needs({}, { copies, ...more });
+  assert.deepEqual(of([copy('t-2')]), ['Copy t-2 waits for your approval | Kit Example made it, with 2 changes. | #/releases/t-2 | draft']);
+  assert.deepEqual(of([copy('t-2', { approved: true, changes: 1 })]), ['Copy t-2 can be published | Kit Example made it, with 1 change. | #/releases/t-2 | draft']);
+  assert.deepEqual(of([copy('t-2', { preparedBy: 'Jo Example' })]), [], 'their own waits for someone else');
+  assert.deepEqual(of([copy('t-2', { preparedBy: 'Jo Example' })], { place: { ...place, alone: true } }), ['Copy t-2 waits for your approval | You made it, with 2 changes. | #/releases/t-2 | draft']);
+  assert.deepEqual(of([copy('t-2'), copy('t-3', { approved: true })], { place: { ...place, may: ['prepare'] } }), []); assert.deepEqual(of([copy('t-2')], { place: null }), []);
+});
+
+test('someone who can’t change anything isn’t told to mend it, and a template that stops takes nothing else away', () => {
+  assert.deepEqual(needs({ about: { page_path: null } }, { collections: collections.map(c => ({ ...c, mayAdd: false })) }), []);
+  assert.deepEqual(needs({ visit: { photo: { asset: 'ladder' } } }, { all: null }), ['Visit | Picture has no description. | #to/visit | draft']);
+});
+
+test('what was opened last comes first, for one person, until they sign out', () => {
+  const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  for (const id of ['a', 'b', 'c', 'a', 'd', 'e', 'f']) opened('jo', id, storage);
+  assert.deepEqual(recentOf('jo', storage), ['f', 'e', 'd', 'a', 'c']); assert.deepEqual(recentOf('kit', storage), []);
+  forgetRecent('jo', storage); assert.deepEqual([recentOf('jo', storage), kept.size], [[], 0]);
+  storage.setItem('wiblet:recent:jo', '{"a":'); assert.deepEqual(recentOf('jo', storage), []);
+  assert.doesNotThrow(() => opened('jo', 'a', { ...storage, setItem() { throw new Error('full'); } }));
+});

@@ -1,6 +1,6 @@
 # 01b · Pages, menus and site settings
 
-Design, 24/12/2026. **Steps 1 and 2 [below](#order-of-work) are built, but for the project’s own fonts and fixed pictures.** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
+Design, 24/12/2026. **All of it is built, but for the project’s own fonts and fixed pictures.** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
 
 **An owner opens Pages and sees the whole site.** They correct About, add a page from a design the site offers, put it in the menu, change the phone number once, and send it all for approval like any other change.
 
@@ -94,6 +94,14 @@ The answer is `{mark, entries: {<id>: {collection, revision, body}}, names: {<fi
 - **A list page shows the whole list.** Before, it showed only the entry that was open.
 - **Choosing part of another entry never edits it by accident.** The screen says whose it is and offers to open it.
 - **“Shown on” is worked out by drawing.** A page uses a setting if it differs without it. That covers colours and menus, which have no mark on the page.
+
+## Home
+
+Where someone begins: what can go out beside the front page as visitors have it, then what needs this person, then what they had open last.
+
+- **What needs them** is worked out from what they can already read: copies whose next step is theirs, two pages with one address, a page without a template, a menu item that goes nowhere, a picture without a description, and a main list that is still empty. Someone who can’t add anything here is shown only the copies.
+- **What they had open** is a list of up to five IDs in this browser, under their own ID. It goes when they sign out.
+- **It asks for nothing of its own,** but for the copies that wait and the front page. A server without the site’s template begins with its list, as before.
 
 ## Pages
 

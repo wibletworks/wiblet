@@ -10,6 +10,7 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
 
+- **Home** is where you begin. It shows what can be published beside what visitors see now, then what **Needs you**, and **Where you left off** on this computer.
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
 - **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Pictures**.
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.

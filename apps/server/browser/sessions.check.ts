@@ -67,7 +67,7 @@ test('a creation whose answer is lost is found by trying again, and there is one
 test('ending someone’s sessions closes the Workbench they have open, and the owner reads that it did', { timeout: 60_000 }, async () => {
   await addColleague(state.database, state.secret, 'ninefold-yard', kit);
   const theirs = await enter(kit);
-  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest'); await nav(theirs, 'Back to the site').click();
+  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest'); await nav(theirs, 'Back to the site').click(); await nav(theirs, 'Exhibitions').click();
   await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   assert.deepEqual(await endSessions(state.database, kit.email), { name: 'Kit Example', ended: 1 });
