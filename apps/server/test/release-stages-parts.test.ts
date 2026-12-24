@@ -146,7 +146,10 @@ test('a page that needs a newer page design goes with it, and a detail that desi
 
   const b = await between();
   assert.deepEqual([lines(b)[0], b.design!.verdict, b.drops.map(d => [d.fieldId, d.recordTitle]), b.wrong], [['Map.aside', 'Map.page_template'], 'goes', [['phone', 'Site details'], ['words', 'Map']], []]);
-  assert.match(said(await bring('production', { design: 'target' })), /^Map uses a template that the page design of this copy doesn’t have\./);
+  assert.equal(said(await bring('production', { design: 'target' })), 'Map uses a template that the page design of this copy doesn’t have. Take the one from Test site too, or leave Map out. Main menu: Map goes to Map, which wouldn’t be on Production. Include that page, or take Map out of the menu.');
+  // The other way round: a design that comes from there has no such template for a page that stays as it is here.
+  const other = { design: 'source' as const, choices: [{ recordId: map, fieldId: 'page_template', take: 'target' as const }] };
+  assert.equal((await between('test', other, 'production')).wrong[0], 'Map uses a template that the page design from Production doesn’t have. Keep the one Test site has, or give Map another template there first.');
   assert.equal(said(await bring('production', { drops: [] })), 'The page design this brings has no place for Phone, which Production shows now. Production shows Words in Map now, and with the template in this copy it wouldn’t. Look again and agree to that first.');
   // Urgent words on another page still go out under the design from before.
   await out('production', [['home', 'lead', 'Bring an umbrella.']]);
