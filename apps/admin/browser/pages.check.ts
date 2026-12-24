@@ -64,6 +64,7 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with it
   await until(() => frame.locator('img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
   assert.deepEqual(await page.locator('.wb-cell > header > span:first-child').allTextContents(), ['Template', 'Title', 'Address', 'Opening words', 'Picture', 'Opening hours', 'Text']);
   assert.equal(await field('Opening hours').locator('input').evaluate((e: Element) => getComputedStyle(e).textOverflow), 'ellipsis', 'a line that is cut says so');
+  assert.equal(await page.locator('.wb-bar [data-main]').textContent(), 'Review and publish');
   await shot(page, `page${name}`);
   if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone'); }
   await field('Opening hours').locator('input').fill('Every day until dusk');

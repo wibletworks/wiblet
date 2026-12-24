@@ -67,7 +67,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
   const open = (step: 'approve' | 'publish') => uncertain?.what === step, unknown = <Status tone="stop">Not known</Status>, waits = 'The reply was lost, so this may or may not have happened.';
 
   return <>
-    <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}>Open<span className="wb-wide">{place}</span></a>} />
+    <PageHead crumb={back} title={c ? `Copy ${c.id}` : 'Fixed copy'} actions={c?.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer" aria-label={`Open ${place}`}><span>Open<span className="wb-wide"> {place}</span></span></a>} />
     <div className="wb-body"><div className="wb-column">
       <div role="status"><h2 className="wb-heading" tabIndex={-1} ref={headline} style={{ minHeight: room(1, 2, 500) }}><Dot tone={status.tone} />{status.short}</h2><p>{two(status.detail, room(2, 4))}</p></div>
       <Said>{state.refusal}</Said>
