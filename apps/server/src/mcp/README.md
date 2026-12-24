@@ -62,7 +62,7 @@ Each answer has a sentence for the agent in `content`, and `status` and `operati
 
 All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
 
-It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A call sent as a notification is ignored, because its outcome could not be reported.
+It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A message ends only at a newline, so `stdio.ts` doesn't use `node:readline`, which also splits at two characters that JSON allows inside a string. A call sent as a notification is ignored, because its outcome could not be reported.
 
 ## Test it
 

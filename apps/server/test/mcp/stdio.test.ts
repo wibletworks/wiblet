@@ -30,3 +30,14 @@ test('MCP stdio lists and invokes the scalar tool with fail-closed authority', a
   assert.equal(replies[1].result.tools[0].name, 'core_entry_set_field_v1');
   assert.deepEqual(replies[2].result, { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] });
 });
+
+test('MCP stdio ends a message only at a newline, and answers a last one without it', async () => {
+  // JSON allows these two line separators inside a string, and pasted text has them.
+  const replies = await exchange([{ jsonrpc: '2.0', id: 'a\u2028b\u2029c', method: 'ping' }, { jsonrpc: '2.0', id: 2, method: 'ping' }]);
+  assert.deepEqual(replies.map(r => r.id), ['a\u2028b\u2029c', 2]);
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/mcp/stdio.ts', import.meta.url))], { stdio: ['pipe', 'pipe', 'ignore'] });
+  let output = ''; child.stdout.setEncoding('utf8').on('data', chunk => output += chunk);
+  child.stdin.end('{"jsonrpc":"2.0","id":1,"method":"ping"}\r\n{"jsonrpc":"2.0","id":2,"method":"ping"}');
+  await new Promise(resolve => child.once('close', resolve));
+  assert.deepEqual(output.trim().split('\n').map(line => JSON.parse(line).id), [1, 2]);
+});
