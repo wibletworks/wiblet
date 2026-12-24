@@ -12,9 +12,17 @@ The screens for sending changes out, approving them and going back. They work th
 
 Leaving **Review changes** before sending drops its ticks and the note, without a warning.
 
+## One row for each entry
+
+An entry is one row with one tick. Its changes are folded away under **Show changes**, each with its own. The row says how many go out and names what is left out, and whose work that is, so nobody has to open it to know. With more than one entry, **Everything listed** ticks all of them.
+
+[`src/selection.ts`](src/selection.ts) decides what one tick may include. **It leaves out whatever needs a look of its own:** a blocked change, one that isn’t saved or has two values, and one older than a correction visitors have. Those can still be ticked one by one, and then say what they need. An entry opens by itself when a tick in it needs an answer, and stays open afterwards, so the keyboard never loses its place.
+
+**Work someone else had a part in is always named** beside **Send**, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
+
 ## A new page design
 
-When the site’s code has a newer design than the one served, **Review changes** shows **Page design**. It is never ticked for anyone, because it can change every page. It counts as one change, and can go out by itself. The copy says **This also uses the new page design**, and lists every page that changes.
+When the site’s code has a newer design than the one served, **Review changes** shows **Page design**. It is never ticked for anyone, because it can change every page. **Everything listed** doesn’t tick it either. It counts as one change, and can go out by itself. The copy says **This also uses the new page design**, and lists every page that changes.
 
 If an even newer design arrives before you send, the tick comes off. **Start again** on an outdated copy ticks it for you, unless the design has changed since. Left out, the copy keeps the design visitors have now.
 
@@ -28,7 +36,7 @@ An owner can add a field while someone has these screens open. `fields` in a com
 
 An artist an owner’s own collection has goes out as a name, and has a line of its own in every list. `kind` on that line is what the site calls such an entry, so the screen says **Artist: Iris Calloway** without knowing what an artist is. A line without `kind` is an entry with pages, and goes by its title.
 
-A link to one that isn’t out yet asks for its name before anything is sent. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
+A link to one that isn’t out yet asks for its name before anything is sent, and a button beside **Send** includes it. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
 
 ## Copies that wait
 
