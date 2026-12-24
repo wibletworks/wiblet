@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MenusScreen, siteItems } from '../connected/menus.tsx';
 import { PagesScreen } from '../connected/pages.tsx';
 import type { Connection } from '../connected/connection.ts';
 import { SiteStore } from '../connected/site-content.ts';
@@ -28,4 +29,19 @@ test('it is never called empty before it is read, and a failed read keeps what w
 test('someone who may not add pages gets no button for it, and an address that isn’t there says so', () => {
   assert.match(draw(), /New page/); assert.doesNotMatch(draw({ collections: collections.map(c => ({ ...c, mayAdd: false })) }), /New page/);
   assert.match(draw({}, '#/pages/look/nowhere'), /There is no such page\./);
+});
+
+test('the list on the left has the site’s parts, each once, and marks the one that is open', () => {
+  const entries = (collection: string) => Object.keys(content.entries).filter(id => content.entries[id]!.collection === collection).map(id => ({ id })), address = (id: string) => `#to/${id}`;
+  const { content: written, site } = siteItems(collections, entries, address, 'design');
+  assert.deepEqual([...written, ...site].map(i => [i.label, i.href, i.icon, !!i.current]), [['Pages', '#/pages', 'page', false], ['Menus', '#/menus', 'menu', false], ['Site details', '#to/site_details', 'details', false], ['Design', '#to/site_design', 'design', true]]);
+  assert.deepEqual(siteItems(collections, () => [], address, undefined).site, [], 'someone who can see none of them has no place for them');
+});
+
+test('a menu says what is in it, what visitors have, and what goes nowhere', () => {
+  const list = (over: object = {}, changes = new Map<string, 'new' | 'changed'>()) => rows(renderToStaticMarkup(<MenusScreen template={quarry as unknown as Template} collections={collections} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content: { ...content, entries: { ...content.entries, ...over } }, failed: false }} address={id => `#to/${id}`} changes={changes} />));
+  assert.deepEqual(list(), ['#to/menu_main Main menu Exhibitions, Visit, About Published 3 items']);
+  assert.deepEqual(list({}, new Map([['menu_main', 'changed']])), ['#to/menu_main Main menu Exhibitions, Visit, About Changed 3 items']);
+  const { about } = content.entries;
+  assert.deepEqual(list({ about: { ...about!, body: { ...about!.body, page_path: null } } }), ['#to/menu_main Main menu Exhibitions, Visit, About 1 item goes nowhere 3 items']);
 });

@@ -26,6 +26,8 @@ export function everything(template: Template, collections: Collection[], conten
   for (const [id, e] of Object.entries(entries)) if (e.collection === main) records[id] = e.body; else if (part.has(e.collection)) parts[id] = e.body;
   return { ...wholeSite(template, collections.find(c => c.part === 'pages')?.templates ?? [], records, parts), records, entries, template, collections };
 }
+/** The entry whose own page is at this address, but for `except`. */
+const recordOf = (all: Everything, path: string, except?: string) => path.split('/').find(part => part !== except && Object.hasOwn(all.records, part));
 const draw = (all: Everything, path: string, look: Look) => all.template.render({ path, records: all.records, purpose: 'preview', look, ...all.at(path) });
 
 /** What to call an entry: its name, or what kind of thing it is. */
@@ -97,14 +99,15 @@ export function sitePreview({ template, collections, content, pictures, entry, l
   const home = homeOf(now), own: PageLink[] = home === undefined ? [] : [{ path: home, label: home === NOWHERE ? 'This page, off the site' : kept ? 'This page' : 'Its own page' }];
   const at = (all: Everything, path: string) => path === home ? homeOf(all) ?? path : path;
   const mine = (all: Everything, page: RenderedPage) => page.occurrences.filter(o => ownerOf(all, o) === entry.id);
-  /** Pages it could show on. Those of other entries are left out: there can be a thousand, all alike. */
-  const others = (all: Everything) => all.pages.filter(p => p.path !== homeOf(all) && !p.path.split('/').some(part => part !== entry.id && Object.hasOwn(all.records, part))).slice(0, MOST);
+  /** Pages it could show on. Of those of other entries there can be a thousand, all alike: a menu or a setting gets one of them, at the end, and anything else none. */
+  const others = (all: Everything) => { const more = all.pages.filter(p => p.path !== homeOf(all)), its = (p: SitePage) => recordOf(all, p.path, entry.id); return [...more.filter(p => its(p) === undefined).slice(0, MOST), ...(part && !kept ? more.filter(its).slice(0, 1) : [])]; };
+  const called = (all: Everything, { path, label }: PageLink) => { const id = recordOf(all, path, entry.id), one = collections.find(c => c.main); return id === undefined ? label : Object.keys(all.records).length > 1 && one ? `Each ${lower(one.label)}, such as ${titleOf(all, id)}` : titleOf(all, id); };
   let links: PageLink[] | undefined;
   const pagesOf = (): PageLink[] => {
     if (links) return links;
     const { [entry.id]: _, ...rest } = content.entries, without = everything(template, collections, { entries: rest }), there = new Set(without.pages.map(p => p.path));
     const showing = others(now).filter(p => { try { const page = draw(now, p.path, plainly); return mine(now, page).length > 0 || !there.has(p.path) || page.html !== draw(without, p.path, plainly).html; } catch { return false; } });
-    return links = [...own, ...(part && !kept && !showing.length ? others(now) : showing).map(({ path, label }) => ({ path, label }))];
+    return links = [...own, ...(part && !kept && !showing.length ? others(now) : showing).map(p => ({ path: p.path, label: called(now, p) }))];
   };
   return {
     pages: pagesOf,
@@ -152,7 +155,7 @@ export function listed(all: Everything): { site: Listed[]; records: Listed[]; of
   const paths = all.pages.map(p => p.path), designOf = (id: string) => templates.find(t => t.id === all.entries[id]?.body[PAGE.template])?.label;
   const order = (a: { path: string }, b: { path: string }) => a.path === b.path ? 0 : a.path === '/' || b.path !== '/' && a.path < b.path ? -1 : 1;
   const rows = all.pages.map((p): Listed => {
-    const record = p.entry === undefined ? p.path.split('/').find(part => Object.hasOwn(all.records, part)) : undefined, template = p.entry === undefined ? undefined : designOf(p.entry);
+    const record = p.entry === undefined ? recordOf(all, p.path) : undefined, template = p.entry === undefined ? undefined : designOf(p.entry);
     const above = p.path.split('/').slice(1, -1).map((_, i, parts) => `/${parts.slice(0, i + 1).join('/')}`);
     return { ...p, ...(record === undefined ? {} : { record, label: titleOf(all, record) }), ...(template ? { template } : {}), ...(paths.indexOf(p.path) !== paths.lastIndexOf(p.path) ? { twice: true as const } : {}), level: above.filter(a => paths.includes(a)).length };
   }).sort(order);

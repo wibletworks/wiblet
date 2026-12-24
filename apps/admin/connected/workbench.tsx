@@ -9,6 +9,7 @@ import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
+import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
 import { PAGES, PagesScreen, SiteFields, useSite } from './pages.tsx';
 import { codeIn } from './people-access.ts';
 import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed } from './release-area.tsx';
@@ -182,7 +183,7 @@ const noPages: PreviewAdapter = { pages: () => [], render: () => Promise.reject(
 /** A collection as the screens use it. `id` is null for the site’s own. */
 interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema; /** One of the parts every site can have, with a screen of its own. */ part?: Collection['part'] }
 /** What a field may hold is asked for each entry. The project’s own options stand only where the server has no list. */
-const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, schema: { label: c.label, plural: c.plural, titleField: c.nameField ?? '',
+const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
   fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
     const mine = own?.fields.find(o => o.id === f.id);
     return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
@@ -201,8 +202,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.template), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
-  /** Every page of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} link={link} changes={changes} at={at} /> }] : [];
+  /** Every page and every menu of the site, for a server that gives all of it in one answer. */
+  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} link={link} changes={changes} at={at} /> },
+    { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} changes={changes} /> }] : [];
   /** For whoever has a field that holds one. */
   const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
     const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
@@ -283,8 +285,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
-  /** For whoever sends changes, and beside each page for whoever else takes part in publishing. */
-  const changes = useChanges(releases, place && (prepares || screen?.href === PAGES) ? place.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
+  /** For whoever sends changes, and beside each page and menu for whoever else takes part in publishing. */
+  const changes = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
   useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
   useEffect(() => {
     const look = () => {
@@ -337,7 +339,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
 
   /** Which list of places is beside the screen. The settings have their own. Until it is known what someone may do here, there is none: a place that comes later would push the others down. */
   const set = screen?.under === 'settings', known = structure !== undefined && entries !== undefined && (place !== undefined || waited) && (!project.template || content !== undefined || site.state.failed || waited);
-  const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen || (x.href === PAGES && !!kind?.part && !route) }), at = (under: Screen['under']) => screens.filter(x => x.under === under).map(item);
+  const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under && !pages.includes(x)).map(item);
+  /** The places of the site’s own parts. */
+  const parts = whole && content !== null ? siteItems(whole.collections, id => others[id] ?? [], siteAddress, route ? undefined : kind?.part ?? (screen?.href === PAGES ? 'pages' : screen?.href === MENU_LIST ? 'menus' : undefined)) : { content: [], site: [] };
   /** Where they were before the settings, for the way back. */
   const from = useRef(LIST), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
   useEffect(() => { if (known && !set && !toSettings) from.current = hash || LIST; }, [hash, known, set, toSettings]);
@@ -345,9 +349,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current) : [
     // Home goes first here, once there is a screen for it.
     { items: prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish', count: changes?.size, current: reviewing }] : [] },
-    { label: 'Content', items: [...at('content').filter(x => x.href === PAGES), ...kinds.filter(k => !k.part).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content').filter(x => x.href !== PAGES)] },
-    // Menus, Site details and Design go here, before Releases. Give each a Screen with `under: 'site'`.
-    { label: 'Site', items: [...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'history' as const, current: !!route && !reviewing }] : [])] },
+    { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
+    { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'history' as const, current: !!route && !reviewing }] : [])] },
   ];
   /** What someone may set, beginning with their own account, which everyone has. */
   const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];
@@ -365,7 +368,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       {whole && content === undefined && !site.state.failed ? <><PageHead title={titled(kind, record, titleOf(record) ?? '')} /><p className="wb-loading" role="status">Reading the site…</p></>
-        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} listing={kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
+        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}>Review<span className="wb-wide">{place?.alone ? 'and publish' : 'changes'}</span></a> } : {})} /></PictureLibrary>)}</>
       : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}

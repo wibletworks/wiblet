@@ -354,11 +354,11 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 | --- | --- | --- |
 | First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
-| **Site** | **Releases**, for anyone who may take part in publishing | `site` |
+| **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
 
-- **Comments in `workbench.tsx` mark where the next places go:** Home first of all, and Menus, Site details and Design under **Site**.
+- **A comment in `workbench.tsx` marks where Home goes,** first of all.
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
 - **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing or the site’s pages haven’t answered after three seconds, the rest appears without them. The count has room beside its name.
 - **Changes** is `#/changes`: [the review screen](#use-it) for everything at once, with what is wholly this person’s own work ticked. Its count is asked for on opening, on coming back, after moving to another place, and every 30 seconds while the window is in sight.
@@ -382,7 +382,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **Whether visitors have a page** comes from the comparison that counts the changes on the left, so it needs a person who takes part in publishing.
 - **A page has the fields of its template,** after the template itself. The others stay in the draft. The editor gets a schema with only those fields, and in `all` the rest, which are hidden and not gone. One that waits for the person, such as two values to choose from, comes back at the end until that is settled.
 - **Making a page is asked once,** as for [any entry](#what-the-server-provides). Its address and template are its first edit, not a second request.
-- **The screens for menus, details and design are still to come.** Until then someone reaches them from a page.
+- **[`connected/menus.tsx`](connected/menus.tsx)** has the list of menus at `#/menus`, and says where the parts are on the left: **Pages** first under **Content**, then **Menus**, **Site details** and **Design** under **Site**. A menu is put in order in the editor, beside the page that shows it. The last two are one entry each, so their name opens it.
 
 [Change a page of the site](../../docs/user-guide.md#change-a-page-of-the-site) has the steps, and [the messages](../../docs/user-messages.md#pages) are in the list.
 

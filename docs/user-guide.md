@@ -67,7 +67,7 @@ This changes the picture in this exhibition only. Others that use the same pictu
 
 **Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here.
 
-Choose a page to change its words and pictures, as you would an exhibition’s. Its menu, the site’s name and the phone number are on many pages, so each is kept once. Choose one on a page to see where it is changed, then **Open it**.
+Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose any of it on a page to see where it is changed, then **Open it**.
 
 As with everything, visitors get none of this until [it is published](#publish-by-yourself).
 
@@ -76,6 +76,7 @@ As with everything, visitors get none of this until [it is published](#publish-b
 1. Choose **New page**, and a template: how the page is laid out.
 2. Type a **Title**. The **Address** fills itself in, and you can write another, such as `/find-us`.
 3. Choose **Make the page**. Visitors don’t see it until it is published, and it is in no menu yet.
+4. To put it in one, choose **Menus**, then the menu, then **Add an item**. Write its words and choose the page.
 
 ### Change its template
 
@@ -85,7 +86,12 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 - **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
 - To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
+- **1 item goes nowhere** under **Menus** means that a menu still leads to a page that is off the site. Take the item out before you publish.
 - **Take this page off Test site?** appears when you publish, and names the page. Visitors will get “Page not found” there. Choose **Publish without it** only if that’s right.
+
+### Change how the site looks
+
+**Design** has what the site’s design lets you choose, such as a colour. One change is on every page that uses it.
 
 ## Pictures
 

@@ -23,10 +23,13 @@ export function useSite(link: Connection, on: boolean): { store: SiteStore; stat
   return { store, state };
 }
 
-interface Site { template: Template; collections: Collection[]; store: SiteStore; state: SiteState; /** Where an entry is edited. `collection` is for one that was made a moment ago. */ address(id: string, collection?: string): string }
+export interface Site { template: Template; collections: Collection[]; store: SiteStore; state: SiteState; /** Where an entry is edited. `collection` is for one that was made a moment ago. */ address(id: string, collection?: string): string }
 /** Null when the site’s template stopped, which only its developer can mend. */
-const whole = ({ template, collections, state: { content } }: Site): Everything | null => { try { return everything(template, collections, content ?? { entries: {} }); } catch { return null; } };
+export const whole = ({ template, collections, state: { content } }: Site): Everything | null => { try { return everything(template, collections, content ?? { entries: {} }); } catch { return null; } };
 const pagesOf = (collections: Collection[]) => collections.find(c => c.part === 'pages');
+
+/** What visitors have of a page or a menu, in a word for its row. */
+export const standing = (changes: Changes | undefined, id: string) => changes && (changes.get(id) === 'new' ? <Status tone="draft">Not published yet</Status> : changes.has(id) ? <Status tone="draft">Changed</Status> : <Status tone="ok">Published</Status>);
 
 export interface PagesProps extends Site { link: Connection; /** What visitors have of each page. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; /** The address this screen is open at. */ at: string }
 export function PagesScreen(p: PagesProps) {
@@ -41,7 +44,7 @@ function PageList(p: PagesProps) {
   const { changes } = p, [making, setMaking] = useState(false), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const status = (r: Listed) => <span className="wb-slot">{r.twice ? <Status tone="stop">Address used twice</Status> : r.entry === undefined ? <Status tone="none">In the site’s code</Status>
     : !r.template ? <Status tone="stop">Needs a template</Status> : !r.path || rows?.off.includes(r) ? <Status tone="none">Off the site</Status>
-      : changes && (changes.get(r.entry) === 'new' ? <Status tone="draft">Not published yet</Status> : changes.has(r.entry) ? <Status tone="draft">Changed</Status> : <Status tone="ok">Published</Status>)}</span>;
+      : standing(changes, r.entry)}</span>;
   const row = (r: Listed) => <Row key={`${r.entry ?? ''} ${r.path}`} title={r.label} detail={r.path} icon="page" level={r.level} href={r.entry === undefined ? `${LOOK}${r.path}` : address(r.entry)} status={status(r)} end={r.template} />;
   return <>
     <PageHead title="Pages" actions={pages?.mayAdd && all !== null && <button type="button" className="wb-button" data-main="" style={all ? undefined : { visibility: 'hidden' }} onClick={() => setMaking(true)}><Icon name="add" />New page</button>} />

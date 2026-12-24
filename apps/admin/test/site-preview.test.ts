@@ -48,7 +48,7 @@ test('a list page shows the whole list, with the open draft in place of what is 
 test('its own page comes first, then the pages that show it, and not each other entry’s', () => {
   assert.deepEqual(preview('tides').pages('tides'), [{ path: '/works/tides', label: 'Its own page' }, { path: '/works', label: 'Works' }]);
   assert.deepEqual(preview('visit').pages('visit').map(p => p.path), ['/visit', '/', '/works'], 'the menu names it on every page');
-  assert.deepEqual(preview('site_design').pages('site_design').map(p => p.path), ['/', '/visit', '/works']);
+  assert.deepEqual(preview('site_design').pages('site_design').map(p => [p.path, p.label]), [['/', 'Home'], ['/visit', 'Visit'], ['/works', 'Works'], ['/works/tides', 'Each work, such as Tides']], 'a setting is on all of those too, so there is one to see it on');
   assert.deepEqual(preview('visit').reach!('/works/banks'), { path: '/works/banks', label: 'Its own page' }, 'and a link still leads anywhere');
 });
 
@@ -73,8 +73,8 @@ test('a page that is off the site is drawn all the same, and menus don’t lead 
 
 test('where a value shows is found by changing it, for what leaves no mark', async () => {
   const where = async (id: string, fieldId: string, body = content.entries[id]!.body) => (await preview(id).showing({ recordId: id, fieldId, body })).map(p => p.path);
-  assert.deepEqual(await where('site_design', 'accent'), ['/', '/visit', '/works']);
-  assert.deepEqual(await where('menu_main', 'menu_items'), ['/', '/visit', '/works']);
+  assert.deepEqual(await where('site_design', 'accent'), ['/', '/visit', '/works', '/works/tides']);
+  assert.deepEqual(await where('menu_main', 'menu_items'), ['/', '/visit', '/works', '/works/tides']);
   assert.deepEqual(await where('visit', 'lead'), ['/visit']);
   assert.deepEqual(await where('visit', 'aside'), [], 'its template doesn’t show it');
   assert.deepEqual(await where('tides', 'cover'), ['/works/tides']);

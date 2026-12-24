@@ -210,3 +210,27 @@ test('while the pages are read, when they can’t be, and when there are none, i
   await none.page.getByRole('button', { name: 'Try again' }).click(); await none.page.getByRole('list', { name: /^On the site/ }).waitFor(); assert.deepEqual(await rows(none.page, 'On the site'), ['Exhibitions | / | In the site’s code']);
   await none.close();
 });
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Menus says what is in each and what goes nowhere, and nothing moves when that is known`, async () => {
+  let tell = () => {}; quarry.held = { path: '/api/release/compare', until: new Promise<void>(ok => { tell = ok; }) };
+  const { page, row, close } = await open('#/menus', size), item = page.locator('.wb-menulist li').first(), inIt = size === PHONE ? [] : ['3 items'];
+  await row('Main menu').waitFor();
+  assert.deepEqual(await moved(page, async () => { quarry.held = null; tell(); await item.getByText('Published').waitFor(); }), []);
+  assert.deepEqual(await item.locator('b, small, .wb-word').filter({ visible: true }).allTextContents(), ['Main menu', 'Exhibitions, Visit, About', 'Published', ...inIt]);
+  body('about').page_path = null; quarry.content.mark = 'later';
+  await item.getByText('1 item goes nowhere').waitFor({ timeout: 10_000 }); await shot(page, `menus-lost${size === PHONE ? '-phone' : ''}`);
+  await row('Main menu').click(); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor();
+  await close();
+});
+
+test('Site details and Design open from the left, and a menu that can’t be read says so', async () => {
+  const { page, close } = await open('#/pages'), left = page.getByRole('navigation', { name: 'Admin' }), under = (name: string) => left.getByRole('link', { name, exact: true });
+  await under('Site details').click(); await page.getByRole('heading', { name: 'Site details', level: 1 }).waitFor(); assert.equal(await under('Site details').getAttribute('aria-current'), 'page');
+  await under('Design').click(); await page.getByRole('heading', { name: 'Design', level: 1 }).waitFor();
+  assert.deepEqual((await left.getByRole('link').allTextContents()).filter((t: string) => ['Pages', 'Menus', 'Site details', 'Design'].includes(t)), ['Pages', 'Menus', 'Site details', 'Design']);
+  await close();
+  quarry.says['GET /api/site'] = 500;
+  const none = await open('#/menus'); await none.page.getByText('Can’t read the menus').waitFor();
+  quarry.says = {}; await none.page.getByRole('button', { name: 'Try again' }).click(); await none.row('Main menu').waitFor(); await none.close();
+  const code = await open('#/menus', WIDE, gallery); await code.page.getByText('There are no menus.').waitFor(); assert.equal(await code.page.getByRole('link', { name: 'Menus', exact: true }).count(), 0); await code.close();
+});

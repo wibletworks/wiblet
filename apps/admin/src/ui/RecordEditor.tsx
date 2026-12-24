@@ -23,7 +23,8 @@ export interface RecordEditorProps {
   choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
-  listing: { label: string; href: string };
+  /** The list it is in. Left out for something there is only one of. */
+  listing?: { label: string; href: string } | undefined;
   /** All of the entry’s fields, where `schema` has only some of them, such as those that a page’s design shows. */
   all?: Field[] | undefined;
   /** What else can be done with this entry, for the menu in its top row. */
