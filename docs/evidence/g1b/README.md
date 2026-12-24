@@ -27,8 +27,8 @@ Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with 
 | What is only in the draft stops a copy, until resolved | ✓ | `what is only in the draft stops a copy until it is included or finished` |
 | Freeze a named copy, approve it, then change a field, an artist and an image | ✓ | `correcting a date…` changes all three after approval |
 | Public pages and pictures match the copy, and newer work is shown apart | ✓ | The same test. The editor shows both **Draft** and **Test site** |
-| An independent reviewer | ✓ | `nobody approves work they had a part in…`. Kit approves in the journey with their own sign-in |
-| Image crops | ○ | G1A has none yet |
+| An independent reviewer | ✓ | `nobody approves work they had a part in…`. Kit approves in the journey with their own sign-in. For words that two people’s edits were joined into, `a text two people wrote together…` |
+| Image crops | ✓ | `a picture goes out framed as it was approved…`, on the page and in the list, with another framing left in the draft |
 
 ## Item 5 · Without the Workbench, and back again
 

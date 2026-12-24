@@ -46,6 +46,24 @@ test('correcting a date sends out only the date, on the page and in the list, an
   assert.equal((await w.draft('tides')).title, 'Tides, again', 'the newer draft is as it was');
 });
 
+test('a picture goes out framed as it was approved, on the page and in the list, and framing it again stays in the draft', async () => {
+  const cover = (await w.as('jo').served('banks'))[0]!.body.cover as { asset: string; alt: string }, framed = { ...cover, crop: { x: 20, y: 70, zoom: 250 } };
+  const own = (await w.draft('banks')).cover, style = 'style="object-position:20% 70%;transform:scale(2.5);transform-origin:20% 70%"';
+  assert.doesNotMatch((await w.visit('/exhibitions/banks')).text, /scale\(/);
+  await w.edit('jo', 'banks', { cover: framed });
+  const c = await w.frozen([w.change('banks', 'cover', framed)]);
+  assert.deepEqual(c.included.map(i => [i.fieldId, i.before, i.after]), [['cover', cover, framed]]);
+  await w.edit('jo', 'banks', { cover: { ...cover, crop: { x: 0, y: 0, zoom: 400 } } });
+  await w.publish(await w.copy(c.id));
+  for (const path of ['/exhibitions/banks', '/exhibitions']) assert.equal((await w.visit(path)).text.split(style).length, 2, `once on ${path}`);
+  assert.deepEqual((await w.as('jo').served('banks'))[0]!.body.cover, framed);
+  assert.deepEqual((await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.filter(d => d.recordId === 'banks' && d.fieldId === 'cover').map(d => d.draft), [{ ...cover, crop: { x: 0, y: 0, zoom: 400 } }]);
+  // Taking the framing off again is a change of its own.
+  await w.publish(await w.frozen([w.change('banks', 'cover', cover)]));
+  assert.doesNotMatch((await w.visit('/exhibitions/banks')).text, /scale\(/);
+  await w.edit('jo', 'banks', { cover: own ?? null });
+});
+
 test('public pages have the right title, picture and headers, and no trace of the editor', async () => {
   const page = await w.visit('/exhibitions/tides'), src = /<img src="([^"]+)" alt="([^"]+)"/.exec(page.text)!;
   assert.match(page.text, /<title>Tides<\/title>/);
@@ -99,6 +117,18 @@ test('what is only in the draft stops a copy until it is included or finished', 
   assert.ok(c.pages.some(p => p.path === '/exhibitions/low-water'));
   assert.equal((await w.visit('/exhibitions/low-water')).status, 200);
   assert.match((await w.visit('/exhibitions')).text, /(?=.*Tides)(?=.*Banks).*Low water/s);
+});
+
+test('a text two people wrote together can be approved by neither', async () => {
+  await w.allow('jo', ['approve']); await w.allow('ana', ['approve']);
+  const live = (await w.as('jo').served('banks'))[0]!.body.summary!;
+  await w.edit('ana', 'banks', { summary: `${live} Ana added this.` });
+  await w.edit('jo', 'banks', { summary: `Jo began it. ${live} Ana added this.` }); // As the Workbench saves Jo’s words joined with Ana’s.
+  const c = await w.frozen([w.change('banks', 'summary', `Jo began it. ${live} Ana added this.`)]);
+  for (const person of ['jo', 'ana']) assert.deepEqual(await w.as(person).approve(w.intent(c)), { status: 'denied' }, person);
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+  await w.edit('jo', 'banks', { summary: live });
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 });
 
 test('nobody approves work they had a part in unless the site’s rules say an owner may', async () => {
