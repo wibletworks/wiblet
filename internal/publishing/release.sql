@@ -93,6 +93,18 @@ DO $setup$ BEGIN
     two text NOT NULL REFERENCES releases.candidates(id),
     at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
+  -- A copy shown for a limited time: which, who opened it and until when. The delivery folder decides whether it is open.
+  CREATE TABLE IF NOT EXISTS releases.previews (
+    id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
+    site text NOT NULL,
+    destination text NOT NULL,
+    candidate text NOT NULL REFERENCES releases.candidates(id),
+    actor text NOT NULL,
+    name text NOT NULL,
+    at timestamptz NOT NULL,
+    until timestamptz NOT NULL CHECK (until <= at + interval '24 hours'),
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
   -- An operation ID means one request for good. 'refused' is a promise that it can never take effect.
   CREATE TABLE IF NOT EXISTS releases.operations (
     site text NOT NULL,
@@ -128,6 +140,17 @@ DO $setup$ BEGIN
     RAISE EXCEPTION 'what was released cannot change';
   END;
   $fn$;
+  -- Not part of keep(), because an older version that is started again puts its own back.
+  CREATE OR REPLACE FUNCTION releases.only_sooner() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  BEGIN
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.until <= OLD.until AND to_jsonb(NEW) - 'until' = to_jsonb(OLD) - 'until' THEN RETURN NEW; END IF;
+    END IF;
+    RAISE EXCEPTION 'a copy that is shown can only end sooner';
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER only_sooner BEFORE UPDATE OR DELETE ON releases.previews FOR EACH ROW EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner_all BEFORE TRUNCATE ON releases.previews FOR EACH STATEMENT EXECUTE FUNCTION releases.only_sooner();
   -- Changing who may, or the rules, waits for a switch under way. Once it commits, no later switch can rely on the old ones.
   CREATE OR REPLACE FUNCTION releases.take_turn() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
   DECLARE it record;

@@ -75,12 +75,12 @@ export function door(began = Date.now()) {
   const used = new Map<string, number>();
   return {
     /** The cookie for this ticket, or null. A ticket works once. */
-    enter(stage: Stage, text: string, generation: number, now = Date.now()): { value: string; seconds: number } | null {
+    enter(stage: Stage, text: string, generation: number, now = Date.now()): { value: string; seconds: number; until: number } | null {
       const it = open<Ticket>(stage.key, 'ticket', text);
       for (const [once, made] of used) if (made < now - 2 * TICKET) used.delete(once);
       if (!it || it.id !== stage.id || it.generation !== generation || it.made <= began || it.made > now + 1000 || now - it.made > TICKET || it.until <= now || used.has(it.once)) return null;
       used.set(it.once, it.made);
-      return { value: visit(stage, generation, it.until), seconds: Math.ceil((it.until - now) / 1000) };
+      return { value: visit(stage, generation, it.until), seconds: Math.ceil((it.until - now) / 1000), until: it.until };
     },
     /** Whether this request’s cookies let it see this release. */
     admits(stage: Stage, cookies: string | undefined, generation: number, now = Date.now()): boolean {

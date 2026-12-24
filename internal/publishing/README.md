@@ -18,6 +18,7 @@ apps/server/node_modules/.bin/tsc -p apps/site
 | `releases/<digest>.json` | One release: every page and picture with the SHA-256 of its bytes. The digest is its own SHA-256 |
 | `files/<sha256>` | The bytes |
 | `writer.lock` | The process that is switching now |
+| `copies/<name>/` | One [copy that is shown for a limited time](#a-copy-for-a-limited-time): `copy.json` says until when, and its pages lie beside that. No part of what is served |
 | `stage.json`, `has-stage` | [Who may look](#who-may-look), and an empty file that says there has to be one. Neither is there for a test site from before stages |
 
 ```ts
@@ -33,7 +34,7 @@ await site.since(4);   // every later switch, oldest first
 - **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
 - **After a lost answer, read `live()` or `since()`** and look for the operation ID. Repeating the switch is refused if the first one worked.
 - **Anything damaged is `Unreadable`,** never treated as nothing published. No switch is made over a state that can’t be read.
-- **Restoring** is another switch to a release that is still here. Nothing is ever removed, so the folder only grows.
+- **Restoring** is another switch to a release that is still here. No release is ever removed, so the folder only grows. Only `copies` is emptied.
 
 **One writer.** The lock belongs to a running process, known by its number and start time. If that process is dead, the next writer takes the lock. If it is only paused, the lock stays, so it can’t wake up and replace something newer. Callers must also take turns through their own lock, because two of them taking over from the same dead process at the same moment is not covered. `NotSwitched` means nothing changed.
 
@@ -195,12 +196,44 @@ await people.visit('test');                                              // an a
 - **A stage whose folder can’t be read** takes nothing from the others: `served` and `destinations` give what they have. They fail only if nobody has anything to say.
 - **A private stage has to be one.** Each switch asks its address first as a stranger, and stops if it gets a page, or if the program there was started for another address. No answer is fine, because then nobody else gets one either.
 - **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts, and so do `wiblet stages` and `wiblet stage`. The one it can’t is a test site from before whose first closing was cut short: it stays closed until `wiblet stages` is run again.
-- **Taking a right away makes a new key,** so every open visit there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
+- **Taking a right away makes a new key,** also on an open stage, so every open visit and every copy that is shown there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
 - **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
 - **A test site without terms** is one from before there were stages. It goes on as it was. Each program says which terms it heeds. Once a site has one that a program doesn’t name, that program can read, but can’t make or approve a copy: the trigger `heed_terms` refuses it, also after that older version has been started on the database. A newer server that ran on through that has to be started again.
 - **`operation(id)`** names no stage, so every stage has to say that nothing of it can still come.
 
 `release-stages.test.ts` has these, with three real folders and site programs.
+
+### A copy, for a limited time
+
+`preview` shows a whole copy in a window of its own, before anyone publishes it. It takes the right to open that copy here.
+
+```ts
+await people.preview({ candidateId: 'c-7' });             // { url, until }: a link that works once, within a minute. Null if they can’t
+await people.preview({ candidateId: 'c-7', hours: 8 });   // 1 without a word, and 24 at most
+await people.endPreview({ candidateId: 'c-7' });          // what this person opened of it, in every window
+```
+
+[`copies.ts`](copies.ts) keeps each in the folder of its stage. [One program](../../apps/site/README.md#a-copy-for-a-limited-time) shows them all, and asks these files on every request:
+
+| It ends | Because |
+| --- | --- |
+| With its time | `copy.json` says until when |
+| By hand | `copy.json` is gone |
+| When something goes live on that stage | It names the generation it was opened on, and the pointer has another |
+| When someone loses a right there, or who may look there changes | Its key is made from the stage’s, which is new then |
+
+So no command has to remember it, and it ends the same with management and the database stopped. Publishing on another stage changes nothing here.
+
+- **A visit lasts 15 minutes at most,** as on a private stage, and no longer than a right that ends by itself. `preview` opens the same one again, asks about the person’s rights each time, and doesn’t move its end. For a longer one, end it first.
+- **Each person has their own.** Ending it leaves a colleague’s open. Taking a right away ends everyone’s on that stage, and whoever still may can open it again.
+- **One browser shows one at a time.** A second one asks first, on a page under `/-/`, also if the visit to the first has run out. A yes counts only for the copy it was asked about.
+- **Ended, unknown and never made give one `401`.**
+- **`copy.json` is written last,** and nobody gets a link before the database has kept the row. So a server that stops half-way leaves files that nobody can open.
+- **What is over is removed** when someone next opens a copy on that stage.
+- **`releases.previews` keeps who opened which copy and until when.** Its end can only be moved to sooner. One that a release or a lost right ended gets its time when it is removed, which is later than it really ended.
+- **Not for** an external agent, a test site from before stages, which has no key, or a server without `copies`, the address of that program.
+
+Making one writes all its pages in the stage’s turn, so a publish there waits meanwhile. With two exhibitions it took 40 ms, 49 at the 95th. With 300 pages of 15 KB it took 0.2 s, and with 3,000 2.2 s. `release-previews.test.ts` has these, each ending again with the old cookie, a used and an unused link, pages and pictures, and PostgreSQL stopped. It moves the clock instead of waiting. A stop half-way is a refused commit and a folder without its last file, not a killed server. No real browser was used.
 
 ### From one stage to another
 
@@ -289,7 +322,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 

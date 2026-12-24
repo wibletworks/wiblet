@@ -73,6 +73,6 @@ test('nothing it loads can reach a database or the drafts', () => {
       look(new URL(name!, `file://${file}`).pathname);
     }
   };
-  look(new URL('../src/serve.ts', import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/publishing/access.ts', 'internal/publishing/delivery.ts', 'site/src/serve.ts']);
+  for (const program of ['../src/serve.ts', '../src/copies.ts']) look(new URL(program, import.meta.url).pathname);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/serve.ts']);
 });

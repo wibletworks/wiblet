@@ -43,7 +43,7 @@ All in the `releases` schema, added beside what is there. Each is append-only li
 | Table | Holds |
 | --- | --- |
 | `terms` | The terms of a stage from one version of its rules on: `access`, `search`, `after`, `together`, `needs`, `fronts` |
-| `previews` | A copy shown for a limited time: which, who asked, when it ends. Only the end can be moved, and only earlier |
+| `previews` | A copy shown for a limited time: which, who opened it, when it ends. Only the end can be moved, and only earlier |
 | `runners` | A program that may report on copies: its name and the hash of its token |
 | `evidence` | One report on one copy, by one version of one check |
 | `pairs` | Two copies that were approved in one act |
@@ -147,7 +147,7 @@ G1’s test site is open, so its code could say “every visitor has it”. That
 
 Both are signed with a key that belongs to that one stage and lies beside what it serves. The stage needs no database for this, so it keeps working, and keeps refusing, with management stopped. Whoever can read the key can read the pages anyway.
 
-- **Whatever takes a right away in the terminal makes a new key,** in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A session ended with `wiblet end-sessions` ends in Wiblet at once, and a visit it had opened within its 15 minutes. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
+- **Whatever takes a right away in the terminal makes a new key,** on an open stage too, in the stage’s turn and before its change is committed: `wiblet allow`, and `stages` or `publishing` with the other word. Tickets are made in that turn too, so none can carry an old right under the new key. That ends every open visit there and every open copy. A session ended with `wiblet end-sessions` ends in Wiblet at once, and a visit it had opened within its 15 minutes. A crash in between closes visits and changes no right. Access taken away in any other way, such as to one field of a draft, ends a visit within its 15 minutes. That is the longest delay, and the guide says so.
 - **The folder says whether a stage is private,** and the program reads that on every request. Closing a stage writes the folder first and commits after. Opening one commits first. The server puts a folder that disagrees right when it starts, always from the database, and so does a command that finds nothing to change. A second, empty file says that the folder is a stage’s, so a lost first one shuts it instead of opening it.
 - **The server looks from outside.** `wiblet stages` calls a stage private only when a request without a visit gets `401`, or nothing answers there. Every switch on a private stage asks the same first. A test site still running from before the update is found that way, and the person is told to restart it.
 - **One question guards everything about a private stage:** takes part, and sees all of it. It covers opening, approving and publishing a copy, bringing from or to the stage, its history, its served pages and which release it has. Someone it turns away gets the answer for a stage that isn’t there. A refusal never quotes a title or an address they can’t see.
@@ -159,9 +159,11 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 
 **Open this copy** shows a fixed copy as whole pages in a window of its own, on an address used for nothing else. It takes the same right as opening the copy in the admin.
 
-- One browser shows one copy at a time. Opening a second while the first is still open says so, and asks before it takes its place, so no window changes to another copy unseen.
+- One browser shows one copy at a time. Opening a second while the first is still open says so, and asks before it takes its place, so no window changes to another copy unseen. That holds after the 15 minutes of a visit too, because a window may still show it.
+- Each person opens their own, and ends their own. Opening it again doesn’t move its end.
 - It ends after an hour, or up to a day if asked for. Each visit to it lasts 15 minutes, like any other, and is opened again from the admin, which asks about the person’s rights each time. The end is written beside the pages, so it holds with management stopped and for a browser that still has its cookie.
-- Ending it early, publishing on that stage, or taking away a right there ends it at once.
+- Ending it early, publishing on that stage, or taking away a right there ends it at once. The program reads all three from the stage’s own folder: the file that says it is open, the pointer and the key. So whatever publishes or takes a right away can’t forget it.
+- A change of who may look at that stage makes a new key as well, so it ends copies too.
 - Ended, unknown and never made give one answer. The files are removed the next time the server looks.
 - The database keeps who opened which copy and until when.
 
@@ -279,7 +281,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
-5. Copies for a limited time
+5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
 7. Findings and reports
 8. The screens

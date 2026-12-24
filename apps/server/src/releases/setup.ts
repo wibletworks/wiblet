@@ -25,9 +25,10 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
     await admin.query(`
       GRANT USAGE ON SCHEMA releases TO wiblet_drafts;
       GRANT SELECT ON ALL TABLES IN SCHEMA releases TO wiblet_drafts;
-      GRANT INSERT ON releases.files, releases.contents, releases.bundles, releases.candidates, releases.approvals, releases.pairs, releases.operations, releases.activations TO wiblet_drafts;
+      GRANT INSERT ON releases.files, releases.contents, releases.bundles, releases.candidates, releases.approvals, releases.pairs, releases.operations, releases.activations, releases.previews TO wiblet_drafts;
       GRANT EXECUTE ON FUNCTION releases.owns TO wiblet_drafts;
       GRANT UPDATE (id) ON releases.destinations TO wiblet_drafts;
+      GRANT UPDATE (until) ON releases.previews TO wiblet_drafts;
       GRANT UPDATE (check_state, check_at, check_pages) ON releases.activations TO wiblet_drafts;
       GRANT USAGE ON SCHEMA intake TO wiblet_drafts;
       GRANT SELECT, INSERT ON intake.receipts TO wiblet_drafts`);
