@@ -54,7 +54,7 @@ const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthet
 /** Playwright’s own message about a failed `fill` quotes what was typed. */
 const type = (p: any, label: string, text: string) => p.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 
-const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
 const nav = (p: any, name: string) => p.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 
 test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
@@ -99,7 +99,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
   await page.getByText('There are no exhibitions yet.').waitFor();
   await nav(page, 'Settings').click(); await nav(page, 'General').click();
-  await page.locator('.wb-inventory').getByText('Ninefold Yard').waitFor();
+  await page.getByRole('region', { name: 'This installation' }).getByText('Ninefold Yard', { exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-imported');
 });

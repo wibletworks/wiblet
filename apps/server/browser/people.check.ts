@@ -9,8 +9,9 @@ import { addColleague } from '../src/colleague.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
-import { openPublishing } from '../src/releases/installed.ts';
+import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
+import { moved } from '../../admin/browser/still.ts';
 
 // Who has access, in Chromium, with the real server and a new database. The owner uses the keyboard where it matters, and the
 // people who are invited a phone. Nothing is a double but two lost answers.
@@ -18,15 +19,15 @@ const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const file = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
-const work = mkdtempSync(join(tmpdir(), 'wiblet-people-'));
+const work = mkdtempSync(join(tmpdir(), 'wiblet-people-')), folders = { delivery: join(work, 'delivery'), builds: join(work, 'designs') };
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }, bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic words for bo' }, kit = colleagueLogin(work);
-let state: Installation, on: Running, browser: any, owner: any, phone: any;
+let here: Installation, on: Running, browser: any, owner: any, phone: any;
 const problems: string[] = [], asked: string[] = [];
 before(async () => {
-  state = await bare(); on = await run(state, file('apps/admin/connected/installed.tsx'));
-  assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
-  await importSite(state.database, file('projects/gallery'));
-  await addColleague(state.database, state.secret, 'ninefold-yard', kit);
+  here = await bare(); on = await run(here, file('apps/admin/connected/installed.tsx'), { publishing: installedPublishing(folders) });
+  assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(here.database), ...ada } })).status, 201);
+  await importSite(here.database, file('projects/gallery'));
+  await addColleague(here.database, here.secret, 'ninefold-yard', kit);
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await on?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
@@ -47,100 +48,120 @@ const enter = async (page: any, who: { email: string; password: string }) => { a
 const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 /** To a place in the settings, from wherever they are. */
 const setting = async (page: any, name: string) => { if (!await nav(page, name).count()) await nav(page, 'Settings').click(); await nav(page, name).click(); await heading(page, name); };
-const row = (page: any, name: string) => page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) }).first();
-const done = (page: any, words: string) => page.getByRole('status').filter({ hasText: words }).waitFor();
+const menu = async (page: any, name: string) => { await press(page, 'Menu'); await nav(page, name).click(); };
+/** One person or invitation in its list. */
+const row = (page: any, name: string) => page.locator('.wb-row').filter({ has: page.getByText(name, { exact: true }) }).first();
+const done = (page: any, words: string) => page.getByRole('status').filter({ hasText: words }).first().waitFor();
+const state = (page: any, words: string) => page.locator('.wb-bar').getByRole('status').getByText(words, { exact: true }).waitFor();
 /** Where the keyboard is, by the words there. */
 const keyboard = (page: any) => page.evaluate('document.activeElement.textContent');
 const fits = async (page: any, what: string) => assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), `${what} is wider than the screen`);
 /** Never of a screen with a link on it. */
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };
-const linkOf = async (page: any) => { const link = await page.getByRole('textbox', { name: 'Link', exact: true }).inputValue(); await press(page, 'I’ve kept it, hide it now'); return new URL(link).hash; };
+const linkOf = async (page: any) => { const link = await page.getByRole('textbox', { name: 'Link', exact: true }).inputValue(); await press(page, 'I’ve kept it, close this'); await page.getByRole('dialog').waitFor({ state: 'detached' }); return new URL(link).hash; };
 
-test('the owner sees what a job permits, then makes a link that is shown once', async () => {
+test('the owner sees what a job permits, then makes a link that is shown once, and nothing moves meanwhile', async () => {
   owner = await visit(); await enter(owner, ada); await heading(owner, 'Exhibitions');
   await fill(owner, 'Title of the new exhibition', 'Salt paper'); await press(owner, 'Create exhibition'); await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
-  await setting(owner, 'People'); await heading(owner, 'Who has access', 2);
-  await owner.getByText(/^Got access outside this screen\. Can add exhibitions/).waitFor();
-  assert.equal(await row(owner, 'Ada Example (you)').getByRole('button').count(), 0, 'nobody changes their own');
-  await fill(owner, 'Their name', bo.name); await owner.getByLabel('Their email address').fill('bo'); await owner.getByLabel('Their email address').fill(bo.email);
-  await press(owner, 'Make the invitation link'); await owner.getByRole('alert').filter({ hasText: 'Choose at least one.' }).waitFor();
-  const form = owner.getByRole('region', { name: 'Invite someone' });
-  await form.getByText('What they may do', { exact: true }).waitFor();
-  await form.getByRole('checkbox', { name: /^Editor/ }).check(); await form.getByText('Open and change all exhibitions and everything else that is shared', { exact: false }).waitFor();
+  await setting(owner, 'People'); await heading(owner, 'Who has access', 2); await row(owner, 'Kit Example').getByText('Other access', { exact: true }).waitFor(); await heading(owner, 'What was changed here', 2);
+  await row(owner, 'Ada Example (you)').getByRole('link').click(); await heading(owner, 'Ada Example'); await owner.getByText('You can’t change your own access.', { exact: false }).waitFor();
+  assert.deepEqual([await owner.getByRole('checkbox').first().isDisabled(), await owner.getByRole('button', { name: 'Save' }).count()], [true, 0], 'nobody changes their own');
+  await owner.getByRole('navigation', { name: 'Where you are' }).getByRole('link', { name: 'People' }).click(); await heading(owner, 'People');
+  assert.deepEqual(await moved(owner, () => press(owner, 'Invite someone')), []);
+  const form = owner.getByRole('dialog', { name: 'Invite someone' }); assert.equal(await owner.evaluate('document.activeElement.labels[0].textContent'), 'Their name');
+  await fill(owner, 'Their name', bo.name);
+  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Make the invitation link'); await owner.getByRole('button', { name: 'What they may do wasn’t accepted' }).waitFor(); }), [], 'the signs have their places');
+  await form.getByRole('alert').filter({ hasText: 'Not done yet. Look at what is marked.' }).waitFor(); await form.getByRole('button', { name: 'What they may do wasn’t accepted' }).hover(); await owner.getByRole('tooltip').getByText('Choose at least one.').waitFor(); await shot(owner, 'people-invite-refused');
+  await fill(owner, 'Their email address', bo.email);
+  assert.deepEqual(await moved(owner, async () => { await form.getByRole('checkbox', { name: /^Editor/ }).check(); await form.getByText('Open and change all exhibitions and everything else that is shared', { exact: false }).first().waitFor(); }), []);
   await form.getByRole('checkbox', { name: /^Owner/ }).check(); assert.equal(await form.getByRole('checkbox', { name: /^Reviewer/ }).isDisabled(), true); await form.getByRole('checkbox', { name: /^Owner/ }).uncheck();
-  await form.getByText('Use Settings, apart from their own account.', { exact: true }).waitFor(); await shot(owner, 'people-invite');
-  await press(owner, 'Make the invitation link'); await owner.getByRole('heading', { name: 'The invitation for Bo Example' }).waitFor();
-  assert.equal(await keyboard(owner), 'The invitation for Bo Example'); await owner.getByRole('button', { name: 'Copy link' }).waitFor();
-  const hash = await linkOf(owner); assert.equal(await keyboard(owner), 'Who has access'); await heading(owner, 'Open invitations', 2);
+  await form.getByText('Use Settings, apart from their own account.', { exact: true }).filter({ visible: true }).waitFor(); await shot(owner, 'people-invite');
+  await press(owner, 'Make the invitation link'); await owner.getByRole('dialog', { name: 'The invitation for Bo Example' }).waitFor(); assert.equal(await keyboard(owner), 'Copy link');
+  const hash = await linkOf(owner); assert.equal(await keyboard(owner), 'Invite someone'); await owner.getByRole('heading', { name: /^Open invitations/, level: 2 }).waitFor(); await row(owner, 'Bo Example').getByText('Editor', { exact: true }).waitFor();
 
   phone = await visit(hash, 390); await heading(phone, 'Join Ninefold Yard');
   await phone.getByText('Ada Example invited you, Bo Example, to work on Ninefold Yard as Editor.', { exact: true }).waitFor(); await fits(phone, 'the invitation'); await shot(phone, 'people-join-phone');
   let lose = 1;
   await phone.route('**/api/join', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
-  await fill(phone, 'Password', bo.password); await press(phone, 'Join'); await phone.getByRole('alert').filter({ hasText: 'this may be done already' }).waitFor();
+  await fill(phone, 'Password', bo.password); assert.deepEqual(await moved(phone, async () => { await press(phone, 'Join'); await phone.getByRole('alert').filter({ hasText: 'No clear answer, so this may be done.' }).waitFor(); }), []);
   await turn(); await press(phone, 'Join'); await heading(phone, 'Exhibitions');
   assert.ok(!phone.url().includes('/join/'), 'the code is gone from the address'); assert.ok(asked.every(url => !url.includes(hash.split('/').at(-1)!)), 'and was never in a request’s');
+  const late = await visit(hash, 390); await heading(late, 'This link doesn’t work'); await late.context().close();
+});
+
+test('an invitation is taken back by keyboard, and its link stops', async () => {
+  await press(owner, 'Invite someone'); const form = owner.getByRole('dialog', { name: 'Invite someone' }); await fill(owner, 'Their name', 'Cy Example'); await fill(owner, 'Their email address', 'cy@example.test'); await form.getByRole('checkbox', { name: /^Reviewer/ }).check();
+  await press(owner, 'Make the invitation link'); await owner.getByRole('dialog', { name: 'The invitation for Cy Example' }).waitFor(); const hash = await linkOf(owner);
+  await owner.getByRole('button', { name: 'More for the invitation for Cy Example' }).focus(); await owner.keyboard.press('Enter'); await owner.getByRole('button', { name: 'Take it back' }).waitFor(); assert.equal(await keyboard(owner), 'Take it back');
+  await owner.keyboard.press('Enter'); await owner.getByRole('dialog', { name: 'Take back the invitation for Cy Example?' }).getByRole('button', { name: 'Take it back' }).click();
+  await done(owner, 'The invitation for Cy Example doesn’t work any more.'); await owner.getByRole('heading', { name: /^Open invitations/ }).waitFor({ state: 'detached' });
   const late = await visit(hash, 390); await heading(late, 'This link doesn’t work'); await late.context().close();
 });
 
 test('an editor and the owner have what the other makes, without anything being run again', async () => {
   await phone.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).waitFor();
   await fill(phone, 'Title of the new exhibition', 'Rope and tar'); await press(phone, 'Create exhibition'); await phone.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();
-  await phone.getByRole('button', { name: 'Menu' }).click(); assert.deepEqual([await nav(phone, 'People').count(), await nav(phone, 'Collections and fields').count()], [0, 0]);
+  await menu(phone, 'Settings'); await heading(phone, 'Your account'); await press(phone, 'Menu');
+  assert.deepEqual(await phone.getByRole('navigation', { name: 'Admin' }).getByRole('link').allTextContents(), ['Back to the site', 'Your account'], 'an editor has nothing else to set');
+  await nav(phone, 'Back to the site').click(); await phone.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor(); // Where they were.
   await nav(owner, 'Back to the site').click(); await nav(owner, 'Exhibitions').click(); await owner.evaluate("void dispatchEvent(new Event('focus'))"); await owner.locator('.wb-list').getByRole('link', { name: 'Rope and tar' }).click();
   await owner.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();
 });
 
 test('everyone has an account of their own, a phone too', async () => {
   const other = await visit('', 390); await enter(other, bo); await heading(other, 'Exhibitions');
-  if (!await phone.getByRole('link', { name: 'Bo Example, your account' }).isVisible()) await press(phone, 'Menu');
-  await phone.getByRole('link', { name: 'Bo Example, your account' }).click(); await heading(phone, 'Your account'); await fits(phone, 'the account');
-  for (const words of ['Your name', 'Your password', 'Where you are signed in']) await heading(phone, words, 2);
-  await phone.getByRole('textbox', { name: /^Name/ }).fill('Bo B. Example'); await press(phone, 'Save the name'); await done(phone, 'You are Bo B. Example from now on'); await shot(phone, 'account-phone');
-  await phone.getByRole('textbox', { name: /^Name/ }).fill(bo.name); await press(phone, 'Save the name'); await done(phone, 'You are Bo Example from now on');
-  await press(phone, 'Sign out everywhere else'); await done(phone, 'You are signed out everywhere else.'); assert.equal(await keyboard(phone), 'Where you are signed in');
+  await press(phone, 'Menu'); await phone.getByRole('link', { name: 'Bo Example, your account' }).click(); await heading(phone, 'Your account'); await fits(phone, 'the account');
+  await heading(phone, 'Where you are signed in', 2); await phone.getByRole('button', { name: 'Sign out everywhere else' }).waitFor();
+  const name = phone.getByRole('textbox', { name: 'Name', exact: true }); await name.fill('Bo B. Example');
+  assert.deepEqual(await moved(phone, async () => { await name.press('Enter'); await state(phone, 'Saved'); }), [], 'saving moves nothing'); await shot(phone, 'account-phone');
+  await name.fill(bo.name); await name.blur(); await state(phone, 'Saved');
+  await press(phone, 'Change password'); const dialog = phone.getByRole('dialog', { name: 'Change your password' }); await dialog.getByLabel('Current password').fill('not the right words').catch(() => { throw new Error('it could not be typed'); }); await dialog.getByLabel('New password').fill('some other synthetic words').catch(() => { throw new Error('it could not be typed'); });
+  await dialog.getByRole('button', { name: 'Change password' }).click(); await dialog.getByRole('alert').filter({ hasText: 'That isn’t the password you have now.' }).waitFor(); await dialog.getByRole('button', { name: 'Cancel' }).click(); assert.equal(await keyboard(phone), 'Change password');
+  await press(phone, 'Sign out everywhere else'); await done(phone, 'You are signed out everywhere else.'); await phone.getByText('You are signed in nowhere else', { exact: true }).waitFor();
   await other.getByText('Your session has ended. Sign in again to carry on.').waitFor(); await other.context().close();
 });
 
 test('changing a job, a new way in and taking access away work by keyboard, and a phone holds it all', async () => {
-  await setting(owner, 'People');
-  await owner.getByRole('button', { name: 'Change what Kit Example may do' }).focus(); await owner.keyboard.press('Enter'); assert.equal(await keyboard(owner), 'Change what Kit Example may do');
-  await owner.getByRole('checkbox', { name: /^Reviewer/ }).first().check(); await press(owner, 'Save'); await done(owner, 'Kit Example is now Reviewer.');
-  await press(owner, 'New sign-in link for Bo Example'); await owner.getByRole('button', { name: 'Cancel' }).click(); assert.equal(await keyboard(owner), 'New sign-in link for Bo Example');
-  await press(owner, 'New sign-in link for Bo Example'); await press(owner, 'Make the link'); await owner.getByRole('heading', { name: 'The new sign-in link for Bo Example' }).waitFor();
-  const hash = await linkOf(owner), again = await visit(hash, 390); await heading(again, 'Choose a new password'); await fits(again, 'the new way in');
+  await setting(owner, 'People'); await row(owner, 'Kit Example').getByRole('link').focus(); await owner.keyboard.press('Enter'); await heading(owner, 'Kit Example'); await owner.getByText(/^Got access outside this screen\. Can add exhibitions/).waitFor(); await heading(owner, 'What they may do', 2);
+  await owner.getByRole('checkbox', { name: /^Reviewer/ }).check(); await state(owner, 'Not saved'); await shot(owner, 'person');
+  await press(owner, 'Save'); await state(owner, 'Saved'); await owner.getByRole('navigation', { name: 'Where you are' }).getByRole('link', { name: 'People' }).click(); await row(owner, 'Kit Example').getByText('Reviewer', { exact: true }).waitFor();
+  await row(owner, 'Bo Example').getByRole('link').click(); await heading(owner, 'Bo Example');
+  await press(owner, 'Make a sign-in link'); await owner.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click(); assert.equal(await keyboard(owner), 'Make a sign-in link');
+  await press(owner, 'Make a sign-in link'); await press(owner, 'Make the link'); await owner.getByRole('dialog', { name: 'The new sign-in link for Bo Example' }).waitFor();
+  const hash = await linkOf(owner), again = await visit(hash, 390); await heading(again, 'Choose a new password'); await fits(again, 'the new way in'); await shot(again, 'join-again-phone');
   await fill(again, 'Password', 'other synthetic words'); await turn(); await press(again, 'Save it and sign in'); await heading(again, 'Exhibitions');
   await phone.getByText('Your session has ended. Sign in again to carry on.').waitFor(); await phone.context().close(); phone = again;
 
   // The answer is lost, and it was done.
   let lose = 1;
   await owner.route('**/api/people', async (route: any) => { if (route.request().method() !== 'POST' || !lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 200); await route.abort('connectionreset'); });
-  await press(owner, 'Take away Bo Example’s access'); await owner.getByText('Everything they wrote stays, with their name on it.', { exact: false }).waitFor(); await shot(owner, 'people-remove');
-  await owner.getByRole('group', { name: 'Take away Bo Example’s access' }).getByRole('button', { name: 'Take away Bo Example’s access' }).click();
-  await done(owner, 'Bo Example has no access now.'); assert.equal(await keyboard(owner), 'Who has access'); // The list says so, because the answer didn’t.
+  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Take it away'); await owner.getByRole('dialog', { name: 'Take away Bo Example’s access?' }).waitFor(); }), []); await shot(owner, 'people-remove');
+  await press(owner, 'Take away Bo Example’s access');
+  await done(owner, 'Bo Example has no access now.'); await heading(owner, 'People'); // The list says so, because the answer didn’t.
   await phone.getByText('Your session has ended. Sign in again to carry on.').waitFor();
   await enter(phone, { ...bo, password: 'other synthetic words' }); await phone.getByText('That email and password don’t match an account.').waitFor();
-  await owner.getByRole('listitem').filter({ hasText: 'Ada Example took away Bo Example’s access' }).waitFor();
-  await heading(owner, 'What was changed here', 2); await shot(owner, 'people');
+  await owner.getByRole('listitem').filter({ hasText: 'Ada Example took away Bo Example’s access' }).waitFor(); await shot(owner, 'people');
 
-  const small = await visit('#/people', 390); await enter(small, ada); await heading(small, 'People'); await row(small, 'Kit Example').getByText('Reviewer', { exact: false }).waitFor();
-  await press(small, 'Change what Kit Example may do'); await fits(small, 'People'); await shot(small, 'people-phone');
+  const small = await visit('#/people', 390); await enter(small, ada); await heading(small, 'People'); await row(small, 'Kit Example').getByText('Reviewer', { exact: true }).waitFor(); await fits(small, 'People'); await shot(small, 'people-phone');
+  await row(small, 'Kit Example').getByRole('link').click(); await heading(small, 'Kit Example'); await fits(small, 'one person'); await shot(small, 'person-phone');
   await small.context().close();
 });
 
 test('General says where the site goes and who approves, and an owner can change that', async () => {
   await setting(owner, 'General');
-  for (const words of ['This installation', 'Publishing', 'Who signed in and out']) await heading(owner, words, 2);
+  for (const words of ['This installation', 'Publishing', 'Sign someone out everywhere', 'Who signed in and out']) await heading(owner, words, 2);
   await owner.getByText('Nothing can be published yet.', { exact: false }).waitFor();
-  await openPublishing(state.database, { delivery: join(work, 'delivery'), builds: join(work, 'designs') }, 'http://127.0.0.1:9', 'solo', () => { throw new Error('nobody else takes part here'); });
+  await openPublishing(here.database, folders, 'http://127.0.0.1:9', 'solo', () => { throw new Error('nobody else takes part here'); });
   await owner.evaluate("void dispatchEvent(new Event('focus'))");
-  const who = owner.getByRole('group', { name: 'Who may approve a change' }), alone = who.getByRole('radio', { name: /^The owner alone/ }), other = who.getByRole('radio', { name: /^Someone who didn’t work on the change/ });
-  await owner.getByText('Beside you, Kit Example may approve now.', { exact: false }).waitFor(); assert.equal(await alone.isChecked(), true);
-  await other.check(); await owner.getByText('Approvals that haven’t been published yet end', { exact: false }).waitFor(); await shot(owner, 'settings');
-  await press(owner, 'Cancel'); assert.deepEqual([await alone.isChecked(), await keyboard(owner)], [true, 'Save who approves']);
-  await other.check(); await press(owner, 'Save who approves'); await done(owner, 'Saved. From now on someone who didn’t work on a change approves it.');
-  const small = await visit('#/installation', 390); await enter(small, ada); await heading(small, 'General'); await small.getByRole('radio', { name: /^Someone who didn’t/ }).waitFor();
-  await fits(small, 'Settings'); await shot(small, 'settings-phone');
+  const who = (page: any) => page.getByRole('combobox', { name: 'Who may approve a change' }), chosen = (page: any) => who(page).evaluate((s: any) => s.selectedOptions[0].text);
+  await owner.getByText('Beside you, Kit Example may approve now.', { exact: true }).waitFor(); assert.equal(await chosen(owner), 'The owner alone'); await shot(owner, 'general');
+  await who(owner).selectOption({ label: 'Someone who didn’t work on the change' }); await owner.getByRole('dialog', { name: 'Let nobody approve their own work?' }).getByText('Approvals that haven’t been published yet end', { exact: false }).waitFor(); await shot(owner, 'general-approve');
+  await press(owner, 'Cancel'); assert.equal(await chosen(owner), 'The owner alone');
+  await who(owner).selectOption({ label: 'Someone who didn’t work on the change' }); assert.deepEqual(await moved(owner, async () => { await press(owner, 'Change who approves'); await done(owner, 'Saved. From now on someone who didn’t work on a change approves it.'); }), []);
+  const small = await visit('#/installation', 390); await enter(small, ada); await heading(small, 'General'); await who(small).waitFor(); assert.equal(await chosen(small), 'Someone who didn’t work on the change');
+  await fits(small, 'General'); await shot(small, 'general-phone');
   await setting(owner, 'People'); await owner.getByRole('listitem').filter({ hasText: 'Ada Example chose who approves changes: someone who didn’t work on the change' }).waitFor();
+  // The site’s own list has the count now, and it has room for it.
+  await nav(owner, 'Back to the site').click(); await owner.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Changes ?\d+$/ }).click(); await heading(owner, 'Review changes'); assert.equal(await owner.evaluate('location.hash'), '#/changes');
   assert.deepEqual(problems, []);
 });

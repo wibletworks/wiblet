@@ -101,7 +101,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
-  const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+  const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
 
   await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");

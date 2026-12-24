@@ -53,7 +53,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
+**This installation**, there, lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is what to do next, and who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only an owner sees it. Nothing can install a plugin yet, so that list stays empty.
 
 | It says | Do this |
 | --- | --- |
@@ -85,7 +85,7 @@ If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setu
 
 Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
-**There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
+**Nobody can reset your password.** You claimed Wiblet, so keep yours somewhere safe. For anyone else, an owner [makes a new sign-in link](user-guide.md#change-it-or-end-it). If you lose yours, and there is nothing in the installation you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 
 ## Import a site
 
@@ -264,4 +264,4 @@ On the same computer a container on Docker’s ordinary network did reach that p
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

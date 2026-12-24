@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Said, Words } from '../src/index.ts';
 import { signIn, whoIsHere, type Person } from './connection.ts';
 import { Door } from './door.tsx';
 import { named } from './jobs.ts';
@@ -30,17 +31,17 @@ export function Join({ code, here, onIn, onLeave }: { code: string; here: Person
     }
     setBusy(false); unsure.current ||= said === 'unknown';
     if (said === 'code') return setShown('over');
-    setProblem(said === 'password' ? 'Use 16 to 128 characters for the password.' : 'The server didn’t give a clear answer, so this may be done already. Try again with the same password.');
+    setProblem(said === 'password' ? 'Use 16 to 128 characters for the password.' : 'No clear answer, so this may be done. Try the same password again.');
   };
   const invited = shown.kind === 'invitation';
   return <Door title={invited ? `Join ${shown.site}` : 'Choose a new password'}>
     <p>{invited ? <>{shown.by} invited you, {shown.name}, to work on {shown.site} as {named(shown.jobs)}.</> : <>{shown.by} made this link so that you, {shown.name}, can sign in to {shown.site} again. You will be signed out everywhere else.</>}</p>
     {here && <p>This browser is signed in as {here.name || here.email}. Carrying on here signs them out.</p>}
-    <p role="alert">{problem}</p>
     <form method="post" onSubmit={e => void submit(e)}>
       <label>Email<input name="email" type="email" autoComplete="username" value={shown.email} readOnly /></label>
-      <label>Password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby="wb-length" required autoFocus /></label>
+      <label>Password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby={problem ? 'wb-length wb-join-said' : 'wb-length'} aria-invalid={problem.startsWith('Use 16') || undefined} required autoFocus /></label>
       <p id="wb-length">At least 16 characters. You sign in with this email address and password from now on.</p>
-      <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Signing you in…' : invited ? 'Join' : 'Save it and sign in'}</button>
+      <Said id="wb-join-said">{problem}</Said>
+      <button className="wb-button" data-main="" aria-disabled={busy}><Words of={[invited ? 'Join' : 'Save it and sign in', 'Signing you in…']} show={busy ? 1 : 0} /></button>
     </form></Door>;
 }

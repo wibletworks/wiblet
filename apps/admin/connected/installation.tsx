@@ -1,69 +1,78 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import './people.css';
-import { useAsk } from './asking.tsx';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Card, Dialog, Notice, Notices, PageHead, Said, SettingRow, Waiting, Words } from '../src/index.ts';
+import { turn, useAsk } from './asking.tsx';
 import type { Connection, Installation, SignIn } from './connection.ts';
 import { peopleAccess, type PeopleAccess, type PublishedAt } from './people-access.ts';
-import { lower } from './words.ts';
-
-const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+import { Failed, History } from './people.tsx';
 
 /** What this copy of Wiblet holds and how it is set, for an owner. `old` is when the last read had no answer. */
 export function InstallationScreen({ here, old, link, onRead }: { here: Installation; old: boolean; link: Pick<Connection, 'signIns' | 'request'>; onRead(): void }) {
-  const { site, collections = [], plugins = [] } = here;
+  const { site, collections = [], plugins = [] } = here, [known, setKnown] = useState(false); // What follows waits until it is known how tall that is, and what grows comes last.
   useEffect(onRead, []); // What is shown may be from when they signed in.
-  return <div className="wb-list"><h1>General</h1>
-    {old && <p role="alert">The server didn’t answer, so this may be out of date. <button type="button" className="wb-button" onClick={onRead}>Try again</button></p>}
-    <h2>This installation</h2>
-    <dl className="wb-inventory">
-      <dt>Site</dt><dd>{site ? <>{site.name} <span>{site.id}, imported as {site.digest.slice(0, 12)}</span></> : 'None yet'}</dd>
-      {collections.map(c => <Fragment key={c.id}><dt>{c.plural}</dt><dd>{c.entries ? `${c.entries} ${lower(c.entries === 1 ? c.label : c.plural)}` : 'None yet'}</dd></Fragment>)}
-      <dt>Plugins</dt><dd>{plugins.length ? <ul>{plugins.map(p => <li key={p.id}>{p.name} {p.version}</li>)}</ul> : 'None installed'}</dd>
-    </dl>
-    {!site && <><h2>Bring in a site</h2><p>Sites are imported from a folder on the computer Wiblet runs on. There is an invented one to try. In a terminal in Wiblet’s folder, run:</p>
-      <pre><code>{here.tool} import projects/gallery</code></pre><p>The site’s own code then runs in this admin, so only import a project you trust.</p></>}
-    {site && <Publishing link={link} tool={here.tool} />}
-    <SignIns link={link} tool={here.tool} people={!!site} />
-  </div>;
-}
-
-/** Where the site goes out and who agrees to that. Turning it on stays with whoever runs the computer. */
-function Publishing({ link, tool }: { link: Pick<Connection, 'request'>; tool: string }) {
-  const access = useMemo(() => peopleAccess(link), [link]);
-  const [places, setPlaces] = useState<PublishedAt[] | null | undefined>(undefined), [unread, setUnread] = useState(false), turn = useRef(0);
-  const read = useCallback(async () => {
-    const mine = ++turn.current, now = await access.settings().catch(() => undefined);
-    if (mine !== turn.current) return;
-    setUnread(now === undefined); if (now !== undefined) setPlaces(now);
-  }, [access]);
-  useEffect(() => { void read(); addEventListener('focus', read); return () => { turn.current++; removeEventListener('focus', read); }; }, [read]);
-  return <><h2>Publishing</h2>
-    {unread && <p role="alert">Can’t read where this site is published.{places ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
-    {places === undefined ? !unread && <p>Reading…</p> : places === null ? <p role="alert">You can’t see these settings now.</p>
-      : places.length ? places.map(p => <Approving key={p.id} {...{ p, access, read }} />)
-        : <><p>Nothing can be published yet. Only whoever runs this computer can turn it on. In a terminal in Wiblet’s folder, run:</p><pre><code>{tool} publishing</code></pre></>}
+  return <>
+    <PageHead title="General" />
+    <div className="wb-body"><div className="wb-column">
+      <Card title="This installation">
+        <SettingRow title="Site" detail={site ? `${site.id}, imported as ${site.digest.slice(0, 12)}` : 'Bring one in, as below.'}>{site ? site.name : 'None yet'}</SettingRow>
+        {collections.map(c => <SettingRow key={c.id} title={c.plural}>{c.entries || 'None yet'}</SettingRow>)}
+        <SettingRow title="Plugins">{plugins.length ? plugins.map(p => `${p.name} ${p.version}`).join(', ') : 'None installed'}</SettingRow>
+      </Card>
+      {!site && <Card title="Bring in a site" detail="Sites are imported from a folder on the computer Wiblet runs on. There is an invented one to try."><Command words={`${here.tool} import projects/gallery`}>In a terminal in Wiblet’s folder, run this. The site’s own code then runs in this admin, so only import a project you trust.</Command></Card>}
+      {site && <Publishing link={link} tool={here.tool} onKnown={() => setKnown(true)} />}
+      {(!site || known) && <>
+        <Card title="Sign someone out everywhere" detail={site ? 'This only ends their sessions, and they can sign in again. To take their access away as well, use People.' : 'This only ends their sessions, and they can sign in again.'}>
+          <Command words={`${here.tool} end-sessions <email>`}>In a terminal in Wiblet’s folder, run this with their email address. An open Workbench stops at its next request, and changes it hasn’t saved are lost.</Command></Card>
+        <SignIns link={link} /></>}
+    </div></div>
+    <Notices>{old && <Notice actions={<button type="button" className="wb-button" onClick={onRead}>Try again</button>}><strong>The server didn’t answer.</strong> What you see may be out of date.</Notice>}</Notices>
   </>;
 }
+/** What only whoever runs this computer can do, and how. */
+const Command = ({ words, children }: { words: string; children: React.ReactNode }) => <div className="wb-command"><p>{children}</p><pre><code>{words}</code></pre></div>;
 
-function Approving({ p, access, read }: { p: PublishedAt; access: PeopleAccess; read(): Promise<void> }) {
-  const [wanted, setWanted] = useState<boolean | null>(null), [done, setDone] = useState(''), chosen = wanted ?? p.independent, differs = chosen !== p.independent, save = useRef<HTMLButtonElement>(null);
-  const { busy, send, note } = useAsk({ access, read }, async () => { setDone(`Saved. From now on ${chosen ? 'someone who didn’t work on a change approves it' : 'the owner can approve alone'}.`); await read(); setWanted(null); });
-  useEffect(() => { if (done && document.activeElement === document.body) save.current?.focus(); }, [done]); // “Try again” goes once it is saved.
-  const others = new Intl.ListFormat('en-GB').format(p.others), way = (independent: boolean) => ({ type: 'radio' as const, name: `wb-approves-${p.id}`, checked: chosen === independent, onChange: () => { setDone(''); setWanted(independent); } });
-  return <><p>What is approved goes to {p.label}, at <a href={p.url} target="_blank" rel="noreferrer">{p.url}</a>.</p>
-    <div className="wb-people"><form className="wb-create" onSubmit={e => { e.preventDefault(); if (differs) void send({ do: 'approval', destination: p.id, version: p.version, independent: chosen }); }}>
-      <fieldset><legend>Who may approve a change</legend>
-        <label className="wb-tick"><input {...way(false)} /><span><strong>The owner alone</strong> An owner may approve what they worked on too.</span></label>
-        <label className="wb-tick"><input {...way(true)} disabled={!p.others.length && !p.independent} /><span><strong>Someone who didn’t work on the change</strong> {p.others.length ? `Beside you, ${others} may approve now.` : 'Nobody else may approve yet. Under People, make someone a Reviewer or an Owner first.'}</span></label></fieldset>
-      {p.independent && !p.others.length && !differs && <p role="alert">Nobody but you may approve now, so what you worked on can’t go out.</p>}
-      {differs && <p>Approvals that haven’t been published yet end, so those copies need approval again. What visitors see now stays.</p>}
-      {note}<p role="status">{done}</p>
-      <div className="wb-choices"><button ref={save} className="wb-button" data-main aria-disabled={busy || !differs}>{busy ? 'Saving…' : 'Save who approves'}</button>{differs && <button type="button" className="wb-button" onClick={() => { setWanted(null); save.current?.focus(); }}>Cancel</button>}</div>
-    </form></div></>;
+/** Where the site goes out and who agrees to that. Turning it on stays with whoever runs the computer. */
+function Publishing({ link, tool, onKnown }: { link: Pick<Connection, 'request'>; tool: string; onKnown(): void }) {
+  const access = useMemo(() => peopleAccess(link), [link]);
+  const [places, setPlaces] = useState<PublishedAt[] | null | undefined>(undefined), [unread, setUnread] = useState(false), [done, setDone] = useState(''), turns = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++turns.current, now = await access.settings().catch(() => undefined);
+    if (mine !== turns.current) return;
+    setUnread(now === undefined); if (now !== undefined) setPlaces(now); onKnown();
+  }, [access]);
+  useEffect(() => { void read(); addEventListener('focus', read); return () => { turns.current++; removeEventListener('focus', read); }; }, [read]);
+  return <><Card title="Publishing">
+    {places === undefined ? unread ? <Failed what="where this site is published" read={() => void read()} /> : <Waiting label="Reading where this site is published…" rows={2} />
+      : places === null ? <p className="wb-failed">You can’t see these settings now.</p>
+        : places.length ? places.map(p => <Approving key={p.id} {...{ p, access, read }} onSaid={setDone} />)
+          : <Command words={`${tool} publishing`}>Nothing can be published yet. Only whoever runs this computer can turn it on. In a terminal in Wiblet’s folder, run:</Command>}
+    {places && unread && <Failed what="where this site is published" read={() => void read()} />}
+  </Card><p role="status" className="wb-said">{done}</p></>;
+}
+
+const WAYS = { alone: 'The owner alone', other: 'Someone who didn’t work on the change' };
+function Approving({ p, access, read, onSaid }: { p: PublishedAt; access: PeopleAccess; read(): Promise<void>; onSaid(said: string): void }) {
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const others = new Intl.ListFormat('en-GB').format(p.others);
+  return <>
+    <SettingRow title={p.label} detail="What is approved goes there."><a href={p.url} target="_blank" rel="noreferrer">{p.url}</a></SettingRow>
+    <SettingRow title="Who may approve a change" caution={p.independent && !p.others.length && 'Nobody but you may approve now, so what you worked on can’t go out. Under People, make someone a Reviewer or an Owner.'}
+      detail={p.others.length ? `Beside you, ${others} may approve now.` : 'Nobody else may approve yet. Under People, make someone a Reviewer or an Owner first.'}>{ids => <select {...ids} value={p.independent ? 'other' : 'alone'} onChange={e => { onSaid(''); setWanted(e.currentTarget.value === 'other'); }}>
+        <option value="alone">{WAYS.alone}</option><option value="other" disabled={!p.others.length && !p.independent}>{WAYS.other}</option></select>}</SettingRow>
+    {wanted !== null && wanted !== p.independent && <Change {...{ p, access, read, wanted }} onClose={() => setWanted(null)} onDone={() => { setWanted(null); onSaid(`Saved. From now on ${wanted ? 'someone who didn’t work on a change approves it' : 'the owner can approve alone'}.`); }} />}
+  </>;
+}
+function Change({ p, wanted, access, read, onClose, onDone }: { p: PublishedAt; wanted: boolean; access: PeopleAccess; read(): Promise<void>; onClose(): void; onDone(): void }) {
+  const ask = useAsk({ access, read }, async () => { await read(); onDone(); }), { busy } = ask;
+  return <Dialog title={wanted ? 'Let nobody approve their own work?' : 'Let the owner approve alone?'} busy={busy} onClose={onClose}
+    detail={`${wanted ? 'From then on, someone who didn’t work on a change has to approve it, owners included.' : 'From then on, an owner may approve what they worked on too.'} Approvals that haven’t been published yet end, so those copies need approval again. What visitors see now stays.`}>
+    <Said>{ask.problem}</Said>
+    <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
+      <button type="button" className="wb-button" data-main="" aria-disabled={busy} onClick={() => void ask.send({ do: 'approval', destination: p.id, version: p.version, independent: wanted })}><Words of={['Change who approves', 'Saving…', 'Try again']} show={turn(ask)} /></button></div></Dialog>;
 }
 
 const DID = { 'signed-in': 'signed in', 'signed-out': 'signed out', ended: 'had a session ended for them', removed: 'had a session removed from the database' };
 
-function SignIns({ link, tool, people }: { link: Pick<Connection, 'signIns'>; tool: string; people: boolean }) {
+function SignIns({ link }: { link: Pick<Connection, 'signIns'> }) {
   const [seen, setSeen] = useState<{ signIns: SignIn[]; more: boolean } | 'denied' | null>(null);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -95,12 +104,8 @@ function SignIns({ link, tool, people }: { link: Pick<Connection, 'signIns'>; to
     if (!next) return setUnread(true);
     setSeen(next.status === 'denied' ? 'denied' : { signIns: [...seen.signIns, ...next.signIns], more: next.more });
   };
-  return <><h2 id="wb-sign-ins">Who signed in and out</h2>
-    <p>A session also ends by itself 12 hours after signing in. That isn’t listed, and neither is a sign-in that was refused.</p>
-    {unread && <p role="alert">Can’t read who signed in.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
-    {seen === 'denied' ? <p role="alert">You can’t see who signed in now.</p> : !seen ? !unread && <p>Reading…</p>
-      : seen.signIns.length ? <ol className="wb-log" aria-labelledby="wb-sign-ins">{seen.signIns.map(s => <li key={s.id}><time dateTime={s.at}>{when(s.at)}</time><div>{s.person.name || 'Someone no longer here'} {DID[s.what]}</div></li>)}</ol> : <p>Nothing yet.</p>}
-    {seen && seen !== 'denied' && seen.more && <p><button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}>{busy ? 'Reading…' : 'Show older'}</button></p>}
-    <h2>Sign someone out everywhere</h2><p>{people && 'To take their access away as well, use People. This only ends their sessions. '}In a terminal in Wiblet’s folder, run this with their email address. An open Workbench stops at its next request, and changes it hasn’t saved are lost. They can sign in again.</p>
-    <pre><code>{tool} end-sessions &lt;email&gt;</code></pre></>;
+  const detail = 'A session also ends by itself 12 hours after signing in. That isn’t listed, and neither is a sign-in that was refused.';
+  if (seen === 'denied') return <Card title="Who signed in and out"><p className="wb-failed">You can’t see who signed in now.</p></Card>;
+  return <History title="Who signed in and out" detail={detail} what="who signed in" {...{ unread, busy }} read={() => void read()} older={() => void older()} more={seen?.more ?? false}
+    lines={seen && seen.signIns.map(s => ({ id: s.id, at: s.at, says: `${s.person.name || 'Someone no longer here'} ${DID[s.what]}` }))} />;
 }

@@ -37,7 +37,7 @@ export function Claim({ command, installation, onIn, onClosed }: { command: stri
       <label>Your name<input name="name" autoComplete="name" required /></label>
       <label>Email<input name="email" type="email" autoComplete="username" required /></label>
       <label>Password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby="wb-length" required /></label>
-      <p id="wb-length">At least 16 characters. Keep it safe: there is no reset yet.</p>
+      <p id="wb-length">At least 16 characters. Keep it safe: nobody can reset this one.</p>
       <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Claiming…' : 'Claim it'}</button>
     </form></Door>;
 }

@@ -181,47 +181,48 @@ For owners of a site. You can let an outside program, such as an AI agent, chang
 
 ## People
 
-For owners of a site. **People** lists everyone who can open the admin, with what they may do and when they last signed in.
+For owners of a site. Choose **Settings**, then **People**. **Who has access** lists everyone who can open the admin, with what they may do.
 
 ### Invite someone
 
-1. Under **Invite someone**, fill in **Their name** and **Their email address**. They sign in with that address.
+1. Choose **Invite someone**. Fill in **Their name** and **Their email address**. They sign in with that address.
 2. Tick **What they may do**. One person can have two jobs. Under the ticks it says exactly what they permit, and what they don’t.
 
    | Job | For someone who |
    | --- | --- |
    | **Editor** | Writes: changes everything that is shared, adds to it and sends it for approval |
    | **Reviewer** | Checks: reads everything that is shared, approves changes and publishes them |
-   | Owner | Runs the site: everything, with structure, agents, people and settings |
+   | **Owner** | Runs the site: everything, with all the settings |
 
 3. Choose **Make the invitation link**, then **Copy link**. It is shown once. Give it to them yourself, because Wiblet sends no mail. For now it opens only on the computer that Wiblet runs on.
 4. They open it, see who invited them, and choose a password of at least 16 characters. They are signed in, and the link doesn’t work again.
 
-A link ends after 7 days. **Open invitations** lists those that haven’t been used, and you can take one back there.
+A link ends after 7 days. **Open invitations** lists those that haven’t been used. To stop one, open the three dots beside it and choose **Take it back**.
 
 What someone gets covers what is here now and what anyone adds later. What you keep to the owners, a field or a whole collection, stays with the owners. The first time you give someone a job, the owners get everything that others had made as well.
 
 ### Change it, or end it
 
-Each person has three buttons, which end with their name. You can’t change your own access, or that of whoever claimed Wiblet.
+Choose the person. You can’t change your own access, or that of whoever claimed Wiblet.
 
-- Change what they may do. It holds as soon as you choose **Save**. If they may no longer approve, what they approved and isn’t published yet needs approval again.
-- New sign-in link. For someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them.
-- Take away their access. They are signed out everywhere at once and can’t sign in. What they had typed and not saved is lost. The agents they let in end. What they wrote stays, with their name. You can invite them again.
+- **What they may do** has their jobs. A change holds as soon as you choose **Save**. If they may no longer approve, what they approved and isn’t published yet needs approval again.
+- **Make a sign-in link** is for someone who lost their password. They choose a new one with it, and are signed out everywhere else. Whoever has the link can sign in as them, so give it only to them.
+- **Take it away** ends their access. They are signed out everywhere at once and can’t sign in. What they had typed and not saved is lost. The agents they let in end. What they wrote stays, with their name. You can invite them again.
 
-**What was changed here** says who did what, and when.
+**What was changed here**, under the list, says who did what, and when.
 
-**Got access outside this screen** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but what others add doesn’t reach them. Give them a job, and it does.
+**Other access** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but exhibitions that others add don’t reach them. Give them a job, and they do.
 
 ## Settings
 
-For owners of a site.
+For owners of a site. Choose **Settings**, then **General**. People, agents, and collections and fields have places of their own in the same list.
 
 - **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
 - **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which.
-- **Who signed in and out** lists the newest first. Under it is the command that ends someone’s sessions.
+- **Sign someone out everywhere** has the command that ends someone’s sessions.
+- **Who signed in and out** lists the newest first.
 
-To change who may approve, choose one and then **Save who approves**:
+**Who may approve a change** has two choices. Choose one, read what it does, and choose **Change who approves**:
 
 | Choice | Means |
 | --- | --- |
@@ -234,8 +235,8 @@ What was approved and isn’t published yet needs approval again. What visitors 
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
 
-- **Your name** is what others see beside what you write. Changing it changes that everywhere, also on what you wrote before.
-- **Your password** takes the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
+- **Name** is what others see beside what you write. It is saved when you leave the field. Changing it changes that everywhere, also on what you wrote before.
+- **Change password** asks for the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
 - **Where you are signed in** lists each browser and when it ends. **Sign out everywhere else** ends the others. Work that isn’t saved there is lost.
 
 Your email address can’t be changed yet. If you lost your password, ask an owner for [a new sign-in link](#change-it-or-end-it).

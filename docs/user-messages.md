@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -166,8 +166,9 @@ Only owners of a site have this screen.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **Got access outside this screen** | They have it from a command, or from before this screen. What others add doesn’t reach them | Nothing, or give them a job here |
-| **Can’t be changed** | They claimed this installation | Nothing |
+| **Other access**, or **Got access outside this screen** | They have it from a command, or from before this screen. Entries that others add don’t reach them | Nothing, or give them a job here |
+| **… claimed this installation, so this can’t be changed** | The first owner keeps their access | Nothing |
+| **There is nobody with access at that address** | It was taken away, or the address is wrong | Choose someone in the list |
 | **Choose at least one** | Nothing is ticked | Tick a job. To give someone nothing, take their access away |
 | **Someone with this address has access already** | One person has one account | Look for them in the list, and change what they may do |
 | **There is an open invitation for this address** | The link you made earlier still works | Take it back first, then make another |
@@ -186,20 +187,20 @@ Only owners of a site have this screen.
 | **This link doesn’t work** | It has been used, taken back or is over 7 days old. The page doesn’t say which | If you chose a password with it, sign in. Otherwise ask whoever sent it for a new one |
 | **This browser is signed in as …** | Someone else, or you, is signed in here. Carrying on signs them out | Use another browser if that isn’t what you want |
 | **Use 16 to 128 characters for the password** | It was too short or too long. The link still works | Choose another |
-| **The server didn’t give a clear answer, so this may be done already** | Your password may be stored | Try again with the same password |
+| **No clear answer, so this may be done** | Your password may be stored | Try again with the same password |
 | **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
 | **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
 
-## Settings
+## General
 
 Only owners of a site have this screen.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Nothing can be published yet** | There is no place to publish to | Ask whoever runs the computer to run the command shown there |
-| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out under that rule | Under **People**, make someone a Reviewer or an Owner |
+| **Nobody else may approve yet** | Only you can approve, so nothing you worked on could go out if someone else had to | Under **People**, make someone a Reviewer or an Owner |
 | **Nobody but you may approve now** | The rule asks for someone else, and there is nobody left | The same, or choose **The owner alone** |
-| **Approvals that haven’t been published yet end** | Saving your choice does that | Approve those copies again afterwards |
+| **Approvals that haven’t been published yet end** | Choosing **Change who approves** does that | Approve those copies again afterwards |
 | **Saved. From now on …** | The new rule holds | Nothing |
 | **This changed meanwhile, so nothing was done** | Another owner changed the rule first | Look at it again, then repeat what you wanted |
 | **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
@@ -210,7 +211,8 @@ Only owners of a site have this screen.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **You are … from now on** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Saved**, beside **Your account** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Your name may not be saved** | The server gave no clear answer | **Try again**. It is safe |
 | **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
 | **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again, or ask an owner for a new sign-in link |
 | **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |

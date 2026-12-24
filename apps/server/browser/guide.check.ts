@@ -39,9 +39,9 @@ const ELSEWHERE: { [words: string]: string } = {
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'Where the page shows it': 'apps/server/browser/collections.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
-  // An installation has People, and the local copy this walks through doesn’t.
-  ...Object.fromEntries(['People', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Make the invitation link', 'Copy link', 'Open invitations', 'Save', 'What was changed here', 'Got access outside this screen', 'Your name', 'Your password', 'Where you are signed in', 'Sign out everywhere else',
-    'This installation', 'Publishing', 'The owner alone', 'Someone who didn’t work on the change', 'Save who approves', 'Who signed in and out']
+  // An installation has these, and the local copy this walks through doesn’t.
+  ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access', 'Sign out everywhere else',
+    'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
     .map(words => [words, 'apps/server/browser/people.check.ts'])),
 };
 /** Printed as a part of something longer, such as a revision after it. Everything else has to match whole. */
@@ -233,8 +233,11 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByRole('dialog').getByRole('button', { name: 'tide-lines.svg' }).click(); await button(jo, 'Replace in 2 places').waitFor(); await look(jo); await button(jo, 'Replace in 2 places').click();
   await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced');
 
+  // Your account
+  await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');
+
   // Let a program change a draft
-  await nav(jo, 'Settings').click(); await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
+  await nav(jo, 'Agents').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
   await jo.getByRole('group', { name: 'It may change' }).getByRole('checkbox', { name: 'Artist' }).check(); assert.equal(await jo.getByRole('checkbox', { name: 'Cover image' }).count(), 0);
   await jo.getByRole('group', { name: 'For Artist it may choose' }).getByRole('checkbox', { name: 'Sam Ray' }).check(); await look(jo);
   await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await button(jo, 'End Example agent').waitFor(); await look(jo); // Never a picture: it shows the token.

@@ -1,70 +1,91 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import './people.css';
-import { accountAccess, deviceOf, type SignedIn } from './account-access.ts';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Card, Dialog, Notice, Notices, PageHead, Said, SettingRow, Waiting, Words } from '../src/index.ts';
+import { accountAccess, deviceOf, type AccountAccess, type SignedIn } from './account-access.ts';
 import type { Connection, Person } from './connection.ts';
-
-const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+import { Failed } from './people.tsx';
+import { when } from './when.ts';
 
 /** One’s own name, password and sessions, for anyone signed in. */
 export function AccountScreen({ person, link, onNamed }: { person: Person; link: Pick<Connection, 'request'>; onNamed(name: string): void }) {
   const access = useMemo(() => accountAccess(link), [link]);
   const [seen, setSeen] = useState<SignedIn[] | null>(null), [unread, setUnread] = useState(false);
-  const [name, setName] = useState(person.name), [busy, setBusy] = useState<'name' | 'password' | 'others' | ''>('');
-  /** What was said last, and under which heading. */
-  const [said, setSaid] = useState<{ under: 'name' | 'password' | 'others'; words: string; wrong?: true } | null>(null);
-  const turn = useRef(0), sessions = useRef<HTMLHeadingElement>(null), here = useRef(true);
+  const [name, setName] = useState(person.name), [state, setState] = useState<'' | 'Saving' | 'Saved' | 'Not saved'>(''), [wrong, setWrong] = useState(''), [unsure, setUnsure] = useState(false);
+  const [asking, setAsking] = useState(false), [leaving, setLeaving] = useState(false), [said, setSaid] = useState('');
+  const turn = useRef(0), here = useRef(true), sent = useRef(person.name), saving = useRef(false), typed = useRef(name); typed.current = name;
   const read = useCallback(async () => {
     const mine = ++turn.current, now = await access.sessions().catch(() => null);
     if (mine !== turn.current) return;
     setUnread(!now); if (now) setSeen(now);
   }, [access]);
   useEffect(() => { here.current = true; void read(); addEventListener('focus', read); return () => { here.current = false; turn.current++; removeEventListener('focus', read); }; }, [read]);
-  const doing = async (what: 'name' | 'password' | 'others', run: () => Promise<{ words: string; wrong?: true }>) => {
-    if (busy) return;
-    setBusy(what); setSaid(null);
-    const answer = await run();
+
+  /** Saved on leaving the field, or with Enter. `again` is after no clear answer, when the same name may or may not be stored. */
+  const rename = async (again = false) => {
+    const wanted = typed.current.trim();
+    if (saving.current || !again && wanted === sent.current) return;
+    saving.current = true; setState('Saving'); setWrong(''); setUnsure(false);
+    const answer = await access.rename(wanted);
+    saving.current = false;
+    if (answer.status === 'saved') { sent.current = answer.name; onNamed(answer.name); }
     if (!here.current) return;
-    setBusy(''); setSaid({ under: what, ...answer });
+    if (answer.status === 'saved') { setState('Saved'); if (typed.current.trim() === wanted) setName(answer.name); return; }
+    setState('Not saved');
+    if (answer.status === 'name') setWrong('Not saved. Type your name on one line, up to 100 characters.'); else setUnsure(true);
   };
-  const unclear = (again: string) => ({ words: `The server didn’t give a clear answer, so this may or may not have been done. ${again}`, wrong: true as const });
-
-  const rename = () => doing('name', async () => {
-    const answer = await access.rename(name.trim());
-    if (answer.status === 'saved') { setName(answer.name); onNamed(answer.name); return { words: `You are ${answer.name} from now on, also on what you wrote before.` }; }
-    return answer.status === 'name' ? { words: 'Type your name on one line, up to 100 characters.', wrong: true } : unclear('Save it again.');
-  });
-  const change = (form: HTMLFormElement) => doing('password', async () => {
-    const given = new FormData(form), answer = await access.changePassword(String(given.get('current')), String(given.get('password')));
-    if (answer === 'saved') { form.reset(); void read(); return { words: 'Your password is changed, and you are signed out everywhere else.' }; }
-    return answer === 'current' ? { words: 'That isn’t the password you have now. Nothing was changed.', wrong: true } : answer === 'password' ? { words: 'Use 16 to 128 characters for the new password.', wrong: true }
-      : answer === 'wait' ? { words: 'Too many wrong tries. Wait 5 minutes, then try again.', wrong: true } : unclear('Try again. If it says that the first one is wrong, the new one is yours already.');
-  });
-  const leaveOthers = () => doing('others', async () => {
+  const leaveOthers = async () => {
+    if (leaving) return;
+    setLeaving(true); setSaid('');
     const answer = await access.signOutOthers();
-    await read(); sessions.current?.focus();
-    return answer === 'saved' ? { words: 'You are signed out everywhere else.' } : unclear('Try again. It is safe.');
-  });
-  const note = (under: string) => { const words = said?.under === under ? said : null; return <><p role="status">{!words?.wrong && words?.words}</p><p role="alert" className="wb-problem">{words?.wrong && words.words}</p></>; };
+    await read();
+    if (!here.current) return;
+    setLeaving(false); setSaid(answer === 'saved' ? 'You are signed out everywhere else.' : 'The server didn’t give a clear answer, so this may or may not have been done. Try again. It is safe.');
+  };
   const others = seen?.filter(s => !s.current) ?? [];
+  return <>
+    <PageHead title="Your account" state={state} />
+    <div className="wb-body"><div className="wb-column">
+      <Card title="You">
+        <SettingRow title="Name" detail="Everyone who works on the site sees it, also on what you wrote before." tone="stop" caution={wrong}>{ids => <input {...ids} aria-invalid={wrong ? true : undefined} value={name} autoComplete="name" maxLength={100}
+          onChange={e => { setName(e.currentTarget.value); setState(''); }} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') void rename(); }} />}</SettingRow>
+        <SettingRow title="Email address" detail="You sign in with it. It can’t be changed yet.">{person.email}</SettingRow>
+        <SettingRow title="Password" detail="Changing it signs you out everywhere but here."><button type="button" className="wb-button" onClick={() => { setSaid(''); setAsking(true); }}>Change password</button></SettingRow>
+      </Card>
+      <Card title="Where you are signed in" detail="Each ends by itself after 12 hours. If one of these isn’t you, sign out everywhere else and change your password.">
+        {seen ? seen.map((s, n) => <SettingRow key={`${s.at} ${n}`} title={deviceOf(s.agent)} detail={<>Since <time dateTime={s.at}>{when(s.at)}</time>, until <time dateTime={s.until}>{when(s.until)}</time></>}>{s.current ? 'This one' : ''}</SettingRow>) : unread ? <Failed what="where you are signed in" read={() => void read()} /> : <Waiting label="Reading where you are signed in…" rows={1} />}
+        {seen && <SettingRow title={others.length ? 'Everywhere else' : 'You are signed in nowhere else'} detail={others.length ? 'Work that isn’t saved there is lost.' : ''}>{others.length > 0 && <button type="button" className="wb-button" aria-disabled={leaving} onClick={() => void leaveOthers()}><Words of={['Sign out everywhere else', 'Signing out…']} show={leaving ? 1 : 0} /></button>}</SettingRow>}
+      </Card>
+      <p role="status" className="wb-said">{said}</p>
+    </div></div>
+    <Notices>{unsure && <Notice actions={<button type="button" className="wb-button" onClick={() => void rename(true)}>Try again</button>}><strong>Your name may not be saved.</strong> The server didn’t give a clear answer. Trying again is safe.</Notice>}
+      {unread && seen && <Notice actions={<button type="button" className="wb-button" onClick={() => void read()}>Try again</button>}><strong>Can’t read where you are signed in.</strong> What you see may be out of date.</Notice>}</Notices>
+    {asking && <Password {...{ access, person }} onClose={() => setAsking(false)} onDone={() => { setAsking(false); setSaid('Your password is changed, and you are signed out everywhere else.'); void read(); }} />}
+  </>;
+}
 
-  return <div className="wb-list wb-structure wb-people"><h1>Your account</h1>
-    <p>You sign in with {person.email}. That address can’t be changed yet.</p>
-    <section aria-labelledby="wb-account-name"><form className="wb-create" onSubmit={e => { e.preventDefault(); void rename(); }}><h2 id="wb-account-name">Your name</h2>
-      <label>Name<input value={name} onChange={e => setName(e.currentTarget.value)} autoComplete="name" maxLength={100} aria-describedby="wb-account-who" /><small id="wb-account-who">Everyone who works on the site sees it.</small></label>
-      {note('name')}
-      <button className="wb-button" data-main aria-disabled={!!busy}>{busy === 'name' ? 'Saving…' : 'Save the name'}</button></form></section>
-    <section aria-labelledby="wb-account-password"><form method="post" className="wb-create" onSubmit={e => { e.preventDefault(); void change(e.currentTarget); }}><h2 id="wb-account-password">Your password</h2>
+const WRONG = {
+  current: 'That isn’t the password you have now. Nothing was changed.', password: 'Use 16 to 128 characters for the new password.', wait: 'Too many wrong tries. Wait 5 minutes, then try again.',
+  unknown: 'The server didn’t give a clear answer, so this may or may not have been done. Try again. If it says that the first one is wrong, the new one is yours already.',
+};
+function Password({ access, person, onClose, onDone }: { access: AccountAccess; person: Person; onClose(): void; onDone(): void }) {
+  const [busy, setBusy] = useState(false), [wrong, setWrong] = useState<keyof typeof WRONG | ''>(''), id = useId(), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const given = new FormData(e.currentTarget);
+    setBusy(true); setWrong('');
+    const answer = await access.changePassword(String(given.get('current')), String(given.get('password')));
+    if (!here.current) return;
+    setBusy(false); if (answer === 'saved') onDone(); else setWrong(answer);
+  };
+  const marked = (part: string) => ({ 'aria-invalid': wrong === part ? true as const : undefined });
+  return <Dialog title="Change your password" detail="You are then signed out everywhere but here." busy={busy} onClose={onClose}>
+    <form method="post" className="wb-create" onSubmit={e => void submit(e)}>
       {/* So that a password manager knows whose it is. */}
       <input type="email" autoComplete="username" value={person.email} readOnly hidden aria-label="Email" />
-      <label>Current password<input name="current" type="password" autoComplete="current-password" maxLength={128} required /></label>
-      <label>New password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby="wb-account-length" required /><small id="wb-account-length">At least 16 characters. You are then signed out everywhere but here.</small></label>
-      {note('password')}
-      <button className="wb-button" data-main aria-disabled={!!busy}>{busy === 'password' ? 'Changing…' : 'Change the password'}</button></form></section>
-    <section aria-labelledby="wb-account-where"><h2 id="wb-account-where" ref={sessions} tabIndex={-1}>Where you are signed in</h2>
-      {unread && <p role="alert">Can’t read where you are signed in.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
-      {!seen ? !unread && <p>Reading…</p> : <ul>{seen.map((s, n) => <li key={`${s.at} ${n}`}><div><strong>{deviceOf(s.agent)}{s.current && ' (this one)'}</strong><span>Since <time dateTime={s.at}>{when(s.at)}</time>. It ends by itself on <time dateTime={s.until}>{when(s.until)}</time></span></div></li>)}</ul>}
-      {seen && (others.length ? <><p>If one of these isn’t you, sign it out and change your password. Work that isn’t saved there is lost.</p>
-        <p><button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void leaveOthers()}>{busy === 'others' ? 'Signing out…' : 'Sign out everywhere else'}</button></p></> : <p>You are signed in nowhere else.</p>)}
-      {note('others')}</section>
-  </div>;
+      <label>Current password<input name="current" type="password" autoComplete="current-password" maxLength={128} required autoFocus aria-describedby={wrong === 'current' ? `${id}-said` : undefined} {...marked('current')} /></label>
+      <label>New password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby={`${id}-length${wrong === 'password' ? ` ${id}-said` : ''}`} required {...marked('password')} /><small id={`${id}-length`}>At least 16 characters.</small></label>
+      <Said id={`${id}-said`}>{wrong && WRONG[wrong]}</Said>
+      <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Change password', 'Changing…']} show={busy ? 1 : 0} /></button></div>
+    </form></Dialog>;
 }
