@@ -13,7 +13,8 @@ export interface ReleaseScreenProps {
   preview: PreviewAdapter;
   back: { label: string; href: string };
   /** Take the same changes to a new comparison with what is served now. Nothing carries over but the values. */
-  onRebuild(changes: Change[]): void;
+  /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
+  onRebuild?: (changes: Change[], design: string | undefined) => void;
 }
 
 const when = (iso: string) => {
@@ -21,9 +22,10 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
 };
 
+const redesigned = (c: Candidate) => !!c.design && c.design.before !== c.design.after;
 /** What this copy does beyond changing values, or nothing. */
 const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? `This brings back ${c.restores.releaseId} as it was.` : `This puts today’s content in the page design of ${c.restores.releaseId}.`
-  : c.design && c.design.before !== c.design.after ? 'This also uses the new page design.' : '';
+  : redesigned(c) ? 'This also uses the new page design.' : '';
 
 export function ReleaseScreen({ session, schema, preview, back, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
@@ -69,9 +71,9 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
                   {(can.approve || doing === 'approve') && <button type="button" className="wb-button" data-main="" disabled={!!doing} onClick={() => void session.approve()}>{doing === 'approve' ? 'Approving…' : `Approve this copy for ${place}`}</button>}</>}
               </li>
               <li><h3>Publish to {place}</h3>{!a
-                ? <><p>{moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : ''}` : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
+                ? <><p>{moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ' Open an exhibition, choose Review changes and tick the new page design.'}` : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
                   {(can.publish || doing === 'publish') && <button type="button" className="wb-button" data-main="" disabled={!!doing} onClick={() => void session.publish()}>{doing === 'publish' ? 'Publishing…' : `Publish to ${place}`}</button>}
-                  {can.rebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })))}>Start again from {c.serving!.releaseId}</button>}</>
+                  {can.rebuild && onRebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined)}>Start again from {c.serving!.releaseId}</button>}</>
                 : <><dl className="wb-facts"><div><dt>Switched</dt><dd>{a.by} published {a.releaseId}, {when(a.at)}</dd></div>
                     <div><dt>Checked</dt><dd>{[describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ')}</dd></div></dl>
                   {a.check.pages.length > 0 && <ul className="wb-checked">{a.check.pages.map(x => <li key={x.path}><Dot tone={x.result === 'matched' ? 'ok' : 'stop'} />{x.result === 'matched' ? 'Matches' : x.result === 'different' ? 'Different' : 'No answer'} <code>{x.path}</code></li>)}</ul>}

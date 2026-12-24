@@ -80,7 +80,7 @@ test('going back is chosen by keyboard, and pages it takes away have to be agree
 test('if something else goes live meanwhile, the choice closes and says why', async () => {
   const s = await open();
   await s.button('Bring back t-2').click();
-  await s.set('world.releases = [past(4, { current: true }), past(3), past(2, { otherDesign: true, note: "Second", removes: [{ path: "/x", label: "X" }] })]; dispatchEvent(new Event("focus"))');
+  await s.set('world.releases = [past(4, { current: true }), past(3), past(2, { otherDesign: true, note: "Second" })]; dispatchEvent(new Event("focus"))');
   await s.page.getByRole('alert').getByText('Test site has changed since you chose. Look again.').waitFor();
   assert.equal(await s.button('Make a fixed copy for approval').count(), 0);
   assert.equal(await s.focus(), 'Test site serves t-4');
@@ -108,5 +108,69 @@ test('losing access removes the list, and a phone shows all of it', async () => 
   await s.page.getByText('You can’t see the releases of Test site.').waitFor();
   assert.equal(await s.page.getByText('Second').count(), 0);
   assert.equal(await s.page.getByText('Please look').count(), 0);
+  await s.close();
+});
+
+test('a list that takes longer than the pause between two readings still arrives, and an older one never replaces it', async () => {
+  const s = await open();
+  await s.page.getByText('t-3, served now').waitFor();
+  // The first answer is asked for first, comes last and says less.
+  await s.set('world.slow = [1200, 300]; const all = world.releases; world.releases = [past(9, { current: true })]; dispatchEvent(new Event("focus")); world.releases = [past(5, { current: true }), ...all.map(r => ({ ...r, current: false }))]; dispatchEvent(new Event("focus"))');
+  await s.page.getByText('t-5, served now').waitFor();
+  await s.page.waitForTimeout(1300);
+  assert.equal(await s.page.getByText('t-9, served now').count(), 0);
+  // Asked every quarter second, answered after a second. Waiting for the last one to answer would never end.
+  await s.set('world.slow = Array(40).fill(1000); world.releases = [past(6, { current: true })]; window.every = setInterval(() => dispatchEvent(new Event("focus")), 250)');
+  await s.page.getByText('t-6, served now').waitFor({ timeout: 3000 });
+  await s.set('clearInterval(every)');
+  await s.close();
+});
+
+test('an answer that takes its own button away hands the keyboard to the heading', async () => {
+  const s = await open();
+  await s.set('world.answer = "lost"; world.operation = { status: "unknown" }');
+  await s.button('Bring back t-2').click(); await s.button('Make a fixed copy for approval').click();
+  await s.page.getByText('may or may not have been made').waitFor();
+  await s.set('world.operation = { status: "not-applied" }');
+  await s.button('Find out').press('Enter');
+  await s.page.getByText('The copy wasn’t made.').waitFor();
+  assert.equal(await s.focus(), 'Test site serves t-3');
+  await s.close();
+});
+
+test('starting again keeps the values and the page design, and is offered only to someone who can', async () => {
+  let s = await open('?copy');
+  await s.button('Start again from t-3').click();
+  assert.deepEqual(await s.get('world.again'), { changes: [{ recordId: 'tides', fieldId: 'opens', value: '2027-02-12' }], design: 'd2' });
+  await s.set('world.copy.included = []; copy.refresh()');
+  await s.page.getByText('tick the new page design').waitFor(); // Nothing to carry over, so it says where to go.
+  await s.close();
+  s = await open('?copy-reader');
+  await s.page.getByText('Someone who prepares releases can make one.').waitFor();
+  assert.equal(await s.button('Start again from t-3').count(), 0);
+  await s.close();
+
+  s = await open('?again');
+  const box = s.page.getByRole('checkbox', { name: 'Use the new page design' });
+  await s.button('Send 2 changes for approval').waitFor();
+  assert.equal(await box.isChecked(), true);
+  await s.page.getByText('Closes has a change that isn’t saved to the draft yet').waitFor();
+  await s.set('world.design = "d3"; again()'); // Not the one that copy had.
+  await s.button('Send 1 change for approval').waitFor();
+  assert.equal(await box.isChecked(), false);
+  await s.page.getByText('It has changed again since the copy you started from.').waitFor();
+  await s.close();
+});
+
+test('a lost answer is asked about again by itself, without taking the keyboard', async () => {
+  const s = await open('?copy');
+  await s.set('world.copy.serving = world.copy.base; world.kept = JSON.stringify({ what: "approve", operationId: "o-1" }); world.operation = { status: "unknown" }; copy.open()');
+  const ask = s.button('Find out'); await ask.focus();
+  const before = await s.get('world.asked');
+  await s.set('copy.look()'); await s.page.waitForFunction(`world.asked > ${before}`);
+  assert.equal(await s.focus(), 'Find out');
+  await s.set('world.copy.approval = { by: "Kit", at: "2026-12-24T11:00:00Z" }; world.operation = { status: "applied", candidateId: "c-7" }; copy.look()');
+  await s.page.getByRole('heading', { name: 'Approved, not published' }).waitFor();
+  assert.equal(await s.get('world.sent.length'), 0);
   await s.close();
 });
