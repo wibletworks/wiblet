@@ -142,7 +142,12 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
 | **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
 | **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
-| **Nothing you can see uses it now** | It was taken out meanwhile, or never used | Nothing |
+| **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
+| **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
+| **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
+| **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
+| **That is the same picture** | You chose the picture you want to replace | Close it, and choose another |
+| **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
 
 ## Collections and fields
 

@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { Caution, Empty, Filters, Icon, Notice, Notices, PageHead, Row, Rows } from '../src/index.ts';
 import type { Connection } from './connection.ts';
 import type { Library, Picture, Pictures, PictureUse, Words } from './picture-connection.ts';
+import { PictureDialog, type Picked } from './picture-dialog.tsx';
 import { AddPictures, found, PICTURES, Search, Thumb, under, useDrop, useLibrary, type Show } from './picture-library.tsx';
+import { ReplaceDialog, titled } from './picture-replace.tsx';
 import { PARTS, sameWords, settleWords, trimmed, wordsOf, type Part } from './picture-words.ts';
 import { when } from './when.ts';
 
@@ -52,7 +54,7 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
       <div className="wb-shots-in" {...drop}>{!library ? unread ? <Empty title="Can’t read the pictures" action={again}>The server didn’t answer. Nothing was changed.</Empty> : <ul className="wb-shots wb-waiting" aria-hidden="true">{Array.from({ length: 6 }, (_, n) => <li key={n}><span className="wb-tile" /><i className="wb-bone" /></li>)}</ul>
         : shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><a id={`wb-picture-${p.id}`} href={`${base}/${p.id}`} aria-current={p.id === id ? 'true' : undefined}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b>{!p.alt && <span className="wb-vh">, no description</span>}
           <small>{p.uses.length ? `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}` : 'Not used'}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
-      <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} />
+      <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ link, pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} />
         : <p className="wb-after">{!id || !library ? all.length ? 'Choose a picture to see where it is used and what is said about it.' : '' : <>You can’t see a picture at this address. It may not be there. <a href={base}>Close</a></>}</p>}</aside>
     </div>
     <Notices>{unread && library && <Notice actions={again}><strong>Can’t read the pictures.</strong> What you see may be out of date.</Notice>}</Notices>
@@ -60,9 +62,9 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
   </>;
 }
 
-interface About { pictures: Pictures; picture: Picture; place: Place; read(): Promise<Library | null> }
-function One({ pictures, typed, picture, place, read, base, heading, mayCorrect, onState }: About & { typed: Map<string, Words>; base: string; heading: React.RefObject<HTMLHeadingElement | null>; mayCorrect: boolean; onState(s: State): void }) {
-  const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(0), [seen, setSeen] = useState<{ width: number; height: number } | null>(null);
+interface About { link: Connection; pictures: Pictures; picture: Picture; place: Place; read(): Promise<Library | null> }
+function One({ link, pictures, typed, picture, place, read, base, heading, mayCorrect, onState }: About & { typed: Map<string, Words>; base: string; heading: React.RefObject<HTMLHeadingElement | null>; mayCorrect: boolean; onState(s: State): void }) {
+  const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(0), [seen, setSeen] = useState<{ width: number; height: number } | null>(null), [choosing, setChoosing] = useState(false), [plan, setPlan] = useState<{ to: Picked; uses: PictureUse[] } | null>(null);
   useEffect(() => { let here = true; pictures.read(picture.id).then(s => { if (here) setSrc(s); }, () => { if (here) setSrc(''); }); return () => { here = false; }; }, [pictures, picture.id, failed]);
   // One that came with the project has no facts of its own, so measure what is on screen. A drawing has no size in pixels.
   const { width, height } = picture.width ? picture : picture.type !== 'image/svg+xml' && seen || {}, bytes = picture.bytes ?? (src && src.includes(';base64,') ? Math.floor((src.length - src.indexOf(',') - 1) * 3 / 4) : undefined);
@@ -74,7 +76,10 @@ function One({ pictures, typed, picture, place, read, base, heading, mayCorrect,
     {mayCorrect && <Correct {...{ pictures, typed, picture, read, onState }} />}
     <dl className="wb-facts">{!mayCorrect && <><div><dt>Credit</dt><dd>{picture.credit || 'None'}</dd></div><div><dt>Description</dt><dd>{picture.alt || 'None'}</dd></div></>}
       <div><dt>File</dt><dd>{facts || 'Not known'}</dd></div><div><dt>Added</dt><dd>{picture.at ? `${when(picture.at)}${picture.by ? `, by ${picture.by}` : ''}` : FROM_A_FILE.test(picture.id) ? 'From a file, with its entry' : 'With the site’s project'}</dd></div></dl>
-    {picture.uses.length ? <Rows label="Used in" count={picture.uses.length}>{picture.uses.map(u => { const { href, field, kind } = place(u); return <Row key={`${u.id} ${u.field}`} title={u.title || 'One without a title'} detail={`${field}, ${kind}`} href={href} />; })}</Rows> : <p className="wb-after">Nothing you can see uses it now.</p>}
+    {picture.uses.length ? <Rows label="Used in" count={picture.uses.length}>{picture.uses.map(u => { const { href, field, kind } = place(u); return <Row key={`${u.id} ${u.field}`} title={titled(u)} detail={`${field}, ${kind}`} href={href} />; })}</Rows> : <p className="wb-after">Nothing you can see uses it now.</p>}
+    {picture.uses.length > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => setChoosing(true)}>Put another in its place</button></p>}
+    {choosing && <PictureDialog link={link} chosen={picture.id} onPick={to => setPlan({ to, uses: picture.uses })} onClose={() => setChoosing(false)} />}
+    {plan && !choosing && <ReplaceDialog {...{ link, pictures, picture, place, read }} {...plan} onClose={() => setPlan(null)} />}
   </>;
 }
 
