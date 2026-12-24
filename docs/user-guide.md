@@ -64,7 +64,7 @@ Other people’s changes appear on your screen within a few seconds of being sav
 On a site where one person may do every part, and that is you, the button at the top of an exhibition says **Review and publish**. Wait for **Saved** first.
 
 1. Choose **Review and publish**. What you changed yourself is ticked already. Each row says what goes out and what stays behind.
-2. Choose **Publish 1 change to Test site**. The number is how many are ticked. Wait for **Published and checked**.
+2. Choose **Publish 1**. The number is how many are ticked. Wait for **Published and checked**.
 
 This makes a fixed copy, records that you approved it, and publishes exactly that copy. Stay on the screen until it says so. If anything has changed meanwhile, it stops and tells you where it got to. To see whole pages before they go out, choose **Look at the copy before publishing** instead, and then [approve and publish it](#approve-and-publish).
 
@@ -75,15 +75,15 @@ If it says **This includes work by** someone, ask if they’ve finished. [Send a
 You need the right to prepare a release. Wait for **Saved** first.
 
 1. In the three dots of the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
-2. Each exhibition has one row, which says how many of its changes go out and which stay behind. What you changed yourself in this exhibition is ticked already, and what a colleague worked on isn’t. Tick the row to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
-3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. Everything under **Staying in the draft** stays behind.
-4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
+2. Each exhibition has one row, which says how many of its changes go out and which stay behind. What you changed yourself in this exhibition is ticked already, and what a colleague worked on isn’t. Tick the row to include everything in it. To choose one by one, press the arrow at the end of the row. If you came from a field, only that one is ticked.
+3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. What has no tick stays in the draft.
+4. Add a note for the reviewer if it helps, then choose **Send 1**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
 
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
-- An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button beside the note adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
-- To send another date than the draft’s, open **Show changes**, tick the date and choose **Send a different date, and keep the draft’s**.
+- An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button at the foot of the screen adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
+- To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
 To send what you changed in several exhibitions at once, choose **Changes** on the left. Work that is wholly yours starts ticked there, in every exhibition. What a colleague worked on too is left for you to tick.
@@ -93,9 +93,9 @@ To send what you changed in several exhibitions at once, choose **Changes** on t
 You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.
 
 1. Choose **Releases of Test site**. Under **Waiting to go out**, open the copy.
-2. Compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
-3. Choose **Approve this copy for Test site**. Visitors still see the old page.
-4. Choose **Publish to Test site**. Wait for **Published and checked**.
+2. See how far it is, what goes out and what is left out. Under that, compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
+3. Under **How far it is**, choose **Approve**. Visitors still see the old page.
+4. In the row under it, choose **Publish**. Wait for **Published and checked**.
 5. **Open Test site** shows what visitors get.
 
 **Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. If there is no such button, as on a copy that brings back an earlier release, make the copy again. The new copy needs its own approval.
@@ -108,7 +108,7 @@ You need the right to prepare a release. This changes what visitors see, not you
 2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
 3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
 
-If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
+If that release had another page design, **Use only the page design of t-1** in its three dots brings back the design and keeps today’s content.
 
 ## Keep something that several exhibitions share
 
@@ -157,7 +157,7 @@ Tab moves through the page’s parts, and Enter opens the field. Escape goes bac
 | **Not saved** that doesn’t go away | Finish or correct the date you were typing, or read the sign beside the field. Choose **Save again** if it is offered |
 | **Locked** or **Not available to you** | You may not change or see that field. Ask whoever runs the site |
 | **… may or may not have been created**, or **Don’t know if it was published** | The answer was lost. Before you reload, choose **Try again** or **Find out**. Neither does it twice |
-| **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check again**. Publishing again won’t help |
+| **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check** in the last row of **How far it is**. Publishing again won’t help |
 | **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
 
 [Every message, and what to do](user-messages.md) has the rest. There is no password reset yet, so keep yours somewhere safe.

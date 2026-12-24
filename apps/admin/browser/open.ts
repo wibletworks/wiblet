@@ -30,7 +30,7 @@ export async function open(size = { width: 1440, height: 900 }, more: object = {
   return { page, frame, errors, context, close: () => context.close() };
 }
 /** Opens every entry of a review, so each change has its own tick on screen. */
-export const unfold = async (page: Page) => { const shut = page.getByRole('button', { name: /^Show changes/ }); await page.getByRole('button', { name: /^(Show|Hide) changes/ }).first().waitFor(); while (await shut.count()) await shut.first().click(); };
+export const unfold = async (page: Page) => { const shut = page.getByRole('button', { name: /^Show changes/, expanded: false }); await page.getByRole('button', { name: /^Show changes/ }).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 export const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 /** Anywhere around the page being edited: at the foot, over it or in its place. */
 export const says = (page: Page, text: string | RegExp) => page.locator('.wb-status,.wb-notice,.wb-empty').getByText(text).first().waitFor();
@@ -42,6 +42,8 @@ export const sign = (page: Page, field: string, text: string | RegExp) => page.l
 export async function more(page: Page, label: string) { await page.getByRole('button', { name: `More for ${label}`, exact: true }).click(); const menu = page.getByRole('group', { name: label, exact: true }); await menu.waitFor(); return menu; }
 /** Takes only this field on to review, from its menu. */
 export const justThis = async (page: Page, label: string) => { await (await more(page, label)).getByRole('button', { name: 'Review just this change' }).click(); };
+/** Give a ticked date a value of its own, or take that back, from its three dots among the changes. */
+export async function other(page: Page, label: string, words = 'Send a different date, and keep the draft’s') { await (await more(page, label)).getByRole('button', { name: words }).press('Enter'); }
 /** Takes the keyboard to the choice between two values, from the field’s menu, as someone without a mouse would. */
 export async function choose(page: Page, label: string) { await (await more(page, label)).getByRole('button', { name: 'Choose between the two values' }).press('Enter'); await page.waitForFunction((name: string) => (globalThis as any).document.activeElement?.getAttribute('aria-label') === name, `Two values for ${label}`); }
 /** What a visitor to the isolated test site gets, over plain HTTP. */

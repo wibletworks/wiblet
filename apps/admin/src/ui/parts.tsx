@@ -65,6 +65,9 @@ export function Caution({ tone = 'caution', id, about, children }: { tone?: 'cau
       <span ref={tip} id={id} role="tooltip" popover="manual" className="wb-tip">{children}</span></>}</span>;
 }
 
+/** A height for words that can take so many lines, and more on a phone, so that what is under them stays where it is when they change. `below` is the width from which it is more. */
+export const room = (lines: number, onPhone: number, below = 700) => `clamp(${lines}lh, (${below}px - 100vw) * 999, ${onPhone}lh)`;
+
 /** The words on a button that change while it works, such as Save and Saving…. It is as wide as the longest, so nothing beside it moves. */
 export const Words = ({ of, show }: { of: string[]; show: number }) => <span className="wb-words">{of.map((words, n) => <span key={words} data-off={n === show ? undefined : ''}>{words}</span>)}</span>;
 
@@ -155,12 +158,12 @@ export function TickRow({ name, title, detail, picture, checked, disabled, descr
 export function Both({ label, head, rows }: {
   /** What the table is about, for someone who can’t see it. */
   label: string; head: [string, string];
-  rows: { name: string; was: React.ReactNode; now: React.ReactNode; tick?: Omit<TickProps, 'name' | 'id' | 'about'>; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; more?: React.ReactNode }[];
+  rows: { /** Needed when rows can come and go, so that the keyboard and what is open stay with their row. */ key?: string; name: string; was: React.ReactNode; now: React.ReactNode; tick?: Omit<TickProps, 'name' | 'id' | 'about'>; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; more?: React.ReactNode }[];
 }) {
   const id = useId(), more = rows.some(r => r.more);
   // The roles are written out because a phone lays the table out as blocks, and a browser then forgets that it is one.
   return <table className="wb-both" role="table" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Field</th>{head.map(h => <th key={h} role="columnheader" scope="col">{h}</th>)}{more && <th role="columnheader" scope="col"><span className="wb-vh">More</span></th>}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${n}`; return <tr key={wrong} role="row">
+    <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${r.key ?? n}`; return <tr key={wrong} role="row" data-row={r.key}>
       <th role="rowheader" scope="row" aria-labelledby={`${wrong}-name`}><div>{r.tick && <Tick {...r.tick} name={r.name} id={`${wrong}-tick`} about={r.caution ? wrong : undefined} />}<span><label id={`${wrong}-name`} htmlFor={r.tick && `${wrong}-tick`}>{r.name}</label> <Caution id={wrong} about={r.name} tone={r.tone}>{r.caution}</Caution></span></div></th>
       <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
 }
