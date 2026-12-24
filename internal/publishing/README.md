@@ -395,7 +395,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 **A switch is one thing, and visitors having it is another.** So `check` asks as a visitor would, and whatever stands in between may answer with what it kept. For each path it says `matched`, `earlier` with the release it came from, `different`, or `unreachable`. A page is `earlier` only if every byte is what that release had there. One that isn’t right yet is asked again for up to two seconds first, and at least once if it answered. Each address has its own time, 24 pages are asked for at once, and one where nobody answers isn’t asked for all of them. With `fronts`, each address has results of its own, and `after` counts them all.
 
-`release-late.test.ts` has a front that lets go in time, one that doesn’t, one that lies about its release, one shared cache in front of all three stages, and every stage started afresh with the database stopped. `release-races.test.ts` uses real server processes: two that publish at the same moment, and one killed at each step while another stage publishes.
+`release-late.test.ts` has a front that lets go in time, one that doesn’t, one that lies about its release, one shared cache in front of all three stages, and every stage started afresh with the database stopped. It also serves three different sites at once, with another design, other words and other pictures on each, and compares every page and picture by itself and through that cache. Every address of a private stage gives one answer to a visit that is over, is for an earlier release or is signed with another key. `release-races.test.ts` uses real server processes: two that publish at the same moment, and one killed at each step while another stage publishes.
 
 ### Going back
 
