@@ -169,30 +169,33 @@ function installed(now: Now, given: Project): Project {
     ...p, schema: { ...schema, fields },
     links: [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : [])],
     // A stand-in for each picture. Only whether it is there matters here.
-    targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:,${encodeURIComponent(t.id)}` } : {}) }])).values(),
+    targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:image/svg+xml,${encodeURIComponent(t.id)}` } : {}) }])).values(),
       ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name })))],
     fixtures: Object.fromEntries((now.entries.length ? now.entries : Object.entries(p.fixtures).map(([id, body]) => ({ id, body: body as Body }))).map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
     kept: keptAfter(now, p),
   };
 }
+/** What is kept of a page to compare it. Whole ones would fill the memory of a small computer, with a font in each, and a piece cut out of a page keeps all of it. */
+interface Seen { digest: string; to: Set<string> }
+const seenAs = (html: string): Seen => ({ digest: sum(html), to: new Set([...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].map(m => Buffer.from(m[1]!).toString())) });
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
   const site = installed(now, p), real = Object.fromEntries(now.entries.map(e => [e.id, e.body])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
   const problems = now.entries.length || p.schema.parts ? check(site, true).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
   if (problems.length) return { problems, lines: [] };
   const look: Look = (field, value) => { const kind = site.links.find(l => l.field === field)?.kind, t = site.targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
-  const drawn = (template: Project['template'], parts: SiteParts | null | undefined, records: Project['fixtures'], kept: Project['kept']) => { const whole = wholeOf(template, parts, records, kept); return new Map(whole.pages.map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html])); };
+  const drawn = (template: Project['template'], parts: SiteParts | null | undefined, records: Project['fixtures'], kept: Project['kept']) => { const whole = wholeOf(template, parts, records, kept); return new Map(whole.pages.map(({ path }) => [path, seenAs(template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html)])); };
   const after = drawn(p.template, p.schema.parts, now.entries.length ? site.fixtures : {}, site.kept);
-  let before: Map<string, string>;
+  let before: Map<string, Seen>;
   // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
   try { before = drawn(await import(`data:text/javascript;base64,${Buffer.from(now.template).toString('base64')}`), now.given, real, now.kept); }
   catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
   const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = [];
-  const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x) !== before.get(x));
+  const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x)!.digest !== before.get(x)!.digest);
   if (come.length) lines.push(`New: ${list(come)}.`);
   if (go.length) lines.push(`Gone: ${list(go)}.`);
   // `check` lets these through: the project may link to what it started, and someone has moved it since.
-  const lost = (p.schema.parts?.pages?.start ?? []).map(s => s.path).filter(x => !after.has(x) && [...after.values()].some(html => [...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].some(m => m[1] === x)));
+  const lost = (p.schema.parts?.pages?.start ?? []).map(s => s.path).filter(x => !after.has(x) && [...after.values()].some(page => page.to.has(x)));
   if (lost.length) lines.push(`Links lead to ${list(lost)}, where this site has no page now. People may have moved it or taken it off.`);
   lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
   return { problems, lines };
