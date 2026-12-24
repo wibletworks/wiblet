@@ -149,18 +149,23 @@ DO $setup$ BEGIN
   END;
   $fn$;
   CREATE OR REPLACE TRIGGER note_owner AFTER UPDATE OR DELETE ON drafts.site_owners FOR EACH ROW EXECUTE FUNCTION releases.note_owner();
-  -- A program from before there were terms doesn't ask what they say, so it makes and approves nothing on a site that has them.
-  CREATE OR REPLACE FUNCTION releases.know_terms() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
-  DECLARE here text;
+  -- A program doesn't ask about terms it doesn't know, so it makes and approves nothing on a site that has one of those.
+  -- It has a name of its own because an older version, started again on this database, puts its own know_terms back.
+  DROP FUNCTION IF EXISTS releases.know_terms() CASCADE;
+  CREATE OR REPLACE FUNCTION releases.heed_terms() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+  DECLARE
+    here text;
+    -- Each program says which terms it heeds. The first that did said '1'.
+    heeds text[] := CASE coalesce(current_setting('wiblet.terms', true), '') WHEN '' THEN '{}' WHEN '1' THEN '{access,search}' ELSE string_to_array(current_setting('wiblet.terms', true), ' ') END;
   BEGIN
-    IF current_setting('wiblet.terms', true) = '1' THEN RETURN NEW; END IF;
     IF TG_TABLE_NAME = 'candidates' THEN here := NEW.site; ELSE SELECT c.site INTO here FROM releases.candidates c WHERE c.id = NEW.candidate; END IF;
-    IF EXISTS (SELECT FROM releases.terms t WHERE t.site = here) THEN RAISE EXCEPTION 'this site has stages, which this version of Wiblet doesn’t know'; END IF;
+    IF EXISTS (SELECT FROM (SELECT DISTINCT ON (t.destination) t.body FROM releases.terms t WHERE t.site = here ORDER BY t.destination, t.version DESC) now, jsonb_object_keys(now.body) term WHERE term <> ALL (heeds))
+      THEN RAISE EXCEPTION 'this site has stages set to something that this version of Wiblet doesn’t know'; END IF;
     RETURN NEW;
   END;
   $fn$;
-  CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.candidates FOR EACH ROW EXECUTE FUNCTION releases.know_terms();
-  CREATE OR REPLACE TRIGGER know_terms BEFORE INSERT ON releases.approvals FOR EACH ROW EXECUTE FUNCTION releases.know_terms();
+  CREATE OR REPLACE TRIGGER heed_terms BEFORE INSERT ON releases.candidates FOR EACH ROW EXECUTE FUNCTION releases.heed_terms();
+  CREATE OR REPLACE TRIGGER heed_terms BEFORE INSERT ON releases.approvals FOR EACH ROW EXECUTE FUNCTION releases.heed_terms();
   CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
   CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
 END $setup$;

@@ -89,7 +89,7 @@ If there are several nearest ones, they must agree on a value for it to count as
 - **Any line can be turned round,** also one under **Kept**. That is how a design comes back after Production went back a release.
 - **A missing value and an empty one are the same here,** because a site’s update can add a field to one side only.
 - **Names of linked entries come second.** A release holds a name only while something in it links there. So the entries are settled first, and then each name that they need. A side without the name has no say in it.
-- **A field that would vanish needs a yes.** If the target’s pages show a field, the copy’s would not, and it isn’t empty, the request has to name it in `drops`. Otherwise a kept date could be right in the data and gone from the page. A design’s list of fields can’t tell, because an imported one lists them all. So when the design changes, each field is tried: an entry that has it is drawn by both designs with the value and without, and a field that only the old one reacts to would vanish.
+- **A field that would vanish needs a yes.** If the target’s pages show a field, the copy’s would not, and it isn’t empty, the request has to name it in `drops`. Otherwise a kept date could be right in the data and gone from the page. A design’s list of fields can’t tell, because an imported one lists them all. So when the design changes, each field is tried: entries that have it are drawn by both designs with the value and without, and a field that only the old one reacts to would vanish. It stops at three entries that show it now, or at fifty tried, so a loss only in some other entry isn’t found.
 - **Pictures:** what one was when it was published goes with the value that uses it. If both sides use one picture ID for different bytes, the copy is refused and names it.
 - **Then it is an ordinary copy:** checked for gaps, for a design that doesn’t fit the fields, and for pages that would go. If every value and the design are the source’s, the copy is the source’s own bundle with the same digest, not a new build. If nothing would change, no copy is made.
 
@@ -152,7 +152,7 @@ Both are signed with a key that belongs to that one stage and lies beside what i
 - **The server looks from outside.** `wiblet stages` calls a stage private only when a request without a visit gets `401`, or nothing answers there. Every switch on a private stage asks the same first. A test site still running from before the update is found that way, and the person is told to restart it.
 - **One question guards everything about a private stage:** takes part, and sees all of it. It covers opening, approving and publishing a copy, bringing from or to the stage, its history, its served pages and which release it has. Someone it turns away gets the answer for a stage that isn’t there. A refusal never quotes a title or an address they can’t see.
 - **Each cookie is named for its installation and stage,** because a browser sends cookies to every port of an address. Development and Test can be open side by side.
-- **What `brings` and `after` tell about a private stage** is only for people who pass the same question there. Others read that it came from another stage, or that something has to happen elsewhere first.
+- **What `brings` and `after` tell about a private stage** is only for people who pass the same question there. Others read that it came from another stage, or that something has to happen elsewhere first. What stops showing here isn’t part of that: everyone who may approve the copy reads it. A copy also remembers what the other stage served when it was made, so each value left behind then has to be theirs to see too. Which release a third stage had is told only to who passes the question there.
 - **`/-/` is Wiblet’s own on every stage.** A page design that uses such an address is refused.
 
 ### A copy, for a limited time
@@ -275,8 +275,8 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `after`, `together`, `needs` and `fronts`, which come with their own piece
-2. Bringing work across, and `after`
+1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `together`, `needs` and `fronts`, which come with their own piece
+2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
 3. Two approvals in one act, and rights by stage
 4. Late pages, cold reads, races and interruptions
 5. Copies for a limited time

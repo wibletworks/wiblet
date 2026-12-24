@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { served } from '../../admin/example/fixture.ts';
-import type { Candidate, Change, Intent } from '../../admin/src/release-contracts.ts';
+import type { BringChoice, BringRequest, Candidate, Change, Intent, Take } from '../../admin/src/release-contracts.ts';
 import type { Json } from '../../admin/src/contracts.ts';
 import { writeDelivery, type Step } from '../../../internal/publishing/delivery.ts';
 import { serveSite } from '../../site/src/serve.ts';
@@ -84,7 +84,15 @@ export async function stagesWorld(name: string) {
     return frozen(id, [{ ...change(fieldId, value, recordId), ...(d?.corrected ? { replaces: d.corrected.releaseId } : {}) }]);
   }
 
-  return { ...w, w, pool, folders, sites, stage, as, stopping, live, intent, copy, made, freeze, frozen, approve, publish, visit, enter, page, redesign, coloured, everything, drafts, change, correct,
+  const between = async (from: StageId, to: StageId, more: { choices?: BringChoice[]; design?: Take } = {}, by = as('jo')) => by.between({ from, to, ...more });
+  /** Brings what one stage serves to another, agreeing to whatever would be lost. */
+  async function bring(from: StageId, to: StageId, more: Partial<BringRequest> = {}, by = as('jo')) {
+    const b = await between(from, to, { ...(more.choices ? { choices: more.choices } : {}), ...(more.design ? { design: more.design } : {}) }, by);
+    return by.bring({ operationId: w.op(), from, to, releaseId: (await live(from)).releaseId, expectedGeneration: (await live(to)).generation, choices: [], drops: b?.drops.map(d => d.fieldId) ?? [], removes: b?.removes.map(r => r.path) ?? [], note: '', ...more });
+  }
+  const brought = async (from: StageId, to: StageId, more: Partial<BringRequest> = {}) => made(await bring(from, to, more));
+
+  return { ...w, w, pool, between, bring, brought, folders, sites, stage, as, stopping, live, intent, copy, made, freeze, frozen, approve, publish, visit, enter, page, redesign, coloured, everything, drafts, change, correct,
     terms: (id: StageId, to: Partial<Terms>) => setTerms(w.admin, SITE, id, folders[id], to),
     allowed: (id: StageId, who: string, rights: Right[]) => allow(w.admin, SITE, id, folders[id], who, rights),
     async stop() { await Promise.all([sites.dev.stop(), sites.production.stop(), pool.end()]); await w.stop(); } };

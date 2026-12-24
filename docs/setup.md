@@ -224,7 +224,7 @@ docker compose up -d
 
 - **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
 - **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
-- **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three, and moving work from one to another, come later in [G2](architecture/08a-stages.md#order-of-work).
+- **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three come later in [G2](architecture/08a-stages.md#order-of-work). The server can already [move work from one to another](../internal/publishing/README.md#from-one-stage-to-another).
 - **You are let in for one release and at most 15 minutes.** After that, or when something newer goes live, open the link again. It works without a new sign-in while your session lasts.
 - **Taking a right away with these commands closes that stage’s open pages at once.** Any other change to someone’s access, and `end-sessions`, can leave a page open until its 15 minutes are over.
 - **Leave that line in `.env`.** Without it Docker passes over the two new sites: `up` and an update leave them as they are, and `stop` and `down` don’t stop them. If that has happened, put the line back and run the command again.
@@ -233,6 +233,7 @@ docker compose up -d
 | --- | --- |
 | Let anyone on this computer see a stage, or keep it to those who take part | `wiblet stage <stage> open`, or `private` |
 | Say whether search engines may list it | `wiblet stage <stage> search`, or `no-search`. This changes what the pages say. No search engine can reach them here |
+| Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
 | Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing` |
 | Use other ports | Set `DEV_PORT`, `SITE_PORT` and `PRODUCTION_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
 

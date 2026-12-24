@@ -95,7 +95,9 @@ async function stageHere(admin: Pool, id: string): Promise<{ site: string; label
 export async function setStage(s: DatabaseSettings, folders: Folders, id: string, change: Partial<Terms>, reach: Reach = {}): Promise<{ label: string; changed: boolean; ajar: Ajar }> {
   const admin = adminPool(s);
   try {
-    const { site, label } = await stageHere(admin, id), changed = await setTerms(admin, site, id, folderOf(folders, id), change);
+    const { site, label } = await stageHere(admin, id);
+    if (change.after !== undefined && id !== 'production') throw new Stop('Only Production can come after another stage. Nothing was changed.');
+    const changed = await setTerms(admin, site, id, folderOf(folders, id), change);
     const { open, elsewhere } = await ajar(admin, site, reach), its = (l: string) => l === label;
     return { label, changed, ajar: { open: open.filter(its), elsewhere: elsewhere.filter(its) } };
   } finally { await admin.end(); }
