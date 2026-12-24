@@ -1285,6 +1285,21 @@ test('one person alone can look at the copy first, and including a colleague’s
   await close();
 });
 
+test('a copy started again shows what it sends in place of the draft’s value', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-26' });
+  await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
+  await button(page, 'Show changes in Tides').click();
+  await button(page, 'Send a different date, and keep the draft’s').click();
+  await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 feb'); await page.keyboard.press('Enter');
+  await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
+  await release('2027-02-19', '1');
+  await page.reload(); await button(page, 'Start again from t-2').click();
+  await page.getByText('Not as in the draft: Opens.').waitFor();
+  await page.locator('dl').filter({ hasText: 'Going out' }).getByText('Fri 12 Feb 2027').waitFor(); // Open already, without being asked.
+  await close();
+});
+
 test('a lost answer after Publish is looked up and carries on, but one found later waits for the person', async () => {
   const { page, close } = await open();
   await alone(page);
