@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import type { PageLink, RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
+import { PAGE } from '../site.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
@@ -238,9 +239,12 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const apart = (d: Difference) => !!picks[keyOf(d)] && !same(picks[keyOf(d)]!.value, d.draft);
   for (const d of comparison.differences) if (apart(d)) asking.current.add(d.recordId);
   const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks);
+  /** Where a page goes that answers at this address now, if what is ticked only moves it. */
+  const movedTo = (path: string) => { const d = comparison.differences.find(d => d.fieldId === PAGE.path && d.live === path), to = d && picks[keyOf(d)]?.value; return typeof to === 'string' && to ? to : null; };
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
   /** This person may take it all the way. The server decides again at each step. */
   const alone = comparison.alone === true, count = changesOf(changes.length + Number(redesign));
+  const gone = taken?.pages.length ?? 0, moving = taken?.pages.filter(l => movedTo(l.path)).length ?? 0, leaving = !moving ? 'goes' : moving === gone ? 'moves' : 'both';
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
   // The button is named whole and shown short, so that there is room for it on a phone. Where it goes is in the first line.
@@ -290,10 +294,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
         {unsent.length > 0 && <Notice>{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</Notice>}
         {missing.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" onClick={() => setMissing([])}>OK</button>}>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</Notice>}
       </Notices>
-      {taken && <Dialog title={taken.pages.length === 1 ? `Take this page off ${place}?` : `Take ${taken.pages.length} pages off ${place}?`} onClose={() => setTaken(null)}
-        detail={`With what is ticked, visitors get “Page not found” at ${taken.pages.length === 1 ? 'this address' : 'these addresses'} once it is published, and nothing sends them on.`}>
-        <ul className="wb-plainlist">{taken.pages.map(l => <li key={l.path}>{l.label} <code>{l.path}</code></li>)}</ul>
-        <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setTaken(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" aria-disabled={cannotSend} onClick={() => { if (cannotSend) return; const { pages, publish } = taken; setTaken(null); void freeze(publish, pages.map(l => l.path)); }}>{taken.publish ? 'Publish without ' : 'Send without '}{taken.pages.length === 1 ? 'it' : 'them'}</button></div></Dialog>}
+      {taken && <Dialog title={leaving === 'moves' ? `Move ${gone === 1 ? 'this page' : `${gone} pages`} on ${place}?` : leaving === 'both' ? `Let ${gone} addresses stop working on ${place}?` : gone === 1 ? `Take this page off ${place}?` : `Take ${gone} pages off ${place}?`} onClose={() => setTaken(null)}
+        detail={`With what is ticked, visitors get “Page not found” at ${gone === 1 ? leaving === 'moves' ? 'the old address' : 'this address' : leaving === 'moves' ? 'the old addresses' : 'these addresses'} once it is published, and nothing sends them on.`}>
+        <ul className="wb-plainlist">{taken.pages.map(l => <li key={l.path}>{l.label} <code>{l.path}</code>{movedTo(l.path) ? <> moves to <code>{movedTo(l.path)}</code></> : leaving === 'both' && ' goes off the site'}</li>)}</ul>
+        <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setTaken(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" aria-disabled={cannotSend} onClick={() => { if (cannotSend) return; const { pages, publish } = taken; setTaken(null); void freeze(publish, pages.map(l => l.path)); }}>{taken.publish ? 'Publish ' : 'Send '}{leaving === 'moves' ? gone === 1 ? 'the move' : 'the moves' : leaving === 'both' ? 'it like this' : gone === 1 ? 'without it' : 'without them'}</button></div></Dialog>}
     </div>
   );
 }

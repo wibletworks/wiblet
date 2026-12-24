@@ -58,6 +58,8 @@ const ELSEWHERE: { [words: string]: string } = {
   'Take off the site': 'apps/admin/browser/pages.check.ts',
   'Off the site': 'apps/admin/browser/pages.check.ts',
   '1 item goes nowhere': 'apps/admin/browser/pages.check.ts',
+  'Move this page on Test site?': 'apps/server/browser/pages.check.ts',
+  'Publish the move': 'apps/server/browser/pages.check.ts',
   'Take this page off Test site?': 'apps/admin/browser/releases.check.ts',
   'Publish without it': 'apps/admin/browser/releases.check.ts',
   'Template': 'apps/admin/browser/pages.check.ts',
