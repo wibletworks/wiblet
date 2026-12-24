@@ -261,3 +261,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 - **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.
+
+## Shared-device sign-out check (work in progress)
+
+The browser journey tries cancelling and confirming sign-out after an artist is withdrawn. The next person in that tab must receive neither the previous edit nor its recovery copy. Signing back in must not replay the refused choice. This is a test target, not verified behaviour: the checkpoint run failed the two-exhibition outage case and timed out before completing the suite.

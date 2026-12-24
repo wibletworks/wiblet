@@ -566,3 +566,99 @@ test('two people choose covers at once, and a save cut off by a crash is stored 
   assert.equal(new Set(now.map(e => e.operation)).size, now.length); assert.deepEqual(now.map(e => e.revision), now.map((_, i) => i + 1));
   assert.deepEqual(problems, []); assert.ok(![jo.password, kit.password].some(p => said.join('').includes(p)));
 });
+
+test('signing out leaves nothing of a refused artist choice in the tab, or for whoever signs in next', { timeout: 180_000 }, async () => {
+  const url = await begin(), jo = fixtureLogin(dir), stamp = Date.now(), title = `Spring tide ${stamp}`, stranger = await newColleague(stamp);
+  const joId: string = (await asOwner('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
+  const alex = { id: 'alex-lee', name: 'Alex Lee' }, sam = { id: 'sam-ray', name: 'Sam Ray' }, typed = `Never stored ${stamp}`, secrets = [alex.id, alex.name, typed];
+  const problems: string[] = [], signedIn: number[] = [];
+  const enter = async (page: any, who: { email: string; password: string }) => {
+    // After three tries the server wants ten seconds without one.
+    if (signedIn.length && signedIn.length % 3 === 0) await delay(Math.max(0, signedIn.at(-1)! + 11_000 - Date.now()));
+    signedIn.push(Date.now()); await signIn(page, who);
+  };
+  /** One browser tab, with everything it asks and is told noted and nothing changed. */
+  const open = async (keepsEverything = false) => {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    if (keepsEverything) await page.addInitScript(() => { (globalThis as any).Storage.prototype.removeItem = () => {}; });
+    page.setDefaultTimeout(12_000); page.on('pageerror', (e: Error) => problems.push(e.message));
+    const calls: { at: number; path: string; save: boolean; text: Promise<string | Error> }[] = [], asked = new Map<unknown, number>();
+    page.on('request', (q: any) => { asked.set(q, performance.now()); });
+    // The page never reads these two answers, so Chromium drops them. They are read here and passed on as they came.
+    await page.route('**/api/auth/sign-*/**', signs); await page.route('**/api/auth/sign-out', signs);
+    async function signs(route: any) { const at = performance.now(), r = await route.fetch(); calls.push({ at, path: new URL(r.url()).pathname, save: false, text: Promise.resolve(JSON.stringify(r.headersArray()) + await r.text()) }); await route.fulfill({ response: r }); }
+    page.on('response', (r: any) => { const q = r.request(), path = new URL(q.url()).pathname; if (path.startsWith('/api/') && !path.startsWith('/api/auth/sign-')) calls.push({ at: asked.get(q)!, path, save: q.method() === 'POST' && path.endsWith('/draft'), text: r.text().catch((e: Error) => e) }); });
+    await page.goto(url);
+    return { page, calls, artist: page.getByRole('combobox', { name: 'Artist' }), about: page.getByRole('textbox', { name: 'Description', exact: true }), strip: page.locator('.wb-strip[role=alert]'), status: page.locator('.wb-status') };
+  };
+  type Tab = Awaited<ReturnType<typeof open>>;
+  /** Which of these words the tab still holds, and where: every frame’s markup, what its controls hold, and all its storage. */
+  const holds = async ({ page }: Tab, words: string[]) => {
+    const markup = (await Promise.all(page.frames().map((f: any) => f.content()))).join('\n') + (await page.locator('input, textarea, select').evaluateAll((all: any[]) => all.map(e => e.value))).join('\n');
+    const storage: string = await page.evaluate(async () => { const w = globalThis as any; return JSON.stringify([{ ...w.sessionStorage }, { ...w.localStorage }, await w.indexedDB.databases(), await w.caches.keys(), w.history.state]); });
+    return words.flatMap(word => [...(markup.includes(word) ? [`${word} in the markup`] : []), ...(storage.includes(word) ? [`${word} in storage`] : [])]);
+  };
+  const told = async ({ calls }: Tab, since: number, words: string[]) => { const all: string[] = [];
+    for (const c of calls.filter(c => c.at > since)) { const text = await c.text; if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
+    assert.ok(all.length, 'the server was asked'); return words.filter(word => all.some(text => text.includes(word))); };
+
+  const first = await open(); await enter(first.page, jo);
+  await first.page.getByLabel('Title of the new exhibition').fill(title); await first.page.getByRole('button', { name: 'Create exhibition' }).click();
+  await first.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
+  const id: string = new URL(first.page.url()).hash.split('/').at(-1)!;
+  const edits = async () => (await asOwner('SELECT e.actor, e.operation, e.body FROM edits e JOIN site_drafts d ON d.draft = e.draft WHERE d.site = $1 AND d.name = $2 ORDER BY e.revision', [SITE, id])).rows;
+  const holdsStored = async (tab: Tab) => { await tab.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor(); await tab.status.getByText('Saved to draft').first().waitFor(); assert.deepEqual([await tab.artist.inputValue(), await tab.about.inputValue()], [sam.id, 'Before.']); };
+  await first.artist.locator('option', { hasText: sam.name }).waitFor({ state: 'attached' }); await first.artist.selectOption(sam.id); await first.about.fill('Before.');
+  for (const until = Date.now() + 10_000; ; await delay(100)) { const { body } = (await edits()).at(-1); if (body.artist === sam.id && body.summary === 'Before.') break; assert.ok(Date.now() < until, 'never stored'); }
+  await holdsStored(first); const stored = await edits();
+
+  /** Jo picks Alex just after losing access to Alex, and types something too. Both are refused, and only this tab has them. */
+  const refuse = async (tab: Tab) => {
+    await local('add-choices'); await tab.page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
+    await tab.artist.locator('option', { hasText: alex.name }).waitFor({ state: 'attached' });
+    assert.equal((await asOwner("DELETE FROM link_grants WHERE site = $1 AND kind = 'artist' AND id = $2 AND actor = $3", [SITE, alex.id, joId])).rowCount, 1);
+    const since = performance.now();
+    await tab.artist.selectOption(alex.id); await tab.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+    const again = tab.page.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith(`${id}/draft`)); await tab.about.fill(typed);
+    assert.equal((await (await again).json()).status, 'invalid'); await tab.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+    await tab.page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); }); await tab.artist.locator('option', { hasText: alex.name }).waitFor({ state: 'detached' });
+    // The ID and the words are Jo’s own unsaved work, so they are here. The name has gone.
+    assert.deepEqual(await holds(tab, secrets), [`${alex.id} in the markup`, `${alex.id} in storage`, `${typed} in the markup`, `${typed} in storage`]);
+    assert.deepEqual(await edits(), stored);
+    return since;
+  };
+  const signOut = async (tab: Tab, sure = true) => {
+    const asked = tab.page.waitForEvent('dialog').then(async (d: any) => { const words = d.message(); await (sure ? d.accept() : d.dismiss()); return words; });
+    await tab.page.getByRole('button', { name: 'Sign out' }).click(); assert.equal(await asked, 'Some changes aren’t saved yet. Sign out and lose them?');
+    if (sure) await tab.page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
+  };
+
+  // A browser that quietly keeps what it is told to remove shows that these checks can fail.
+  const faulty = await open(true); await faulty.page.goto(`${url}#/exhibitions/${id}`); await enter(faulty.page, jo); await holdsStored(faulty);
+  await refuse(faulty); await signOut(faulty);
+  assert.deepEqual(await holds(faulty, secrets), [`${alex.id} in storage`, `${typed} in storage`], 'what was kept is found');
+  await enter(faulty.page, jo); await faulty.strip.getByText(/Not saved\. The server refused this value/).waitFor();
+  assert.deepEqual(await holds(faulty, secrets), [`${alex.id} in the markup`, `${alex.id} in storage`, `${typed} in the markup`, `${typed} in storage`], 'and so is its return to the screen');
+  await faulty.page.context().close(); assert.deepEqual(await edits(), stored);
+
+  // The real thing. Changing one’s mind about signing out loses nothing.
+  let since = await refuse(first); await signOut(first, false); assert.equal((await holds(first, secrets)).length, 4);
+  let left = performance.now(); await signOut(first);
+  const all = [...secrets, sam.id, sam.name, title, 'Before.'];
+  assert.deepEqual(await holds(first, all), [], 'nothing of the exhibition is left'); assert.equal(await first.page.evaluate(() => sessionStorage.length + localStorage.length), 0);
+  assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(r => r.status), id), 401); await shot(first.page, 'connected-signed-out');
+
+  // Someone else signs in, in the same tab, at the same address. They have no access to this exhibition.
+  await enter(first.page, stranger); await first.strip.getByText('No access').waitFor(); await delay(1500); // Longer than a kept change would wait before it is sent.
+  assert.deepEqual([await holds(first, all), await told(first, left, all)], [[], []], 'nothing of Jo’s reaches the next person');
+  await first.page.getByRole('button', { name: 'Sign out' }).click(); await first.page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
+
+  // Jo signs in again. The refused work is gone, the draft is as it was stored, and the server says nothing of Alex.
+  await enter(first.page, jo); await holdsStored(first); await delay(1500);
+  assert.deepEqual([await holds(first, secrets), await told(first, since, secrets), await first.strip.count()], [[], [], 0]);
+  assert.deepEqual([first.calls.filter(c => c.save && c.at > left).length, await edits()], [0, stored], 'nothing was sent after signing out');
+  // Alex given back is a name in the list again, not Jo’s old choice.
+  await local('add-choices'); await first.page.evaluate(() => { (globalThis as any).dispatchEvent(new Event('focus')); });
+  await first.artist.locator('option', { hasText: alex.name }).waitFor({ state: 'attached' }); await delay(1000); await holdsStored(first); assert.deepEqual(await edits(), stored);
+  assert.deepEqual(problems, []); assert.ok(![jo.password, stranger.password].some(p => said.join('').includes(p)));
+});
