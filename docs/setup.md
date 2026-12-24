@@ -97,7 +97,7 @@ wiblet import projects/gallery
 
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
-- **There are no exhibitions yet.** The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
+- **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
 - **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. It isn’t in a sandbox. That is why only this command can import, and never a web request. Import only a project you would run as a program.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
@@ -243,8 +243,8 @@ From inside: a public address, no answer. A public name, EAI_AGAIN. A program on
 /tmp/broken/template/site.ts:1:23: There is no ./components/covr.ts beside template/site.ts.
     import { cover } from './components/covr.ts';
   To fix it: correct the import, or create /tmp/broken/template/components/covr.ts. The closest file there is cover.ts.
-Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures.
-The owner can create its first exhibition at http://127.0.0.1:35101/workbench/. Fixtures aren’t imported.
+Ninefold Yard is imported: 7 fields, 3 pictures and what its fields can choose from: artists (3).
+It has no exhibitions yet, because fixtures aren’t imported. The owner can create the first exhibition at http://127.0.0.1:35101/workbench/.
 ✔ claim, empty inventory, broken import, import, first exhibition, and a restart
 ✔ a first start cut short carries on
 prepare-1  | This installation has been used, but its database volume is missing or empty.

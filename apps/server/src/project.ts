@@ -4,6 +4,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { ReadyField, RecordSchema } from '../../admin/src/contracts.ts';
+import { embedded } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { marked } from './releases/design.ts';
 
@@ -296,6 +297,13 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   const ready = p.schema.ready ?? [], own = p.schema.fields.map(f => f.id), blank = (ids: string[]) => Object.fromEntries(ids.map(f => [f, null]));
   const given = (more: ReadyField[]): Records => Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, ...Object.fromEntries(more.map(r => [r.id, sampled(r)])) }]));
 
+  const pictures = new Set(p.targets.flatMap(t => t.src ?? []));
+  /** Visitors get files of the published site and nothing written into its pages. An editor would still see it. */
+  const alone = (path: string, html: string) => {
+    const has = embedded(html, pictures);
+    if (has.has('picture')) wrong(path, 'has a picture written into it as a data: address. An editor would see it and visitors wouldn’t.', 'give the picture to a record: list it under "pictures", and draw it with the src that look() gives. A drawing can be an <svg> in the page itself, as for a logo. A photograph that belongs to no record can’t be published yet, and neither can an icon for the browser’s tab: take out a <link rel="icon"> of that kind.');
+    if (has.has('font')) wrong(path, 'has a font written into it as a data: address. An editor would see it and visitors wouldn’t.', 'take out the @font-face and name fonts that people have, such as system-ui or Georgia. A site can’t bring its own yet.');
+  };
   const one = (path: string, records: Records, purpose: 'preview' | 'public', when: string) => {
     const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, path, records, purpose));
     if (!made) return;
@@ -313,6 +321,7 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
     for (const path of pages) {
       const seen = one(path, records, 'preview', on), visitors = one(path, records, 'public', on);
       out.set(path, visitors?.html ?? '');
+      if (visitors) alone(path, visitors.html);
       if (!seen || !visitors) continue;
       const ids = seen.occurrences.map(o => o.id), marked = [...seen.html.matchAll(/ data-wb-occurrence="([^"]*)"/g)].map(m => m[1]!);
       if (new Set(ids).size !== ids.length || !ids.every(id => /^[\w:.-]+$/.test(id))) wrong(path, 'has an occurrence ID that is used twice or isn’t plain.', 'build each from its place on the page and the record, such as cover:paper-weather.');
@@ -336,7 +345,11 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   // A new entry has nothing in it, and an editor may not see every field.
   const [id] = Object.keys(p.fixtures);
   for (const [body, when] of [[blank(own), ' while it is empty'], ...(ready.length ? [[blank([...own, ...ready.map(r => r.id)]), ' while it is empty'] as const] : []), [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
-  for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) one(path, {}, 'public', ' with nothing to show');
+  for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) alone(path, one(path, {}, 'public', ' with nothing to show')?.html ?? '');
+  // What visitors get in place of a missing picture may be one itself. A page that can't be drawn like this isn't published like this.
+  for (const { path } of pagesOf({ [id!]: blank(own) })) try { alone(path, String(draw(p, path, { [id!]: blank(own) }, 'public').html)); } catch { /* An editor's was drawn above. */ }
+  // A release asks for this too, and does without if it stops.
+  try { alone('/not-found', String(draw(p, '/not-found', p.fixtures, 'public').html)); } catch { /* A plain page takes its place. */ }
   for (const [says, { paths, fix, on }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${on && ` That is${on}.`}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
   return { problems, pages };
 }
