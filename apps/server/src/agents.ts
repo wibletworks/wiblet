@@ -20,7 +20,7 @@ export async function proveAgent(pool: Pool, header: string | undefined, site: s
 /** Letting agents in and ending them, for a signed-in person. Whether they may is decided in the database. */
 export function agentAccess(host: Host, person: string, site: string) {
   return {
-    list: () => host.transact(async value => JSON.parse((await value('SELECT list_agents($1, $2)', [site, person]))!) as unknown[]),
+    list: () => host.transact(async value => JSON.parse((await value('SELECT lent_agents($1, $2)', [site, person]))!) as { owner: boolean; agents: unknown[] }),
     /** The token is in this answer and nowhere else. */
     async issue(asked: unknown): Promise<{ id: string; token: string; expiresAt: string } | 'denied' | 'invalid'> {
       const { client, draftId, fields, links = {}, hours = 24, ...more } = Object(asked) as { [name: string]: unknown };

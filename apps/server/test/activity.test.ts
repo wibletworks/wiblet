@@ -1,29 +1,35 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { activityOf, personDrafts } from '../src/activity.ts';
 import { agentDrafts } from '../src/agents.ts';
-import { adminPool, draftsHost, draftsPool, setUp } from '../src/database.ts';
+import { adminPool, draftsHost, draftsPool, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
+import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
+import { serve } from '../src/serve.ts';
 
-// The record of who did what, through the server's limited login. People other than Jo are only names.
+// The record of who did what, through the server's limited login, then over HTTP. People other than Jo and Sam are only names.
 const dir = fileURLToPath(new URL('../../../.wiblet-local/test/', import.meta.url));
 const state = await localState(dir), database = { ...state.database, database: `activity_${Date.now()}` };
-const setup = readFileSync(new URL('../src/activity.sql', import.meta.url), 'utf8');
-let admin: Pool, pool: Pool, jo: string;
+const login = fixtureLogin(dir), sam = { name: 'Sam Example', email: 'sam@example.test', password: login.password };
+let running: Awaited<ReturnType<typeof serve>>, admin: Pool, pool: Pool, jo: string;
 before(async () => {
   startDatabase(state);
   const root = adminPool(state.database); await root.query(`CREATE DATABASE ${database.database}`); await root.end();
-  await setUp(database, state.secret); await addFixture(database, state.secret, fixtureLogin(dir));
+  await setUp(database, state.secret); await addFixture(database, state.secret, login);
   admin = adminPool(database); pool = draftsPool(database);
   jo = (await admin.query('SELECT id FROM identity."user"')).rows[0].id;
-  await admin.query(setup);
+  const accounts = identityPool(database); await addPerson(accounts, state.secret, sam); await accounts.end();
+  const entry = join(mkdtempSync(join(tmpdir(), 'wiblet-entry-')), 'main.ts'); writeFileSync(entry, '');
+  running = await serve({ port: 0, secret: state.secret, database, site: SITE, draft: DRAFT, entry });
 });
-after(async () => { await pool?.end(); await admin?.end(); compose(state, 'stop', 'db'); });
+after(async () => { await running?.stop(); await pool?.end(); await admin?.end(); compose(state, 'stop', 'db'); });
 
 const as = (who: string) => personDrafts(draftsHost(pool, async () => {}), who, SITE);
 const seen = (who: string, draft = DRAFT, before: string | null = null) => activityOf(draftsHost(pool, async () => {}), who, SITE)(draft, before) as Promise<any>;
@@ -88,7 +94,7 @@ test('it comes a hundred at a time, newest first, with nothing missed or repeate
 
 test('an edit from before the record was kept is listed without a time', async () => {
   await admin.query('ALTER TABLE edit_times DISABLE TRIGGER keep_activity; DELETE FROM edit_times WHERE revision = 1; ALTER TABLE edit_times ENABLE TRIGGER keep_activity');
-  await admin.query(setup); // Setting up again keeps all of it.
+  await setUp(database, state.secret); // Setting up again keeps all of it.
   const all = []; for (let next: string | null = null; ;) { const page: any = await seen(jo, DRAFT, next); all.push(...page.activity); if (!page.more) break; next = page.activity.at(-1).id; }
   assert.deepEqual([all.at(-1).what, all.at(-1).revision, all.at(-1).at], ['saved', 1, undefined]);
 });
@@ -107,4 +113,21 @@ test('the list of agents says who lent what, of what this person may see', async
 test('the server’s login can add a refusal, and neither read nor change the record', async () => {
   for (const sql of ['SELECT * FROM refused_saves', 'SELECT * FROM edit_times', "INSERT INTO edit_times VALUES ('a', 1)", 'DELETE FROM edit_times', 'DELETE FROM refused_saves', "UPDATE refused_saves SET actor = 'x'"]) await assert.rejects(pool.query(sql), { code: '42501' }, sql);
   for (const sql of ['DELETE FROM refused_saves', "UPDATE refused_saves SET actor = 'x'", 'TRUNCATE refused_saves', 'DELETE FROM edit_times', 'UPDATE edit_times SET at = now()']) await assert.rejects(admin.query(sql), /cannot change/, sql);
+});
+
+test('over HTTP only a signed-in owner reads it, and a refusal there is on it', async () => {
+  const ask = (path: string, cookie?: string, more: object = {}, body?: object) => fetch(running.origin + path, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    headers: { ...(body ? { origin: running.origin, 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...more } }).then(async r => [r.status, await r.json()] as [number, any]);
+  const cookieFor = async (who: { email: string; password: string }) => { const r = await fetch(`${running.origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin: running.origin, 'content-type': 'application/json' }, body: JSON.stringify(who) }); assert.equal(r.status, 200); return r.headers.getSetCookie()[0]!.split(';')[0]!; };
+  const owner = await cookieFor(login), other = await cookieFor({ email: sam.email, password: sam.password }), at = `/api/exhibitions/${DRAFT}/activity`;
+  assert.deepEqual(await ask(`/api/exhibitions/${DRAFT}/draft`, other, {}, { draftId: DRAFT, operationId: 'sam-1', baseRevision: 0, body: { title: 'Private words' } }), [200, { status: 'denied' }]);
+  const [status, said] = await ask(at, owner);
+  assert.deepEqual([status, said.status, said.more, said.activity.length], [200, 'ok', true, 100]);
+  const found = (await admin.query("SELECT u.name, r.outcome FROM refused_saves r JOIN identity.\"user\" u ON u.id = r.actor WHERE operation = 'sam-1'")).rows;
+  assert.deepEqual(found, [{ name: 'Sam Example', outcome: 'denied' }]);
+  const next = await ask(`${at}?before=${said.activity.at(-1).id}`, owner);
+  assert.ok(next[1].activity.length && next[1].activity.every((a: any) => a.id < said.activity.at(-1).id));
+  assert.deepEqual([await ask(at, other), await ask('/api/exhibitions/nowhere/activity', other), await ask('/api/exhibitions/nowhere/activity', owner)], Array(3).fill([200, { status: 'denied' }]));
+  assert.deepEqual([await ask(at), await ask(at, undefined, { authorization: `Bearer wiblet_agent_${'A'.repeat(43)}` })], Array(2).fill([401, { error: 'signed-out' }]));
+  assert.deepEqual([(await ask(at, owner, { 'sec-fetch-site': 'cross-site' }))[0], (await ask(`${at}?before=%00`, owner))[0], (await ask(at, owner, {}, {}))[0]], [403, 400, 404]);
 });

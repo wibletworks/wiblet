@@ -25,5 +25,7 @@ export function personDrafts(host: Host, actor: string, site: string) {
 }
 
 /** What was done to one exhibition, newest first, for an owner of the site. Null for anyone else, and for one they can't open. */
-export const activityOf = (host: Host, person: string, site: string) => async (draftId: string, before: string | null): Promise<unknown> =>
-  host.transact(async value => JSON.parse(await value("SELECT read_activity($1, $2, $3, nullif($4, ''))", [site, draftId, person, before ?? '']) ?? 'null'));
+export const activityOf = (host: Host, person: string, site: string) => async (draftId: string, before: string | null): Promise<object | null> => {
+  const said = await host.transact(value => value("SELECT read_activity($1, $2, $3, nullif($4, ''))", [site, draftId, person, before ?? '']));
+  return said ? { status: 'ok', ...JSON.parse(said) } : null;
+};

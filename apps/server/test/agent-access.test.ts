@@ -76,7 +76,7 @@ test('an owner gets a new random token once, and only its hash is kept', async (
   assert.notEqual((await agent()).token, token);
   assert.equal((await admin.query('SELECT hash FROM agent_tokens WHERE actor = $1', [id])).rows[0].hash, createHash('sha256').update(token).digest('hex'));
   const listed = (await list(owner)).find(a => a.id === id);
-  assert.deepEqual(listed, { id, client: 'Example agent', yours: true, expiresAt, ended: false });
+  assert.deepEqual(listed, { id, client: 'Example agent', yours: true, by: 'Jo Example', lent: [{ draftId: DRAFT, fields: ['title'] }], choices: [], expiresAt, ended: false });
   // Nowhere in the database, in any table.
   const tables = (await admin.query("SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname IN ('drafts', 'identity')")).rows;
   assert.ok(tables.length > 10);
