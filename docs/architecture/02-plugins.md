@@ -87,7 +87,7 @@ Distinguish two paths. Full editable restore verifies the complete transitive lo
 | G3 | Replace the editor, then crash or disable it | Built-in route works, values survive and the old session cannot write |
 | G3 | Try to publish from a plugin service or widen grants silently | Deny before activation and record the attempt |
 | G3 | Apply a theme override, restore on another host, omit a transitive dependency | Complete version works; incomplete version fails before mutation |
-| G3 | Submit a form twice while management is unavailable | One durable receipt, no duplicate handoff, or explicit failure if storage is unavailable |
+| G3 | Submit a designated eligible form twice with the same attempt key while management is unavailable and the policy window is open. Submit a form that is not eligible | One durable receipt and no duplicate handoff for the eligible form, or explicit failure if storage is unavailable. The other is refused clearly with no receipt ([cases](07-bridge.md#scope-and-proof)) |
 
 An external developer or agent should be able to build the forms example using only the published contract, test fixture and guides. An undocumented host import is a failed test. Each contribution needs an editor task guide and a developer example including denial and recovery. No SDK package or runtime exists yet.
 
