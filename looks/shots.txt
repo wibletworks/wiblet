@@ -1,1 +1,1 @@
-parts-outline,parts-outline-ink,parts-at-390px-below
+list,list-phone,list-ink,structure,structure-phone,installation,installation-phone,claim,claim-phone,agents,agents-phone,agents-token,agents-phone-token

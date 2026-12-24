@@ -2,14 +2,15 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
-import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Notices, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
-import { ReleaseArea, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
+import { ReleaseArea, releaseRoute, servedPreview, useChanged, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
+import { EntryList, type Listed } from './entry-list.tsx';
 import { StructureScreen } from './structure.tsx';
-import { a, lower } from './words.ts';
+import { lower } from './words.ts';
 
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
 export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
@@ -130,12 +131,13 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
         : person === null ? 'You signed in, but this browser didn’t keep it. Allow cookies for this address, then try again.'
           : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
   };
-  return <Door title="Sign in to Wiblet"><p role="alert">{problem}</p>
+  return <Door title="Sign in to Wiblet" foot={what}>
     <form method="post" onSubmit={e => void submit(e)}>
       <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-    </form>{what && <p>{what}</p>}</Door>;
+      <Said>{problem}</Said>
+      <button className="wb-button" data-main aria-disabled={busy}><Words of={['Sign in', 'Signing in…']} show={busy ? 1 : 0} /></button>
+    </form></Door>;
 }
 
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
@@ -239,6 +241,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
+  const changed = useChanged(releases, listing && prepares && entries?.length ? place!.id : '');
   useEffect(() => {
     const look = () => {
       if (document.visibilityState !== 'visible') return;
@@ -255,6 +258,8 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const idOf = (k: Kind, entry = '') => k.id === null ? entry : `${IN}${k.id}${entry && `/${entry}`}`;
   const titled = (k: Kind, entry: string, title: string) => (shown?.id === idOf(k, entry) && state && Object.hasOwn(state.body, k.schema.titleField) ? String(state.body[k.schema.titleField] ?? '') : title) || `Untitled ${lower(k.label)}`;
   const listed = (k: Kind) => k.id !== null ? others[k.id] ?? [] : entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
+  /** Two with one title are told apart by the start of their IDs. */
+  const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: changed.has(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
   /** An entry someone was sent to by its ID alone, such as from a release. */
   const entryAddress = (id: string) => addressOf(idOf(kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)) ?? main ?? kinds[0]!, id));
   const preview = useMemo(() => paged && schema ? previewOf(project, schema, record, lists, releases) : noPages, [project, schema, paged, record, lists, releases]);
@@ -281,20 +286,16 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
-      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
-        {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
-        {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
-          {count ? <ul>{listed(kind).map(e => <li key={e.id}><a href={addressOf(idOf(kind, e.id))}>{titled(kind, e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no {lower(kind.plural)} yet.</p>}
-          {entries && (kind.mayAdd ? <Create key={kind.id} kind={kind} link={link} busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
-            unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onUnsure={() => void readList()} onCreated={entry => {
-              asked.current++; // A list asked for before this may not have it.
-              const add = (was: Entry[] = []) => [...was.filter(e => e.id !== entry.id), entry];
-              if (kind.id === null) setEntries(was => add(was ?? [])); else setOthers(was => ({ ...was, [kind.id!]: add(was[kind.id!]) }));
-              location.hash = addressOf(idOf(kind, entry.id));
-            }} /> : <p>You can’t add {a(kind.label)}. Ask a site administrator if you need to.</p>)}</>}
-      </div> : <div className="wb-list"><h1>{entries === undefined ? project.name : 'Nothing here yet'}</h1>
-        {unread ? <p role="alert">Can’t read what is here. <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>
-          : <p role="status">{entries === undefined ? 'Reading the list…' : 'Nobody has shared anything on this site with you. Ask a site administrator.'}</p>}</div>}
+      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <EntryList key={kind.id} kind={kind} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
+        busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
+        unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
+          asked.current++; // A list asked for before this may not have it.
+          const add = (was: Entry[] = []) => [...was.filter(e => e.id !== entry.id), entry];
+          if (kind.id === null) setEntries(was => add(was ?? [])); else setOthers(was => ({ ...was, [kind.id!]: add(was[kind.id!]) }));
+          location.hash = addressOf(idOf(kind, entry.id));
+        }} /> : <><PageHead title={entries === undefined ? project.name : 'Nothing here yet'} /><div className="wb-body">
+        {unread ? <div role="alert"><Empty title="Can’t read what is here." action={<button type="button" className="wb-button" onClick={() => void readList()}>Try again</button>}>The server didn’t answer. Nothing has been lost.</Empty></div>
+          : entries === undefined ? <Waiting label="Reading the list…" rows={4} /> : <Empty title="Nobody has shared anything on this site with you.">Ask a site administrator.</Empty>}</div></>}
   </>, state ? <DraftLine state={state} served={served} /> : <span role="status">{!kind ? '' : kind.id === null && !entries ? (entries === null ? `One ${lower(kind.label)}` : kind.plural) : `${count} ${lower(count === 1 ? kind.label : kind.plural)}`}</span>);
 }
 const pointing = (fields: Field[]) => fields.filter(f => 'options' in f);
@@ -311,9 +312,9 @@ function Uses({ link, entry, one, addressOf }: { link: Connection; entry: string
     addEventListener('focus', look);
     return () => { turn = Infinity; clearInterval(every); removeEventListener('focus', look); };
   }, [link, entry]);
-  if (!uses) return null;
-  const places = [...new Map(uses.map(u => [u.id, u])).values()];
-  return <section className="wb-uses" aria-label={`Where this ${one} is used`}><p>{places.length ? <>Used in {places.map((u, n) => <Fragment key={u.id}>{n > 0 && ', '}<a href={addressOf(u)}>{u.title || 'one without a title'}</a></Fragment>)}. A change here shows in each draft. Visitors see it once a release includes it.</>
+  // Its line is there from the start, so that the answer pushes nothing.
+  const places = [...new Map((uses ?? []).map(u => [u.id, u])).values()], called = (u: Use) => u.title || 'one without a title', more = places.slice(3);
+  return <section className="wb-uses" aria-label={`Where this ${one} is used`}><p>{!uses ? '\u00a0' : places.length ? <>Used in {places.slice(0, 3).map((u, n) => <Fragment key={u.id}>{n > 0 && ', '}<a href={addressOf(u)}>{called(u)}</a></Fragment>)}{more.length > 0 && <> and <More label={`where this ${one} is used`} text={`${more.length} more`} items={more.map(u => ({ label: called(u), onSelect: () => { location.hash = addressOf(u); } }))} /></>}. A change here shows in each draft. Visitors see it once a release includes it.</>
     : 'Nothing you can see uses this yet.'}</p></section>;
 }
 
@@ -323,51 +324,9 @@ function Leaving({ state, schema, name, onStay, onLeave }: { state: SessionState
   const unsure = state.unsaved.some(f => Object.hasOwn(state.unsure, f));
   // Asking again about a save with no answer is also ‘saving’. It mustn’t sound like news, or move the buttons, each time.
   const saving = !unsure && ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
-  return <div className="wb-strip" role="alert"><p>{saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {unsure ? 'may not be' : state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
-    ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</p>
-    <button type="button" className="wb-button" onClick={onStay}>Stay here</button>
-    <button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></div>;
-}
-
-interface Creating {
-  kind: Kind;
-  link: Connection;
-  busy: string; onBusy(title: string): void;
-  unclear: ReadonlyMap<string, string>; onUnclear(change: (was: ReadonlyMap<string, string>) => ReadonlyMap<string, string>): void;
-  onCreated(entry: Entry): void; onUnsure(): void;
-}
-function Create({ kind, link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }: Creating) {
-  /** What its first field is called, such as Title or Name. */
-  const name = kind.schema.fields.find(f => f.id === kind.schema.titleField)?.label ?? 'Title', called = lower(name), one = lower(kind.label);
-  const [problem, setProblem] = useState('');
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const create = async (title: string) => {
-    if (busy) return;
-    const before = unclear.get(title), operationId = before ?? crypto.randomUUID();
-    onBusy(title); setProblem('');
-    const said = await link.create(title, operationId, kind.id ?? undefined).catch(() => null); // Null when the session ended, which has its own screen.
-    onBusy('');
-    if (!said) return;
-    // Being denied a repeat says nothing about the first try.
-    const open = said.status === 'unknown' || (said.status === 'denied' && before !== undefined);
-    onUnclear(was => { const now = new Map(was); if (open) now.set(title, operationId); else now.delete(title); return now; });
-    if (!here.current) return onUnsure(); // They have moved on, so don’t take them anywhere.
-    if (said.status === 'created') return onCreated(said.entry);
-    if (said.status === 'unknown') return onUnsure();
-    setProblem(said.status === 'refused' ? `That ${called} wasn’t accepted. Change it and try again.` : `You don’t have permission to create ${a(kind.label)}.`);
-  };
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const title = String(new FormData(e.currentTarget).get('title')).trim();
-    if (title) void create(title); else if (!busy) setProblem(`Give it a ${called} first. You can change it later.`);
-  };
-  return <form className="wb-create" onSubmit={submit}><h2>New {one}</h2>
-    <label>{name} of the new {one}<input name="title" autoComplete="off" /></label>
-    <button className="wb-button" data-main aria-disabled={!!busy}>{busy ? 'Creating…' : `Create ${one}`}</button>
-    <p role="alert">{problem}</p>
-    {[...unclear.keys()].map(title => <p key={title} role="alert">The server didn’t give a clear answer, so “{title}” may or may not have been created. Trying again can’t make a second one.{' '}
-      <button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title)}>{busy === title ? 'Trying again…' : 'Try again'}</button></p>)}</form>;
+  return <Notices><Notice actions={<><button type="button" className="wb-button" onClick={onStay}>Stay here</button><button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></>}>
+    {saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {unsure ? 'may not be' : state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
+      ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</Notice></Notices>;
 }
 
 export function start(entrance: Entrance): void {

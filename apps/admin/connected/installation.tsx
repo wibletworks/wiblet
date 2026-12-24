@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { Notice, Notices, PageHead, Waiting, Words } from '../src/index.ts';
 import type { Connection, Installation, SignIn } from './connection.ts';
 import { lower } from './words.ts';
 
@@ -8,8 +9,7 @@ const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'med
 export function InstallationScreen({ here, old, link, onRead }: { here: Installation; old: boolean; link: Pick<Connection, 'signIns'>; onRead(): void }) {
   const { site, collections = [], plugins = [] } = here;
   useEffect(onRead, []); // What is shown may be from when they signed in.
-  return <div className="wb-list"><h1>This installation</h1>
-    {old && <p role="alert">The server didn’t answer, so this may be out of date. <button type="button" className="wb-button" onClick={onRead}>Try again</button></p>}
+  return <><PageHead title="This installation" /><div className="wb-body"><div className="wb-column">
     <dl className="wb-inventory">
       <dt>Site</dt><dd>{site ? <>{site.name} <span>{site.id}, imported as {site.digest.slice(0, 12)}</span></> : 'None yet'}</dd>
       {collections.map(c => <Fragment key={c.id}><dt>{c.plural}</dt><dd>{c.entries ? `${c.entries} ${lower(c.entries === 1 ? c.label : c.plural)}` : 'None yet'}</dd></Fragment>)}
@@ -18,7 +18,8 @@ export function InstallationScreen({ here, old, link, onRead }: { here: Installa
     {!site && <><h2>Bring in a site</h2><p>Sites are imported from a folder on the computer Wiblet runs on. There is an invented one to try. In a terminal in Wiblet’s folder, run:</p>
       <pre><code>{here.tool} import projects/gallery</code></pre><p>The site’s own code then runs in this admin, so only import a project you trust.</p></>}
     <SignIns link={link} tool={here.tool} />
-  </div>;
+  </div></div>
+    <Notices>{old && <Notice actions={<button type="button" className="wb-button" onClick={onRead}>Try again</button>}>The server didn’t answer, so this may be out of date.</Notice>}</Notices></>;
 }
 
 const DID = { 'signed-in': 'signed in', 'signed-out': 'signed out', ended: 'had a session ended by the operator', removed: 'had a session removed from the database' };
@@ -55,12 +56,13 @@ function SignIns({ link, tool }: { link: Pick<Connection, 'signIns'>; tool: stri
     if (!next) return setUnread(true);
     setSeen(next.status === 'denied' ? 'denied' : { signIns: [...seen.signIns, ...next.signIns], more: next.more });
   };
+  const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   return <><h2 id="wb-sign-ins">Who signed in and out</h2>
     <p>A session also ends by itself 12 hours after signing in. That isn’t listed, and neither is a sign-in that was refused.</p>
-    {unread && <p role="alert">Can’t read who signed in.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read()}>Try again</button></p>}
-    {seen === 'denied' ? <p role="alert">You can’t see who signed in now.</p> : !seen ? !unread && <p>Reading…</p>
+    {seen === 'denied' ? <p role="alert">You can’t see who signed in now.</p> : !seen ? unread ? <p role="alert">Can’t read who signed in. {again}</p> : <div className="wb-log"><Waiting label="Reading…" rows={3} /></div>
       : seen.signIns.length ? <ol className="wb-log" aria-labelledby="wb-sign-ins">{seen.signIns.map(s => <li key={s.id}><time dateTime={s.at}>{when(s.at)}</time><div>{s.person.name || 'Someone no longer here'} {DID[s.what]}</div></li>)}</ol> : <p>Nothing yet.</p>}
-    {seen && seen !== 'denied' && seen.more && <p><button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}>{busy ? 'Reading…' : 'Show older'}</button></p>}
+    <p className="wb-log-foot">{seen && seen !== 'denied' && seen.more && <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}><Words of={['Show older', 'Reading…']} show={busy ? 1 : 0} /></button>}
+      {seen && seen !== 'denied' && unread && <span role="alert">Can’t read who signed in. What you see may be out of date. {again}</span>}</p>
     <h2>Sign someone out everywhere</h2><p>In a terminal in Wiblet’s folder, run this with their email address. An open Workbench stops at its next request, and changes it hasn’t saved are lost. They can sign in again.</p>
     <pre><code>{tool} end-sessions &lt;email&gt;</code></pre></>;
 }

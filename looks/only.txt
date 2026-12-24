@@ -1,1 +1,1 @@
-claim,claim-phone
+list,list-phone,list-ink,structure,structure-phone,installation,installation-phone,claim,claim-phone,agents,agents-phone,agents-token,agents-phone-token

@@ -78,8 +78,9 @@ export const Said = ({ id, children }: { id?: string; children?: React.ReactNode
 /** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. `choice` is for two values of which one stays. */
 export const Notice = ({ children, actions, choice }: { children: React.ReactNode; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
   <div className="wb-notice" role="alert"><p>{children}</p>{actions}{choice && <div className="wb-choice" role="group" aria-label={choice.label}>{choice.of.map(c => <button key={c.does} type="button" aria-disabled={c.disabled} onClick={() => { if (!c.disabled) c.onSelect(); }}><strong>{c.value}</strong><span>{c.does}</span></button>)}</div>}</div>;
-/** Where a screen puts its notices. Several stack up from the foot, so put the newest first. */
-export const Notices = ({ children }: { children?: React.ReactNode }) => <div className="wb-notices">{children}</div>;
+/** Where a screen puts its notices. Several stack up from the foot, so put the newest first. `done` says that something worked, until it is closed: it is there from the start, so that it is read out when it gets its words. */
+export const Notices = ({ children, done, onClose }: { children?: React.ReactNode; done?: string; onClose?(): void }) => <div className="wb-notices">{children}
+  {done !== undefined && <div className={done ? 'wb-notice' : undefined}><p role="status">{done}</p>{done && <button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button>}</div>}</div>;
 
 /** Ways to see less of a list. Each has its own address. */
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
