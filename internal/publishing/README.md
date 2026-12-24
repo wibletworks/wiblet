@@ -59,7 +59,7 @@ export default {
 
 - **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as pinned in that copy.
 - **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
-- **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap.
+- **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap. `ready` is for a field the site may not have yet: nothing is wrong without it, and it is drawn once it is there. If the site has it with another type, that is named as above.
 - **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
 - **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
 

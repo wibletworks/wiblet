@@ -13,8 +13,8 @@ export type Look = (fieldId: string, id: string) => { label: string; src?: strin
 
 /** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
 export interface SiteDesign {
-  /** What it needs. A copy is refused if the site’s fields don’t provide this. */
-  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true } } };
+  /** What it uses. A copy is refused if the site’s fields don’t provide this. A site may still lack a field marked `ready`, and the design draws it once it is there. */
+  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true; ready?: true } } };
   pages(content: Content['records']): PageLink[];
   /** Null for a page there isn’t. */
   render(path: string, content: Content['records'], look: Look): string | null;
@@ -60,7 +60,7 @@ export async function loadDesign(id: string, folder: string): Promise<Built> {
 export function mismatches({ contract }: SiteDesign, schema: RecordSchema): string[] {
   return Object.entries(contract.fields).flatMap(([id, wants]) => {
     const has = schema.fields.find(f => f.id === id);
-    return !has ? [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
+    return !has ? wants.ready ? [] : [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
       : has.type !== wants.type ? [`The page design “${contract.id}” needs “${id}” to be ${wants.type}, but on this site it is ${has.type}.`] : [];
   });
 }
