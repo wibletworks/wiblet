@@ -174,7 +174,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
 3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
 
-Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so there are no **Settings**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
 
 ## Publish to a test site
 

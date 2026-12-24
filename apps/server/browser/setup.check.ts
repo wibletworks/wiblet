@@ -166,7 +166,7 @@ test('a second person joins from the command and both see one edit', async () =>
   await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
-  assert.equal(await nav(theirs, 'Settings').count(), 0, 'only an owner has those');
+  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'This installation').count(), 0, 'only an owner has the rest');
   await theirs.context().close();
   assert.deepEqual(problems, []);
 });

@@ -39,6 +39,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
+  'Sign out everywhere else': 'apps/server/browser/sessions.check.ts',
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
 const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];
@@ -231,8 +232,11 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 
+  // Your account
+  await jo.getByRole('link', { name: 'Jo Example, your account' }).click(); await jo.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); await jo.getByText('This one', { exact: true }).waitFor(); await shot(jo, 'guide-account');
+
   // Let a program change a draft
-  await nav(jo, 'Settings').click(); await nav(jo, 'Agents').click(); await look(jo); await button(jo, 'Let an agent in').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
+  await nav(jo, 'Agents').click(); await look(jo); await button(jo, 'Let an agent in').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await jo.getByRole('combobox', { name: 'Exhibition' }).selectOption('tides');
   await jo.getByRole('group', { name: 'It may change' }).getByRole('checkbox', { name: 'Artist' }).check(); assert.equal(await jo.getByRole('checkbox', { name: 'Cover image' }).count(), 0);
   await jo.getByRole('group', { name: 'For Artist it may choose' }).getByRole('checkbox', { name: 'Sam Ray' }).check(); await look(jo);
   await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await button(jo, 'End Example agent').waitFor(); await look(jo); // Never a picture: it shows the token.

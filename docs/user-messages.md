@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [Your account](#your-account)
 
 ## Editing
 
@@ -143,3 +143,17 @@ Only owners of a site have this screen.
 | **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+
+## Your account
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Saved**, beside **Your account** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Your name may not be saved** | The server gave no clear answer | **Try again**. It is safe |
+| **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
+| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again |
+| **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |
+| **Too many wrong tries** | Five were wrong. This holds wherever you are signed in | Wait 5 minutes |
+| **Your password is changed**, or **You are signed out everywhere else** | It is done. Another browser notices at its next request | Nothing |
+| **… this may or may not have been done** | The server gave no clear answer | Do it again. If it then says that your current password is wrong, the new one is yours already |
+| **Can’t read where you are signed in** | The server didn’t answer | **Try again** |

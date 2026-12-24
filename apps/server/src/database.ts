@@ -36,6 +36,8 @@ export const draftsPool = (s: Omit<DatabaseSettings, 'adminPassword'>) => pool(s
 
 export class SignedOut extends Error {}
 
+/** Whoever ends sessions other than the one they came with waits here first, so that two of them can’t wait for each other. */
+export const PEOPLE_TURN = "SELECT pg_advisory_xact_lock(hashtextextended('wiblet people', 0))";
 /** One transaction per call, for as long as this session exists. */
 export const sessionHost = (drafts: Pool, session: Session): Host => draftsHost(drafts, async value => {
   // Signing out waits for this transaction. A save that arrives after it finds no session.
