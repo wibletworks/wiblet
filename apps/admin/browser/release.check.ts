@@ -1151,6 +1151,20 @@ test('one press includes a whole entry, says whose work that is, and leaves what
   await close();
 });
 
+test('someone finds their own changes ticked, and a colleague’s left out by name', async () => {
+  const { page, close } = await open();
+  for (const [fieldId, value] of [['title', 'Tides and banks'], ['opens', '2027-02-12'], ['closes', '2027-04-11']]) await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId, value });
+  await example('example/edit', { actor: 'Jo', draftId: 'banks', fieldId: 'title', value: 'Banks and beds' });
+  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  await page.getByText('3 of 5 changes go out.').waitFor();
+  await page.getByText('Left out: Cover image by Tom and Description by Ana.').waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Everything in Banks' }).isChecked(), false, 'not the entry they came from');
+  assert.equal(await page.getByText('This includes work by').count(), 0);
+  await shot(page, 'review-own');
+  await button(page, 'Send 3 changes for approval').click(); await status(page, 'Waiting for approval');
+  await close();
+});
+
 test('an entry opens by itself when something in it needs a decision, and stays open once it has one', async () => {
   const { page, close } = await open();
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });

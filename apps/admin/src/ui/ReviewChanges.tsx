@@ -3,7 +3,7 @@ import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
-import { allPartners, include, missingNames, partners, ready } from '../selection.ts';
+import { allPartners, include, missingNames, ownWork, partners, ready } from '../selection.ts';
 import { DateField } from './DateField.tsx';
 import { entryName, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
@@ -13,8 +13,8 @@ export interface ReviewChangesProps {
   destinationId: string;
   schema: RecordSchema;
   gateway: ReleaseGateway;
-  /** Changes to tick at the start. Usually one field, or the contents of a copy being rebuilt. */
-  initial: { recordId: string; fieldId: string; value?: Change['value'] }[];
+  /** Changes to tick at the start: one field, or the contents of a copy being rebuilt. Left out, it is everything in this entry that is wholly the person’s own. */
+  initial?: { recordId: string; fieldId: string; value?: Change['value'] }[] | undefined;
   /** The page design of a copy being rebuilt. */
   initialDesign?: string | undefined;
   unsettled: ComposeInput['unsettled'];
@@ -69,7 +69,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
   const noteId = useId(), problemsId = useId(), designId = useId();
-  const initial = useRef(p.initial);
+  const initial = useRef(p.initial), unsettled = useRef(p.unsettled);
+  unsettled.current = p.unsettled;
   const here = useRef(true);
   const key = `${destinationId}:${recordId}`;
   const forget = () => { try { p.recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
@@ -98,14 +99,15 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setStale(null); setComparison(next);
     const before = seen.current;
     seen.current = next;
-    setMissing(was => (before ? was : initial.current).filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))));
+    setMissing(was => (before ? was : initial.current ?? []).filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))));
     if (!before) {
       // First list, or access is back. A notice still applies only if there is something left to look at.
       setUnticked(next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d))).map(d => ({ ...named(d), recordTitle: d.recordTitle, kind: d.kind })));
       // Only the first list ticks anything. Values may have changed while access was gone, and what was seen isn’t kept to compare.
       const first = !begun.current;
       begun.current = true;
-      return setPicks(Object.fromEntries((first ? initial.current : []).flatMap(i => {
+      if (first && !initial.current) return setPicks(ownWork({ comparison: next, unsettled: unsettled.current }, recordId));
+      return setPicks(Object.fromEntries((first ? initial.current! : []).flatMap(i => {
         const d = next.differences.find(x => keyOf(x) === keyOf(i));
         return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
       })));

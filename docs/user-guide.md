@@ -61,7 +61,7 @@ Other people’s changes appear on your screen within a few seconds of being sav
 You need the right to prepare a release. Wait for **Saved to draft** first.
 
 1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
-2. Each exhibition has one row, which says how many of its changes go out and which stay behind. Tick it to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
+2. Each exhibition has one row, which says how many of its changes go out and which stay behind. What you changed yourself in this exhibition is ticked already, and what a colleague worked on isn’t. Tick the row to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
 3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. Everything under **Staying in the draft** stays behind.
 4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
 

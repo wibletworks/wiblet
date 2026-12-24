@@ -135,9 +135,7 @@ test('the owner publishes to the test site, which has nothing private and stays 
   const page = browser.contexts()[0].pages()[0], press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.reload();
   await page.getByRole('link', { name: 'Review changes' }).click();
-  await page.getByRole('button', { name: /^Show changes in/ }).click();
-  await page.getByRole('checkbox', { name: 'Title' }).check();
-  await press('Send 1 change for approval'); await press('Approve this copy for Test site'); await press('Publish to Test site');
+  await page.getByRole('button', { name: /^Send \d+ changes? for approval$/ }).click(); await press('Approve this copy for Test site'); await press('Publish to Test site');
   await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); // Read back from one container by the other.
 
   // It can read the pages, change none of them, and find neither the private files nor the database.
