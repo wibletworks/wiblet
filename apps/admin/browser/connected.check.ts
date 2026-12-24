@@ -229,6 +229,14 @@ test('sign-in and the workbench fit a phone', async () => {
   await context.close();
 });
 
+test('nothing moves when a sign-in is refused', async () => {
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { page, context } = await arrive({ viewport: size }); await door(page);
+    assert.deepEqual(await moved(page, async () => { await enter(page, 'jo@example.test', 'wrong'); await page.getByText('That email and password don’t match an account').waitFor(); }), [], 'a refused sign-in');
+    await context.close();
+  }
+});
+
 test('an exhibition with nothing in it yet can be filled in', async () => {
   const { page, frame, errors, context } = await arrive();
   db = new MemoryDrafts({ tides: Object.fromEntries(Object.keys(served.tides!).map(f => [f, null])) });
@@ -435,7 +443,7 @@ test('the list says when it can’t be read, and an ended session or one that ca
   await context.close();
 });
 
-test('nothing moves at sign-in or in the list when something goes wrong or right', async () => {
+test('nothing moves in the list when something goes wrong or right', async () => {
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const { page, row, context } = await arriveAtList(size);
     const again = () => page.evaluate(() => { dispatchEvent(new Event('focus')); });
@@ -448,9 +456,6 @@ test('nothing moves at sign-in or in the list when something goes wrong or right
     createSays = 503; await page.getByLabel('Title of the new exhibition').fill('Low water');
     assert.deepEqual(await moved(page, async () => { await page.getByRole('button', { name: 'Create exhibition' }).click(); await page.getByText(/may or may not have been created/).waitFor(); }), []);
     await row('Tides').waitFor(); await context.close();
-    const { page: front, context: other } = await arrive({ viewport: size }); await door(front);
-    assert.deepEqual(await moved(front, async () => { await enter(front, 'jo@example.test', 'wrong'); await front.getByText('That email and password don’t match an account').waitFor(); }), [], 'a refused sign-in');
-    await other.close();
   }
 });
 
