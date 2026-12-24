@@ -17,9 +17,11 @@ In an existing clone, check status and fetch before comparing. Stop on unexpecte
 
 Use a visible T3 Code thread per assignment. Branch from the verified integration tip in a separate worktree. Agree the interface and one writer per file before parallel work. Keep shared manifests and integration with one driver. Run database and browser suites serially. Use synthetic data only. Keep generated logins, state, tokens, screenshots and sensitive test output out of Git. Stop on data loss, silent overwrite, permission mismatch or leakage; preserve a redacted reproduction before proceeding.
 
-## First task: reproduce the blocked switch
+## Resolved: the blocked switch
 
-In [the real browser journey](../apps/server/browser/journey.check.ts) the first test edits the description with management and PostgreSQL stopped, then tries to switch exhibitions. At line 146 the alert naming the unsaved description did not appear within 10 seconds. This is an observation, not a diagnosis. Check the visible wording, accessible role and actual navigation alongside [the editor’s unconfirmed-save handling](../apps/admin/README.md). Do not just loosen the selector or extend the timeout. Verify that staying retains the unsent text, switching is explicit, and both entries reopen correctly after restart without duplicate edits.
+**Cause: the check, not the switch.** `d79e4c7` made the warning say a sent but unanswered change **may not be saved**, which is right, and updated the stand-in checks but not the journey, which still waited for **isn’t saved**. Reproduced with Node 24 and Chromium on 24/12/2026: the switch was held, and only the words differed. [The journey](../apps/server/browser/journey.check.ts) now expects the exact warning and that it never claims **isn’t saved**. No selector was loosened and no time limit changed. It also covers staying, leaving, the restart and a single stored edit.
+
+## Run the journeys
 
 Use Node 24, pnpm 12.30.1, Docker Compose and the preloaded image pinned in [compose.yaml](../apps/server/compose.yaml). Follow [server setup and recovery](../apps/server/README.md) for a disposable checkout. Use Linux for the full integration suite. Set `WIBLET_PLAYWRIGHT` to the absolute folder containing `node_modules/playwright` with Chromium installed, not the module directory itself.
 
@@ -41,7 +43,7 @@ Run each separately. The previous **outer** 220-second limit cancelled the suite
 | `pnpm --filter @wiblet-internal/admin test` | 191 passed |
 | `pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts` | 58 passed with a stand-in server |
 | `node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts` | 20 passed |
-| `pnpm test:journey` | Outage failed; artist withdrawal and competing covers passed; sign-out unresolved |
+| `pnpm test:journey` | Artist withdrawal and competing covers passed. The outage journey passes since its correction above; sign-out unresolved |
 
 Before claiming G1A, rerun `pnpm test` for [persistence](../internal/persistence/README.md) and `pnpm test:server` for HTTP and PostgreSQL. Those suites were not rerun in this checkpoint. Track these outcomes against the [roadmap](roadmap.md), recording what is actually demonstrated:
 

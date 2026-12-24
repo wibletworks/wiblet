@@ -142,8 +142,10 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await stop();
   await about.fill('Changed during the outage.');
   await status.getByText('No answer from the server').first().waitFor();
-  const held = page.getByRole('alert').getByText(`Description in ${low.title} isn’t saved.`);
+  // It was sent and nobody answered, so it may be stored. Saying it isn’t would be a guess.
+  const held = page.getByRole('alert').getByText(`Description in ${low.title} may not be saved.`);
   await nav(high.title).click(); await held.waitFor();
+  assert.equal(await page.getByRole('alert').getByText('isn’t saved').count(), 0);
   await shot(page, 'connected-held');
   await page.getByRole('button', { name: 'Stay here' }).click();
   await held.waitFor({ state: 'detached' }); await opened(low.title);
