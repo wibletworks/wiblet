@@ -14,6 +14,8 @@ const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'bo
   || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
 const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces));
 const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
+const side = (v: unknown) => v === 'source' || v === 'target';
+const choice = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'take') && id(v.recordId) && (v.fieldId === null || id(v.fieldId)) && side(v.take);
 const intent = (v: Input) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion') && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
 
 /** Each address, the only shape it takes, and what it asks. A field nobody expects is refused, so a request can’t name a person or a right. */
@@ -22,6 +24,8 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   compare: [v => only(v, 'recordId', 'destinationId') && (v.recordId === undefined || id(v.recordId)) && id(v.destinationId), (p, v) => p.compare(v)],
   freeze: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'changes', 'note', 'design') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && list(v.changes, change) && text(v.note, 5000) && (v.design === undefined || id(v.design)), (p, v) => p.freeze(v)],
   restore: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'releaseId', 'part', 'removes', 'note') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && id(v.releaseId) && (v.part === 'all' || v.part === 'design') && list(v.removes, id) && text(v.note, 5000), (p, v) => p.restore(v)],
+  between: [v => only(v, 'from', 'to', 'choices', 'design') && id(v.from) && id(v.to) && (v.choices === undefined || list(v.choices, choice)) && (v.design === undefined || side(v.design)), (p, v) => p.between(v)],
+  bring: [v => only(v, 'operationId', 'from', 'releaseId', 'to', 'expectedGeneration', 'choices', 'design', 'drops', 'removes', 'note') && [v.operationId, v.from, v.releaseId, v.to].every(id) && count(v.expectedGeneration) && list(v.choices, choice) && (v.design === undefined || side(v.design)) && list(v.drops, id) && list(v.removes, id) && text(v.note, 5000), (p, v) => p.bring(v)],
   candidate: [v => only(v, 'candidateId') && id(v.candidateId), (p, v) => p.candidate(v.candidateId)],
   approve: [intent, (p, v) => p.approve(v)],
   activate: [intent, (p, v) => p.activate(v)],

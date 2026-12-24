@@ -2,12 +2,13 @@ import { request as httpRequest } from 'node:http';
 import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
 import { isDate } from '../../../admin/src/dates.ts';
 import { same } from '../../../admin/src/json.ts';
-import type { Activation as Shown, Blocker, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, WaitingCopy } from '../../../admin/src/release-contracts.ts';
+import type { Activation as Shown, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, RestoreRequest, StageGateway, WaitingCopy } from '../../../admin/src/release-contracts.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo, VISIT } from '../../../../internal/publishing/access.ts';
-import { assemble, loadDesign, mismatches, picture, Unfit, type Built, type Content, type Pinned } from './design.ts';
-import { BEFORE, TERMS, type Terms } from './stages.ts';
+import { assemble, loadDesign, mismatches, picture, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
+import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
+import { BEFORE, letterOf, TERMS, type Terms } from './stages.ts';
 import { structureOf, type Structure } from './structure.ts';
 
 /** What the server knows about publishing to one stage. The same for everyone. */
@@ -30,7 +31,7 @@ type Part = Candidate['included'][number];
 /** The part of a candidate that is stored as it is shown, and that its digest covers together with the bundle. */
 type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt' | 'note' | 'included' | 'leftOut' | 'pages'> & Required<Pick<Candidate, 'removes' | 'design'>> & Pick<Candidate, 'restores'>
   /** The structure it was made under, by collection. It stays here: a number that jumps tells of a field someone can’t see. */
-  & { schemas?: { [collection: string]: number } };
+  & { schemas?: { [collection: string]: number }; brings?: Brings };
 interface Row { id: string; digest: string; bundle: string; content: string; baseGeneration: number; fixed: Fixed; contributors: string[] }
 interface Author { actor: string; sponsor: string | null; name: string | null; client: string | null; revision: number }
 interface Drafts { [recordId: string]: { revision: number; body: Body } }
@@ -42,15 +43,27 @@ class Stop extends Error { answer: { status: 'changed'; message: string } | { st
 const changed = (message: string) => new Stop({ status: 'changed', message });
 const denied = () => new Stop({ status: 'denied' });
 
-/** One stage for one person. `all` has every stage of the site, this one too. */
-function stageOf(host: Host, who: { actor: string; name: string }, site: string, p: Publishing, all: Publishing[]) {
+/** What one stage asks of another when something is brought across. */
+interface Neighbour {
+  reconcile(value: Value, held: boolean): Promise<void>;
+  serving(value: Value): Promise<Activation | null>;
+  /** Takes part there, and may see all it serves now. */
+  inside(value: Value, s: Structure): Promise<boolean>;
+  place(value: Value): Promise<Candidate['destination']>;
+  last(value: Value, upTo: number): Promise<{ [field: string]: Last }>;
+}
+/** The newest copy that changed a field on one stage, and how far the draft had got then. */
+interface Last { releaseId: string; generation: number; head: number | null }
+
+/** One stage for one person. `all` has every stage of the site, this one too, and `other` gives the rest of them. */
+function stageOf(host: Host, who: { actor: string; name: string }, site: string, p: Publishing, all: Publishing[], other: (stage: string) => Neighbour | undefined) {
   const { actor } = who, at = p.destination;
 
-  /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. */
-  const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true) => host.transact(async value => {
+  /** `turn` takes the destination’s lock: nothing about it changes until this ends. It never waits longer than a client does. With another stage, both, always in the same order. */
+  const run = <T>(work: (value: Value, s: Structure) => Promise<T>, turn = true, also?: string) => host.transact(async value => {
     await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', '1', true)", []);
-    if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = $2 FOR UPDATE', [site, at]);
-    await reconcile(value, turn);
+    if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([at, ...(also === undefined ? [] : [also])])]);
+    for (const stage of [at, ...(also === undefined || also === at ? [] : [also])].sort()) await (stage === at ? reconcile : other(stage)?.reconcile)?.(value, turn);
     return work(value, await structureOf(value, site, p.schema));
   });
   /** A refusal undoes whatever was written on the way to it. */
@@ -144,14 +157,18 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   }
   /** Every value in the copy, on both sides, or nothing. A reviewer never approves something with a part left out. */
   async function sees(value: Value, s: Structure, included: Part[], person = actor): Promise<boolean> {
-    const fields = fieldsFor(value, 'read', person);
+    if (!included.length) return true;
+    const fields = await readable(value, included.map(i => i.recordId), person), links = new Map<string, [string, string]>();
     for (const i of included) {
-      if (!(await fields(i.recordId)).has(i.fieldId)) return false;
+      if (!fields[i.recordId]!.includes(i.fieldId)) return false;
       const kind = s.links[i.fieldId];
-      if (kind) for (const v of [i.before, i.after]) { const id = linked(kind, v); if (id && !await mayUse(value, kind, id, person)) return false; }
+      if (kind) for (const v of [i.before, i.after]) { const id = linked(kind, v); if (id) links.set(`${kind} ${id}`, [kind, id]); }
     }
+    for (const [kind, id] of links.values()) if (!await mayUse(value, kind, id, person)) return false;
     return true;
   }
+  /** The fields each of these entries has for this person. The one field policy, asked for all of them at once. */
+  const readable = async (value: Value, recordIds: string[], person: string) => (await json<{ [recordId: string]: string[] }>(value, "SELECT json_object_agg(id, granted_fields($1, id, $2, 'read')) FROM jsonb_array_elements_text($3::jsonb) id", [site, person, JSON.stringify([...new Set(recordIds)])]))!;
   /** What was found once, so that a request with several questions about the same pages asks for each part of them once. Never kept from one request to the next, and the last check before a switch begins with nothing. */
   interface Found { open?: Promise<{ design: string; content: Content }[]>; fields: Map<string, string[]>; uses: Map<string, boolean>; clear: Map<string, boolean> }
   const nothingYet = (): Found => ({ fields: new Map(), uses: new Map(), clear: new Map() });
@@ -181,7 +198,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if ((await terms(value)).access === 'open') return true;
       if (!await involved(value, person)) return false;
       const parts = await hidden(value, await manifestOf(value, bundle), found), ask = [...new Set(parts.map(x => x.recordId))].filter(id => !found.fields.has(`${person} ${id}`));
-      if (ask.length) for (const [id, fields] of Object.entries((await json<{ [recordId: string]: string[] }>(value, "SELECT json_object_agg(id, granted_fields($1, id, $2, 'read')) FROM jsonb_array_elements_text($3::jsonb) id", [site, person, JSON.stringify(ask)]))!)) found.fields.set(`${person} ${id}`, fields);
+      if (ask.length) for (const [id, fields] of Object.entries(await readable(value, ask, person))) found.fields.set(`${person} ${id}`, fields);
       if (!parts.every(x => found.fields.get(`${person} ${x.recordId}`)!.includes(x.fieldId))) return false;
       for (const x of parts) {
         const kind = s.links[x.fieldId], id = kind ? linked(kind, x.value) : null, key = `${person} ${kind} ${id}`;
@@ -234,19 +251,19 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   type Hand = Omit<Author, 'revision'>;
   /**
    * For each of these values, whoever had a part in exactly it at any time, because the draft can have gone back to what is live in between, or what is
-   * live have moved to something it once held: so counted from what each earlier copy started from as well. If it was changed on the way out, only that
+   * live have moved to something it once held: so counted from what each earlier copy started from as well, on any stage. If it was changed on the way out, only that
    * copy knows of it. All in one question, because it reads every copy there has been.
    */
   async function hadPart(value: Value, asked: { recordId: string; fieldId: string; live: Json; value: Json }[]): Promise<Hand[][]> {
     const found = asked.length ? await json<(Hand & { n: number })[]>(value, `WITH a AS (SELECT n, "recordId" AS label, "fieldId" AS field, coalesce(live, 'null') AS live, coalesce(value, 'null') AS val
-        FROM jsonb_to_recordset($3::jsonb) AS r(n int, "recordId" text, "fieldId" text, live jsonb, value jsonb)),
+        FROM jsonb_to_recordset($2::jsonb) AS r(n int, "recordId" text, "fieldId" text, live jsonb, value jsonb)),
       went AS MATERIALIZED (SELECT i ->> 'recordId' AS label, i ->> 'fieldId' AS field, i -> 'before' AS was, i -> 'after' AS val, (i -> 'differsFromDraft')::boolean AS apart, c.contributors
-        FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i WHERE c.site = $1 AND c.destination = $2)
+        FROM releases.candidates c, jsonb_array_elements(c.fixed -> 'included') i WHERE c.site = $1)
       SELECT coalesce(json_agg(json_build_object('n', w.n, 'actor', w.who, 'sponsor', d.sponsor, 'client', d.client, 'name', identity.person_name(coalesce(d.sponsor, w.who))) ORDER BY w.n, w.who), '[]') FROM (
         SELECT a.n, who FROM a, releases.writers($1, a.label, a.field, a.live, a.val) who
         UNION SELECT b.n, who FROM (SELECT DISTINCT a.*, went.was FROM a JOIN went USING (label, field, val)) b, releases.writers($1, b.label, b.field, b.was, b.val) who
         UNION SELECT a.n, who FROM a JOIN went USING (label, field, val), unnest(went.contributors) who WHERE went.apart) w
-      LEFT JOIN drafts.delegations d ON d.actor = w.who`, [site, at, JSON.stringify(asked.map((x, n) => ({ n, ...x })))]) ?? [] : [];
+      LEFT JOIN drafts.delegations d ON d.actor = w.who`, [site, JSON.stringify(asked.map((x, n) => ({ n, ...x })))]) ?? [] : [];
     return asked.map((_, n) => found.filter(w => w.n === n));
   }
   const nameOf = (a: Hand | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
@@ -262,8 +279,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const live = bodyIn(content, recordId)?.[f.id] ?? null, draft = body[f.id]!;
       if (same(live, draft) || (live === null && draft === '') || !await may(recordId, f.id, live)) continue;
       const by = await authors(value, recordId, f.id, live, revision), last = nameOf(by[0]);
-      // The newest release that changed this field, and how far the draft had got when that copy was made.
-      const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', c.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
+      // The newest release that changed this field, and how far the draft had got when that copy was made, or the one on another stage that it was brought from.
+      const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', coalesce(c.heads -> ($3::text || '.' || $4::text), c.heads -> $3::text)) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
         WHERE a.site = $1 AND a.destination = $2 AND c.fixed -> 'included' @> jsonb_build_array(jsonb_build_object('recordId', $3::text, 'fieldId', $4::text)) ORDER BY a.generation DESC LIMIT 1`, [site, at, recordId, f.id]);
       const corrected = before && before.head !== null && before.head >= (by[0]?.revision ?? 0);
       found.push({ recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
@@ -337,7 +354,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return { links, fresh };
   }
 
-  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; heads: { [recordId: string]: number }; note: string; restores?: NonNullable<Fixed['restores']>; removing?: string[] }
+  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; heads: { [recordId: string]: number }; note: string; restores?: NonNullable<Fixed['restores']>; brings?: Brings; removing?: string[] }
   async function keep(value: Value, s: Structure, m: Making): Promise<FreezeResult> {
     if (m.bundle.digest === m.live.bundle) throw changed('Nothing here differs from what is served now.');
     const { manifest } = m.bundle, destination = await place(value);
@@ -349,7 +366,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     await value('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [manifest.content, canonical(m.content)]);
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
-      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(Object.keys(s.kinds).length ? { schemas: s.revisions(Object.keys(m.content.linked ?? {})) } : {}), ...(m.restores ? { restores: m.restores } : {}) };
+      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(Object.keys(s.kinds).length ? { schemas: s.revisions(Object.keys(m.content.linked ?? {})) } : {}), ...(m.restores ? { restores: m.restores } : {}), ...(m.brings ? { brings: m.brings } : {}) };
     const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors, heads) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)), $9::jsonb) RETURNING id',
       [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)]), JSON.stringify(m.heads)]);
     await settle(value, actor, m.operationId, m.key, id!);
@@ -443,11 +460,33 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
     .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) }));
 
-  /** Everyone who had a part in any copy that put a value in one of these fields, up to and including that release. */
-  const wrote = async (value: Value, releaseId: string, included: Part[]) => await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate, unnest(c.contributors) who
-    WHERE a.site = $1 AND a.destination = $2 AND a.generation <= (SELECT generation FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3)
-      AND EXISTS (SELECT FROM jsonb_array_elements(c.fixed -> 'included') i JOIN jsonb_array_elements($4::jsonb) w ON w ->> 0 = i ->> 'recordId' AND w ->> 1 = i ->> 'fieldId')`,
-    [site, at, releaseId, JSON.stringify(included.map(i => [i.recordId, i.fieldId]))]) ?? [];
+  /** Every switch of every stage, with where a copy was brought from. */
+  const switches = async (value: Value) => await json<Switch[]>(value, `SELECT coalesce(json_agg(json_build_object('stage', a.destination, 'generation', a.generation, 'release', a.release, 'bundle', a.bundle,
+      'from', CASE WHEN c.fixed ? 'brings' THEN json_build_object('stage', c.fixed #>> '{brings,from,id}', 'generation', (c.fixed #>> '{brings,from,generation}')::bigint) END) ORDER BY a.destination, a.generation), '[]')
+    FROM releases.activations a LEFT JOIN releases.candidates c ON c.id = a.candidate WHERE a.site = $1`, [site]) ?? [];
+  /** Everyone who had a part in any copy that put a value in one of these fields, among these switches. */
+  const wrote = async (value: Value, among: Switch[], included: Part[]) => await json<string[]>(value, `SELECT coalesce(json_agg(DISTINCT who), '[]') FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate, unnest(c.contributors) who
+    WHERE a.site = $1 AND a.destination || ' ' || a.generation = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))
+      AND EXISTS (SELECT FROM jsonb_array_elements(c.fixed -> 'included') i JOIN jsonb_array_elements($3::jsonb) w ON w ->> 0 = i ->> 'recordId' AND w ->> 1 = i ->> 'fieldId')`,
+    [site, JSON.stringify(among.map(nodeOf)), JSON.stringify(included.map(i => [i.recordId, i.fieldId]))]) ?? [];
+  /** For each field that a copy here ever changed, by `record.field`, the newest one up to that generation. */
+  const last = async (value: Value, upTo: number) => await json<{ [field: string]: Last }>(value, `SELECT coalesce(json_object_agg(k, json_build_object('releaseId', release, 'generation', generation, 'head', head)), '{}') FROM (
+      SELECT DISTINCT ON (k) k, a.release, a.generation, coalesce(c.heads -> k, c.heads -> (i ->> 'recordId')) AS head FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate,
+        jsonb_array_elements(c.fixed -> 'included') i, LATERAL (SELECT (i ->> 'recordId') || '.' || (i ->> 'fieldId') AS k) x
+      WHERE a.site = $1 AND a.destination = $2 AND a.generation <= $3::bigint ORDER BY k, a.generation DESC) n`, [site, at, String(upTo)]) ?? {};
+  /** What changes from one content to the next, entries with only a name included. A name that goes is no longer linked to, and that is in the list already. */
+  function changes(s: Structure, was: Content, next: Content): Part[] {
+    const out: Part[] = [];
+    for (const recordId of new Set([...Object.keys(was.records), ...Object.keys(next.records)])) for (const f of [...s.schema.fields, ...s.retired]) {
+      const before = was.records[recordId]?.[f.id] ?? null, after = next.records[recordId]?.[f.id] ?? null;
+      if (!same(before, after)) out.push({ recordId, recordTitle: s.title(recordId, was.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
+    }
+    for (const [recordId, body] of Object.entries(next.linked ?? {})) if (s.linked(recordId)) for (const [fieldId, after] of Object.entries(body)) {
+      const before = was.linked?.[recordId]?.[fieldId] ?? null;
+      if (!same(before, after)) out.push({ recordId, recordTitle: s.title(recordId, was.linked?.[recordId], body), fieldId, before, after, differsFromDraft: false });
+    }
+    return out;
+  }
 
   /** An earlier release, or only its page design, as a new copy on top of what is live. No draft is read into it or changed. */
   async function restore(r: RestoreRequest): Promise<FreezeResult> {
@@ -463,21 +502,111 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const next = r.part === 'all' ? await contentOf(value, then.content) : { ...content, records: whole(s, built, content.records) };
       if (r.part === 'design') { const wrong = gaps(s, built, content.records, Object.keys(content.records), {}, ''); if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
-      const included: Part[] = [];
-      for (const recordId of new Set([...Object.keys(content.records), ...Object.keys(next.records)])) for (const f of [...s.schema.fields, ...s.retired]) {
-        const before = content.records[recordId]?.[f.id] ?? null, after = next.records[recordId]?.[f.id] ?? null;
-        if (!same(before, after)) included.push({ recordId, recordTitle: s.title(recordId, content.records[recordId], next.records[recordId]), fieldId: f.id, before, after, differsFromDraft: false });
-      }
-      // Names it brings, or changes. One that goes is no longer linked to, and that is in the list already.
-      for (const [recordId, body] of Object.entries(next.linked ?? {})) if (s.linked(recordId)) for (const [fieldId, after] of Object.entries(body)) {
-        const before = content.linked?.[recordId]?.[fieldId] ?? null;
-        if (!same(before, after)) included.push({ recordId, recordTitle: s.title(recordId, content.linked?.[recordId], body), fieldId, before, after, differsFromDraft: false });
-      }
+      const included = changes(s, content, next), graph = await switches(value), its = graph.find(x => x.stage === at && x.release === r.releaseId)!;
       if (!await sees(value, s, included)) throw denied();
       const drafts = await readDrafts(value, s);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts), included) });
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, lineage(graph).ancestors(nodeOf(its)), included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts), included) });
     }));
+  }
+
+  // ---- Bringing across what another stage serves ----
+
+  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; graph: Switch[]; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; drops: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
+  /** Both sides, what they have in common and what a copy would get. Null when this person takes no part in the source, or can’t see all of either side. Nothing is read from the drafts. */
+  async function across(value: Value, s: Structure, fromId: string, choices: BringRequest['choices'], design: BringRequest['design']): Promise<Across | null> {
+    const there = fromId === at ? undefined : other(fromId);
+    if (!there || !await involved(value) || !await there.inside(value, s) || !await clearNow(value, s)) return null;
+    const [source, live] = [(await there.serving(value))!, await serving(value)], { label: where } = await place(value);
+    if (!live) throw new Unreadable('what is served now is not known');
+    const [from, was] = [await manifestOf(value, source.bundle), await manifestOf(value, live.bundle)], content = await contentOf(value, was.content);
+    const graph = await switches(value), line = lineage(graph), bases = line.nearest(nodeOf({ stage: fromId, generation: source.generation }), nodeOf({ stage: at, generation: live.generation }));
+    const side = async (m: Manifest): Promise<Side> => ({ design: m.design, content: await contentOf(value, m.content) });
+    const links: Links = { target: (f, v) => { const kind = s.links[f]; return kind ? linked(kind, v) : null; }, name: id => s.linked(id)?.schema.titleField ?? null };
+    // The start they share was empty, and drawn with whatever each stage began with.
+    const [mine, theirs] = [await side(from), { design: was.design, content }], merged = merge(await Promise.all(bases.map(async b => b ? side(await manifestOf(value, b.bundle)) : { design: null, content: { records: {}, links: {} } })), mine, theirs, links, choices, design);
+    const built = await designed(merged.design?.take === 'source' ? from.design : was.design), next = merged.exact ? mine.content : { ...merged.content, records: whole(s, built, merged.content.records) };
+    merged.content = next;
+
+    const included = changes(s, content, next), wrong = mismatches(built.design, s.schema, s.retired);
+    for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
+    for (const { recordId, fieldId } of hold(s, next.records, next.linked).without) wrong.push(`${s.title(recordId, next.records[recordId])}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
+    if (!wrong.length) wrong.push(...gaps(s, built, next.records, built.id === was.design ? [...new Set(included.map(i => i.recordId))].filter(id => next.records[id]) : Object.keys(next.records), {}, where));
+    let pages: PageLink[] = was.pages;
+    if (!wrong.length) try { pages = built.design.pages(structuredClone(next.records)); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
+    const removes = was.pages.filter(x => !pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label }));
+    const drops = wrong.length || built.id === was.design ? [] : vanishing(await designed(was.design), built, next, [...s.schema.fields, ...s.retired].map(f => f.id).filter(f => Object.values(content.records).some(b => !blank(b[f])))).map(d => ({ ...d, recordTitle: s.title(d.recordId, next.records[d.recordId]) }));
+
+    const [heads, here] = [await there.last(value, source.generation), await last(value, live.generation)], after = Math.max(0, ...bases.map(b => b?.stage === at ? b.generation : 0));
+    const lines = merged.lines.map(({ recordId, fieldId, has, verdict, take }): BringLine => {
+      const held = (c: Content) => fieldId === null ? null : bodyIn(c, recordId)?.[fieldId] ?? null;
+      // Of a whole entry, the newest change to any part of it.
+      const [newest] = verdict === 'goes' ? [] : Object.entries(here).filter(([k, l]) => (fieldId === null ? k.startsWith(`${recordId}.`) : k === `${recordId}.${fieldId}`) && l.generation > after).map(([, l]) => l).sort((x, y) => y.generation - x.generation);
+      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), bodyIn(mine.content, recordId)), fieldId, ...(has ? { has } : {}), source: held(mine.content), target: held(content), take, ...(newest ? { since: newest.releaseId } : {}), ...(take === 'source' && fieldId !== null && !shows(s, built, recordId, fieldId) ? { unseen: true as const } : {}) };
+    });
+    const designSince = merged.design && merged.design.verdict !== 'goes' ? await value(`SELECT a.release FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate WHERE a.site = $1 AND a.destination = $2 AND a.generation > $3::bigint
+      AND c.fixed #>> '{design,before}' <> c.fixed #>> '{design,after}' ORDER BY a.generation DESC LIMIT 1`, [site, at, String(after)]) : undefined;
+    // Every value on the lines, also the ones that stay behind.
+    if (!await sees(value, s, [...included, ...parts(lines, mine.content, content)])) return null;
+    return { source, place: await there.place(value), mine: mine.content, live, was, content, from, bases, graph, merged, built, included, removes, drops, wrong, lines, ...(designSince ? { designSince } : {}), heads };
+  }
+  /** Each value on these lines, with a whole entry’s one by one. */
+  const parts = (lines: BringLine[], source: Content, target: Content): Part[] => lines.flatMap(({ recordId, recordTitle, fieldId, has, source: before, target: after }) => fieldId !== null ? [{ recordId, recordTitle, fieldId, before, after, differsFromDraft: false }]
+    : Object.entries((has === 'source' ? source : target).records[recordId]!).map(([f, v]) => ({ recordId, recordTitle, fieldId: f, before: null, after: v, differsFromDraft: false })));
+  const named = (bases: (Switch | undefined)[]) => bases.flatMap(b => b?.release ?? []);
+  /** Which release a third stage had is that stage’s to tell. The letter it begins with says which stage. */
+  const known = async (value: Value, s: Structure, base: (string | null)[], ...ours: string[]) => {
+    const out: (string | null)[] = [];
+    for (const name of base) {
+      const stage = all.find(q => letterOf(q.destination) === name?.split('-')[0])?.destination;
+      out.push(stage !== undefined && (ours.includes(stage) || await other(stage)?.inside(value, s)) ? name : null);
+    }
+    return out;
+  };
+
+  async function between({ from, to, choices = [], design }: { from: string; to: string; choices?: BringRequest['choices']; design?: BringRequest['design'] }): Promise<Between | null> {
+    if (to !== at) return null;
+    return run(async (value, s) => {
+      const a = await across(value, s, from, choices, design);
+      if (!a) return null;
+      const { merged, built } = a, lines = told(s, a.lines), of = (verdict: string) => lines.filter((_, n) => merged.lines[n]!.verdict === verdict), values = parts(a.lines, a.mine, a.content);
+      return {
+        from: { ...a.place, releaseId: a.source.releaseId, generation: a.source.generation }, to: { ...await place(value), releaseId: a.live.releaseId, generation: a.live.generation }, base: await known(value, s, named(a.bases), at, from),
+        goes: of('goes'), kept: of('kept'), choose: of('choose'), ...(merged.design ? { design: { source: a.from.design, target: a.was.design, ...merged.design, ...(a.designSince ? { since: a.designSince } : {}) } } : {}),
+        exact: merged.exact, nothing: !a.included.length && built.id === a.was.design, drops: a.drops, removes: a.removes, wrong: [...new Set(a.wrong)],
+        fields: fieldsOf(s, [...values, ...a.drops]), names: await namesOf(value, s, values.map(x => ({ fieldId: x.fieldId, values: [x.before, x.after] })), a.merged.content, a.content, a.mine),
+      };
+    }, false, from);
+  }
+
+  /** A copy for this stage out of what another one serves, and what this one keeps. Approved and published like any other. */
+  async function bring(r: BringRequest): Promise<FreezeResult> {
+    if (r.to !== at) return { status: 'denied' };
+    const key = `bring ${sha256(canonical(r))}`;
+    return answered(run(async (value, s) => {
+      const start = await begin(value, s, r, key);
+      if ('again' in start) return { status: 'frozen', candidateId: start.again };
+      const a = await across(value, s, r.from, r.choices, r.design);
+      if (!a) throw denied();
+      const { merged, built, included, source, place: from } = a, { label: where } = await place(value);
+      if (source.releaseId !== r.releaseId) throw changed(`${from.label} now serves ${source.releaseId}. Look again before bringing it.`);
+      if (merged.strange.length || r.design && !merged.design) throw changed('Something you chose doesn’t differ any more. Look again.');
+      const open = a.lines.filter(l => l.take === null);
+      if (open.length || merged.design && !merged.design.take) throw changed(`${from.label} and ${where} both changed ${[...open.map(l => l.fieldId === null ? l.recordTitle : `${s.label(l.fieldId)} in ${l.recordTitle}`), ...(merged.design && !merged.design.take ? ['the page design'] : [])].join(' and ')}. Choose which one goes out.`);
+      if (a.wrong.length) throw changed([...new Set(a.wrong)].join(' '));
+      if (!included.length && built.id === a.was.design) throw changed(`${where} would stay as it is. Nothing here differs from what it serves.`);
+      const drops = a.drops.map(d => d.fieldId).sort();
+      if (canonical(drops) !== canonical([...new Set(r.drops)].sort())) throw changed(drops.length ? `The page design this brings has no place for ${drops.map(f => s.label(f)).join(' and ')}, which ${where} shows now. Look again and agree to that first.` : 'No field would stop showing now. Look again.');
+
+      usable(s, built);
+      const bundle = merged.exact ? await bundleOf(value, source.bundle) : await assemble(built, merged.content, bytesOf(value)), drafts = await readDrafts(value, s);
+      for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
+      // How far the draft had got when the source got each of these, because someone may have gone on since.
+      const heads = { ...headsOf(drafts), ...Object.fromEntries(included.flatMap(({ recordId, fieldId }) => { const k = `${recordId}.${fieldId}`, head = a.heads[k]?.head; return typeof head === 'number' ? [[k, head]] : []; })) };
+      return keep(value, s, { operationId: r.operationId, key, live: a.live, was: a.was, content: merged.content, bundle, included, heads, note: r.note, removing: r.removes,
+        contributors: [actor, ...await wrote(value, lineage(a.graph).ancestors(nodeOf({ stage: r.from, generation: source.generation })), included)], leftOut: left(await differences(value, s, merged.content, drafts), included),
+        brings: { from: { ...from, releaseId: source.releaseId, generation: source.generation }, base: named(a.bases), exact: merged.exact, kept: a.lines.filter(l => l.take === 'target'), drops } });
+    }, true, r.from));
   }
 
   // ---- Reading, approving and publishing a copy ----
@@ -504,6 +633,16 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return mismatches((await designed(c.fixed.design.after)).design, s.schema, s.retired).map((message, i) => ({ id: `design-${i}`, recordId: '', fieldId: '', message }));
   }
 
+  /** What a copy says of the stage it came from, for someone who takes part there and may see all it serves now, and every value that was left behind then. What stops showing here is for everyone. */
+  async function broughtTo(value: Value, s: Structure, brings: Brings): Promise<NonNullable<Candidate['brings']>> {
+    const { from, kept, base, drops } = brings, there = other(from.id), less = { elsewhere: true as const, drops };
+    if (!there || !await there.inside(value, s)) return less;
+    const then = (await switches(value)).find(x => x.stage === from.id && x.generation === from.generation)!, content = await contentOf(value, (await manifestOf(value, then.bundle)).content);
+    if (!await sees(value, s, kept.flatMap(l => l.has === 'target' ? [] : parts([l], content, content)))) return less;
+    return { ...brings, kept: told(s, kept), base: await known(value, s, base, at, from.id) };
+  }
+  const keptOf = (brings: Candidate['brings']) => brings && 'kept' in brings ? brings.kept.flatMap(l => l.fieldId === null ? [] : [{ fieldId: l.fieldId, values: [l.source, l.target] }]) : [];
+
   async function candidate(id: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }> {
     return run(async (value, s) => {
       const c = await row(value, id), found = nothingYet();
@@ -512,10 +651,11 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const fields = fieldsFor(value, 'read'), leftOut: Candidate['leftOut'] = [], going = await contentOf(value, c.content);
       // The title was the preparer’s to see. For anyone who can’t read it in the draft, only what the copy shows.
       for (const l of c.fixed.leftOut) { const mine = await fields(l.recordId); if (mine.has(l.fieldId)) leftOut.push(mine.has(s.titleField(l.recordId)) ? l : { ...l, recordTitle: s.title(l.recordId, bodyIn(going, l.recordId)) }); }
-      const { given, ended } = await approval(value, s, c, found), live = await serving(value), { schemas: _, ...fixed } = c.fixed;
+      const { given, ended } = await approval(value, s, c, found), live = await serving(value), { schemas: _, brings, ...fixed } = c.fixed;
+      const shownBrings = brings && await broughtTo(value, s, brings);
       // What a link named before is as the release beneath it has it, not as the draft does now.
       const base = await contentOf(value, (await manifestOf(value, (await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND generation = $3::bigint', [site, at, String(c.baseGeneration)]))!)).content);
-      return { status: 'ok', candidate: { ...fixed, fields: fieldsOf(s, [...fixed.included, ...leftOut]), names: await namesOf(value, s, c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
+      return { status: 'ok', candidate: { ...fixed, ...(shownBrings ? { brings: shownBrings } : {}), fields: fieldsOf(s, [...fixed.included, ...leftOut, ...keptOf(shownBrings), ...(shownBrings ? shownBrings.drops.map(fieldId => ({ fieldId, values: [] })) : [])]), names: await namesOf(value, s, [...c.fixed.included.map(i => ({ fieldId: i.fieldId, values: [i.after, i.before] })), ...keptOf(shownBrings)], going, base), id: c.id, digest: c.digest, included: told(s, fixed.included), leftOut: told(s, leftOut), policyVersion: `p${(await policy(value)).version}`,
         approval: given && { by: given.by, at: given.at }, ...(ended ? { approvalEnded: ended } : {}), blockers: await blockers(s, c), activation: await activated(value, c),
         serving: live && { releaseId: live.releaseId, generation: live.generation }, may: { approve: await mayApprove(value, c), publish: await may(value, 'publish') || 'A publisher needs to do this.' } } };
     }, false);
@@ -571,7 +711,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   }
 
   return {
-    freeze, restore, candidate,
+    freeze, restore, candidate, between, bring,
+    /** For a stage that brings something from this one. */
+    neighbour: { reconcile, serving, place, last, inside: async (value: Value, s: Structure) => await involved(value) && !!await serving(value) && await clearNow(value, s) } satisfies Neighbour,
     approve: (i: Intent) => act('approve', i),
     activate: (i: Intent) => act('publish', i),
 
@@ -713,7 +855,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
 /** Take `who` and `site` from the server’s own session, never from a request. With several stages, the first is the one an older screen shows. */
 export function releases(host: Host, who: { actor: string; name: string }, site: string, given: Publishing | Publishing[]) {
-  const all = [given].flat(), stages = new Map(all.map(p => [p.destination, stageOf(host, who, site, p, all)])), first = stages.get(all[0]!.destination)!;
+  const all = [given].flat(), stages: Map<string, ReturnType<typeof stageOf>> = new Map(all.map(p => [p.destination, stageOf(host, who, site, p, all, id => stages.get(id)?.neighbour)])), first = stages.get(all[0]!.destination)!;
   /** A stage that isn’t here gets the answer the first one gives about any other. */
   const on = (destinationId: string) => stages.get(destinationId) ?? first;
   /** A copy belongs to one stage. One that isn’t there is refused there as well. */
@@ -730,6 +872,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     compare: r => on(r.destinationId).compare(r),
     freeze: r => on(r.destinationId).freeze(r),
     restore: r => on(r.destinationId).restore(r),
+    between: r => on(r.to).between(r),
+    bring: r => on(r.to).bring(r),
     approve: (i: Intent) => on(i.destinationId).approve(i),
     activate: (i: Intent) => on(i.destinationId).activate(i),
     releases: (destinationId: string) => on(destinationId).releases(destinationId),
@@ -762,7 +906,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
         return { status: 'not-applied' as const };
       }).catch(error => { if (error?.code === '55P03') return { status: 'unknown' as const }; throw error; }); // Someone still has the turn, perhaps that very request.
     },
-  } satisfies ReleaseGateway & ReleaseHistory & { [more: string]: unknown };
+  } satisfies ReleaseGateway & ReleaseHistory & StageGateway & { [more: string]: unknown };
 }
 
 /** How far each draft had got. A value written after this is newer than the copy. */

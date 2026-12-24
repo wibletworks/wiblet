@@ -130,3 +130,39 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }
+
+/**
+ * Fields that these pages show now and would stop showing under another design, though they aren’t empty. A design’s list of fields can’t tell,
+ * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given.
+ */
+export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[]): { fieldId: string; recordId: string }[] {
+  const look: Look = (fieldId, id) => {
+    const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
+    return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
+  };
+  /** All its pages for a site with this one entry. Null if it stops. */
+  const drawn = ({ design }: Built, recordId: string, body: Body): string | null => {
+    const mine = () => ({ [recordId]: structuredClone(body) });
+    try { return JSON.stringify(design.pages(mine()).map(({ path, label }) => [path, label, design.render(path, mine(), look)])); } catch { return null; }
+  };
+  const empty = (v: unknown) => v === undefined || v === null || v === '';
+  /** Whether it makes a difference there. When it can’t be tried, whatever keeps someone from losing it unasked. */
+  const reacts = (built: Built, whole: Map<string, string | null>, recordId: string, fieldId: string, unsure: boolean) => {
+    const body = content.records[recordId]!;
+    if (!whole.has(recordId)) whole.set(recordId, drawn(built, recordId, body));
+    return whole.get(recordId) === null ? unsure : whole.get(recordId) !== drawn(built, recordId, { ...body, [fieldId]: null });
+  };
+  const [was, now] = [new Map<string, string | null>(), new Map<string, string | null>()];
+  return fieldIds.flatMap(fieldId => {
+    // Three that show it now, because a design may show it only beside something else.
+    let shown = 0, tried = 0;
+    for (const recordId of Object.keys(content.records)) {
+      if (empty(content.records[recordId]![fieldId])) continue;
+      if (++tried > 50) break;
+      if (!reacts(before, was, recordId, fieldId, true)) continue;
+      if (!reacts(after, now, recordId, fieldId, false)) return [{ fieldId, recordId }];
+      if (was.get(recordId) !== null && ++shown === 3) break;
+    }
+    return [];
+  });
+}

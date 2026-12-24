@@ -197,6 +197,40 @@ await people.visit('test');                                              // an a
 
 `release-stages.test.ts` has these, with three real folders and site programs.
 
+### From one stage to another
+
+`between` shows what would go, and `bring` makes the copy. It is approved and published like any other. Nothing is read from the drafts.
+
+```ts
+const b = await people.between({ from: 'test', to: 'production' });
+await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to: 'production', expectedGeneration: b.to.generation,
+  choices: [{ recordId: 'tides', fieldId: 'opens', take: 'target' }], drops: [], removes: [], note: '' });
+```
+
+| In `between` | Holds |
+| --- | --- |
+| `base` | The nearest releases that both sides come from. Empty when they have nothing in common yet |
+| `goes` | What only the source changed since |
+| `kept` | What only the target changed since, as a live correction does, and in which release |
+| `choose` | What both changed. `bring` refuses until `choices` says which |
+| `design` | The same about the page design |
+| `drops`, `removes` | Fields that aren’t empty and would stop showing, and pages that would go. The request has to name exactly those |
+| `wrong` | Why no copy can be made of this as it stands |
+
+[`merge.ts`](../../apps/server/src/releases/merge.ts) decides, from the releases alone. It knows no people and no database.
+
+- **A value is one field of one entry,** with what it links to. New bytes under a picture’s old ID are a change. Missing, `null` and empty are the same.
+- **`fieldId: null`** is a whole entry that only one side has. Taking one away that the other side has edited needs a choice.
+- **Any line can be turned round** in `choices`, also one that is kept. One that names nothing that differs is refused, because the person saw something else.
+- **Names of entries that are only linked to come second,** once it is clear what links to them.
+- **A copy where everything is the source’s is the source’s own bundle,** byte for byte. `brings.exact` says so.
+- **Whether a field would stop showing is tried,** by drawing entries that have it with both designs, with the value and without, until three were found that show it now or fifty were tried. A loss only beyond those isn’t found.
+- **It takes `prepare` on the target, a part in the source, and seeing everything on both.** Everyone else gets `null` or `denied`. For someone who can’t see all that the stage serves now, or a value there that was left behind, a copy from there says only `brings: { elsewhere: true, drops }`: what stops showing here is for everyone who may approve it. A `base` on a third stage is `null` for someone with no part in that one.
+- **Whoever worked on a value for one stage worked on it for the next.** An independent reviewer has to be someone else there too.
+- **A draft that went on after the source got a value stays newer.** `heads` keeps how far it had got for each field that was brought.
+
+`merge.test.ts` has the cases without a database. `release-bring*.test.ts` go through real stages, among them a site’s update that drops a field while Production still shows it.
+
 ### When an answer is lost
 
 Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching, or once it has landed unrecorded, gets no answer either, never that nothing was done.
@@ -226,7 +260,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 
@@ -282,4 +316,4 @@ It makes a copy of its own under `.wiblet-local/` and removes that, with its dat
 
 [What G1B has shown and what it hasn’t](../../docs/evidence/g1b/README.md) lists each criterion, the timings and a session for someone new.
 
-**Not built:** bringing a release from one stage to another, scheduling, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.
+**Not built:** scheduling, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.

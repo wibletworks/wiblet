@@ -163,6 +163,42 @@ test('its operator can open a stage, name who may do what there, and is told of 
   await assert.rejects(allowOn(state.database, folders, 'nobody@example.test', 'test', []), /Nobody here signs in as nobody@example\.test/);
 });
 
+test('a site’s update drops a field, Production still serves the design from before it and is corrected, and Test’s work still comes across', async () => {
+  await stages('solo');
+  const bringing = async (more: object = {}) => {
+    const b = await ask(owner, 'between', { from: 'test', to: 'production' });
+    return [b, await ask(owner, 'bring', { operationId: randomUUID(), from: 'test', to: 'production', releaseId: b.from.releaseId, expectedGeneration: b.to.generation, choices: [], drops: b.drops.map((d: any) => d.fieldId), removes: b.removes.map((r: any) => r.path), note: '', ...more })];
+  };
+  const copy = async (r: any) => { assert.equal(r.status, 'frozen', JSON.stringify(r)); return (await ask(owner, 'candidate', { candidateId: r.candidateId })).candidate; };
+  // Everything Test has goes to Production, room and all.
+  const [first, r] = await bringing({ choices: (await ask(owner, 'between', { from: 'test', to: 'production' })).choose.map((l: any) => ({ recordId: l.recordId, fieldId: l.fieldId, take: 'source' })) });
+  assert.ok(first.design); await publish(owner, await copy(r));
+  assert.match((await visit('production', `/exhibitions/${show}`)).text, /class="room"[^>]*>\w/);
+
+  const next = join(work, 'smaller'), at = (path: string) => join(next, path);
+  cpSync(gallery, next, { recursive: true });
+  const project = JSON.parse(readFileSync(at('wiblet.json'), 'utf8')), all = JSON.parse(readFileSync(at('fixtures.json'), 'utf8'));
+  project.schema.fields = project.schema.fields.filter((f: { id: string }) => f.id !== 'room');
+  for (const body of Object.values(all) as any[]) delete body.room;
+  writeFileSync(at('wiblet.json'), JSON.stringify(project)); writeFileSync(at('fixtures.json'), JSON.stringify(all));
+  writeFileSync(at('template/site.ts'), readFileSync(at('template/site.ts'), 'utf8').replace(/<p class="room"[^]*?<\/p>/, ''));
+  const looked = await updateSite(state.database, next, { builds: folders.builds }) as { mark: string };
+  assert.equal((await updateSite(state.database, next, { agreed: looked.mark, builds: folders.builds })).status, 'done');
+
+  await publish(owner, await freeze(owner, 'test', {}, { design: (await ask(owner, 'compare', { recordId: show, destinationId: 'test' })).design.next }));
+  // The correction goes out under the old design, which still shows the room.
+  await publish(owner, await freeze(owner, 'production', { closes: '2027-09-30' }));
+  assert.match((await visit('production', `/exhibitions/${show}`)).text, /class="room"/);
+
+  const [b, unseen] = await bringing({ drops: [] });
+  assert.deepEqual([b.kept.map((l: any) => l.fieldId), b.design.verdict, b.drops.map((d: any) => d.fieldId), b.wrong], [['closes'], 'goes', ['room'], []]);
+  assert.match(unseen.message, /no place for Room, which Production shows now/);
+  const c = await copy((await bringing())[1]);
+  await publish(owner, c);
+  const page = (await visit('production', `/exhibitions/${show}`)).text;
+  assert.match(page, /30 September/); assert.doesNotMatch(page, /class="room"/);
+});
+
 test('another address is another version of the terms, and a folder left half-changed is put right when the server starts', async () => {
   await stages('solo');
   await save(owner, { title: 'Paper weather, moved' });
