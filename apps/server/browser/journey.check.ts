@@ -601,7 +601,7 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
     return words.flatMap(word => [...(markup.includes(word) ? [`${word} in the markup`] : []), ...(storage.includes(word) ? [`${word} in storage`] : [])]);
   };
   const told = async ({ calls }: Tab, since: number, words: string[]) => { const all: string[] = [];
-    for (const c of calls.filter(c => c.at > since)) { const text = await c.text; if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
+    for (const c of calls.filter(c => c.at > since)) { const text = await Promise.race([c.text, delay(5000).then(() => new Error('its body never finished'))]); if (typeof text !== 'string') assert.fail(`${c.path} could not be read: ${text.message.split('\n')[0]}`); all.push(text); }
     assert.ok(all.length, 'the server was asked'); return words.filter(word => all.some(text => text.includes(word))); };
 
   const first = await open(); await enter(first.page, jo);
@@ -648,7 +648,8 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
   let left = performance.now(); await signOut(first);
   const all = [...secrets, sam.id, sam.name, title, 'Before.'];
   assert.deepEqual(await holds(first, all), [], 'nothing of the exhibition is left'); assert.equal(await first.page.evaluate(() => sessionStorage.length + localStorage.length), 0);
-  assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(r => r.status), id), 401); await shot(first.page, 'connected-signed-out');
+  // Read to the end: Chromium never finishes an answer nobody reads, and `told` reads this one too.
+  assert.equal(await first.page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => { await r.text(); return r.status; }), id), 401); await shot(first.page, 'connected-signed-out');
 
   // Someone else signs in, in the same tab, at the same address. They have no access to this exhibition.
   await enter(first.page, stranger); await first.strip.getByText('No access').waitFor(); await delay(1500); // Longer than a kept change would wait before it is sent.

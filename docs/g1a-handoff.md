@@ -33,7 +33,7 @@ node --test --test-name-pattern='signing out leaves nothing' apps/server/browser
 pnpm test:journey
 ```
 
-Run each separately. The previous **outer** 220-second limit cancelled the suite after two passes and one failure. Give the full run room for all four individual timeouts. The new sign-out case remains unverified: after a refused artist choice, the next person using the same tab must receive no prior content or queued write. Check service shutdown after an interruption. Do not wipe a volume or regenerate local credentials to hide a failure.
+Run each separately. The previous **outer** 220-second limit cancelled the suite after two passes and one failure. Give the full run room for all four individual timeouts. The sign-out case passes: after a refused artist choice, the next person using the same tab receives no prior content or queued write. It had hung because the check itself left one answer unread, not because of the Workbench. Check service shutdown after an interruption. Do not wipe a volume or regenerate local credentials to hide a failure.
 
 ## Checkpoint evidence and remaining work
 
@@ -43,7 +43,7 @@ Run each separately. The previous **outer** 220-second limit cancelled the suite
 | `pnpm --filter @wiblet-internal/admin test` | 191 passed |
 | `pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts` | 58 passed with a stand-in server |
 | `node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts` | 20 passed |
-| `pnpm test:journey` | Artist withdrawal and competing covers passed. The outage journey passes since its correction above; sign-out unresolved |
+| `pnpm test:journey` | Artist withdrawal and competing covers passed. The outage and sign-out journeys pass since their corrections |
 
 Before claiming G1A, rerun `pnpm test` for [persistence](../internal/persistence/README.md) and `pnpm test:server` for HTTP and PostgreSQL. Those suites were not rerun in this checkpoint. Track these outcomes against the [roadmap](roadmap.md), recording what is actually demonstrated:
 

@@ -208,7 +208,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has four journeys, including the shared-device sign-out check below. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has four journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**. The warning says the description **may not be saved**, because the save was sent and got no answer.
@@ -246,6 +246,14 @@ In the third, two people choose covers for one exhibition by keyboard, each at t
 
 Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
 
+In the fourth, one tab is shared. A person’s artist choice and new description are refused, so only that tab has them. They cancel signing out, which loses nothing, then sign out:
+
+1. Nothing of the exhibition is left in any frame’s markup, any control, or any storage, and the draft answers `401`.
+2. Someone else signs in at the same address. They get **No access**. No answer the server gives them, and nothing on the page, has the first person’s words, choice or stored draft.
+3. The first person signs in again. The draft is as it was stored, the refused work is gone, and nothing was sent after signing out. The artist given back is only a name in the list.
+
+It first runs a browser that quietly keeps what it is told to remove, and requires that the checks find it. **Every answer is read to its end.** An answer that can’t be read fails the check within five seconds, because one left unread once held this journey until its time ran out.
+
 The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
@@ -261,7 +269,3 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 - **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.
-
-## Shared-device sign-out check (work in progress)
-
-The browser journey tries cancelling and confirming sign-out after an artist is withdrawn. The next person in that tab must receive neither the previous edit nor its recovery copy. Signing back in must not replay the refused choice. This is a test target, not verified behaviour: the checkpoint run failed the two-exhibition outage case and timed out before completing the suite.
