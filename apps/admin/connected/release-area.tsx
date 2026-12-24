@@ -108,7 +108,7 @@ function Reviewing({ again, recordId, fieldId, releases, line, place, schema, ad
   const state = useSyncExternalStore(session.subscribe, session.get);
   const served = useServed(releases, recordId, true);
   const recovery = useMemo(() => line.keep('review'), [line]);
-  const [from] = useState(() => { const was = again.current; again.current = null; return was ?? { changes: fieldId ? [{ recordId, fieldId }] : [], design: undefined }; });
+  const [from] = useState(() => { const was = again.current; again.current = null; return was ?? { changes: fieldId ? [{ recordId, fieldId }] : undefined, design: undefined }; });
   const { gateway, changed } = useWatch(releases, recordId, place.id);
   useEffect(() => {
     void session.open();
