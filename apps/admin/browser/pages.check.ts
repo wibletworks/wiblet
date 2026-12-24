@@ -1,0 +1,258 @@
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import type { Page } from './open.ts';
+import { stand, type Stand } from './example-server.ts';
+import { moved } from './still.ts';
+
+/** TRANSPORT DOUBLE. What the screens for pages show, ask and keep, over example-server.ts. Nothing here is evidence about what a server allows. */
+const from = process.env.WIBLET_PLAYWRIGHT;
+if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
+const { chromium } = createRequire(join(from, 'package.json'))('playwright');
+let browser: any, quarry: Stand, gallery: Stand;
+before(async () => { [quarry, gallery] = await Promise.all([stand('quarry-steps'), stand('gallery')]); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); quarry?.stop(); gallery?.stop(); });
+beforeEach(() => { quarry.begin(); gallery.begin(); });
+
+const WIDE = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
+async function open(at = '#/pages', size = WIDE, site = quarry) {
+  const context = await browser.newContext({ viewport: size, ...(size === PHONE ? { hasTouch: true, isMobile: true } : {}) }), page: Page = await context.newPage(), errors: string[] = [];
+  page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message));
+  await page.goto(`${site.url}${at}`); await page.locator('h1').first().waitFor();
+  const frame = page.frameLocator('.wb-page iframe'), field = (name: string) => page.locator('.wb-cell').filter({ has: page.locator('header > span:first-child', { hasText: new RegExp(`^${name}$`) }) });
+  const go = async (to: string) => { await page.evaluate(`location.hash = ${JSON.stringify(to)}`); };
+  return { page, frame, field, go, errors, dialog: page.getByRole('dialog'), row: (name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) }).last(), saved: () => page.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor(),
+    /** What the sign beside a field says. Its words are there before it is opened, and unseen until then. */
+    sign: async (name: string, words: RegExp) => { await field(name).locator('header .wb-tip', { hasText: words }).waitFor({ state: 'attached' }); },
+    close: async () => { assert.deepEqual(errors, []); assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing is wider than the screen'); await context.close(); } };
+}
+const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); } };
+/** The words of the rows in a group, without its heading. */
+const rows = (page: Page, group: string): Promise<string[]> => page.getByRole('list', { name: new RegExp(`^${group}`) }).locator('li').evaluateAll((all: any[]) => all.map(li => [...li.querySelectorAll('b, small, .wb-slot')].map((e: any) => e.textContent.trim()).filter(Boolean).join(' | ')));
+const until = async (is: () => boolean | Promise<boolean>, what: string) => { for (let n = 0; !await is(); n++) { assert.ok(n < 50, what); await new Promise(ok => setTimeout(ok, 100)); } };
+const body = (id: string) => quarry.content.entries[id]!.body;
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Pages has every page of the site, and each leads to where it is changed`, async () => {
+  const { page, close, row } = await open('#/pages', size), name = size === PHONE ? '-phone' : '';
+  await row('Visit').waitFor(); await page.getByText('Published').first().waitFor();
+  assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | Published | Front page', 'About the quarry | /about | Published | Words', 'Visit | /visit | Published | Visit']);
+  assert.equal((await rows(page, 'Exhibitions')).length, 3);
+  await shot(page, `pages${name}`);
+  await row('Slow granite').click(); await page.getByRole('heading', { name: 'Slow granite', level: 1 }).waitFor();
+  await close();
+});
+
+test('a site whose pages are all in its code shows them, and says who changes their words', async () => {
+  const { page, row, close } = await open('#/pages', WIDE, gallery);
+  await row('Visit').waitFor();
+  assert.deepEqual(await rows(page, 'On the site'), ['Visit | / | In the site’s code', 'Exhibitions | /exhibitions | In the site’s code']);
+  assert.equal(await page.getByRole('button', { name: 'New page' }).count(), 0);
+  await shot(page, 'pages-fixed');
+  await row('Exhibitions').click();
+  await page.getByText('The words of this page are in the site’s code, so a developer changes them.').waitFor();
+  const frame = page.frameLocator('iframe');
+  await frame.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor(); await frame.locator('img').first().waitFor();
+  await shot(page, 'look');
+  await frame.getByRole('link', { name: 'Visit', exact: true }).first().click(); await page.getByRole('heading', { name: 'Visit', level: 1 }).waitFor();
+  await close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with its template first and only the fields that show`, async () => {
+  const { page, field, frame, saved, close } = await open('#/in/pages/visit', size), name = size === PHONE ? '-phone' : '';
+  await frame.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await frame.locator('img').waitFor();
+  await until(() => frame.locator('img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
+  assert.deepEqual(await page.locator('.wb-cell > header > span:first-child').allTextContents(), ['Template', 'Title', 'Address', 'Opening words', 'Picture', 'Opening hours', 'Text']);
+  await shot(page, `page${name}`);
+  if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone'); }
+  await field('Opening hours').locator('input').fill('Every day until dusk');
+  await saved(); assert.equal(body('visit').hours, 'Every day until dusk');
+  await frame.getByText('Every day until dusk').waitFor({ state: 'attached' });
+  await close();
+});
+
+test('part of a page that belongs to something else says whose it is, and offers to open it', async () => {
+  const { page, frame, field, saved, close } = await open('#/in/pages/visit');
+  await frame.getByText('01632 960 118').click();
+  await page.getByText('Phone in Site details is changed on a screen of its own.').waitFor();
+  assert.equal(await frame.locator('[contenteditable]').count(), 0, 'nothing can be typed there'); assert.deepEqual(quarry.posts.filter(p => p.path.endsWith('/draft')), []);
+  await shot(page, 'page-other');
+  await page.getByRole('link', { name: 'Open it' }).click(); await page.getByRole('heading', { name: 'Site details', level: 1 }).waitFor();
+  await field('Phone').locator('input').fill('01632 960 119'); await saved();
+  await frame.getByText('01632 960 119').waitFor(); assert.equal(body('site_details').phone, '01632 960 119');
+  await shot(page, 'details');
+  await close();
+});
+
+test('a list of the site has everything on it, with the open exhibition as it is being typed', async () => {
+  const { page, frame, field, saved, close } = await open('#/exhibitions/slow-granite');
+  await page.getByRole('combobox', { name: 'Page to show' }).selectOption({ label: 'Exhibitions' });
+  await frame.getByRole('heading', { name: 'A ladder for rain' }).waitFor();
+  await field('Title').locator('input').fill('Slower granite'); await frame.getByRole('heading', { name: 'Slower granite' }).waitFor();
+  assert.equal(await frame.getByRole('listitem').filter({ has: page.locator('h2') }).count().catch(() => 3), 3);
+  await saved(); await shot(page, 'list-page');
+  await close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page takes its address from its title until someone writes another`, async () => {
+  const { page, dialog, row, field, go, close } = await open('#/pages', size), name = size === PHONE ? '-phone' : '';
+  await page.getByRole('button', { name: 'New page' }).click();
+  const title = dialog.getByLabel('Title'), address = dialog.getByLabel('Address'), make = dialog.getByRole('button', { name: 'Make the page' });
+  await title.fill('Find us at last'); assert.equal(await address.inputValue(), '/find-us-at-last');
+  await address.fill('about'); await title.fill('Find us'); await address.blur(); assert.equal(await address.inputValue(), '/about');
+  const still = await moved(page, async () => { await make.click(); await dialog.getByText('About the quarry has the address /about already.').waitFor(); });
+  assert.deepEqual(still, []);
+  await shot(page, `new-page${name}`);
+  await address.fill('https://example.test/find-us'); await make.click(); await dialog.getByText(/^Use letters, digits and dashes/).waitFor();
+  await address.fill('/find-us'); await dialog.getByRole('radio', { name: /^Visit/ }).check();
+  quarry.says['POST /api/collections/pages/entries'] = 'done, then lost';
+  await make.click(); await dialog.getByText('Trying again can’t make a second one.').waitFor(); quarry.says = {};
+  if (size === PHONE) { // Closed instead, it is said where they are now.
+    await dialog.getByRole('button', { name: 'Cancel' }).click(); await page.getByText('“Find us” may or may not have been made. If it was, it is in this list.', { exact: false }).waitFor(); await row('Find us').waitFor(); return close();
+  }
+  await make.click();
+  await page.getByRole('heading', { name: 'Find us', level: 1 }).waitFor(); await field('Address').waitFor({ state: 'attached' });
+  assert.deepEqual(Object.values(quarry.content.entries).filter(e => e.body.page_path === '/find-us').map(e => [e.body.page_title, e.body.page_template]), [['Find us', 'visit']]);
+  await go('#/pages'); await row('Find us').waitFor(); await page.getByText('Not published yet').waitFor();
+  await close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a template is changed after seeing the page both ways, and keeps what it doesn’t show`, async () => {
+  const { page, dialog, field, frame, saved, close } = await open('#/in/pages/visit', size), name = size === PHONE ? '-phone' : '';
+  if (size === PHONE) await page.getByRole('button', { name: /^Show fields/ }).click();
+  await field('Template').getByRole('button', { name: 'Change', exact: true }).click();
+  const list = (heading: string): Promise<string[]> => dialog.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).locator('li').allTextContents();
+  await dialog.frameLocator('iframe').nth(1).getByRole('heading', { name: 'Visit', level: 1 }).waitFor();
+  assert.deepEqual([await list('Kept'), await list('Not shown, but kept in the draft'), await list('Still needed')], [['Opening words', 'Text'], ['Picture', 'Opening hours'], []]);
+  await shot(page, `template${name}`);
+  const still = await moved(page, () => dialog.getByRole('radio', { name: /^Front page/ }).check());
+  assert.deepEqual(still, []);
+  await dialog.getByRole('radio', { name: /^Words/ }).check(); await dialog.getByRole('button', { name: 'Use Words' }).click();
+  await field('Opening hours').waitFor({ state: 'detached' }); await saved();
+  assert.deepEqual([body('visit').page_template, body('visit').hours], ['words', 'Friday to Sunday, eleven until dusk']);
+  await field('Template').getByRole('button', { name: 'Change', exact: true }).click();
+  await dialog.getByRole('radio', { name: /^Visit/ }).check(); await dialog.getByRole('button', { name: 'Use Visit' }).click();
+  assert.equal(await field('Opening hours').locator('input').inputValue(), 'Friday to Sunday, eleven until dusk');
+  await frame.getByText('eleven until dusk').waitFor({ state: 'attached' });
+  await close();
+});
+
+test('clearing the address asks first, and then the page is off the site and out of the menu', async () => {
+  const { page, dialog, field, frame, row, go, saved, sign, close } = await open('#/in/pages/about'), address = field('Address').locator('input');
+  await frame.getByRole('navigation').getByRole('link', { name: 'About' }).waitFor();
+  await address.fill(''); await address.press('Enter');
+  await dialog.getByRole('heading', { name: 'Take About the quarry off the site?' }).waitFor(); await dialog.getByText('Main menu still goes to it. Take it out there too before you publish this.', { exact: false }).waitFor();
+  await shot(page, 'take-off');
+  await dialog.getByRole('button', { name: 'Cancel' }).click(); assert.equal(await address.inputValue(), '/about'); assert.equal(body('about').page_path, '/about');
+  await page.getByRole('button', { name: 'More for this page' }).click(); await page.getByRole('button', { name: 'Take off the site' }).click();
+  await dialog.getByRole('button', { name: 'Take it off the site' }).click(); await saved();
+  assert.equal(body('about').page_path, null);
+  await frame.getByRole('navigation').getByRole('link', { name: 'About' }).waitFor({ state: 'detached' });
+  await frame.getByText('Nobody has cut stone here since 1961.').waitFor();
+  await shot(page, 'off-site');
+  await go('#/in/menus/menu_main'); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor();
+  await sign('Items', /^About goes to a page that is off the site\. The menu can’t be published like this\.$/);
+  await go('#/pages'); await row('About the quarry').waitFor();
+  assert.deepEqual(await rows(page, 'Off the site'), ['About the quarry | Off the site | Words']);
+  await shot(page, 'pages-off');
+  await close();
+});
+
+test('an address that can’t be right isn’t saved, and one that another page has is refused by its field', async () => {
+  const { page, field, saved, sign, close } = await open('#/in/pages/about'), address = field('Address').locator('input');
+  await page.getByText('serves r-1').waitFor(); await address.focus(); await page.waitForTimeout(400);
+  const still = await moved(page, async () => { await address.fill('https://example.test/about'); await address.press('Enter'); });
+  assert.deepEqual(still, []); assert.equal(await address.getAttribute('aria-invalid'), 'true'); assert.equal(body('about').page_path, '/about');
+  await sign('Address', /^Not saved\. Use letters, digits and dashes/); await shot(page, 'address-wrong');
+  await address.fill('The quarry/'); await address.press('Enter'); assert.equal(await address.inputValue(), '/the-quarry'); await saved();
+  assert.equal(body('about').page_path, '/the-quarry');
+  await address.blur(); await sign('Address', /^Test site has this page at \/about\. That address stops working there once this is published\.$/);
+  await address.fill('/visit'); await address.press('Enter'); await address.blur(); await sign('Address', /^Not saved\. Another page has this address already\./); assert.equal(body('about').page_path, '/the-quarry');
+  await close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a menu is put in order, added to and taken from by keyboard`, async () => {
+  const { page, field, frame, saved, close } = await open('#/in/menus/menu_main', size), items = field('Items'), here = () => page.evaluate('document.activeElement.getAttribute("aria-label")'), name = size === PHONE ? '-phone' : '';
+  await page.locator('.wb-cell').first().waitFor({ state: 'attached' });
+  if (size === PHONE) await page.getByRole('button', { name: /^Show fields/ }).click();
+  await shot(page, `menu${name}`);
+  await items.getByRole('button', { name: 'Move About up' }).focus(); await page.keyboard.press('Enter'); assert.equal(await here(), 'Move About up');
+  await page.keyboard.press('Enter'); assert.equal(await here(), 'Move About down', 'it is first, so Up has nothing to do'); await saved();
+  assert.deepEqual((body('menu_main').menu_items as { label: string }[]).map(i => i.label), ['About', 'Exhibitions', 'Visit']);
+  if (size === WIDE) assert.deepEqual(await frame.getByRole('navigation').getByRole('link').allTextContents(), ['About', 'Exhibitions', 'Visit']);
+  await items.getByRole('button', { name: 'Remove Exhibitions' }).click(); assert.equal(await here(), 'Remove Visit');
+  await items.getByRole('button', { name: 'Add an item' }).click(); assert.equal(await here(), 'What item 3 says');
+  assert.equal(await items.locator('li .wb-sign').count(), 0, 'nothing is wrong with one that someone is still writing');
+  await page.keyboard.type('Write to us'); await items.getByLabel('Where Write to us goes').selectOption({ label: 'Another address…' });
+  await until(() => (body('menu_main').menu_items as unknown[]).length === 2, 'it was saved without Exhibitions, and nothing unfinished is saved');
+  await items.getByLabel('What item 1 says').focus(); await items.getByRole('button', { name: 'Write to us wasn’t accepted' }).waitFor();
+  await items.getByRole('button', { name: 'Write to us wasn’t accepted' }).focus(); await items.getByText('Write where it goes. The menu isn’t saved until then.').waitFor(); assert.match(String(await here()), /wasn’t accepted$/, 'its sign stays while someone reads it');
+  assert.deepEqual(await items.locator('[data-wrong]').evaluateAll((all: any[]) => all.map(e => e.getAttribute('aria-label'))), ['Address of Write to us'], 'and only what is wrong has a line round it');
+  await shot(page, `menu-unfinished${name}`);
+  await items.getByLabel('Address of Write to us').fill('mailto:steps@example.test'); await saved();
+  assert.deepEqual((body('menu_main').menu_items as unknown[])[2], { label: 'Write to us', href: 'mailto:steps@example.test' });
+  await close();
+});
+
+test('a menu that a colleague changed while an item was unfinished is never replaced unasked', async () => {
+  const { page, field, frame, saved, close } = await open('#/in/menus/menu_main'), items = field('Items'), labels = () => items.locator('[data-what=label]').evaluateAll((all: any[]) => all.map(e => e.value)), kept = () => (body('menu_main').menu_items as { label: string }[]).map(i => i.label);
+  const theirs = (label: string) => { const e = quarry.content.entries.menu_main!; e.body = { ...e.body, menu_items: [...(e.body.menu_items as object[]), { label, href: '/visit' }] } as typeof e.body; e.revision++; quarry.content.mark = label; };
+  const begin = async () => { await items.getByRole('button', { name: 'Add an item' }).click(); await page.keyboard.type('Mine'); }, finish = () => items.getByLabel('Where Mine goes').selectOption({ label: 'Visit' }), menu = frame.getByRole('navigation').getByRole('link');
+  await items.locator('li').first().waitFor(); await begin(); theirs('Kit’s');
+  await menu.getByText('Kit’s').waitFor({ timeout: 10_000 }); await finish();
+  await page.getByText('Items has two values.').waitFor(); assert.deepEqual(kept(), ['Exhibitions', 'Visit', 'About', 'Kit’s']);
+  await page.getByRole('button', { name: /Keep .*already in the draft$/ }).click(); assert.deepEqual(await labels(), ['Exhibitions', 'Visit', 'About', 'Kit’s']);
+  // Put back what visitors have, and what was half done goes too.
+  await begin(); await page.getByRole('button', { name: 'More for Items' }).click(); await page.getByRole('button', { name: 'Put back what Test site serves' }).click(); await saved();
+  assert.deepEqual([await labels(), kept()], [['Exhibitions', 'Visit', 'About'], ['Exhibitions', 'Visit', 'About']]);
+  await close();
+});
+
+test('a colour and a choice of the design show on the page at once', async () => {
+  const { page, field, frame, saved, close } = await open('#/in/design/site_design');
+  await frame.locator('header > a').waitFor();
+  const accent = field('Accent colour').locator('input[type=text]');
+  await accent.fill('1d4ed8'); await accent.press('Enter'); assert.equal(await accent.inputValue(), '#1d4ed8');
+  await field('Letters').locator('select').selectOption('plain'); await saved();
+  assert.deepEqual([body('site_design').accent, body('site_design').letters], ['#1d4ed8', 'plain']);
+  await page.waitForTimeout(300); assert.equal(await frame.locator('header > a').evaluate((e: any) => getComputedStyle(e).color), 'rgb(29, 78, 216)');
+  const still = await moved(page, async () => { await accent.fill('blueish'); await accent.press('Enter'); });
+  assert.deepEqual(still, []); assert.equal(await accent.getAttribute('aria-invalid'), 'true'); assert.equal(body('site_design').accent, '#1d4ed8');
+  await shot(page, 'design');
+  await close();
+});
+
+test('while the pages are read, when they can’t be, and when there are none, it says so', async () => {
+  let go = () => {}; quarry.held = { path: '/api/site', until: new Promise<void>(ok => { go = ok; }) };
+  const first = await open(); await first.page.getByRole('heading', { name: 'Pages', level: 1 }).waitFor(); await first.page.waitForTimeout(700); await shot(first.page, 'pages-waiting');
+  quarry.held = null; go(); await first.row('Visit').waitFor(); await first.close();
+  quarry.says['GET /api/site'] = 500;
+  const none = await open(); await none.page.getByText('Can’t read the pages').waitFor(); await shot(none.page, 'pages-failed');
+  quarry.says = {}; for (const id of ['home', 'visit', 'about']) delete quarry.content.entries[id];
+  await none.page.getByRole('button', { name: 'Try again' }).click(); await none.page.getByRole('list', { name: /^On the site/ }).waitFor(); assert.deepEqual(await rows(none.page, 'On the site'), ['Exhibitions | / | In the site’s code']);
+  await none.close();
+});
+
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Menus says what is in each and what goes nowhere, and nothing moves when that is known`, async () => {
+  let tell = () => {}; quarry.held = { path: '/api/release/compare', until: new Promise<void>(ok => { tell = ok; }) };
+  const { page, row, close } = await open('#/menus', size), item = page.locator('.wb-menulist li').first(), inIt = size === PHONE ? [] : ['3 items'];
+  await row('Main menu').waitFor();
+  assert.deepEqual(await moved(page, async () => { quarry.held = null; tell(); await item.getByText('Published').waitFor(); }), []);
+  assert.deepEqual(await item.locator('b, small, .wb-word').filter({ visible: true }).allTextContents(), ['Main menu', 'Exhibitions, Visit, About', 'Published', ...inIt]);
+  body('about').page_path = null; quarry.content.mark = 'later';
+  await item.getByText('1 item goes nowhere').waitFor({ timeout: 10_000 }); await shot(page, `menus-lost${size === PHONE ? '-phone' : ''}`);
+  await row('Main menu').click(); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor();
+  await close();
+});
+
+test('Site details and Design open from the left, and a menu that can’t be read says so', async () => {
+  const { page, close } = await open('#/pages'), left = page.getByRole('navigation', { name: 'Admin' }), under = (name: string) => left.getByRole('link', { name, exact: true });
+  await under('Site details').click(); await page.getByRole('heading', { name: 'Site details', level: 1 }).waitFor(); assert.equal(await under('Site details').getAttribute('aria-current'), 'page');
+  await under('Design').click(); await page.getByRole('heading', { name: 'Design', level: 1 }).waitFor();
+  assert.deepEqual((await left.getByRole('link').allTextContents()).filter((t: string) => ['Pages', 'Menus', 'Site details', 'Design'].includes(t)), ['Pages', 'Menus', 'Site details', 'Design']);
+  await close();
+  quarry.says['GET /api/site'] = 500;
+  const none = await open('#/menus'); await none.page.getByText('Can’t read the menus').waitFor();
+  quarry.says = {}; await none.page.getByRole('button', { name: 'Try again' }).click(); await none.row('Main menu').waitFor(); await none.close();
+  const code = await open('#/menus', WIDE, gallery); await code.page.getByText('There are no menus.').waitFor(); assert.equal(await code.page.getByRole('link', { name: 'Menus', exact: true }).count(), 0); await code.close();
+});

@@ -106,8 +106,8 @@ test('each new type takes its own values and nothing else', async () => {
   await made('types');
   const set = (name: string, f: string, value: any) => save('types', name, 'ada', crypto.randomUUID(), { [f]: value });
   const page = (value: any) => set('about', 'page_path', value), items = (...value: any[]) => set('menu_main', 'menu_items', value);
-  for (const ok of [null, '/a', '/find-us/by_train/2', '/about']) assert.equal((await page(ok)).status, 'saved', String(ok));
-  for (const no of ['', 'about', '/a/', '//a', '/a b', '/é', '/a?b', 7, ['/a'], `/${'a'.repeat(200)}`]) assert.deepEqual(await page(no), issue('page_path', 'This has to be an address on this site, such as /about.'), String(no));
+  for (const ok of [null, '/a', '/find-us/by_train/2', '/-a', '/about']) assert.equal((await page(ok)).status, 'saved', String(ok));
+  for (const no of ['', 'about', '/a/', '//a', '/a b', '/é', '/a?b', '/-', '/-/release', 7, ['/a'], `/${'a'.repeat(200)}`]) assert.deepEqual(await page(no), issue('page_path', 'This has to be an address on this site, such as /about.'), String(no));
   for (const no of ['gone', '', 1]) assert.deepEqual(await set('about', 'page_template', no), issue('page_template', 'This isn’t one of the choices. Choose another.'));
   assert.equal((await set('about', 'page_template', 'front')).status, 'saved'); assert.equal((await set('site_design', 'corners', null)).status, 'saved');
   assert.deepEqual(await set('site_design', 'corners', 'front'), issue('corners', 'This isn’t one of the choices. Choose another.')); // another field’s
@@ -187,10 +187,13 @@ test('a newer project adds what is missing and changes nothing that someone wrot
   assert.deepEqual(pages.fields.map((f: any) => f.id), ['page_template', 'page_title', 'page_path', 'lead', 'aside', 'poster']);
   assert.equal(pages.templates[1].help, 'Text.');
   assert.deepEqual([(await body('newer', 'home', 'kit')).body.words, (await body('newer', 'home', 'kit')).body.aside], ['Kept.', null]);
+  const menus = async () => (await schema('newer', 'kit')).collections.find(c => c.part === 'menus').menus;
+  assert.deepEqual(await menus(), ['menu_main', 'menu_foot']);
   await put('newer', parts); assert.deepEqual(await everything('newer'), now);
   await put('newer'); // The field comes back with what was in it.
   assert.deepEqual((await schema('newer', 'kit')).collections.find(c => c.part === 'pages').fields.map((f: any) => f.id), ['page_template', 'page_title', 'page_path', 'lead', 'words', 'poster']);
-  assert.deepEqual(await everything('newer'), now);
+  assert.deepEqual(await everything('newer'), now); assert.deepEqual(await menus(), ['menu_main'], 'the other is still there, and no page has a place for it');
+  const { menus: _, ...none } = PARTS; await put('newer', none); assert.deepEqual(await menus(), []); await put('newer'); assert.deepEqual(await menus(), ['menu_main']);
   await assert.rejects(put('newer', { ...PARTS, details: { fields: [field('phone', 'colour')], start: { phone: null } } }), /the field phone cannot become another/);
 });
 
@@ -256,6 +259,7 @@ test('an agent lent a page is held to the same rules, and its refusals are on th
   const agent = await one("SELECT issue_agent('lent', 'ada', 'about', 'x', '[]', '{}', 1, 'x')");
   assert.equal(agent, 'invalid'); // no fields, for the shape of the call
   const id = String(await asServer("SELECT issue_agent('lent', 'ada', 'Writer', 'about', '[\"page_path\", \"page_template\", \"lead\"]', '{}', 1, repeat('a', 64))"));
+  assert.equal(await asServer("SELECT issue_agent('lent', 'ada', 'Writer', 'menu_main', '[\"menu_items\"]', '{}', 1, repeat('b', 64))"), 'invalid'); // It would see nothing of it.
   const set = (operationId: string, field: string, value: string, baseRevision = 1) => as(id, 'lent').setField({ draftId: 'about', operationId, baseRevision, field, value });
   assert.deepEqual(await set('a', 'page_path', '/'), TAKEN);
   assert.deepEqual(await set('b', 'page_template', 'gone'), issue('page_template', 'This isn’t one of the choices. Choose another.'));

@@ -8,7 +8,7 @@ import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '
 import { embedded } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { emptied, partFields, readParts, RESERVED, sampleOf, startsOf, tried } from './parts.ts';
-import { marked } from './releases/design.ts';
+import { marked, sharing } from './releases/design.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
 /** Something wrong in a project, and what to do about it. */
@@ -168,6 +168,7 @@ export async function load(at: string): Promise<Project> {
       const { id, label, type, sample } = r as { id: string; label: string; type: unknown; sample: unknown };
       only(r, ['id', 'label', 'type', 'sample'], `The ready field ${id}`);
       if (taken.has(id)) wrong(`${id} is a field already, or is in "ready" twice.`, 'give it an ID of its own. A site has a field once it is in "fields", so don’t list it as ready too.', id);
+      else if (m.parts !== undefined && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
       else if (id === 'asset' || id === itself || !/^[a-z]/.test(itself) && id === 'entry' || plain(m.records) && Object.hasOwn(m.records, id)) wrong(`A ready field can’t have the ID ${id}.`, 'choose another. A list in "records", the collection itself and pictures have IDs of their own, and each is used once on a site.', id);
       taken.add(id);
       if (type !== 'text' && type !== 'long-text' && type !== 'date' && type !== 'choice') wrong(`The ready field ${id} has no type an owner can add.`, 'use text, long-text, date or choice.', id);
@@ -286,8 +287,9 @@ const draw = (p: Project, whole: Whole, path: string, records: Records, purpose:
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Project) => { const whole = wholeOf(p.template, p.schema.parts, p.fixtures, p.kept); return whole.pages.map(({ path, label }) => ({ path, label, html: () => draw(p, whole, path, p.fixtures, 'public').html })); };
 
-/** Draws every page every way the Workbench and visitors would, on a site as it is imported and on one that has the fields the design is ready for. Gives what is wrong, or nothing. */
-export function check(p: Project): { problems: Problem[]; pages: string[] } {
+/** Draws every page every way the Workbench and visitors would, on a site as it is imported and on one that has the fields the design is ready for. Gives what is wrong, or nothing.
+ * `real` is for what people keep on a site. They can move a page that the template links to, which is no fault of the template. */
+export function check(p: Project, real = false): { problems: Problem[]; pages: string[] } {
   const problems: Problem[] = [], faults = new Set<string>(), file = join(p.at, p.entry);
   /** The same thing wrong on several pages is one problem. */
   const pageProblems = new Map<string, { paths: Set<string>; fix: string; on: string }>();
@@ -334,10 +336,13 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   const drawAll = (more: ReadyField[]): Map<string, string> => {
     on = more.length ? ` on a site with ${more.map(r => r.id).join(' and ')}` : '';
     const records = given(more), fields = new Set([...own, ...more.map(r => r.id), ...(parts ? [...Object.values(PAGE), ...Object.values(MENU), ...partFields(parts).map(f => f.id)] : [])]), out = new Map<string, string>();
-    const site = siteOf(records, starts), pages = site.pages.map(g => g.path), known = new Set(pages);
+    const site = siteOf(records, starts), pages = site.pages.map(g => g.path), twice = pages.find((path, i) => pages.indexOf(path) !== i), known = new Set(pages);
     // Where a menu goes is for whoever writes it to say, and no fault of the template.
     const said = new Set(Object.values(starts).flatMap(b => Array.isArray(b[MENU.items]) ? (b[MENU.items] as { href?: string }[]).map(i => i.href?.replace(/[?#].*/s, '')) : []));
-    if (known.size !== pages.length) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${pages.find((path, i) => pages.indexOf(path) !== i)}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
+    if (real) for (const s of parts?.pages?.start ?? []) known.add(s.path);
+    // Someone can move a page that is kept here. Two that the template lists are its own doing, whoever asks.
+    if (real && twice !== undefined && site.pages.some(g => g.path === twice && g.entry !== undefined)) problems.push({ file, says: sharing(site.pages, twice), fix: 'have someone move one of them, under Pages. It is nothing in the project’s code.' });
+    else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
     for (const path of pages) {
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
       out.set(path, visitors?.html ?? '');

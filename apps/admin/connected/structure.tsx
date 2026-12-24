@@ -7,7 +7,8 @@ const HOLDS = { text: 'One line of text', 'long-text': 'Longer text', date: 'A d
 
 /** The site’s collections and their fields, for an owner. The server decides every change. This only asks. */
 export function StructureScreen({ link, structure, onRead }: { link: Pick<Connection, 'change'>; structure: Structure; onRead(): Promise<unknown> }) {
-  const { collections } = structure, main = collections.find(c => c.main), called = (id: string | undefined) => collections.find(c => c.id === id)?.plural;
+  // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
+  const collections = structure.collections.filter(c => !c.part), main = collections.find(c => c.main), called = (id: string | undefined) => collections.find(c => c.id === id)?.plural;
   const [done, setDone] = useState(''), [unsure, setUnsure] = useState<{ id: string; title: string; reopen(): void }[]>([]);
   const onUnsure: Asking['onUnsure'] = (id, title, reopen) => setUnsure(was => [...(reopen ? [{ id, title, reopen }] : []), ...was.filter(u => u.id !== id)]);
   const after = async (said: string) => { await onRead(); setDone(said); };
@@ -16,7 +17,7 @@ export function StructureScreen({ link, structure, onRead }: { link: Pick<Connec
     {collections.map(c => <section key={c.id} aria-labelledby={`wb-in-${c.id}`}>
       <header><h2 id={`wb-in-${c.id}`}>{c.plural}</h2>{c.owner === 'site' && <Rename {...{ link, c, onRead, after, onUnsure }} />}<AddField {...{ link, c, collections, onRead, after, onUnsure }} /></header>
       <p>{c.owner === 'project' ? 'From the site’s project, which has its pages.' : `Made here. ${c.seenBy === 'owners' ? 'Only owners can see and choose them.' : `Everyone who can see ${main ? a(main.label) : 'the site’s entries'} can choose them.`} ${c.keptBy === 'owners' ? 'Only owners can add and correct them.' : `Everyone who can create ${main ? lower(main.plural) : 'entries'} can add and correct them.`}`}</p>
-      <ul className="wb-card">{c.fields.map(f => <li key={f.id}><Field {...{ link, c, f, onRead, after, onUnsure }} holds={f.type === 'choice' && f.target ? `A link to ${lower(called(f.target) ?? 'something else')}` : HOLDS[f.type]} /></li>)}</ul>
+      <ul className="wb-card">{c.fields.map(f => <li key={f.id}><Field {...{ link, c, f, onRead, after, onUnsure }} holds={f.type === 'choice' && f.target ? `A link to ${lower(called(f.target) ?? 'something else')}` : HOLDS[f.type as keyof typeof HOLDS]} /></li>)}</ul>
     </section>)}
   </div></div><Notices done={done} onClose={() => setDone('')}>{unsure.map(u => <Notice key={u.id} actions={<button type="button" className="wb-button" onClick={u.reopen}>Open it again</button>}>
     No clear answer came back, so “{u.title}” may or may not have been done.</Notice>)}</Notices></>;

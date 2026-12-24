@@ -201,7 +201,7 @@ test('it is done once, while people work, and everything they made is still ther
 
   // The running server has it. A page that was open can still ask for the template it was opened with.
   const { site: here, collections } = (await on.http('GET', '/api/installation', { cookie: owner })).json;
-  assert.deepEqual([here.id, here.name, collections.map((c: any) => [c.plural, c.entries])], [SITE, 'Quarry Steps Gallery', [['Shows', 2], ['Artists', 1]]]);
+  assert.deepEqual([here.id, here.name, collections.map((c: any) => [c.plural, c.entries])], [SITE, 'Quarry Steps Gallery', [['Shows', 2], ['Artists', 1], ['Menus', 1], ['Pages', 3]]]);
   assert.notEqual(here.digest, digest);
   for (const d of [digest, here.digest]) assert.equal((await on.http('GET', `/workbench/site/${d}.js`, { cookie: theirs })).status, 200);
   for (const cookie of [owner, theirs]) assert.deepEqual(await fieldsOf(cookie), ['title', 'room', 'opens', 'cover', 'summary', 'artist'], 'the project’s own in its order, then what an owner added');
@@ -346,7 +346,7 @@ test('the code stands for the pages it showed too, and dates in the wrong order 
   await save(owner, slow, { opens: '2027-08-01' }); // Closes is 9 July, which this version allows while someone is writing.
   const loose = version({ manifest: m => { delete field(m, 'closes').notBefore; } });
   await bring(loose);
-  const next = version({ template: t => t.replace('const own = shown', "if (shown.some(([, b]) => b.summary === 'Say more')) title = 'More';\n  const own = shown").replace("title = 'Quarry Steps'", "title = title === 'More' ? title : 'Quarry Steps'").replace("let title = 'Page not found', main", "main").replace('const shown =', "let title = 'Page not found', main = '';\n  const shown =").replace("  main = '<h1>Page not found</h1>';", "  main = '<h1>Page not found</h1>';") });
+  const next = version({ template: t => t.replace('const own = shown', "if (shown.some(([, b]) => b.summary === 'Say more')) title = 'More';\n  const own = shown").replace("title = String(", "title = title === 'More' ? title : String(").replace("let title = 'Page not found', main", "main").replace('const shown =', "let title = 'Page not found', main = '';\n  const shown =").replace("  main = '<h1>Page not found</h1>';", "  main = '<h1>Page not found</h1>';") });
   const first = shown(await update(next));
   assert.match(first.text, /Closes can’t come before Opens any more\./);
   assert.match(first.text, /Closes comes before Opens in 1 exhibition: Slower granite\. Nothing is changed there, but it has to be put right before it can go out\./);
@@ -411,6 +411,22 @@ test('everyone with a job gets a new field and picture, pictures people added ar
   await give(eli);
 });
 
+test('a page that people moved stops no update, and two that share an address are both named', async () => {
+  // The template links to / from the head of every page.
+  const next = version({ template: t => t.replace('No description yet', 'No words so far') });
+  await save(owner, 'home', { page_path: '/welcome' });
+  try { assert.match(shown(await update(next)).text, /\/welcome/); } finally { await save(owner, 'home', { page_path: '/' }); }
+  const links = version({ template: t => t.replace('Quarry Steps is invented.', '<a href="/about">Who we are</a> Quarry Steps is invented.') });
+  assert.doesNotMatch(shown(await update(links)).text, /Links lead/);
+  await save(owner, 'about', { page_path: '/us' });
+  assert.match(shown(await update(links)).text, /Links lead to \/about, where this site has no page now\. People may have moved it or taken it off\./);
+  await save(owner, 'about', { page_path: `/exhibitions/${slow}` });
+  try { await assert.rejects(update(next), (e: Error) => /Two pages have the address \/exhibitions\/<[^>]+>: About the quarry and Its own page\. Give one of them another\./.test(e.message) && /To fix it: have someone move one of them, under Pages\. It is nothing in the project’s code\./.test(e.message)); }
+  finally { await save(owner, 'about', { page_path: '/about' }); }
+  // Two that the template lists itself are for the developer, also where people keep pages.
+  await assert.rejects(update(version({ template: t => t.replace('`/exhibitions/${id}`', "'/exhibitions/one'") })), (e: Error) => /Two pages have the same address, \/exhibitions\/one\./.test(e.message) && /give each record and page its own path in pages\(\)/.test(e.message));
+});
+
 test('what people wrote can’t steer the operator’s terminal', async () => {
   await save(owner, slow, { title: `\u0007 $& \u009b2J\u202e${'long '.repeat(40)}` });
   const { text } = shown(await update(version({ template: t => t.replace('mind the last one', 'mind the first one').replace('No description yet', 'No words yet').replace('class="words"', 'class="words more"') })));
@@ -425,7 +441,7 @@ test('the first pictures a site gets go to whoever makes entries, and to who app
   const own = await bare(), here = await run(own, entry, { publishing: installedPublishing(folders) });
   try {
     assert.equal((await here.http('POST', '/api/claim', { body: { code: await newClaimCode(own.database), ...ada } })).status, 201);
-    const plain = version({ manifest: m => { delete m.pictures; m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'cover'); }, fixtures: f => each(f, body => { delete body.cover; }), template: t => t.replace("${part('div', 'cover', id, body, 'cover', 'No cover yet', picture, ' class=\"cover\"')}", '') });
+    const plain = version({ manifest: m => { delete m.pictures; m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'cover'); const { pages } = m.parts; pages.fields = pages.fields.filter((f: Manifest) => f.id !== 'photo'); for (const t of pages.templates) t.fields = t.fields.filter((f: string) => f !== 'photo'); for (const s of pages.start) delete s.values.photo; }, fixtures: f => each(f, body => { delete body.cover; }), template: t => t.replace("${part('div', 'cover', id, body, 'cover', 'No cover yet', picture('cover', 'cover'), ' class=\"cover\"')}", '') });
     await importSite(own.database, plain);
     const accounts = identityPool(own.database); let reviewer: string;
     try { reviewer = await addPerson(accounts, own.secret, kit); } finally { await accounts.end(); }

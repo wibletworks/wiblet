@@ -178,7 +178,7 @@ function installed(now: Now, given: Project): Project {
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
   const site = installed(now, p), real = Object.fromEntries(now.entries.map(e => [e.id, e.body])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
-  const problems = now.entries.length || p.schema.parts ? check(site).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
+  const problems = now.entries.length || p.schema.parts ? check(site, true).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
   if (problems.length) return { problems, lines: [] };
   const look: Look = (field, value) => { const kind = site.links.find(l => l.field === field)?.kind, t = site.targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
   const drawn = (template: Project['template'], parts: SiteParts | null | undefined, records: Project['fixtures'], kept: Project['kept']) => { const whole = wholeOf(template, parts, records, kept); return new Map(whole.pages.map(({ path }) => [path, template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html])); };
@@ -191,6 +191,9 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x) !== before.get(x));
   if (come.length) lines.push(`New: ${list(come)}.`);
   if (go.length) lines.push(`Gone: ${list(go)}.`);
+  // `check` lets these through: the project may link to what it started, and someone has moved it since.
+  const lost = (p.schema.parts?.pages?.start ?? []).map(s => s.path).filter(x => !after.has(x) && [...after.values()].some(html => [...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].some(m => m[1] === x)));
+  if (lost.length) lines.push(`Links lead to ${list(lost)}, where this site has no page now. People may have moved it or taken it off.`);
   lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
   return { problems, lines };
 }
@@ -320,11 +323,11 @@ async function store(client: PoolClient, now: Now, p: Project): Promise<void> {
   await addTargets(client, p.id, p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)));
   const links = JSON.stringify(Object.fromEntries(p.links.map(l => [l.field, l.kind])));
   await client.query('SELECT update_project($1, $2::jsonb, $3::jsonb)', [p.id, JSON.stringify(p.schema), links]);
-  if (!p.schema.parts) return;
+  if (!p.schema.parts && !Object.keys(now.parts).length) return;
   // Whoever claimed the installation, or else another owner. What is new starts as an edit of theirs.
   const { rows: [who] } = await client.query('SELECT o.actor FROM site_owners o CROSS JOIN installation.installation i WHERE o.site = $1 ORDER BY o.actor <> i.owner, o.actor LIMIT 1', [p.id]);
   if (!who) throw new Stop('Nobody owns this site any more, so nobody could have what is new. Nothing was changed.');
-  await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, who.actor, JSON.stringify(p.schema.parts), links]);
+  await client.query('SELECT put_parts($1, $2, $3::jsonb, $4::jsonb)', [p.id, who.actor, JSON.stringify(p.schema.parts ?? {}), links]);
 }
 
 /** The plan as the terminal shows it. */

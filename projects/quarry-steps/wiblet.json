@@ -19,6 +19,56 @@
       { "id": "artist", "label": "Artist", "type": "choice", "sample": "Iris Calloway" }
     ]
   },
+  "parts": {
+    "pages": {
+      "fields": [
+        { "id": "lead", "label": "Opening words", "type": "text" },
+        { "id": "photo", "label": "Picture", "type": "image" },
+        { "id": "hours", "label": "Opening hours", "type": "text" },
+        { "id": "text", "label": "Text", "type": "long-text" }
+      ],
+      "templates": [
+        { "id": "words", "label": "Words", "help": "A heading, opening words and text.", "fields": ["lead", "text"] },
+        { "id": "visit", "label": "Visit", "help": "The same, with a picture and your opening hours.", "fields": ["lead", "photo", "hours", "text"] },
+        { "id": "front", "label": "Front page", "help": "Opening words over the list of exhibitions.", "fields": ["lead"] }
+      ],
+      "start": [
+        { "id": "home", "path": "/", "title": "Exhibitions", "template": "front", "values": { "lead": "New work in an old quarry." } },
+        { "id": "visit", "path": "/visit", "title": "Visit", "template": "visit", "values": {
+          "lead": "Come by the lower gate.",
+          "photo": { "asset": "cut-stone", "alt": "Three pale steps cut into a grey rock face." },
+          "hours": "Friday to Sunday, eleven until dusk",
+          "text": "There are ninety steps and one lift. The lift is slow and has a chair in it.\n\nDogs can wait in the shade by the weighbridge."
+        } },
+        { "id": "about", "path": "/about", "title": "About the quarry", "template": "words", "values": {
+          "lead": "Nobody has cut stone here since 1961.",
+          "text": "The gallery began with two borrowed lamps and a door that didn’t shut. It has four rooms now."
+        } }
+      ]
+    },
+    "menus": [
+      { "id": "main", "label": "Main menu", "start": [
+        { "label": "Exhibitions", "entry": "home" }, { "label": "Visit", "entry": "visit" }, { "label": "About", "entry": "about" }
+      ] }
+    ],
+    "details": {
+      "fields": [
+        { "id": "gallery", "label": "Name", "type": "text" },
+        { "id": "place", "label": "Address", "type": "text" },
+        { "id": "phone", "label": "Phone", "type": "text" },
+        { "id": "email", "label": "Email", "type": "text" }
+      ],
+      "start": { "gallery": "Quarry Steps", "place": "Lower Gate, Quarry Lane", "phone": "01632 960 118", "email": "steps@example.test" }
+    },
+    "design": {
+      "fields": [
+        { "id": "accent", "label": "Accent colour", "type": "colour" },
+        { "id": "paper", "label": "Background colour", "type": "colour" },
+        { "id": "letters", "label": "Letters", "type": "option", "of": [{ "value": "book", "label": "Book letters" }, { "value": "plain", "label": "Plain letters" }] }
+      ],
+      "start": { "accent": "#7a3b1d", "paper": "#eef0ec", "letters": "book" }
+    }
+  },
   "pictures": [
     { "id": "cut-stone", "label": "Cut stone in three steps", "file": "pictures/cut-stone.svg" },
     { "id": "rain-ladder", "label": "Ladder against a wet wall", "file": "pictures/rain-ladder.svg" }

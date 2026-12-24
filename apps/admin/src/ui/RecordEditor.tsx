@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Field, PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
 import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
 import { accessOf, type DraftSession } from '../draft-session.ts';
 import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
 import { describeDraft, stateWord } from '../status.ts';
 import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
+import { FieldToolsContext } from './field-tools.ts';
 import { Icon } from './icons.tsx';
-import { Caution, Empty, More, Notice, PageHead, Words } from './parts.tsx';
+import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
@@ -22,7 +23,12 @@ export interface RecordEditorProps {
   choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
-  listing: { label: string; href: string };
+  /** The list it is in. Left out for something there is only one of. */
+  listing?: { label: string; href: string } | undefined;
+  /** All of the entry’s fields, where `schema` has only some of them, such as those that a page’s design shows. */
+  all?: Field[] | undefined;
+  /** What else can be done with this entry, for the menu in its top row. */
+  more?: MoreItem[] | undefined;
   /** Collection records usually open in the sheet, pages in the page. */
   initialView?: 'page' | 'sheet';
   onView?(view: 'page' | 'sheet'): void;
@@ -35,8 +41,10 @@ export interface RecordEditorProps {
 const noLists: ChoiceState = {};
 const none = { subscribe: () => () => {}, get: () => noLists };
 
+/** Fields that a page can’t have an area for: it is only different with another value. */
+const NOWHERE = ['address', 'option', 'colour', 'menu'];
 export function RecordEditor(p: RecordEditorProps) {
-  const { session, preview, recordId, choices } = p;
+  const { session, preview, recordId, choices } = p, { warn } = useContext(FieldToolsContext);
   const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
   const schema = useMemo(() => withChoices(p.schema, lists), [p.schema, lists]);
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
@@ -53,7 +61,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
   const [view, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
-  const [path, setPath] = useState(pages[0]?.path ?? '');
+  const [chosen, setPath] = useState(pages[0]?.path ?? '');
+  // A link on the page can lead further than the pages listed, and a page’s own address can change while it is open.
+  const further = pages.some(l => l.path === chosen) ? undefined : preview.reach?.(chosen), path = further || pages.some(l => l.path === chosen) ? chosen : pages[0]?.path ?? '';
   const [mode, setMode] = useState<'edit' | 'browse'>('edit');
   const [showing, setShowing] = useState('draft');
   const [fit, setFit] = useState<Fit | null>(null);
@@ -62,7 +72,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
   const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number; wrong: boolean } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ says: string; href?: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>('beside');
 
@@ -154,9 +164,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const names = useRef<{ [fieldId: string]: string }>({}), [gone, setGone] = useState<{ [label: string]: boolean }>({});
   useEffect(() => {
     for (const f of p.schema.fields) names.current[f.id] = f.label;
-    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !p.schema.fields.some(f => f.id === id))));
+    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !(p.all ?? p.schema.fields).some(f => f.id === id))));
     if (settled.length) setGone(was => ({ ...was, ...Object.fromEntries(settled.map(([id, kept]) => [names.current[id] ?? 'one of its fields', kept])) }));
-  }, [p.schema, session, state]);
+  }, [p.schema, p.all, session, state]);
   const status = describeDraft(state), leftOutId = useId(), readList = async (id: string) => { await choices?.read(id); };
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
   // The signs beside the fields. One that comes while someone is in that field waits until they leave it.
@@ -172,9 +182,9 @@ export function RecordEditor(p: RecordEditorProps) {
   };
   const shownNotes = useRef<FieldNotes>({});
   const notes = useMemo(() => settleNotes(shownNotes.current, Object.fromEntries(schema.fields.flatMap((f): [string, FieldNotes[string]][] => {
-    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0) });
+    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0), warn: warn(f.id, state.body) });
     return note ? [[f.id, note]] : [];
-  })), inside), [schema, state, lists, mistyped, inside, read]);
+  })), inside), [schema, state, lists, mistyped, inside, read, warn]);
   useEffect(() => { shownNotes.current = notes; }, [notes]);
   // Someone who asks to choose is taken there, once it is on screen.
   const [asked, setAsked] = useState<{ id: string; n: number } | null>(null);
@@ -185,7 +195,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const ready = !['loading', 'unavailable', 'denied', 'missing'].includes(state.phase) || (state.phase === 'missing' && Object.keys(state.body).length > 0);
   useEffect(() => { if (ready) choices?.recover(); }, [choices, ready]); // The draft opened, so the server is back.
   const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
-  const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || `Untitled ${schema.label.toLowerCase()}`;
+  const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || (schema.titleField ? `Untitled ${schema.label.toLowerCase()}` : schema.label);
   const showSheet = view === 'sheet' || fields;
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
@@ -201,6 +211,7 @@ export function RecordEditor(p: RecordEditorProps) {
       ...(actualFit === 'fill' ? [] : [{ label: 'Fill the space', onSelect: () => setFit('fill') }]),
     ] : []),
     ...(state.phase === 'read-only' && !state.unsaved.length ? [{ label: 'Check again what I may change', onSelect: () => session.retry() }] : []),
+    ...(p.more ?? []),
   ];
 
   // Something else on screen changed while a field was above the page. If the keyboard was there, it goes to the same field at the side.
@@ -251,7 +262,7 @@ export function RecordEditor(p: RecordEditorProps) {
         <div className="wb-work">
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
-              <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{pages.map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
+              <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{[...pages, ...(further ? [further] : [])].map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
               {/* Always there, so that nothing moves when what is shown changes. */}
               <span className="wb-state" role="status">{servedFrom ? `${servedFrom.destination.label}, ${servedFrom.releaseId}` : 'Draft'}</span>
               <Caution id={leftOutId} about="the page" tone="help">{!servedFrom && away.length > 0 && `Leaves out ${label(away)}, which you can’t see or which has no value yet.`}</Caution>
@@ -266,15 +277,15 @@ export function RecordEditor(p: RecordEditorProps) {
               {room !== 'beside' && view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'}</button>}
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
-              pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
+              pointing={pointing && schema.fields.some(f => pointing.fieldIds.includes(f.id) && !NOWHERE.includes(f.type)) ? pointing : null} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               draft={draft}
               above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
-              onType={to => { type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
-                const target = pages.find(l => l.path === href);
-                if (target) { setPath(href); setNotice(''); } else setNotice(`${href} isn’t part of this preview.`);
+                const target = pages.find(l => l.path === href) ?? preview.reach?.(href);
+                if (target) { setPath(href); setNotice(null); } else setNotice({ says: `${href} isn’t part of this preview.` });
               }} />
-            {notice && <p className="wb-float" role="status">{notice} <button type="button" onClick={() => setNotice('')}>Close</button></p>}
+            {notice && <p className="wb-float" role="status">{notice.says} {notice.href && <a href={notice.href}>Open it</a>} <button type="button" onClick={() => setNotice(null)}>Close</button></p>}
           </section>}
           <section className="wb-fields" aria-label="Fields" hidden={!showSheet}
             onPointerDownCapture={() => { press.current = { down: true, next: null }; }}>

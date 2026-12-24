@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { RecordSchema, RecoveryStore } from '../contracts.ts';
+import type { PageLink, RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
+import { PAGE } from '../site.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
-import { Both, Card, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
+import { Both, Card, Dialog, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
 import { entryName, valueName } from '../release-status.ts';
 import { same } from '../json.ts';
 import { showValue } from '../values.ts';
@@ -79,6 +80,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   /** The design someone chose to include. A still newer one isn’t covered by that. */
   const [design, setDesign] = useState<string | null>(p.initialDesign ?? earlier?.design ?? null);
   const [busy, setBusy] = useState(false);
+  /** The pages that the copy would take away, as the server named them, until someone agrees to it. `publish` is what they pressed. */
+  const [taken, setTaken] = useState<{ pages: PageLink[]; publish: boolean } | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   const problemsId = useId();
   const initial = useRef(p.initial), away = useRef((p.kept ?? []).map(k => k.recordId)), unsettled = useRef(p.unsettled);
@@ -100,7 +103,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (next === null) refusedAt.current = asked.current;
     const theirs = latest && pressed.current;
     if (latest) { pressed.current = false; setTrying(0); setWaiting(false); }
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTaken(null); setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
       return setStale(was => {
         // Getting no answer doesn’t give access back. Only a list does.
@@ -215,8 +218,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   };
   const set = (key: string, pick: Pick | null) => { setTrouble(null); outs.current = [...outs.current.filter(k => k !== key), ...(pick ? [] : [key])]; setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
-  const freeze = async (publish: boolean) => {
-    const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note, ...(redesign ? { design: design! } : {}) };
+  const freeze = async (publish: boolean, removes?: string[]) => {
+    const request: FreezeRequest = { ...(removes ? { removes } : {}), operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note, ...(redesign ? { design: design! } : {}) };
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null);
@@ -226,7 +229,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (!r) return settle(request.operationId, publish);
     forget();
     if (r.status === 'frozen') return frozen(r.candidateId, publish);
-    if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
+    if (r.status === 'changed' && r.removes?.length) setTaken({ pages: r.removes, publish }); // Not a mistake: they only have to say so.
+    else if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
     else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
     void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
@@ -235,9 +239,12 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const apart = (d: Difference) => !!picks[keyOf(d)] && !same(picks[keyOf(d)]!.value, d.draft);
   for (const d of comparison.differences) if (apart(d)) asking.current.add(d.recordId);
   const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks);
+  /** Where a page goes that answers at this address now, if what is ticked only moves it. */
+  const movedTo = (path: string) => { const d = comparison.differences.find(d => d.fieldId === PAGE.path && d.live === path), to = d && picks[keyOf(d)]?.value; return typeof to === 'string' && to ? to : null; };
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
   /** This person may take it all the way. The server decides again at each step. */
   const alone = comparison.alone === true, count = changesOf(changes.length + Number(redesign));
+  const gone = taken?.pages.length ?? 0, moving = taken?.pages.filter(l => movedTo(l.path)).length ?? 0, leaving = !moving ? 'goes' : moving === gone ? 'moves' : 'both';
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
   // The button is named whole and shown short, so that there is room for it on a phone. Where it goes is in the first line.
@@ -258,7 +265,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
         {/* Room is kept for the longest of these words and for Compare again, so that a tick below stays where it is while they change. */}
         <section data-sending="" tabIndex={-1} aria-label={alone ? 'Publish' : 'Send for approval'}>
           <p style={{ minHeight: room(2, 4) }}><span id={problemsId}><span role="status">{asksAgain && why}</span>{!asksAgain && reason}</span>
-            {waiting && !stale && <> <button type="button" className="wb-plain" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></>}</p>
+            {waiting && !stale && <> {/* As high as the words beside it, so that they stay where they are when it comes and goes. */}<button type="button" className="wb-plain" style={{ marginBlock: 'calc((1lh - var(--tall)) / 2)' }} data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></>}</p>
           {alone && <p><button type="button" className="wb-plain" data-to="sending" aria-disabled={cannotSend || !!lost} onClick={() => { if (!cannotSend && !lost) void freeze(false); }}>Look at the copy before publishing</button></p>}
         </section>
         {!!p.kept?.length && <p className="wb-alert">You have work that isn’t saved to the draft yet in {p.kept.map((k, n) => <Fragment key={k.recordId}>{n > 0 && ', '}{k.href ? <a href={k.href}>{k.name}</a> : k.name}</Fragment>)}. The draft may be older, so its values aren’t ticked for you there, and any you had ticked were taken off.{p.kept.some(k => k.href) && ` Open ${p.kept.length === 1 ? 'it' : 'each'}, wait until it is saved, then come back.`}</p>}
@@ -270,7 +277,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             const midway = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]), open = midway || (opened[id] ?? asking.current.has(id));
             return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={still} onAll={on => setAll(rows, on)} open={open} onOpen={() => { if (!midway) setOpened(o => ({ ...o, [id]: !open })); }}
               caution={look && `${look}.`} end={look}
-              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
+              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && !Array.isArray(first.live) && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
               <Fields name={name} rows={rows} schema={schema} place={place} picks={picks} set={(d, x) => set(keyOf(d), x)} disabled={still} problems={d => problems.filter(x => x.key === keyOf(d)).map(x => x.message).join(' ')} onTyping={(d, on) => setTyping(t => ({ ...t, [keyOf(d)]: on }))} /></Bundle>;
           })}</Card>}
         {comparison.design && <Card title="Page design"><TickRow name="Use the new page design" title="Use the new page design" checked={redesign} disabled={still} onTick={on => setDesign(on ? comparison.design!.next : null)} />
@@ -287,6 +294,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
         {unsent.length > 0 && <Notice>{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</Notice>}
         {missing.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" onClick={() => setMissing([])}>OK</button>}>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</Notice>}
       </Notices>
+      {taken && <Dialog title={leaving === 'moves' ? `Move ${gone === 1 ? 'this page' : `${gone} pages`} on ${place}?` : leaving === 'both' ? `Let ${gone} addresses stop working on ${place}?` : gone === 1 ? `Take this page off ${place}?` : `Take ${gone} pages off ${place}?`} onClose={() => setTaken(null)}
+        detail={`With what is ticked, visitors get “Page not found” at ${gone === 1 ? leaving === 'moves' ? 'the old address' : 'this address' : leaving === 'moves' ? 'the old addresses' : 'these addresses'} once it is published, and nothing sends them on.`}>
+        <ul className="wb-plainlist">{taken.pages.map(l => <li key={l.path}>{l.label} <code>{l.path}</code>{movedTo(l.path) ? <> moves to <code>{movedTo(l.path)}</code></> : leaving === 'both' && ' goes off the site'}</li>)}</ul>
+        <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setTaken(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" aria-disabled={cannotSend} onClick={() => { if (cannotSend) return; const { pages, publish } = taken; setTaken(null); void freeze(publish, pages.map(l => l.path)); }}>{taken.publish ? 'Publish ' : 'Send '}{leaving === 'moves' ? gone === 1 ? 'the move' : 'the moves' : leaving === 'both' ? 'it like this' : gone === 1 ? 'without it' : 'without them'}</button></div></Dialog>}
     </div>
   );
 }

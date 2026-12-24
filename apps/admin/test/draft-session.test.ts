@@ -454,6 +454,29 @@ test('half-typed text counts as unsaved', async () => {
   assert.equal(session.get().phase, 'saved');
 });
 
+test('finishing what was held asks if someone replaced the value it began from, also after leaving and coming back', async () => {
+  const db = drafts(), store = memoryStore(), kit = await opened(db.as('kit'));
+  const first = await opened(db.as('jo'), store);
+  first.session.hold('cover', 'b.sv'); first.session.hold('cover', 'b.svg');
+  kit.session.edit('cover', 'kit.svg'); await kit.tick();
+  await first.session.refresh(); first.session.close();
+  const jo = await opened(db.as('jo'), store);
+  assert.deepEqual([jo.session.get().body.cover, jo.session.get().typed], ['kit.svg', { cover: 'b.svg' }]);
+  jo.session.finish('cover', 'b.svg'); await jo.tick();
+  assert.deepEqual([jo.session.get().phase, jo.session.get().conflicts.cover!.mine, jo.session.get().conflicts.cover!.theirs, jo.session.get().typed], ['conflict', 'b.svg', 'kit.svg', {}]);
+  assert.equal(db.current('tides').body.cover, 'kit.svg', 'nothing of theirs is replaced unasked');
+  // Theirs is taken, and a new value begun on it is an ordinary edit.
+  jo.session.resolve('cover', 'theirs'); jo.session.hold('cover', 'c'); jo.session.finish('cover', 'c.svg'); await jo.tick();
+  assert.deepEqual([db.current('tides').body.cover, jo.session.get().conflicts], ['c.svg', {}]);
+  // Going back to what it began from says nothing against theirs.
+  jo.session.hold('cover', 'x'); await kit.session.refresh(); kit.session.edit('cover', 'kit.svg'); await kit.tick(); await jo.session.refresh();
+  jo.session.finish('cover', 'c.svg'); await jo.tick();
+  assert.deepEqual([jo.session.get().phase, jo.session.get().body.cover, jo.session.get().conflicts], ['saved', 'kit.svg', {}]);
+  // A field that was empty when it began is a beginning too.
+  jo.session.edit('cover', null); await jo.tick(); jo.session.hold('cover', 'd'); await kit.session.refresh(); kit.session.edit('cover', 'kit.svg'); await kit.tick(); await jo.session.refresh();
+  jo.session.finish('cover', 'd.svg'); assert.equal(jo.session.get().conflicts.cover?.theirs, 'kit.svg');
+});
+
 test('a server that always answers stale is retried with a pause, not in a loop', async () => {
   const db = drafts();
   let saves = 0;

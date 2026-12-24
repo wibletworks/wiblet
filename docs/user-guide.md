@@ -11,8 +11,8 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
 
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
-- **Content** has each kind of thing you write, such as **Exhibitions**, and **Pictures**.
-- **Site** has **Releases**: what waits to go out, and what went out.
+- **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Pictures**.
+- **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
@@ -62,6 +62,37 @@ In the row above the page, change **Desktop** to **Phone**, the two small screen
 Choose the cover on the page. Under **Framing here**, move **Zoom** first, then **Horizontal** and **Vertical** until the page shows the part you want. **Reset framing** goes back to the page’s own.
 
 This changes the picture in this exhibition only. Others that use the same picture keep theirs.
+
+## Change a page of the site
+
+**Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here.
+
+Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose a menu or a detail on a page to see where it is changed, then **Open it**.
+
+As with everything, visitors get none of this until [it is published](#publish-by-yourself).
+
+### Make a page
+
+1. Choose **New page**, and a template: how the page is laid out.
+2. Type a **Title**. The **Address** fills itself in, and you can write another, such as `/find-us`.
+3. Choose **Make the page**. Visitors don’t see it until it is published, and it is in no menu yet.
+4. To put it in one, choose **Menus**, then the menu, then **Add an item**. Write its words and choose the page.
+
+### Change its template
+
+Beside **Template**, choose **Change**. Pick one to see the page both ways, with what stays, what won’t show and what is still empty. Nothing changes until you choose the last button, such as **Use Words**. What the new template doesn’t show stays in the draft, and comes back with the old one.
+
+### Move a page, or take it off the site
+
+- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
+- To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
+- **1 item goes nowhere** under **Menus** means that a menu still leads to a page that is off the site. Take the item out before you publish.
+- **Move this page on Test site?** appears when you publish a new address. Choose **Publish the move** if both addresses are right.
+- **Take this page off Test site?** appears when a page goes away, and names it. Visitors will get “Page not found” there. Choose **Publish without it** only if that’s right.
+
+### Change how the site looks
+
+**Design** has what the site’s design lets you choose, such as a colour. One change is on every page that uses it.
 
 ## Pictures
 

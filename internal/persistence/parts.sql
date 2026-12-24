@@ -81,6 +81,8 @@ BEGIN
           UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)) o
         WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(kind.fields) g WHERE g ->> 'id' = o.value ->> 'id'))))
       || jsonb_build_object('types', 'core@1', 'label', kind.label, 'plural', kind.plural, 'fields', kind.fields);
+    -- A menu that a newer version of the project no longer has stays here, and this says that no page has a place for it.
+    IF kind.part = 'menus' THEN fresh := fresh || jsonb_build_object('menus', (SELECT jsonb_agg('menu_' || (m.value ->> 'id') ORDER BY m.nth) FROM jsonb_array_elements(given -> 'menus') WITH ORDINALITY m(value, nth))); END IF;
     IF fresh IS DISTINCT FROM about.definition THEN
       INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, kind.collection, coalesce(about.revision, 0) + 1, fresh);
     END IF;
@@ -90,6 +92,10 @@ BEGIN
       IF said !~ '^\d+$' THEN RAISE EXCEPTION 'what % starts with was refused: %', kind.collection, said; END IF;
     END IF;
   END LOOP;
+  -- Nor has any page a place for one once the project has no menus at all.
+  INSERT INTO drafts.schema_revisions (site, collection, revision, definition)
+    SELECT place, p.collection, n.revision + 1, n.definition || '{"menus": []}' FROM drafts.site_parts p CROSS JOIN LATERAL drafts.newest(place, p.collection) n
+    WHERE p.site = place AND p.part = 'menus' AND NOT EXISTS (SELECT FROM drafts.part_kinds(given) k WHERE k.part = 'menus') AND n.definition -> 'menus' IS DISTINCT FROM '[]';
   FOR entry IN SELECT s.* FROM drafts.part_starts(given) s LOOP
     IF EXISTS (SELECT FROM drafts.entry_collections e WHERE e.site = place AND e.name = entry.label AND e.collection = entry.collection) THEN CONTINUE; END IF;
     PERFORM drafts.make_entry(place, entry.label, entry.collection);

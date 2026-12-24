@@ -462,7 +462,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (!draft || !Object.hasOwn(draft, c.fieldId) || !s.field(c.fieldId) || s.gone(c.fieldId)) throw denied();
         if (seen.has(id)) throw changed(`${s.label(c.fieldId)} is in this request twice.`);
         seen.add(id);
-        if (!shows(s, built, c.recordId, c.fieldId) || !s.counted(c.recordId, draft, bodyIn(content, c.recordId)).some(f => f.id === c.fieldId) && s.part(c.recordId)) throw changed(notShown(s, c.recordId, c.fieldId));
+        const known = !s.part(c.recordId) || s.counted(c.recordId, draft, bodyIn(content, c.recordId)).some(f => f.id === c.fieldId), here = known && shows(s, built, c.recordId, c.fieldId);
+        if (!here) throw changed(notShown(s, c.recordId, c.fieldId) + (known && built.id !== p.design.id && shows(s, p.design, c.recordId, c.fieldId) ? ' The site’s new page design does show it, so include that too.' : ''));
         const part = s.part(c.recordId), theirs = same(c.value, draft[c.fieldId]), kind = s.links[c.fieldId], before = bodyIn(content, c.recordId)?.[c.fieldId] ?? null, entry = s.linked(c.recordId), title = s.title(c.recordId, bodyIn(content, c.recordId), draft);
         // Sending a value the draft doesn’t have is writing one, so it takes the right to.
         if (!theirs && !(await savable(c.recordId)).has(c.fieldId)) throw denied();
