@@ -121,6 +121,9 @@ test('nobody approves work they had a part in unless the site’s rules say an o
   assert.match(String(now.may.approve), /Only an owner/);
   await w.admin.query('INSERT INTO site_owners VALUES ($1, $2)', [SITE, 'jo']);
   assert.deepEqual(await w.as('jo').approve(w.intent(now)), { status: 'applied' });
+  await w.admin.query("DELETE FROM site_owners WHERE actor = 'jo'"); await w.admin.query('INSERT INTO site_owners VALUES ($1, $2)', [SITE, 'jo']);
+  assert.match((await w.copy(c.id, 'jo')).approvalEnded!, /may no longer/, 'owning the site again doesn’t bring it back');
+  assert.deepEqual(await w.as('jo').approve(w.intent(now)), { status: 'applied' });
   assert.deepEqual(await w.as('jo').activate(w.intent(now)), { status: 'applied' });
   await w.policy(true);
 
@@ -136,6 +139,18 @@ test('nobody approves work they had a part in unless the site’s rules say an o
   assert.equal((await w.copy(back.candidateId)).included[0]!.after, 'Clay and willow.');
   assert.deepEqual(await w.as('ana').approve(w.intent(await w.copy(back.candidateId, 'ana'))), { status: 'denied' });
   await w.edit('jo', 'banks', { summary: 'Clay, willow and rain.' });
+
+  // Nor by way of a draft that went back to what is live and then on: Start again sends the outdated copy's own value.
+  await w.edit('ana', 'banks', { summary: 'Ana wrote this.' });
+  const first = await w.frozen([w.change('banks', 'summary', 'Ana wrote this.')]);
+  await w.publish(await w.frozen([w.change('tides', 'closes', '2027-04-26')]));
+  await w.edit('jo', 'banks', { summary: (await w.as('jo').served('banks'))[0]!.body.summary! });
+  for (const now of [null, 'Jo wrote this.']) {
+    if (now) await w.edit('jo', 'banks', { summary: now });
+    const again = await w.frozen(first.included.map(i => w.change(i.recordId, i.fieldId, i.after)));
+    assert.deepEqual(await w.as('ana').approve(w.intent(again)), { status: 'denied' });
+  }
+  await w.edit('jo', 'banks', { summary: (await w.as('jo').served('banks'))[0]!.body.summary! });
   await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
 });
 
