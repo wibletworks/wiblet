@@ -240,9 +240,9 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 - **Going [from one stage to another](#from-one-stage-to-another), they go value by value** like a record’s fields. A menu is one value. A copy whose menu would go to a page that isn’t in it is refused, and so are two pages with one address.
 - **An earlier release brings its own.** Only its page design can’t come back if a page now uses a template that it doesn’t have.
 
-- **What another template hides isn’t said by itself yet.** If Test gives a page a template that doesn’t show what was corrected here, `between` has the correction under `kept` and nothing in `drops`. Only the line with the template tells of it.
+- **What another template hides is asked about only [between stages](#from-one-stage-to-another).** An ordinary copy and an earlier release have the template among their changes and the page in `pages`, with both sides to look at. Neither names the fields that stop showing, as neither does for another page design. `compare` lists the fields of the draft’s template, so words corrected on the stage aren’t listed once the draft has a template without them.
 
-`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any. `test/release-stages-parts.test.ts` has three stages that each serve their own: a page and its menu brought to a Production that corrected others, a menu changed on both, a newer page design, a page taken off, a whole copy, one approval for two stages and an earlier release.
+`test/release-site.test.ts` goes through all of it on an installation, also between two stages, and brings back a release from before a site had any. `test/release-stages-parts.test.ts` has three stages that each serve their own: a page and its menu brought to a Production that corrected others, a menu changed on both, a newer page design, a page taken off, words that a template hides, a whole copy, one approval for two stages and an earlier release.
 
 ### Who may do what
 
@@ -344,7 +344,7 @@ await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to:
 | `kept` | What only the target changed since, as a live correction does, and in which release |
 | `choose` | What both changed. `bring` refuses until `choices` says which |
 | `design` | The same about the page design |
-| `drops`, `removes` | Fields that aren’t empty and would stop showing, and pages that would go. The request has to name exactly those |
+| `drops`, `removes` | Fields that aren’t empty and would stop showing, and pages that would go. The request has to name exactly those, a field once however many pages lose it |
 | `wrong` | Why no copy can be made of this as it stands |
 
 [`merge.ts`](../../apps/server/src/releases/merge.ts) decides, from the releases alone. It knows no people and no database.
@@ -355,6 +355,8 @@ await people.bring({ operationId, from: 'test', releaseId: b.from.releaseId, to:
 - **Names of entries that are only linked to come second,** once it is clear what links to them.
 - **A copy where everything is the source’s is the source’s own bundle,** byte for byte. `brings.exact` says so.
 - **Whether a field would stop showing is tried,** by drawing entries that have it with both designs, with the value and without, until three were found that show it now or fifty were tried. A loss only beyond those isn’t found.
+- **A page’s template can hide a field too,** while the page design shows it on others. Every page of the site’s own is looked at for that, by what each stage’s own design says its templates show. So what was corrected here doesn’t disappear with a template from there unless someone agrees. The refusal names the field and the page.
+- **`unseen` on a line** says that nobody will see the value here: the page design or the page’s template has no place for it, or the page has no address.
 - **It takes `prepare` on the target, a part in the source, and seeing everything on both.** Everyone else gets `null` or `denied`. For someone who can’t see all that the stage serves now, or a value there that was left behind, a copy from there says only `brings: { elsewhere: true, drops }`: what stops showing here is for everyone who may approve it. A `base` on a third stage is `null` for someone with no part in that one.
 - **Whoever worked on a value for one stage worked on it for the next.** An independent reviewer has to be someone else there too.
 - **A draft that went on after the source got a value stays newer.** `heads` keeps how far it had got for each field that was brought.

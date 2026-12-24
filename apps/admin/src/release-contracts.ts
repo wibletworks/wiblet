@@ -179,7 +179,7 @@ export interface BringLine extends Omit<BringChoice, 'take'> {
   take: Take | null;
   /** The release on the target that last changed it, for one that only the target changed or both did. */
   since?: string;
-  /** It goes into the copy, but the page design there has no place for it. */
+  /** It goes into the copy, but nobody will see it there: the page design or the page’s template has no place for it, or the page has no address. */
   unseen?: true;
 }
 export interface Brings {
@@ -190,7 +190,7 @@ export interface Brings {
   exact: boolean;
   /** What the source has otherwise and this copy leaves as the target had it. */
   kept: BringLine[];
-  /** Fields that aren’t empty and that no page will show any more. */
+  /** Fields that aren’t empty and that will stop showing, everywhere or only on a page that gets another template. */
   drops: string[];
 }
 /** What going from one destination to another would do now. */
@@ -210,7 +210,7 @@ export interface Between {
   exact: boolean;
   /** Nothing would change. */
   nothing: boolean;
-  /** To be named in the request, so nobody loses them unseen. */
+  /** To be named in the request, so nobody loses them unseen. A field can be here for several pages. */
   drops: { fieldId: string; recordId: string; recordTitle: string }[];
   removes: PageLink[];
   /** Why no copy can be made of this as it stands, for this reader. */

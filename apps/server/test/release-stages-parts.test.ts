@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Json } from '../../admin/src/contracts.ts';
-import type { Between, BringRequest, Candidate, Comparison, FreezeResult } from '../../admin/src/release-contracts.ts';
+import type { Between, BringRequest, Brings, Candidate, Comparison, FreezeResult } from '../../admin/src/release-contracts.ts';
 import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { freePort } from '../src/checkout.ts';
@@ -145,9 +145,9 @@ test('a page that needs a newer page design goes with it, and a detail that desi
   await out('test', [[map, 'page_template', 'list'], [map, 'aside', 'Forty steps.']], { design: design!.next });
 
   const b = await between();
-  assert.deepEqual([lines(b)[0], b.design!.verdict, b.drops.map(d => [d.fieldId, d.recordTitle]), b.wrong], [['Map.aside', 'Map.page_template'], 'goes', [['phone', 'Site details']], []]);
+  assert.deepEqual([lines(b)[0], b.design!.verdict, b.drops.map(d => [d.fieldId, d.recordTitle]), b.wrong], [['Map.aside', 'Map.page_template'], 'goes', [['phone', 'Site details'], ['words', 'Map']], []]);
   assert.match(said(await bring('production', { design: 'target' })), /^Map uses a template that the page design of this copy doesn’t have\./);
-  assert.match(said(await bring('production', { drops: [] })), /no place for Phone, which Production shows now/);
+  assert.equal(said(await bring('production', { drops: [] })), 'The page design this brings has no place for Phone, which Production shows now. Production shows Words in Map now, and with the template in this copy it wouldn’t. Look again and agree to that first.');
   // Urgent words on another page still go out under the design from before.
   await out('production', [['home', 'lead', 'Bring an umbrella.']]);
   assert.match((await page('production', '/')).text, /Bring an umbrella\..*555 0101/s);
@@ -209,4 +209,37 @@ test('someone who can’t see one field of one page is told nothing of the priva
   // Production has no opening words on About, so no open stage gives them away.
   assert.equal((await on.admin.query(`DELETE FROM draft_grants WHERE name = 'about' AND field = 'lead' AND actor = (SELECT id FROM identity."user" WHERE email = $1)`, [kit.email])).rowCount, 1);
   assert.deepEqual(await sees(), [['dev', 'production'], false, false, 'denied', false, false]);
+});
+
+test('words corrected on Production don’t disappear behind a template from Test without a yes, and words nobody would see are marked', async () => {
+  // From here on Kit can’t see what Test serves, only what goes to Production.
+  await out('production', [['about', 'words', 'Mind the wet steps.']]);
+  await out('test', [['about', 'page_template', 'front'], [shop, 'page_template', 'front']]);
+  const b = await between();
+  assert.deepEqual([lines(b)[0], b.kept.some(l => l.recordId === 'about' && l.fieldId === 'words'), b.wrong], [['About us.page_template', 'Shop.page_template'], true, []]);
+  assert.deepEqual(b.drops, [{ recordId: 'about', fieldId: 'words', recordTitle: 'About us' }, { recordId: shop, fieldId: 'words', recordTitle: 'Shop' }]);
+  assert.equal(said(await bring('production', { drops: [] })), 'Production shows Words in About us and Words in Shop now, and with the template in this copy it wouldn’t. Look again and agree to that first.');
+  // Whoever keeps the template keeps the words, and is asked nothing.
+  const stay = { choices: [{ recordId: 'about', fieldId: 'page_template', take: 'target' as const }, { recordId: shop, fieldId: 'page_template', take: 'target' as const }] };
+  assert.deepEqual((await between('production', stay)).drops, []);
+  assert.equal(said(await bring('production', { ...stay, drops: ['words'] })), 'Production would stay as it is. Nothing here differs from what it serves.');
+
+  const c = await copy(await bring()), theirs = await on.signIn({ email: 'kit@example.test', password: 'synthetic password 2' });
+  assert.deepEqual((c.brings as Brings).drops, ['words']);
+  const seen = (await on.http('POST', '/api/release/candidate', { cookie: theirs, body: { candidateId: c.id } })).json;
+  assert.deepEqual([seen.status, seen.candidate.brings, seen.candidate.fields.find((f: { id: string }) => f.id === 'words').label], ['ok', { elsewhere: true, drops: ['words'] }, 'Words']);
+  assert.match((await page('production', '/about')).text, /Mind the wet steps\./);
+  await publish(c);
+  assert.doesNotMatch((await page('production', '/about')).text, /Mind the wet steps\./);
+  assert.deepEqual((await between()).drops, [], 'agreed to once');
+
+  // A page that Production took off its site, and one whose template there has no words.
+  await save(shop, { page_path: null });
+  await out('production', [[shop, 'page_path', null], ['menu_foot', 'menu_items', []]], { removes: ['/shop'] });
+  await out('test', [[shop, 'lead', 'Open late.'], ['about', 'lead', 'By lamp light.'], ['about', 'page_template', 'plain'], ['about', 'words', 'Down the steps.']]);
+  const marked = async (more: Turn = {}) => { const { goes, kept, choose, drops } = await between('production', more); assert.deepEqual(drops, []); return [...goes, ...kept, ...choose].filter(l => l.unseen).map(l => `${l.recordTitle}.${l.fieldId}`).sort(); };
+  const words = { recordId: 'about', fieldId: 'words', take: 'source' as const };
+  assert.deepEqual(await marked({ choices: [words] }), ['Shop.lead']);
+  assert.deepEqual(await marked({ choices: [words, stay.choices[0]!] }), ['About us.words', 'Shop.lead']);
+  assert.deepEqual(await marked({ choices: [words, { recordId: shop, fieldId: 'page_path', take: 'source' }] }), []);
 });
