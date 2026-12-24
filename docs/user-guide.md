@@ -61,14 +61,15 @@ Other people’s changes appear on your screen within a few seconds of being sav
 You need the right to prepare a release. Wait for **Saved to draft** first.
 
 1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
-2. If you came from a field, it is ticked already. Tick anything else that should go out. Changes in other exhibitions are listed too, under their own titles. Everything under **Staying in the draft** stays behind.
-3. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
+2. Each exhibition has one row, which says how many of its changes go out and which stay behind. Tick it to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
+3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. Everything under **Staying in the draft** stays behind.
+4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
 
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
-- An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, tick the name together with the link. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
-- To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
+- An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button beside the note adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
+- To send another date than the draft’s, open **Show changes**, tick the date and choose **Send a different date, and keep the draft’s**.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 
 ## Approve and publish

@@ -365,6 +365,7 @@ Layout follows the room, not the device. From 1000px of work area, fields sit be
 | **Try again** | Keeps focus | The heading **Choose what goes in** |
 | **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
 | **Send … for approval** | Keeps focus, also when refused | The **Send for approval** section, where **Find out** appears if the reply was lost |
+| **Include … too** | Nothing to wait for | The **Send for approval** section |
 | **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
 
 On a copy, **Look again** keeps focus until the copy opens. Then focus moves to the heading that says its state, unless the person has moved on.

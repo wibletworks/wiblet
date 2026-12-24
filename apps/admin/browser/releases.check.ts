@@ -53,12 +53,24 @@ test('a link to someone who isn’t out yet asks for the name too, in the site�
   assert.equal(await s.page.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Made by' }).isChecked(), true, 'a field the screen’s own schema doesn’t have');
   await s.page.getByText('Iris Calloway isn’t on Test site yet. Tick that name too, or leave Made by out.').first().waitFor();
   assert.equal(await s.button('Send 1 change for approval').getAttribute('aria-disabled'), 'true');
-  await maker.getByText('Every page that shows this name changes with it.').waitFor();
+  assert.equal(await maker.getByText('Every page that shows this name changes with it.').count(), 0, 'no page has it yet');
+  // One press, or the tick on the name itself.
+  await s.button('Include Maker: Iris Calloway too').press('Enter');
+  assert.equal(await s.page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Send for approval', 'the button has gone, and the keyboard is beside Send');
+  await s.button('Show changes in Maker: Iris Calloway').click();
+  assert.equal(await maker.getByRole('checkbox', { name: 'Full name' }).isChecked(), true);
+  await maker.getByRole('checkbox', { name: 'Full name' }).uncheck(); await s.button('Include Maker: Iris Calloway too').waitFor();
   await maker.getByRole('checkbox', { name: 'Full name' }).check();
-  await s.page.getByText('Maker: Iris Calloway, Full name').waitFor();
+  await s.page.getByText('Maker: Iris Calloway, Full name', { exact: true }).waitFor();
   await s.button('Send 2 changes for approval').click();
   await s.page.waitForFunction('world.went === "c-9"');
   assert.deepEqual((await s.get('world.sent[0].changes') as { recordId: string }[]).map(c => c.recordId).sort(), ['e-1', 'tides']);
+  await s.close();
+});
+
+test('a corrected name says that it changes on every page', async () => {
+  const s = await open('?renamed');
+  await s.page.getByRole('region', { name: 'Maker: Iris Calloway' }).getByText('Every page that shows this name changes with it.').waitFor();
   await s.close();
 });
 

@@ -29,6 +29,8 @@ export async function open(size = { width: 1440, height: 900 }, more: object = {
   await frame.getByRole('heading', { name: 'Tides' }).waitFor();
   return { page, frame, errors, context, close: () => context.close() };
 }
+/** Opens every entry of a review, so each change has its own tick on screen. */
+export const unfold = async (page: Page) => { const shut = page.getByRole('button', { name: /^Show changes/ }); await page.getByRole('button', { name: /^(Show|Hide) changes/ }).first().waitFor(); while (await shut.count()) await shut.first().click(); };
 export const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 export const says = (page: Page, text: string | RegExp) => page.locator('.wb-status').getByText(text).first().waitFor();
 /** What a visitor to the isolated test site gets, over plain HTTP. */

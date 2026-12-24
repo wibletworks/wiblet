@@ -69,7 +69,7 @@ export class MemoryReleases {
       return result;
     };
     return {
-      compare: async r => this.#compare(r.recordId),
+      compare: async () => this.#compare(actor),
       freeze: r => lossy(() => this.#freeze(actor, structuredClone(r))),
       candidate: async id => {
         if (!this.access) return { status: 'denied' };
@@ -93,14 +93,14 @@ export class MemoryReleases {
   }
 
   #title = (id: string, body: Body) => String(body.title ?? id);
-  #compare(_recordId: string): Comparison {
+  #compare(actor: string): Comparison {
     const differences: Difference[] = [];
     for (const id of this.#ids) {
       const { body, changedBy } = this.#drafts.current(id), live = this.#live.records[id]!;
       for (const f of Object.keys(body)) {
         if (same(body[f], live[f])) continue;
         const c = this.#corrected.get(`${id}.${f}`), by = changedBy?.[f]?.name;
-        differences.push({ recordId: id, recordTitle: this.#title(id, live), fieldId: f, live: live[f]!, draft: body[f]!, ...(by ? { changedBy: by } : {}),
+        differences.push({ recordId: id, recordTitle: this.#title(id, live), fieldId: f, live: live[f]!, draft: body[f]!, ...(by ? { changedBy: by } : {}), ...(by === actor ? { mine: true as const } : by ? { others: [by] } : {}),
           ...(c && same(c.value, live[f]) && same(c.draft, body[f]) ? { corrected: { releaseId: c.releaseId } } : {}) });
       }
     }
@@ -116,7 +116,7 @@ export class MemoryReleases {
     if (r.expectedGeneration !== this.#generation) return { status: 'changed', message: `${this.destination.label} now serves ${this.#live.id}. Compare again before making a copy.` };
     const blocked = this.#blockers(r.changes);
     if (blocked.length) return { status: 'changed', message: blocked[0]!.message };
-    const { differences } = this.#compare('');
+    const { differences } = this.#compare(actor);
     const records = structuredClone(this.#live.records);
     const included = r.changes.map(c => {
       const before = records[c.recordId]![c.fieldId]!;

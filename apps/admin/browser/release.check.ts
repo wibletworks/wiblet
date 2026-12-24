@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
-import { example, open, says, shot, visit } from './open.ts';
+import { example, open, says, shot, unfold, visit } from './open.ts';
 
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -24,6 +24,9 @@ test('correct only the date, have it approved and publish it to the test site', 
   await says(page, /Saved to draft/);
   await button(page, 'Review just this change').click();
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  await page.getByRole('region', { name: 'Tides' }).getByText('1 of 3 changes go out.').waitFor();
+  await page.getByText('Left out: Cover image by Tom and Description by Ana.').waitFor(); // Without opening anything.
+  await unfold(page);
   assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), true);
   assert.equal(await page.getByRole('checkbox', { name: 'Cover image' }).isChecked(), false);
   assert.match(await page.getByRole('complementary', { name: 'This release' }).innerText(), /Staying in the draft[\s\S]*Cover image\s*by Tom[\s\S]*Description\s*by Ana/);
@@ -150,6 +153,7 @@ test('a different date can go out while the draft keeps its own, and the clash i
   await frame.getByText('19 February').waitFor();
   await opens(page).click();
   await button(page, 'Review just this change').click();
+  await unfold(page);
   await button(page, /Send a different date/).click();
   await page.getByRole('textbox', { name: 'Date to send out' }).fill('12 fe');
   assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
@@ -164,6 +168,7 @@ test('a different date can go out while the draft keeps its own, and the clash i
   assert.match(await visit('/exhibitions/tides'), /12 February/);
 
   await page.getByRole('link', { name: 'Review changes' }).click();
+  await unfold(page);
   await page.getByRole('checkbox', { name: 'Opens' }).check();
   await page.getByText(/Choose which one goes out/).first().waitFor();
   assert.equal(await button(page, 'Send 1 change for approval').isDisabled(), true);
@@ -172,10 +177,11 @@ test('a different date can go out while the draft keeps its own, and the clash i
   await close();
 });
 
-/** The review screen with nothing ticked. */
+/** The review screen with nothing ticked and every change in sight. */
 async function toReview(page: any) {
   await page.getByRole('link', { name: 'Review changes' }).first().click();
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  await unfold(page);
 }
 
 test('losing sight of the live site keeps what was ticked and written', async () => {
@@ -438,6 +444,7 @@ test('regaining access keeps only the draft-change notices that still apply', as
   await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
   const box = (name: string) => page.getByRole('checkbox', { name });
   const notice = page.getByRole('status').filter({ hasText: 'after you ticked' });
+  await unfold(page);
   await box('Opens').waitFor({ timeout: 9000 });
   assert.equal(await box('Opens').isChecked(), true);
   await box('Description').check();
@@ -477,7 +484,7 @@ test('nothing is ticked for anyone after access was lost, so no unseen value can
   how.denied = false;
   await press('Try again');
   const box = page.getByRole('checkbox', { name: 'Opens' });
-  await box.waitFor();
+  await unfold(page); await box.waitFor();
   assert.equal(await box.isChecked(), true, 'the first list ever shown still starts from what they came to send');
   how.denied = true;
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
@@ -1099,6 +1106,7 @@ test('each tick that came off is named until it is dealt with, and so is a chang
   await page.getByRole('checkbox', { name: 'Description' }).check();
   assert.doesNotMatch(await notice.innerText(), /Description/);
   await page.evaluate(() => { location.hash = '#/review/tides/closes'; });
+  await unfold(page);
   await page.getByText(/Closes has nothing to send/).waitFor();
   await elsewhere('2027-05-01');
   await page.getByRole('checkbox', { name: 'Closes' }).waitFor({ timeout: 9000 });
@@ -1108,12 +1116,52 @@ test('each tick that came off is named until it is dealt with, and so is a chang
 
 test('a question about the cover doesn’t hold up the date, but does hold up the cover', async () => {
   const { page, close } = await open();
-  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  await toReview(page);
   await page.getByRole('checkbox', { name: 'Description' }).check();
   assert.equal(await button(page, 'Send 1 change for approval').isEnabled(), true);
   await page.getByRole('checkbox', { name: 'Cover image' }).check();
   await page.getByText(/whole drawing visible/).first().waitFor();
   assert.equal(await button(page, 'Send 2 changes for approval').isDisabled(), true);
+  await close();
+});
+
+test('one press includes a whole entry, says whose work that is, and leaves what is blocked for a decision', async () => {
+  const { page, errors, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  await example('example/edit', { actor: 'Ana', draftId: 'banks', fieldId: 'summary', value: 'Clay, willow and reed.' });
+  await page.getByRole('link', { name: 'Review changes' }).first().click();
+  const whole = (name: string) => page.getByRole('checkbox', { name, exact: true }), tides = whole('Everything in Tides'), send = (n: number) => button(page, `Send ${n} change${n === 1 ? '' : 's'} for approval`);
+  await tides.waitFor();
+  assert.equal(await page.getByRole('checkbox').count(), 3, 'one for everything and one for each entry, with the changes folded away');
+  await tides.press('Space');
+  await send(2).waitFor(); // The cover has an open question, so it isn’t swept in.
+  await page.getByRole('region', { name: 'Tides' }).getByText('2 of 3 changes go out.').waitFor(); await page.getByText('Left out: Cover image by Tom.').waitFor();
+  assert.deepEqual([await tides.isChecked(), await tides.evaluate((e: HTMLInputElement) => e.indeterminate)], [true, false], 'everything that can go is in');
+  await page.getByRole('status').getByText('This includes work by Ana: Description. Send it only if they’ve finished.').waitFor();
+  await whole('Everything listed').press('Space'); await send(3).waitFor(); await shot(page, 'review-everything');
+  await whole('Everything in Banks').press('Space'); await send(2).waitFor();
+
+  // Each one can still be chosen by itself.
+  await unfold(page); await page.getByRole('checkbox', { name: 'Description' }).first().uncheck();
+  assert.equal(await tides.evaluate((e: HTMLInputElement) => e.indeterminate), true);
+  assert.equal(await page.getByText('This includes work by').count(), 0);
+  await send(1).click(); await status(page, 'Waiting for approval');
+  assert.deepEqual((await example('api/release/candidate', { candidateId: 'c-1' })).candidate.included.map((i: any) => [i.fieldId, i.after]), [['opens', '2027-02-12']]);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('an entry opens by itself when something in it needs a decision, and stays open once it has one', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });
+  await release('2027-02-12', '1');
+  await page.evaluate(() => { location.hash = '#/review/tides/opens'; });
+  await page.getByRole('radio', { name: 'Replace it with Fri 19 Feb 2027' }).press('Space');
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), 'radio', 'the keyboard is where it was');
+  await button(page, 'Hide changes in Tides').press('Enter');
+  assert.equal(await page.getByRole('radio').count(), 0);
+  await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
   await close();
 });
 
@@ -1140,6 +1188,7 @@ test('a copy overtaken by another release can only be started again', async () =
   await shot(page, 'out-of-date');
   await button(page, 'Start again from t-2').click();
   await page.getByRole('heading', { name: 'Choose what goes in' }).waitFor();
+  await unfold(page);
   assert.equal(await page.getByRole('checkbox', { name: 'Opens' }).isChecked(), true);
   await button(page, 'Send 1 change for approval').click();
   await status(page, 'Waiting for approval');
@@ -1157,6 +1206,7 @@ for (const width of [390, 320]) {
     const fits = async () => assert.ok(await page.evaluate(() => { const c = document.querySelector('.wb-columns')!; return document.documentElement.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth; }));
     await button(page, 'Send 1 change for approval').scrollIntoViewIfNeeded();
     await fits(); await shot(page, `review-${width}`);
+    await unfold(page); await fits();
     await button(page, 'Send 1 change for approval').tap(); await status(page, 'Waiting for approval');
     await be(page, 'Kit');
     await button(page, /^Approve/).tap();
