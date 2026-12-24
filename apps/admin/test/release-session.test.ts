@@ -407,6 +407,24 @@ test('not found, asked for before a denial, doesn’t replace it', async () => {
   assert.equal(s.get().phase, 'missing');
 });
 
+test('pressing Look again twice while a lost reply is being looked up still ends with its answer', async () => {
+  const { site, freeze, open } = await setup();
+  const id = await freeze([date()]), kept = store();
+  kept.value = JSON.stringify({ what: 'approve', operationId: 'lost' });
+  const real = site.as('Kit'), answers: ((r: { status: 'not-applied' }) => void)[] = [];
+  let slow = false;
+  const s = await open(id, 'Kit', kept, { ...real, operation: () => slow ? new Promise(go => { answers.push(go); }) : Promise.resolve({ status: 'unknown' }) });
+  slow = true;
+  const first = s.open();
+  while (!answers.length) await new Promise(r => setImmediate(r));
+  const second = s.open();
+  await new Promise(r => setTimeout(r, 5));
+  for (const go of answers) go({ status: 'not-applied' });
+  await Promise.all([first, second]);
+  assert.deepEqual([s.get().doing, s.get().uncertain], [null, null]);
+  assert.equal(s.can().approve, true);
+});
+
 test('two answers to one lost reply, one overtaken by a new action, leave that action alone', async () => {
   const { site, freeze, open } = await setup();
   const id = await freeze([date()]);

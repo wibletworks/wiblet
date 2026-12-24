@@ -44,7 +44,8 @@ export class ReleaseSession {
   async open(): Promise<void> {
     // Before anything can fail: a person must never be told nothing happened while this is open.
     const kept = this.#kept();
-    if (kept) this.#set({ uncertain: kept });
+    // The same question keeps its place, so an answer already on its way still settles it.
+    if (kept && kept.operationId !== this.#state.uncertain?.operationId) this.#set({ uncertain: kept });
     await this.refresh();
     if (this.#state.phase === 'ready') await this.settle();
   }

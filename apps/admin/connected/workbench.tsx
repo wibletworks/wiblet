@@ -189,7 +189,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
   const releasing = shown?.id === '' && releaseRoute(hash) ? hash : '';
-  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing]);
+  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing, !!releasing && !!place]); // The last draws the screen anew once it is known what they may do.
   useEffect(() => { void readList(); return shut; }, [readList]);
 
   const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null;
