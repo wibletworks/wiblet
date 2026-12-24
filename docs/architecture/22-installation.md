@@ -47,7 +47,7 @@ Operator view: last verified Live version per stage, public probe, last acknowle
 
 | Failure drill | Expected behaviour |
 |---|---|
-| Stop admin during a submission | Static routes remain readable; healthy intake persists before confirming. Restart drains once by receipt; notification status is separate. |
+| Stop admin during a submission | Static routes remain readable. An eligible form inside its policy window persists before confirming. Any other form is refused clearly, with no receipt ([cases](07-bridge.md#outages)). Restart drains once by receipt; notification status is separate. |
 | Lose object store or fill build disk | Existing self-contained release still loads. Block new affected releases, avoid pruning live inputs and reserve capacity for intake. Fail closed before acknowledging unpersisted writes. |
 | Lose database | No successful draft saves. Co-located dependent intake stops. An independently stored Bridge can continue within tested bounds. |
 | Lose the entire VPS | Only genuinely independent services survive. Restore to a clean host, not an empty replacement masquerading as the old site. |
