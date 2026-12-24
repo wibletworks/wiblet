@@ -72,6 +72,7 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn
   SELECT NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = person) AND (installation.claimed_by(person) OR cardinality(drafts.jobs_of(place, person)) > 0
     OR EXISTS (SELECT FROM drafts.draft_grants g WHERE g.site = place AND g.actor = person AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()))
     OR EXISTS (SELECT FROM drafts.draft_creators c WHERE c.site = place AND c.actor = person AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()))
+    OR EXISTS (SELECT FROM drafts.link_grants l WHERE l.site = place AND l.actor = person AND (l.expires_at IS NULL OR l.expires_at > clock_timestamp())) -- a picture is something to see too
     OR EXISTS (SELECT FROM releases.grants r WHERE r.site = place AND r.actor = person AND (r.expires_at IS NULL OR r.expires_at > clock_timestamp())));
 $fn$;
 
@@ -131,7 +132,7 @@ BEGIN
     WHEN 'remove' THEN asked - '{do,person}'::text[] = '{}' AND asked ? 'person'
     WHEN 'link' THEN asked - '{do,person}'::text[] = '{}' AND asked ? 'person'
     WHEN 'take-back' THEN asked - '{do,invitation}'::text[] = '{}' AND asked ? 'invitation'
-    WHEN 'approval' THEN asked - '{do,destination,version,independent}'::text[] = '{}' AND asked ?& '{destination,version}' AND jsonb_typeof(asked -> 'independent') = 'boolean'
+    WHEN 'approval' THEN asked - '{do,destination,version,independent}'::text[] = '{}' AND asked ?& '{destination,version,independent}' AND jsonb_typeof(asked -> 'independent') = 'boolean'
     ELSE false END) OR asked ? 'jobs' AND jsonb_typeof(asked -> 'jobs') <> 'array' OR act IN ('invite', 'link') AND coalesce(proof, '') !~ '^[0-9a-f]{64}$' THEN RETURN '{"status": "invalid"}'; END IF;
   SELECT e.request INTO prior FROM drafts.access_events e WHERE e.site = place AND e.actor = who AND e.operation = attempt;
   IF FOUND THEN
@@ -271,6 +272,12 @@ BEGIN
 END;
 $fn$;
 
+-- Ends the open links that are a new way in for this person. For when they choose a password themselves. Take the people turn first.
+CREATE OR REPLACE FUNCTION installation.end_links(them text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  UPDATE drafts.invitations v SET ended_at = clock_timestamp() WHERE v.person = them AND v.ended_at IS NULL;
+$fn$;
+
 -- Everyone with access, the open invitations and what was done about people, for an owner. Null for anyone else. `jobs` is
 -- empty for someone who got their access another way, and `has` then counts what that is.
 CREATE OR REPLACE FUNCTION installation.read_people(place text, who text)
@@ -311,6 +318,6 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
 $fn$;
 
 REVOKE ALL ON FUNCTION installation.people_turn, installation.claimed_by, installation.has_access, installation.is_private, installation.knows_of, installation.set_jobs, installation.decide_people, installation.change_people, installation.open_invitation,
-  installation.read_invitation, installation.finish_invitation, installation.read_people, installation.read_access_events, installation.others_who_approve, installation.read_settings FROM PUBLIC;
+  installation.read_invitation, installation.finish_invitation, installation.end_links, installation.read_people, installation.read_access_events, installation.others_who_approve, installation.read_settings FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION installation.change_people, installation.read_people, installation.read_access_events, installation.read_settings TO wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.read_invitation, installation.finish_invitation TO wiblet_identity;
+GRANT EXECUTE ON FUNCTION installation.read_invitation, installation.finish_invitation, installation.end_links TO wiblet_identity;

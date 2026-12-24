@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
-import { ownAccount } from './account.ts';
+import { ownAccount, signingIn } from './account.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
@@ -145,7 +145,10 @@ export async function serve(settings: ServerSettings) {
       }
       case 'POST /api/auth/sign-in/email': {
         const { email, password } = Object(parse(await body(req)));
-        return pass(req, reply, JSON.stringify({ email, password }));
+        const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })));
+        const { token } = r.ok ? Object(await r.clone().json()) as { token?: unknown } : {};
+        if (r.ok && !(typeof token === 'string' && await still(token))) throw new Refused(401, 'password');
+        return pass(req, reply, undefined, r);
       }
       case 'GET /api/auth/get-session': return pass(req, reply);
       case 'POST /api/auth/sign-out': {

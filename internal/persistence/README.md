@@ -131,8 +131,9 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 ```sql
 SELECT end_access('north', 'ed', '{home}'); -- leave out the list for every entry on the site
 
-BEGIN; -- everything there, and the right to make entries
+BEGIN; -- everything there, the right to make entries, and the pictures
 SELECT end_access('north', 'ed');
+DELETE FROM link_grants WHERE site = 'north' AND actor = 'ed';
 DELETE FROM draft_creators WHERE site = 'north' AND actor = 'ed';
 COMMIT;
 ```
@@ -155,7 +156,7 @@ A field with `shared = false` and a collection with `seen_by` `owners` are in no
 - **`members` has a row for each person given a job here.** The row stays without jobs when access ends. An owner has none in it, because `site_owners` says who owns the site, and nothing else does.
 - **`team(site)` is everyone who gets what is made next.** It is empty until an owner first gives someone a job. Until then an entry goes only to whoever made it, as before. From then on it goes to the owners too, and that first time they also get what others had made.
 - **Someone with access from before has no row** and stays as they are. Setup gives and takes nothing. `add-colleague` adds none either.
-- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as [a new picture](#adding-pictures-and-correcting-their-words). Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries or use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
+- **`share_target(site, kind, id)`** gives the team and the owners something that fields can link to, such as [a new picture](#adding-pictures-and-correcting-their-words). Call it in the transaction that adds the row in `link_targets`. It takes the site's turn, like making an entry. Someone with access from before, who has no row in `members`, gets it too if they may make entries, or can open one and use another of that kind, with the same end. Without that, they would lose sight of a field as soon as a colleague put the new picture there.
 - **It decides nothing about who may ask.** No login but the administrator's can call it. The [local server](../../apps/server/README.md) has the functions that do.
 - **Someone joining or leaving waits** for an entry, a field or a picture that is being made, and they wait for it. So nobody gets half of one. Take the site’s turn first, then lock rows of `site_owners`, then the drafts by ID, then the grants. A change to the structure shares its owner’s row in `site_owners` before the turn. That is safe, because everyone else only shares it too or has ended what that owner had under way.
 
@@ -357,8 +358,9 @@ SELECT correct_picture('north', 'jo', '0b1f6a52-…', 0, '{"label": "Port", "cre
 
 - **A picture never changes.** Another picture has another ID, and replacing one is an edit in each draft that uses it.
 - **Owners and people who may make entries** can add pictures and correct words. `may_add_pictures` decides that. An agent can't, whatever rows name it. Adding and correcting hold the row that lets someone, so taking that right away waits its turn.
-- **[`share_target`](#giving-people-a-job) decides who gets a new picture:** everyone with a job, and whoever used the site's pictures before there were jobs. Pictures that come with a project or [from a file](#entries-that-came-from-a-file) go through `addTargets` in `apps/server/src/update.ts`. They reach everyone with a job as well, and anyone else only if they could use every one before.
+- **[`share_target`](#giving-people-a-job) decides who gets a new picture:** everyone with a job, and whoever used the site's pictures before there were jobs and can still open something. Pictures that come with a project or [from a file](#entries-that-came-from-a-file) go through `addTargets` in `apps/server/src/update.ts`. They reach everyone with a job as well, and anyone else only if they could use every one before.
 - **Taking a job away takes the pictures too.** `give_jobs` holds the site's turn, so a picture being added at that moment is theirs for as long as they have the job, or never. `end_access` by itself doesn't cover pictures: for someone without a job, delete their rows from `link_grants` as well, after taking `pg_advisory_xact_lock(structure_turn(site))` in the same transaction.
+- **An update neither changes nor reads** a picture that was added here, however many there are.
 - **`pictures` holds what is known of one that was added here:** who, when, the operation ID, width, height, bytes and SHA-256. The database works out the last two itself. A picture that came with the project or from a file has no row.
 - **`picture_words` holds the name, the credit and a suggested description,** a new row for each correction, with who and when. The newest counts. `link_targets` keeps the first name.
 - **Ask `target_label` for a name,** never `link_targets` alone. `link_choices` does, and so does a new copy for a release. A copy or release that has the picture already keeps [the name it was made with](../publishing/README.md).

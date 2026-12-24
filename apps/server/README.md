@@ -40,7 +40,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
+| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong or that password was changed or taken away in the same moment, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
 | `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
 | `POST /api/auth/sign-out` | `200` once the session is gone |
 | `GET /api/exhibitions` | `{entries: [{id, title}]}`, the ones this person may open |
@@ -235,6 +235,8 @@ Only an installation answers these. An owner uses them under [**People**](../../
 - **The account, its access and the spent link are stored together** or not at all. Someone who had access before is the same person again, with their name on what they wrote.
 - **After no answer or a `503`,** repeat a change exactly. For a link, look in the list first.
 - **Every change is on record,** with who, what, when and about whom. Every refusal is in `refused_saves`, as for the [structure](../../internal/persistence/README.md#changing-the-structure). Neither has a code or a password.
+- **Someone let in with a password that is changed or taken away in the same moment isn’t in.** Signing in looks again, in the same turn as those changes, and gives no cookie.
+- **The rule about approving guards against mistakes, not against an owner.** An owner can change it, and can make a new way in for whoever approves. Both are on record.
 - **`src/people.sql` decides** all of it, and says in which order it locks things. In short: one change about people at a time, then the other person’s sessions, so that what they have under way ends first and what they send next is refused.
 - **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
 
@@ -253,7 +255,7 @@ For anyone signed in, also in the local example, and before there is a site. Not
 
 - **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
 - **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
-- **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access).
+- **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access). An open [new way in](#who-has-access) ends too, because it would undo the change.
 - **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.
 
 ## How access is decided

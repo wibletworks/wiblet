@@ -45,7 +45,7 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
 $fn$;
 -- The same for something that fields can link to, such as a picture added after the import. Call it in the transaction that
 -- adds the row in link_targets. The team and every owner get it, on any site. Someone with access from before there were jobs
--- has no row in members. They go on as they were: whoever makes entries, or uses another of this kind, gets this one too, with
+-- has no row in members. They go on as they were: whoever makes entries, or opens one and uses another of this kind, gets this one too, with
 -- the same end. Otherwise they would lose sight of a field once a colleague puts it there. Someone whose access was taken away
 -- has a row, so nothing reaches them, and neither does it reach an agent, which has only what it was lent.
 CREATE OR REPLACE FUNCTION drafts.share_target(place text, what text, target text)
@@ -56,7 +56,8 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
       SELECT t.actor, NULL::timestamptz AS ends FROM drafts.team(place) t
       UNION ALL SELECT o.actor, NULL FROM drafts.site_owners o WHERE o.site = place
       UNION ALL SELECT b.actor, b.expires_at FROM (SELECT c.actor, c.expires_at FROM drafts.draft_creators c WHERE c.site = place
-        UNION ALL SELECT g.actor, g.expires_at FROM drafts.link_grants g WHERE g.site = place AND g.kind = what) b
+        UNION ALL SELECT g.actor, g.expires_at FROM drafts.link_grants g WHERE g.site = place AND g.kind = what
+          AND EXISTS (SELECT FROM drafts.draft_grants d WHERE d.site = place AND d.actor = g.actor AND (d.expires_at IS NULL OR d.expires_at > clock_timestamp()))) b
         WHERE NOT EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = b.actor)
     ) p WHERE (p.ends IS NULL OR p.ends > clock_timestamp()) AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = p.actor)
     GROUP BY p.actor ON CONFLICT DO NOTHING;

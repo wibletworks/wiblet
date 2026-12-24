@@ -7,6 +7,22 @@ import { isName, isPassword, transaction } from './installation.ts';
 /** How often someone may type a wrong current password, and for how long that counts. A session someone left open is no way to guess it. */
 const TRIES = 5, WINDOW = 5 * 60_000;
 
+/**
+ * For a sign-in. What this gives says whether the password it was let in with still counts, and otherwise ends that session.
+ * Checking a password takes a while, and it can be changed or taken away in the meantime. Whoever does that ends the
+ * sessions there are then, and takes the same turn, so either they find this one or it finds the new password.
+ */
+export async function signingIn(accounts: Pool, email: unknown): Promise<(token: string) => Promise<boolean>> {
+  const now = `SELECT a.password FROM account a JOIN "user" u ON u.id = a."userId" WHERE u.email = $1 AND a."providerId" = 'credential'`, values = [typeof email === 'string' ? email.toLowerCase() : ''];
+  const before = (await accounts.query(now, values)).rows[0]?.password as string | undefined;
+  return token => transaction(accounts, async client => {
+    await client.query(PEOPLE_TURN);
+    if (before !== undefined && (await client.query(now, values)).rows[0]?.password === before) return true;
+    await client.query('DELETE FROM session WHERE token = $1', [token]);
+    return false;
+  });
+}
+
 /** One's own name, password and sessions. Make it once for each server: it counts wrong tries in memory. Nobody can reach anyone else's here. */
 export function ownAccount(accounts: Pool) {
   const wrong = new Map<string, { n: number; until: number }>();
@@ -42,6 +58,8 @@ export function ownAccount(accounts: Pool) {
       const said = await asked(session, async client => {
         // Not if it changed since: then what they typed isn't the current one any more.
         if (!(await client.query(`UPDATE account SET password = $2, "updatedAt" = clock_timestamp() WHERE "userId" = $1 AND "providerId" = 'credential' AND password = $3`, [actor, hash, stored])).rowCount) return 'current' as const;
+        // A new way in that an owner made for them would undo this. The local example has no such links.
+        if ((await client.query("SELECT to_regprocedure('installation.end_links(text)') IS NOT NULL AS has")).rows[0].has) await client.query('SELECT installation.end_links($1)', [actor]);
         return { ended: await endOthers(client, session) };
       }, true);
       if (said !== 'current') wrong.delete(actor);

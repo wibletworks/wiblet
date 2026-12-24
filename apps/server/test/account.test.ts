@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { identityPool } from '../src/database.ts';
+import { identityPool, PEOPLE_TURN } from '../src/database.ts';
 import { addPerson } from '../src/identity.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
@@ -59,6 +59,26 @@ test('a password changes only with the current one, and ends the other sessions'
   assert.deepEqual(both.map(r => r.status).filter(s => s === 200).length, 1, both.map(r => r.text).join());
   const won = both[0]!.status === 200 ? 'a' : 'b'; await on.signIn({ ...ada, password: `${NEXT} ${won}` });
   here = await on.signIn({ ...ada, password: `${NEXT} ${won}` });
+});
+
+test('someone let in with a password that is changed or taken away meanwhile isn’t in', { timeout: 60_000 }, async () => {
+  const live = async () => (await on.admin.query(`SELECT count(*)::int AS n FROM identity.session s JOIN identity."user" u ON u.id = s."userId" WHERE u.email = $1`, [bo.email])).rows[0].n, before = await live();
+  const waits = async () => { while (!(await on.admin.query("SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).rowCount) await new Promise(r => setTimeout(r, 20)); };
+  const kept = (await on.admin.query(`SELECT a.* FROM identity.account a JOIN identity."user" u ON u.id = a."userId" WHERE u.email = $1`, [bo.email])).rows[0];
+  for (const change of [`UPDATE identity.account SET password = 'another' WHERE id = $1`, 'DELETE FROM identity.account WHERE id = $1']) {
+    const client = await on.admin.connect();
+    try {
+      await client.query('BEGIN'); await client.query(PEOPLE_TURN); // As changing a password, a new way in and taking access away all do.
+      const coming = on.http('POST', '/api/auth/sign-in/email', { body: { email: 'BO@example.test', password: bo.password }, from: `127.0.4.${change.length}` });
+      await waits(); assert.equal(await live(), before + 1, 'their password was right when it was checked');
+      await client.query(change, [kept.id]); await client.query('COMMIT');
+      const r = await coming; assert.deepEqual([said(r), r.headers['set-cookie']], [[401, 'password'], undefined]);
+      assert.equal(await live(), before);
+    } finally { client.release(); }
+    if (change.startsWith('UPDATE')) await on.admin.query('UPDATE identity.account SET password = $2 WHERE id = $1', [kept.id, kept.password]);
+  }
+  const names = Object.keys(kept); await on.admin.query(`INSERT INTO identity.account (${names.map(n => `"${n}"`)}) VALUES (${names.map((_, i) => `$${i + 1}`)})`, Object.values(kept));
+  his = await on.signIn(bo);
 });
 
 test('a session that was left open can’t be used to guess it, and nobody else is held up', async () => {

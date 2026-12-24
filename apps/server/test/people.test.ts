@@ -191,7 +191,7 @@ test('an owner says who approves, once somebody else may, and that ends approval
   const choose = async (independent: unknown, more: object = {}, cookie = owner) => ask(cookie, { do: 'approval', destination: 'test', version: (await now()).version, independent, ...more });
   assert.deepEqual([(await get(undefined, '/api/settings')).status, await settings(theirs)], [401, { status: 'denied' }]);
   assert.deepEqual({ ...(await settings()), destinations: [{ ...(await now()), version: 0 }] }, { status: 'ok', destinations: [{ id: 'test', label: 'Test site', url: 'http://127.0.0.1:9', private: false, version: 0, independent: false, others: ['Bo Example'] }] });
-  assert.deepEqual([await choose(true, {}, theirs), await choose(true, { version: 0 }), await choose(true, { destination: 'nowhere' }), await choose('yes'), await choose(true, { version: 'x' })], [{ status: 'denied' }, { status: 'stale' }, { status: 'stale' }, { status: 'invalid' }, { status: 'stale' }]);
+  assert.deepEqual([await choose(true, {}, theirs), await choose(true, { version: 0 }), await choose(true, { destination: 'nowhere' }), await choose('yes'), await choose(undefined), await choose(true, { version: 'x' })], [{ status: 'denied' }, { status: 'stale' }, { status: 'stale' }, { status: 'invalid' }, { status: 'invalid' }, { status: 'stale' }]);
 
   await save(owner, first, { title: 'Paper and salt' });
   const { serving } = await release(owner, 'compare', { recordId: first, destinationId: 'test' }), made = await release(owner, 'freeze', { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', changes: [{ recordId: first, fieldId: 'title', value: 'Paper and salt' }] });
@@ -244,6 +244,27 @@ test('someone who lost their password gets a new way in, which ends their sessio
   came = await on.signIn(bo);
   await assert.rejects(on.signIn({ ...bo, password: 'other synthetic words' }), /401/);
   assert.deepEqual([(await person(bo)).jobs, (await person(bo)).link, (await events())[0].what], [['reviewer'], undefined, 'used-link']);
+  // Choosing a password themselves ends one that is still open, and an owner can take one back.
+  const open = (await ask(owner, { do: 'link', person: boId })).link.code, next = 'synthetic words chosen by Bo';
+  assert.equal((await post(came, '/api/account/password', { current: bo.password, password: next })).status, 200);
+  assert.deepEqual([await enter(open, 'words someone else would choose'), (await person(bo)).link], [[403, 'code'], undefined]);
+  assert.equal((await post(came, '/api/account/password', { current: next, password: bo.password })).status, 200);
+  const last = (await ask(owner, { do: 'link', person: boId })).link.code;
+  assert.deepEqual(await ask(owner, { do: 'take-back', invitation: (await person(bo)).link.id }), { status: 'saved' });
+  assert.deepEqual([await enter(last, bo.password), (await events())[0].what, (await events())[0].about], [[403, 'code'], 'took-back', 'Bo Example']);
+});
+
+test('someone left with only the pictures gets no new one, is listed, and can lose those too. The command gives all of it back', async () => {
+  const { id } = await person(kit); await on.admin.query('DELETE FROM members WHERE actor = $1', [id]); // As from before there were jobs.
+  await on.admin.query('SELECT end_access($1, $2)', [SITE, id]); await on.admin.query('DELETE FROM draft_creators WHERE actor = $1', [id]); await on.admin.query('DELETE FROM releases.grants WHERE actor = $1', [id]);
+  const pictures = async () => (await get(theirs, '/api/pictures')).json.pictures.map((p: any) => p.id), had = await pictures(); assert.ok(had.length);
+  const add = async (n: string) => { await on.admin.query("INSERT INTO link_targets VALUES ($1, 'asset', $2, 'New', 'data:image/svg+xml,x')", [SITE, n]); await on.admin.query("SELECT share_target($1, 'asset', $2)", [SITE, n]); };
+  await add('new-one'); assert.deepEqual(await pictures(), had);
+  assert.deepEqual([(await person(kit)).has, await ask(owner, { do: 'remove', person: id })], [{ create: false, read: 0, save: 0 }, { status: 'saved' }]);
+  assert.deepEqual([await person(kit), await count('link_grants WHERE actor = $1', id)], [undefined, 0]);
+  await addColleague(state.database, state.secret, SITE, kit); theirs = await on.signIn(kit);
+  await add('newer'); assert.ok((await pictures()).includes('newer'), 'as before their access was taken away');
+  assert.deepEqual(await ask(owner, { do: 'change', person: id, was: [], jobs: ['editor'] }), { status: 'saved' });
 });
 
 test('two owners who remove each other at once leave one, and a save beside a removal is stored whole or not at all', { timeout: 60_000 }, async () => {
