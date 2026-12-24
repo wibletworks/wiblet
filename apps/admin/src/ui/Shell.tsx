@@ -9,8 +9,8 @@ export interface NavItem { label: string; href: string; count?: number; current?
 export interface ShellProps {
   site: { name: string; address: string };
   sections: { label: string; items: NavItem[] }[];
-  /** `role` is the second line under the name. */
-  person: { name: string; role: string };
+  /** `role` is the second line under the name. With `href`, the name leads to their own account. */
+  person: { name: string; role: string; href?: string; current?: boolean };
   /** Below the person, such as a way to sign out. */
   account?: React.ReactNode;
   status: React.ReactNode;
@@ -33,7 +33,7 @@ export function Shell({ site, sections, person, account, status, children }: She
           <div key={s.items[0]?.href ?? s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
             <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
         </nav>
-        <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
+        <div className="wb-person"><p>{person.href ? <a href={person.href} aria-label={`${person.name}, your account`} aria-current={person.current ? 'page' : undefined}>{person.name}</a> : person.name}<span>{person.role}</span></p>{account}</div>
       </aside>
       <main id="wb-main" tabIndex={-1}>{children}</main>
       <footer className="wb-status">{status}</footer>

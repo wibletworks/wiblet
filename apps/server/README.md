@@ -207,6 +207,22 @@ Only an installation answers these. An owner uses them under [**People**](../../
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
 
+### Your own account
+
+For anyone signed in, also in the local example, and before there is a site. Nothing in a request can name someone else.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was |
+| `POST /api/account/name` with `{name}` | `200` with `{status: "saved", name}`, or `422` `name` |
+| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes |
+| `POST /api/account/sign-out-others` with `{}` | `200` with `{status: "saved", ended}` |
+
+- **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
+- **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
+- **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access).
+- **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
@@ -338,7 +354,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 | `what` | Means |
 | --- | --- |
 | `signed-in` | A session of theirs began |
-| `signed-out` | They signed out |
+| `signed-out` | They signed out, there or [everywhere else](#your-own-account) |
 | `ended` | The operator ended it with [`end-sessions`](#how-access-is-decided), or an owner by [taking their access away](#who-has-access), or their new way in did. Each session has its own entry |
 | `removed` | Someone took it out of the database, or brought its end forward there, some other way |
 

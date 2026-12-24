@@ -85,6 +85,17 @@ test('an editor and the owner have what the other makes, without anything being 
   await owner.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();
 });
 
+test('everyone has an account of their own, a phone too', async () => {
+  const other = await visit('', 390); await enter(other, bo); await heading(other, 'Exhibitions');
+  if (!await phone.getByRole('link', { name: 'Bo Example, your account' }).isVisible()) await press(phone, 'Menu');
+  await phone.getByRole('link', { name: 'Bo Example, your account' }).click(); await heading(phone, 'Your account'); await fits(phone, 'the account');
+  for (const words of ['Your name', 'Your password', 'Where you are signed in']) await heading(phone, words, 2);
+  await fill(phone, 'Name', 'Bo B. Example'); await press(phone, 'Save the name'); await done(phone, 'You are Bo B. Example from now on'); await shot(phone, 'account-phone');
+  await fill(phone, 'Name', bo.name); await press(phone, 'Save the name'); await done(phone, 'You are Bo Example from now on');
+  await press(phone, 'Sign out everywhere else'); await done(phone, 'You are signed out everywhere else.'); assert.equal(await keyboard(phone), 'Where you are signed in');
+  await other.getByText('Your session has ended. Sign in again to carry on.').waitFor(); await other.context().close();
+});
+
 test('changing a job, a new way in and taking access away work by keyboard, and a phone holds it all', async () => {
   await nav(owner, 'People').click();
   await owner.getByRole('button', { name: 'Change what Kit Example may do' }).focus(); await owner.keyboard.press('Enter'); assert.equal(await keyboard(owner), 'Change what Kit Example may do');

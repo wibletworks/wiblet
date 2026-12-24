@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Structure](#structure) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
 
 ## Editing
 
@@ -159,3 +159,16 @@ Only owners of a site have this screen.
 | **The server didn’t give a clear answer, so this may be done already** | Your password may be stored | Try again with the same password |
 | **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
 | **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
+
+## Your account
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **You are … from now on** | Your new name is stored. Others see it when their page next reads it | Nothing |
+| **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
+| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again, or ask an owner for a new sign-in link |
+| **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |
+| **Too many wrong tries** | Five were wrong. This holds wherever you are signed in | Wait 5 minutes |
+| **Your password is changed**, or **You are signed out everywhere else** | It is done. Another browser notices at its next request | Nothing |
+| **… this may or may not have been done** | The server gave no clear answer | Do it again. If it then says that your current password is wrong, the new one is yours already |
+| **Can’t read where you are signed in** | The server didn’t answer | **Try again** |

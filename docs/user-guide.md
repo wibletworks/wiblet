@@ -171,6 +171,16 @@ Each person has three buttons, which end with their name. You can’t change you
 
 **Got access outside this screen** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but what others add doesn’t reach them. Give them a job, and it does.
 
+## Your account
+
+For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
+
+- **Your name** is what others see beside what you write. Changing it changes that everywhere, also on what you wrote before.
+- **Your password** takes the one you have now and a new one of at least 16 characters. You are then signed out everywhere but here.
+- **Where you are signed in** lists each browser and when it ends. **Sign out everywhere else** ends the others. Work that isn’t saved there is lost.
+
+Your email address can’t be changed yet. If you lost your password, ask an owner for [a new sign-in link](#change-it-or-end-it).
+
 ## Finish
 
 Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.

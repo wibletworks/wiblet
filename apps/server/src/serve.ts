@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { ownAccount } from './account.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
@@ -50,7 +51,7 @@ class Refused extends Error { status: number; constructor(status: number, reason
 
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
   const { tool = 'pnpm wiblet' } = settings;
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -149,6 +150,15 @@ export async function serve(settings: ServerSettings) {
         const answered = await identity.handle(request(req, '{}'));
         if (await identity.current(request(req).headers)) throw new Error('still signed in');
         return pass(req, reply, undefined, answered);
+      }
+      case 'GET /api/account': case 'POST /api/account/name': case 'POST /api/account/password': case 'POST /api/account/sign-out-others': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        if (req.method === 'GET') return reply({ sessions: await own.sessions(session) });
+        jsonOnly(req);
+        const given = parse(await body(req)), said = path.endsWith('/name') ? await own.rename(session, given) : path.endsWith('/password') ? await own.changePassword(session, given) : await own.signOutOthers(session);
+        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, wait: 429 }[said], said);
+        return reply({ status: 'saved', ...said });
       }
       case 'GET /api/sign-ins': {
         const session = await identity.current(request(req).headers);

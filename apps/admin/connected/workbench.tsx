@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
@@ -26,11 +27,11 @@ export interface Project {
   pagesOf(id: string): PageLink[];
   render(path: string, records: { [id: string]: Body }, purpose: 'preview', look: Look): RenderedPage;
 }
-/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, and its fields. */
-export interface Screen { label: string; href: string; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
+/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, and its fields. With `aside` it is reached from elsewhere, and isn’t listed. */
+export interface Screen { label: string; href: string; aside?: true; render(entries: Entry[], schema: RecordSchema): React.ReactNode }
 /** `what` says which Wiblet this is, for someone who isn’t in yet. Two can run on one computer. */
 interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership>; what?: string }
-export interface Inside { person: Person; link: Connection; onSignOut(): void }
+export interface Inside { person: Person; link: Connection; onSignOut(): void; /** They changed their own name. */ onNamed(name: string): void }
 
 /** What an older server’s single draft is called here. */
 export const ONLY = 'tides';
@@ -109,7 +110,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
     case 'in': return <Fragment key={where.person.id}>{inside({ person: where.person, link: where.link, onSignOut: () => {
       const left = where.link.leave();
       void leave(left === 'failed' ? lost(left).trim() : '');
-    } })}</Fragment>;
+    }, onNamed: name => setWhere(was => was.at === 'in' ? { ...was, person: { ...was.person, name } } : was) })}</Fragment>;
     case 'unclaimed': return <Claim command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
     case 'joining': return <Join code={where.code} here={where.here} onIn={person => { gone(); enter(person); }} onLeave={note => { gone(); if (where.here && !note) enter(where.here); else setWhere({ at: 'out', note }); }} />;
     case 'out': return <SignIn note={where.note} what={what} onIn={enter} />;
@@ -149,6 +150,7 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
 
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
 const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure';
+export const ACCOUNT = '#/account';
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
 const nothing = { subscribe: () => () => {}, get: () => null };
@@ -166,7 +168,7 @@ const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.
     return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
   }) } });
 
-export function Workbench({ person, link, onSignOut, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
+export function Workbench({ person, link, onSignOut, onNamed, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
   /** Undefined until it has been read once, null when the server can’t say which collections there are. */
   const [structure, setStructure] = useState<Structure | null | undefined>(undefined);
   const { kinds, main } = useMemo(() => {
@@ -178,7 +180,8 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
-  const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given] : [];
+  const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given,
+    { label: 'Your account', href: ACCOUNT, aside: true, render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [], tools = screens.filter(s => !s.aside);
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
   /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
@@ -270,7 +273,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
-  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ name: person.name || person.email, role: person.name ? person.email : '' }}
+  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ name: person.name || person.email, role: person.name ? person.email : '', href: ACCOUNT, current: shown?.id === ACCOUNT }}
     account={<button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); onSignOut();
@@ -279,7 +282,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     sections={[...kinds.map(k => ({ label: k.plural, items: [{ label: `All ${lower(k.plural)}`, href: addressOf(idOf(k)), current: shown?.id === idOf(k) && !route },
       ...listed(k).map(e => ({ label: titled(k, e.id, e.title), href: addressOf(idOf(k, e.id)), current: shown?.id === idOf(k, e.id) }))] })),
       ...(place && main ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
-      ...(screens.length ? [{ label: 'Owner', items: screens.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
+      ...(tools.length ? [{ label: 'Owner', items: tools.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} open={id => link.open(id, id)} frame={frame} />;
@@ -290,7 +293,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></>
-      : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
+      : screen && (main || screen.aside) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
         {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
           {count ? <ul>{listed(kind).map(e => <li key={e.id}><a href={addressOf(idOf(kind, e.id))}>{titled(kind, e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no {lower(kind.plural)} yet.</p>}

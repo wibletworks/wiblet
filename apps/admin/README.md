@@ -278,6 +278,13 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change in a line that stays in sight at the top, below **Menu** where the screen has one. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
 - **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
 - **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks: the database decides. After no clear answer it offers the same request again, with the same operation ID.
+- **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
+
+[`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
+
+### Your account
+
+At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A new name shows on the left at once. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing. A screen with `aside` in the list of screens, as this one has, isn’t listed under **Owner**.
 
 ### People
 
@@ -290,9 +297,6 @@ An installation’s owners have it at `#/people`. [`connected/people.tsx`](conne
 - **The list is read** on opening, on returning to the window, every ten seconds and after each change. Someone who has gone from it is announced.
 
 `test/people.test.ts` holds the words and what counts as an answer. `apps/server/browser/people.check.ts` walks through it in Chromium.
-- **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
-
-[`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
 
 ### Use it
 
