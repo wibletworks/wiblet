@@ -14,7 +14,7 @@ import { png } from '../test/picture-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
 import { saved } from './editor.ts';
 
-// Pictures in Chromium, on an imported site: added from files, described, found, chosen in an entry’s list and replaced. The real
+// Pictures in Chromium, on an imported site: added from files, described, found, chosen in an entry and replaced. The real
 // server and a new database. Nothing is a double but one lost answer.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
@@ -118,18 +118,32 @@ test('two people who correct the same picture both keep their words, and settle 
 
 const cover = (page: any) => page.locator('[data-field=cover]');
 const ids: { [title: string]: string } = {};
-test('a picture that was added is in the list of every entry', async () => {
+test('in an entry a picture is chosen by how it looks, by keyboard, with its suggested description, and the list still works', async () => {
   for (const title of ['Slow granite', 'A ladder for rain']) {
     await nav(owner, 'Exhibitions').click(); await press(owner, 'New exhibition'); await owner.getByLabel('Title of the new exhibition').fill(title); await press(owner, 'Create exhibition'); await heading(owner, title);
     ids[title] = new URL(owner.url()).hash.split('/').at(-1)!;
-    await cover(owner).locator('select').selectOption({ label: 'Port' }); await cover(owner).getByLabel('Description for people who can’t see it').fill('Red above blue.');
+    const open = cover(owner).getByRole('button', { name: 'Choose or add a picture' }); await open.focus(); await owner.keyboard.press('Enter');
+    const dialog = owner.getByRole('dialog', { name: 'Choose a picture' }); await dialog.getByLabel('Search by name, credit or description').fill('port'); await dialog.getByRole('status').filter({ hasText: '1 of 6 pictures' }).waitFor();
+    await dialog.locator('.wb-shots button').focus(); await owner.keyboard.press('Enter'); await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await focused(owner), 'Choose or add a picture', 'the keyboard is back where it was');
+    assert.equal(await cover(owner).getByLabel('Description for people who can’t see it').inputValue(), 'Red above blue.');
     await owner.frameLocator('iframe').getByRole('img', { name: 'Red above blue.' }).waitFor(); await saved(owner);
   }
   await cover(owner).getByLabel('Description for people who can’t see it').fill('Two colours, for this page.'); await cover(owner).getByRole('slider', { name: 'Zoom' }).fill('150'); await owner.waitForResponse((r: any) => r.request().method() === 'POST' && r.url().endsWith('/draft')); await saved(owner);
+  // Escape closes the library and nothing else.
+  await press(owner, 'Choose or add a picture'); await owner.keyboard.press('Escape'); await owner.getByRole('dialog').waitFor({ state: 'hidden' }); assert.equal(await focused(owner), 'Choose or add a picture');
+  // The same from beside the picture on the page. What was opened from there comes back there.
+  const panel = owner.locator('.wb-above'), dialog = owner.getByRole('dialog', { name: 'Choose a picture' }), inPanel = () => owner.waitForFunction("document.activeElement?.closest('.wb-above')?.isConnected && document.activeElement.textContent === 'Choose or add a picture'");
+  await owner.frameLocator('iframe').locator('[data-wb-occurrence^="cover:"]').click(); await panel.locator('[data-field=cover] :focus').waitFor(); await shot(owner, 'choose-beside');
+  await panel.getByRole('button', { name: 'Choose or add a picture' }).click(); await owner.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' }); await inPanel();
+  await panel.getByRole('button', { name: 'Choose or add a picture' }).click(); await dialog.locator('.wb-shots button[aria-pressed=false]').first().click(); await dialog.waitFor({ state: 'hidden' }); await inPanel();
+  const port = (await listed('Port')).id; assert.notEqual(await panel.locator('select').inputValue(), port);
+  await panel.locator('select').selectOption(port); assert.equal(await panel.getByLabel('Description for people who can’t see it').inputValue(), 'Two colours, for this page.');
+  await owner.keyboard.press('Escape'); await panel.waitFor({ state: 'detached' }); await saved(owner);
   assert.equal(await cover(owner).locator('select').inputValue(), (await listed('Port')).id); assert.deepEqual(problems, []);
 });
 
-test('it is replaced where someone wants it, with each description kept, and it all fits a phone', async () => {
+test('it is replaced where someone wants it, with each description kept, and a colleague adds one on a phone without leaving the entry', async () => {
   await nav(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await heading(owner, 'Port', 2);
   await owner.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Slow granite/ }).waitFor();
   await press(owner, 'Put another in its place'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click(); await owner.getByRole('dialog', { name: 'Replace Port with Wide wall' }).waitFor(); await shot(owner, 'replace-before');
@@ -142,5 +156,11 @@ test('it is replaced where someone wants it, with each description kept, and it 
   await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Pictures'); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
   assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
   for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
-  assert.deepEqual(problems, []);
+  await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
+  await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.locator('.wb-shots button').first().waitFor();
+  const box = await dialog.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= 390); await shot(phone, 'choose-phone');
+  await dialog.getByLabel('Picture to add').setInputFiles({ name: 'From a phone.png', mimeType: 'image/png', buffer: png(60, 40) }); await dialog.waitFor({ state: 'hidden' });
+  const fresh = await listed('From a phone'); assert.equal(await cover(phone).locator('select').inputValue(), fresh.id); assert.equal(await cover(phone).getByText('isn’t available to you').count(), 0);
+  await cover(phone).locator('.wb-thumb img').waitFor(); await saved(phone);
+  assert.equal(fresh.by, 'Kit Example'); assert.deepEqual(problems, []);
 });

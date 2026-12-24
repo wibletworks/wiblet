@@ -219,7 +219,7 @@ A date, a choice or a picture isn’t printed as it is stored, so nobody can typ
 
 - **It is the same field.** `FieldSheet` with `just` draws those few with the same session, signs and menus. A half-typed date is in the session, so it goes along both ways, and what was said about pictures chosen before is kept once for both. The field at the side follows, but `elsewhere` keeps it from being read out twice.
 - **Where it lies** comes from the frame, as a `box` with the choice and in `place` when that part moves. It is a claim like any other from there: `readFrameMessage` takes only four sensible numbers, and `Above` uses them for nothing but its own place, inside the window. It goes under that part, or over it, or to its right or left, wherever it covers none of it, and stays on that side while it can.
-- **It ends** with Escape, which gives the keyboard back to that part of the page, or with a press or the keyboard going anywhere else. That press does what it was for. If the page, the version or the width changes instead, the keyboard goes to the same field at the side, or to the page while the fields are hidden. Another window coming to the front doesn’t end it.
+- **It ends** with Escape, which gives the keyboard back to that part of the page, or with a press or the keyboard going anywhere else. That press does what it was for. If the page, the version or the width changes instead, the keyboard goes to the same field at the side, or to the page while the fields are hidden. Another window coming to the front doesn’t end it, and neither does a dialog that was opened from it.
 - **Not everywhere.** On a phone the field comes up from the bottom, as before. On a page that a site serves, the click goes to the field at the side, because that is the draft.
 
 `browser/above.check.ts` does this in Chromium at 1440 and 390 pixels against the local example.
@@ -442,6 +442,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Nothing moves the pictures.** One opens beside the grid, or over it from below on a narrow screen, and every thumbnail has the same box. One that no longer fits a filter, because it was just described, stays while it is open.
 - **Replacing is an edit of each draft by this person.** `swap` reads the draft, changes that one field and saves with a new operation ID. When it is `stale` it looks again, up to three times, and stops if another picture is there by then. A lost answer is repeated exactly. Places go one after another, because one entry can have the picture twice.
 - **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
+- **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
 
 `test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 

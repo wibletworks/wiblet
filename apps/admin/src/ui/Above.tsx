@@ -34,7 +34,8 @@ export function Above({ label, children, frame, box, scale, onAway, onEscape }: 
   useEffect(() => {
     const again = () => place.current(), grown = new ResizeObserver(again);
     grown.observe(el.current!); addEventListener('resize', again); addEventListener('scroll', again, true);
-    const elsewhere = (e: Event) => { if (!el.current?.contains(e.target as Node)) last.current.onAway(); };
+    // A dialog lies over everything. It was opened from here, and comes back here.
+    const elsewhere = (e: Event) => { if (!el.current?.contains(e.target as Node) && !(e.target as Element).closest?.('dialog[open]')) last.current.onAway(); };
     // A press on the page doesn’t reach this window. It only takes the keyboard there. Going to another window doesn’t.
     const gone = () => setTimeout(() => { if (document.activeElement === frame.current) last.current.onAway(); });
     addEventListener('pointerdown', elsewhere, true); addEventListener('focusin', elsewhere); addEventListener('blur', gone);

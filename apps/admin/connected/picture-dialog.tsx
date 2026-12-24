@@ -8,7 +8,14 @@ import { AddOne, found, many, Search, Thumb, useLibrary } from './picture-librar
 export interface Picked { id: string; label: string; alt: string }
 interface Choosing { link: Connection; /** The one there now. */ chosen: string | undefined; onPick(p: Picked): void | Promise<void> }
 
-/** The library as a grid to choose from, over whatever someone was doing. */
+/** A button that opens the library over whatever someone was doing. Closing it gives the keyboard back to the button. */
+export function ChoosePicture({ children, label, ...choosing }: Choosing & { children: string; /** Beside `children`, for someone who can’t see what it is for. */ label?: string }) {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" className="wb-button" aria-haspopup="dialog" aria-label={label} onClick={() => setOpen(true)}>{children}</button>
+    {open && <PictureDialog {...choosing} onClose={() => setOpen(false)} />}</>;
+}
+
+/** The library as a grid to choose from. It is drawn beside the editor rather than in it, whose keys and field styles are not for this. */
 export function PictureDialog({ link, chosen, onPick, onClose }: Choosing & { onClose(): void }) {
   const { pictures, uploads, library, unread, read } = useLibrary(link), [words, setWords] = useState('');
   const [taking, setTaking] = useState(''), [said, setSaid] = useState({ words: '', wrong: false });

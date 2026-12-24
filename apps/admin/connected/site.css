@@ -41,6 +41,7 @@
 .wb-dialog>.wb-uploads{max-height:min(260px,40dvh);margin:12px -14px 0;overflow-y:auto}.wb-dialog>.wb-uploads>li{display:grid;grid-template-columns:minmax(0,1fr)}.wb-dialog>.wb-uploads>li>span{min-height:20px;padding-left:28px;color:var(--ink-2)}
 .wb-swap{display:flex;align-items:center;gap:14px;margin-top:14px;color:var(--ink-2)}.wb-swap .wb-tile{width:120px;flex:none}
 .wb-dialog:has(>.wb-choosing){width:min(860px,calc(100vw - 24px))}.wb-choosing .wb-sift{gap:8px 12px;padding:12px 0 0}.wb-choosing .wb-shots-in{height:min(56dvh,520px);margin:12px -12px;border-block:1px solid var(--rule)}
+.wb-image .wb-button{margin-top:6px}
 @media (max-width:1000px){.wb-library{grid-template-columns:minmax(0,1fr) 300px}}
 @media (max-width:820px){
   /* From below, over the grid, which stays where it was. */
