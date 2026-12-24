@@ -117,10 +117,11 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
   assert.ok(covers?.length > 1 && artists?.length > 1, 'this person needs the example’s covers and artists');
   const stamp = new Date().toISOString(), cover = page.locator('[data-field=cover]'), artist = page.getByRole('combobox', { name: 'Artist', exact: true });
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true }).click();
+  const open = async (title: string) => { await nav('Exhibitions'); await page.locator('.wb-entries').getByRole('link', { name: title }).click(); };
   const image = (value: string) => covers.find((c: any) => c.value === value).src as string;
   const shows = async (asset: string, name: string) => { await frame.locator(`img[src="${image(asset)}"]`).waitFor(); await frame.locator('.by').getByText(name, { exact: true }).waitFor(); };
   const make = async (title: string, asset: string, who: string, name: string) => {
-    if (await page.locator('.wb-entries').count() === 0) await nav('All exhibitions');
+    if (await page.locator('.wb-entries').count() === 0) await nav('Exhibitions');
     await page.locator('.wb-entries').waitFor(); // Leaving waits for a save, with the last exhibition still on screen.
     await begin(page, title); await frame.getByRole('heading', { name: title }).waitFor();
     await cover.locator('select').selectOption(asset); await cover.getByLabel('Description for people who can’t see it').fill(`Synthetic, ${title}`);
@@ -130,7 +131,7 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
   const one = `Flood ${stamp}`, two = `Ebb ${stamp}`;
   const first = await make(one, 'tide-lines-red', 'alex-lee', 'Alex Lee'), second = await make(two, 'river-banks', 'sam-ray', 'Sam Ray');
   assert.notEqual(first, second); assert.equal(await page.getByText(/built-in examples/).count(), 0, 'these came from the server');
-  await nav(one); await shows('tide-lines-red', 'Alex Lee'); await nav(two); await shows('river-banks', 'Sam Ray');
+  await open(one); await shows('tide-lines-red', 'Alex Lee'); await open(two); await shows('river-banks', 'Sam Ray');
   const stored = (id: string) => page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(r => r.json()), id);
   const before = await stored(first);
 
@@ -139,7 +140,7 @@ test('two exhibitions keep their own cover and artist, and the server refuses on
     const said = await (await route.fetch()).json(); said.choices.push({ value: 'withdrawn', label: 'withdrawn.svg', src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>' });
     await route.fulfill({ json: said });
   });
-  await nav(one); await cover.locator('option', { hasText: 'withdrawn.svg' }).waitFor({ state: 'attached' });
+  await open(one); await cover.locator('option', { hasText: 'withdrawn.svg' }).waitFor({ state: 'attached' });
   await page.unroute('**/choices/cover');
   await field(page, 'Description').fill('Typed beside it.'); await cover.locator('select').selectOption('withdrawn');
   await cover.getByText(/isn’t available to you/).waitFor(); await frame.getByText('This cover image isn’t available to you').waitFor(); await shot(page, 'real-refused');

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Candidate } from '../src/release-contracts.ts';
 import type { ReleaseState } from '../src/release-session.ts';
-import { describeCheck, describeRelease } from '../src/release-status.ts';
+import { describeCheck, describeRelease, pageAt, pageWords } from '../src/release-status.ts';
 
 const on = (generation: number) => ({ releaseId: `t-${generation}`, generation });
 const base: Candidate = {
@@ -43,6 +43,17 @@ test('a page that didn’t answer isn’t called wrong', () => {
   assert.match(both.detail, /\/a isn’t what was approved/); assert.match(both.detail, /\/b didn’t answer/);
   assert.equal(failed([]).short, 'Published, but the check failed');
   assert.doesNotMatch(failed([]).detail, / {2}|aren’t/);
+});
+
+test('a page that still gives an earlier release is named with it, and isn’t called wrong', () => {
+  const check = { state: 'failed' as const, pages: [{ path: '/a', result: 'matched' as const }, { path: '/a', result: 'earlier' as const, release: 't-1', front: 'http://127.0.0.1:4400' }] };
+  const late = say({ approval, serving: on(2), activation: { ...activation('failed'), check } });
+  assert.deepEqual([late.tone, late.short, describeCheck(check, [{ path: '/a', label: 'A' }])], ['stop', 'Published, but a page is still the earlier one', 'Some pages are still from an earlier release']);
+  assert.match(late.detail, /Test site serves t-2\. http:\/\/127\.0\.0\.1:4400\/a still gives t-1\. The switch did happen/);
+  assert.doesNotMatch(late.detail, /what was approved|every visitor/i);
+  assert.deepEqual([pageWords(pageAt(check, '/a')!), pageAt(check, '/b')], ['Still t-1', undefined]);
+  const many = say({ approval, serving: on(2), activation: { ...activation('failed'), check: { state: 'failed', pages: Array.from({ length: 9 }, (_, n) => ({ path: `/${n}`, result: 'earlier' as const, release: 't-1' })) } } });
+  assert.match(many.detail, /t-2\. \/0, \/1, \/2 and 6 more still give t-1\. The/);
 });
 
 test('the record of a check says only what it found', () => {

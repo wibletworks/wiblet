@@ -62,7 +62,15 @@ export interface FreezeRequest {
   design?: string;
 }
 
-export interface PageCheck { path: string; result: 'matched' | 'different' | 'unreachable' }
+export interface PageCheck {
+  path: string;
+  /** `earlier`: whole and unharmed, but from the release before or one still older. Whatever stands in between is holding on to it. */
+  result: 'matched' | 'earlier' | 'different' | 'unreachable';
+  /** The release it still came from, for `earlier`. */
+  release?: string;
+  /** The other address it was asked at, for a destination that has some. Left out for its own. */
+  front?: string;
+}
 export interface Activation {
   operationId: string;
   releaseId: string;
@@ -110,6 +118,8 @@ export interface Candidate {
   serving: Serving | null;
   /** True, or the reason to show. The server checks again when the action arrives. */
   may: { approve: true | string; publish: true | string };
+  /** A copy for another destination with the very same pages, which this person could approve in the same act. Beside the pages, everything that would be different there. */
+  together?: { id: string; digest: string; destination: Destination; base: Serving; policyVersion: string; changes: number; note: string; design?: { before: string; after: string }; restores?: { releaseId: string; part: RestorePart }; removes?: PageLink[]; drops?: string[] };
 }
 
 /** Which side goes into a copy that is brought from one destination to another. The source is where it comes from. */
@@ -189,6 +199,13 @@ export interface StageGateway {
   /** Null when this person can’t see all of both sides, or takes no part in one. */
   between(request: { from: string; to: string; choices?: BringChoice[]; design?: Take }): Promise<Between | null>;
   bring(request: BringRequest): Promise<FreezeResult>;
+  /**
+   * An address that shows a whole copy to this person in a window of its own. It opens once and within a minute, so ask for it at each press. The copy
+   * is there for an hour, or for `hours` up to 24. If this person has it open already, `until` stays what it was. Null when they can’t open it, or none can be shown here.
+   */
+  preview(request: { candidateId: string; hours?: number }): Promise<{ url: string; until: string } | null>;
+  /** Ends what this person opened of it, in every window. */
+  endPreview(request: { candidateId: string }): Promise<void>;
 }
 
 /** Names exactly what the person saw. The server refuses if any part is no longer true. */
@@ -200,6 +217,9 @@ export interface Intent {
   expectedGeneration: number;
   policyVersion: string;
 }
+
+/** `also`: a copy for another destination, as `Candidate.together` gave it. Both are approved, or neither. */
+export interface ApproveRequest extends Intent { also?: Intent }
 
 export type FreezeResult = { status: 'frozen'; candidateId: string } | Refusal;
 export type ActResult = { status: 'applied' } | Refusal;
@@ -218,7 +238,7 @@ export interface ReleaseGateway {
   compare(request: { recordId?: string; destinationId: string }): Promise<Comparison | null>;
   freeze(request: FreezeRequest): Promise<FreezeResult>;
   candidate(candidateId: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }>;
-  approve(intent: Intent): Promise<ActResult>;
+  approve(request: ApproveRequest): Promise<ActResult>;
   activate(intent: Intent): Promise<ActResult>;
   /** Reads the published pages back and records the result against this activation. */
   check(request: { candidateId: string; generation: number }): Promise<void>;

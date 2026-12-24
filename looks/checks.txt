@@ -1,1 +1,1 @@
-browser/above.check.ts
+none.check.ts
