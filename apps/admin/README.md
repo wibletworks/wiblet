@@ -167,6 +167,8 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 `browser/mapping.check.ts` proves it on a page whose template changes while the editor is open: the range is printed the other way round, the chosen end stays marked, and each end still opens and saves its own field. It draws the real editor on a page of its own, [`browser/mapping-page.tsx`](browser/mapping-page.tsx), with synthetic drafts in memory. It also reads every page of the test site over plain HTTP and finds no marks, field IDs or scripts.
 
+**A label is only a name.** Values and marks go by field ID, so a developer can rename a field without touching content. `browser/labels.check.ts` renames Cover image, Opens and Closes for two exhibitions at 1440 and 390 pixels, and gives Closes the name Opens had. Both keep every stored value and revision, their pages lead to the same fields, and an edit under the new name lands in the same field of one exhibition. The screen starts again with the new labels, as after a new build of the site. In a page that is already drawn, the words a screen reader hears for an area keep the old label until it is drawn again.
+
 **The integration must:**
 
 - Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
