@@ -63,6 +63,12 @@ Bringing one back only makes a fixed copy. Approved and published, it becomes a 
 
 By keyboard, opening a screen puts you at its start, choosing a release moves you into its window, and **Cancel** takes you back to the button that opened it. If that has gone, you are at what is served now.
 
+## A fixed copy on screen
+
+The three steps are always there: the copy, its approval, publishing. **Approving and publishing each have a button at a place of its own**, kept from the start, so a second press on **Approve** never finds **Publish** under it. A step that is done has a tick, and its words say who did it and when.
+
+Under the steps is each value that changes, with what is served and what the copy has beside each other, and then the pages. When the pages have been read back, each one in the list at the side says **Matches**, **Different** or **No answer**.
+
 ## Run the checks
 
 ```sh

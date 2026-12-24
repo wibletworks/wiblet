@@ -182,7 +182,7 @@ test('the owner publishes the imported site’s pages, and they stay up when Wib
   for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.locator('.wb-changes').getByText(words, { exact: true }).waitFor();
   await shot(page, 'setup-review');
   await page.getByRole('button', { name: /^Publish \d changes to Test site$/ }).click();
-  await page.getByText(/→ Oona Blyth/).first().waitFor();
+  await page.getByRole('table', { name: 'What changes in Salt paper' }).getByText('Oona Blyth', { exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Published and checked' }).waitFor();
   await shot(page, 'setup-published');
 
