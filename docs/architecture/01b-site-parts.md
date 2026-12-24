@@ -79,7 +79,9 @@ Four new types of field, each with one rule in the database like the others:
 
 **A missing key still means that this person may not see it.** Null and empty still mean empty.
 
-A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without `entry` it is worked out from the end of the mark’s ID, as in `cover:paper-weather`, which is how the examples have always written them.
+**A template has to manage without any of it.** Someone may see no menu and no details, and the first release of a site can go out before either. So `site.menus.main` may be missing, and `check` tries that.
+
+A mark on the page can say whose field it is: `{ id, fieldIds, entry }`. Without `entry` it is worked out from the end of the mark’s ID, as in `cover:paper-weather`, which is how the examples have always written them. It is the entry’s stored name: `about`, `menu_main`, `site_details` or `site_design`.
 
 **The same function builds `site` for the admin and for a release:** `wholeSite` in [`site.ts`](../../apps/admin/src/site.ts). It is compiled into the page design a release keeps, so an old release is drawn as it was. A menu item whose page isn’t there is left out of what is drawn, and named to whoever can mend it.
 

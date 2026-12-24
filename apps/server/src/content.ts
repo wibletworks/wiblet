@@ -6,7 +6,8 @@ import { lower } from '../../admin/connected/words.ts';
 import type { Body, Field, Json } from '../../admin/src/contracts.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
-import { Broken, distance, inside, isCrop, isDay, isWords, LARGEST, NOT_LINKED, PICTURES, plain, readJson, type Problem } from './project.ts';
+import { Broken, distance, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem } from './project.ts';
+import { isCrop, isDay, isWords, plain } from './shapes.ts';
 import { addTargets, clean, few, short, TYPES, type Plan } from './update.ts';
 
 /** The file that a folder of content has. */
