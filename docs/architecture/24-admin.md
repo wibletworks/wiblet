@@ -18,7 +18,7 @@ Start in **Edit**. Selecting a mapped link reveals its fields; **Browse** follow
 
 Use the [site renderer](06-rendering.md) with the same pinned template and projection for review and delivery. Instrument only a separate authenticated preview origin behind the gateway. A preview map relates occurrences to stable record and field IDs, slot, placement, revision, locale and render generation. A date range may have two fields; one field may occur on several pages. Neither text matching nor element order establishes identity. Leave undeclared markup fixed.
 
-The frame may report selection and geometry, never authorise a write. Bind to the expected origin, frame, short-lived session and generation. Check the server map and current permissions. Drop stale messages, detach missing highlights and offer Fields rather than guessing. Keep management credentials, real submissions, payments and analytics out of the frame. Ship no mapping or admin scripts to visitors.
+The frame may report selection, geometry and [what someone types](24a-editing-on-the-page.md), never authorise a write. Bind to the expected origin, frame, short-lived session and generation. Check the server map and current permissions. Drop stale messages, detach missing highlights and offer Fields rather than guessing. Keep management credentials, real submissions, payments and analytics out of the frame. Ship no mapping or admin scripts to visitors.
 
 ## Resume the task
 

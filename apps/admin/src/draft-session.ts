@@ -191,6 +191,15 @@ export class DraftSession {
     this.#later(); this.#persist(); this.#emit();
   }
 
+  /** An edit begun on a value that someone else has replaced since, where nobody has seen both. Keep both and ask, as when a save finds the same. */
+  clash(fieldId: string, mine: Json): void {
+    this.edit(fieldId, mine);
+    if (this.#halt || !this.#may(fieldId) || same(mine, this.#base.body[fieldId])) return;
+    const by = this.#changedBy[fieldId]?.name;
+    this.#conflicts[fieldId] = { mine, theirs: this.#base.body[fieldId], ...(by ? { by } : {}) };
+    this.#later(); this.#persist(); this.#emit();
+  }
+
   /** Marks text the person has typed but not finished, such as half a date. */
   hold(fieldId: string, text: string | null): void {
     if (this.#halt || this.#closed || (this.#typed[fieldId] ?? null) === text || (text !== null && !this.#may(fieldId))) return;

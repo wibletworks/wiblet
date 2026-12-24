@@ -32,6 +32,8 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
+You can type a title or another short text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Enter or Escape when you’ve finished. Both keep what you typed. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, or it is a date, a picture, the description or something you choose from a list, the click takes you to its field instead.
+
 - Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
 - For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
@@ -148,7 +150,7 @@ Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if
 
 ## Without a mouse
 
-Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
+Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a short text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
 
 ## If something looks wrong
 

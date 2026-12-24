@@ -125,9 +125,12 @@ test('the owner makes the first exhibition and sees it in the imported template,
     const image = f.getByRole('img', { name: 'Four bowls in a stack.' }); await image.waitFor(); assert.ok(await image.evaluate((i: any) => i.complete && i.naturalWidth > 0)); };
   await reads(frame);
   assert.equal(await frame.getByText(/Alder Street|Alex Lee/).count(), 0, 'nothing of the local example');
-  // The page leads back to the site's own field.
-  await frame.getByText('Rope room', { exact: true }).click();
-  await page.locator('[data-field=room] :focus').waitFor(); // The page's message to the Workbench takes a moment.
+  // The page leads back to the site's own field, and a text it prints as it is can be typed in right there.
+  await frame.getByText('3 October 2027', { exact: true }).click(); await page.locator('[data-field=closes] :focus').waitFor(); // The page's message to the Workbench takes a moment.
+  await frame.getByText('Rope room', { exact: true }).click(); await frame.locator('.room[contenteditable]').waitFor();
+  await page.keyboard.press('End'); await page.keyboard.type(' too'); await page.waitForFunction(() => (globalThis as any).document.querySelector('[data-field=room][data-current] input')?.value === 'Rope room too');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');
+  await page.keyboard.press('Enter'); await frame.locator('.room:focus').getByText('Rope room', { exact: true }).waitFor(); await page.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor();
   await shot(page, 'setup-edited');
 
   const phone = await visit(390, 844);

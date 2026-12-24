@@ -73,6 +73,10 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 What was changed in one visit to a field is undone together, back to before the visit, so a title saved in stages doesn’t go back half a word. Call `leave(field)` when the keyboard leaves it. Nothing is offered while the field is unsaved, half typed, waiting for an answer or a choice, or can’t be changed. It is dropped for good if the field is locked or hidden, and when the session closes: it isn’t kept on the device. An undo isn’t offered to be undone. `test/draft-undo.test.ts` holds this.
 
+### An edit on a value that has just been replaced
+
+`clash(field, value)` is for a host whose edits take a moment to reach the session, as from [the page itself](#typing-on-the-page). If someone else’s value arrived in that moment, the edit was made on one nobody has any more. `edit` would put it over theirs. `clash` keeps both and asks, as when a save finds the same. If the two are equal, it is an ordinary edit. It takes the place of any edit of the person’s own that isn’t sent yet.
+
 ### Following access
 
 `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
@@ -163,7 +167,7 @@ Not built: a separate crop for phones or for each place on the site, dragging, a
 
 The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. The comments on `Occurrence` and `RenderedPage` there state the rules for whoever writes an adapter. Never identify a field by its text or position. Give an occurrence an ID that stays the same from one drawing to the next, such as the slot and the record, and is used once on the page. A position in the ID changes when something above comes or goes, and keyboard focus on the page is then lost. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.
 
-**By keyboard**, Tab moves through the page’s areas and Enter opens the field. Where an area has parts for two or more fields, each part is a stop of its own, in the order the page prints them, so Closes can be chosen as directly as Opens. Escape in the field, or **Done** on a phone, goes back to that same part. When the page is drawn again, focus follows the field.
+**By keyboard**, Tab moves through the page’s areas and Enter opens the field, or [begins typing](#typing-on-the-page) where that is possible. Where an area has parts for two or more fields, each part is a stop of its own, in the order the page prints them, so Closes can be chosen as directly as Opens. Escape in the field, or **Done** on a phone, goes back to that same part. When the page is drawn again, focus follows the field. Someone who has gone on to another field in the moment that takes keeps the keyboard there.
 
 **The fields never depend on the page.** If nothing is marked on a page, whatever the adapter listed for it, the editor says **Nothing on this page can be chosen. Use the fields instead.** If the page can’t be drawn, it says so and the fields still save. On a narrow screen, **Show fields** opens them in both cases. A record with no page opens in its fields.
 
@@ -181,6 +185,26 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 [`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
 The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
+
+## Typing on the page
+
+A short text can be typed where the page prints it. [The design](../../docs/architecture/24a-editing-on-the-page.md) says what a click does and why. This is how it is built.
+
+**The frame types, the admin decides.** [`src/preview-bridge.ts`](src/preview-bridge.ts) makes the element itself editable, as plain text, at the moment of the click: a phone brings up its keyboard only then. It reports the whole text and the caret in `write` messages. [`src/page-writing.ts`](src/page-writing.ts) is the admin’s side, with no DOM and no React:
+
+- **A start** counts only in an area listed on the page it was typed on, for a field in `textsOf`: a text this person may change. That page is a drawing of the draft which the frame may still have. Its messages come in order, so an older drawing no longer counts once the frame has said it drew a newer one, and nothing begins once it has said it is in **Browse**. So words typed just before someone leaves are kept, however late they are heard. Anything else is answered with `stop`.
+- **After that** only the same start and area are heard, whatever page is drawn meanwhile. The field comes from the admin’s own record of the start, never from the message.
+- **When the person goes elsewhere,** letters may still be on their way. `leave` asks the frame to end, and listening goes on until it says `done`. `stop` is for when nothing more may be written: it ends at once, and the page shows the draft again.
+- **The text goes to `DraftSession.edit`,** like a key pressed at the side. Saving, checking, conflicts and recovery are the session’s.
+- **Someone else’s text** goes the other way in a `text` message, with the caret moved by `follow`. If a letter is sent just before it arrives, that letter was typed over a text nobody has any more, so `DraftSession.clash` keeps both and asks. If the newer text is the person’s own, typed at the side, the two are put together where they fit, and otherwise the newer one stays.
+
+**Where it may be typed** is worked out in the frame at each drawing: the area or part leads to one text and its words are exactly the stored ones, not cut off, and not in a button or label. Spaces at its ends don’t count, and repeated ones, which a page draws as one, show while it is typed. For empty texts `PreviewFrame` asks the adapter for the same page once more with a stand-in word, which is never shown. So an adapter’s `render` must have no effect but its answer.
+
+**The element being typed in is never replaced.** A new drawing is put around it: its neighbours, and those of everything it is inside, are swapped, and their attributes follow. If the new page nests it differently, the drawing waits. Afterwards the page is drawn whole, but not while a button is held down, or a click could miss.
+
+`test/page-writing.test.ts` holds the decisions. `browser/writing.check.ts` does it in Chromium at 1440 and 390 pixels on [a page of its own](browser/writing-page.tsx), with thirteen ways of printing a title. It compares every position before and after, types while drawing is slow, holds the page’s messages back while someone leaves, and sends the preview’s own message again with one thing wrong at a time.
+
+**Not shown:** Safari, Firefox, a real phone’s keyboard, a screen reader. It needs `contenteditable="plaintext-only"`, which Firefox has had since version 136, March 2025. Where an element can’t be made editable, the click opens the field at the side.
 
 ## Edit an exhibition: the local example
 

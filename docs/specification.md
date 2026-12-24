@@ -46,6 +46,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
 | [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
+| [24a · Editing on the page](architecture/24a-editing-on-the-page.md) | Type where the words are printed. Only the draft session writes. |
 | [25 · Wiblet technology stack](architecture/25-technology-stack.md) | React/TypeScript first, HTML supported, renderer open. |
 | [26 · Repository structure and packages](architecture/26-repository.md) | Keep only necessary packages and services on the default path. |
 | [27 · Data architecture and migrations](architecture/27-data.md) | Roll back public output without rewinding business records. |
