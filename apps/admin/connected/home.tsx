@@ -20,7 +20,7 @@ export interface HomeProps extends Site {
 /** Where someone begins: what can go out beside what visitors see, then what needs them, then what they had open last. */
 export function Home(p: HomeProps) {
   const { collections, state: { content, failed }, address, place, releases, changes, compared, person, owns, late } = p, all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]);
-  const copies = useCopies(releases, place), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null);
+  const copies = useCopies(releases, place, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null);
   // The button that showed the rest is gone, so whoever pressed it goes on at the first of those.
   useEffect(() => { if (every) lists.current?.querySelectorAll<HTMLElement>('.wb-rows a')[FEW]?.focus(); }, [every]);
   const off = useMemo(() => new Set(all ? listed(all).off.map(r => r.entry) : []), [all]);
@@ -29,14 +29,14 @@ export function Home(p: HomeProps) {
   const named = { entries: content.entries, collections }, kindOf = (id: string) => collections.find(c => c.id === content.entries[id]?.collection);
   const needs = needsOf({ all: all ?? null, content, collections, copies: copies || [], place: place ?? null, owns, address }), last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
   /** Never say that nothing is there before that is known. */
-  const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies === null || place === undefined && late ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
+  const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies === null ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
   /** As their own lists have it: a page can be off the site, and an artist is somewhere only where an exhibition names them. */
   const state = (id: string) => { const kind = kindOf(id); return kind?.part === 'pages' && !all ? null : kind?.part === 'pages' && off.has(id) ? <Status tone="none">Off the site</Status> : kind?.menus && !kind.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : kind?.main || kind?.part ? standing(changes, id) : changes?.has(id) && <Status tone="draft">Changed</Status>; };
   return <><PageHead title="Home" />
     <div className="wb-body wb-home" ref={lists}>
       {place !== null && <Out {...{ place, late, releases, changes, compared }} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}
       {/* Both lists come together, so that the second never moves. */}
-      {copies === undefined && !(place === undefined && late) ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
+      {copies === undefined ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
         <Rows label="Needs you" count={needs.length || undefined}>{needs.slice(0, every ? undefined : FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />)}
           {unknown ? <Row title="Can’t tell all that needs you now." detail={unknown} /> : !needs.length && <Row title="Nothing needs you now." />}</Rows>
         {rest > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => setEvery(true)}>Show {rest} more</button></p>}
@@ -45,15 +45,15 @@ export function Home(p: HomeProps) {
     <Notices>{failed && <Notice actions={again}>Can’t read the site. What you see may be out of date.</Notice>}</Notices></>;
 }
 
-/** Copies that wait for someone. Undefined until the first answer, and null while there was none. */
-function useCopies(releases: Releases, place: Place | null | undefined): WaitingCopy[] | null | undefined {
-  const [copies, setCopies] = useState<WaitingCopy[] | null | undefined>(undefined), id = place?.id;
+/** Copies that wait for someone. Undefined until the first answer, and null while there was none, or publishing says nothing. */
+function useCopies(releases: Releases, place: Place | null | undefined, late: boolean): WaitingCopy[] | null | undefined {
+  const [copies, setCopies] = useState<WaitingCopy[] | null | undefined>(place === undefined && late ? null : undefined), id = place?.id;
   useEffect(() => {
-    if (place === undefined) return;
+    if (place === undefined) return late ? setCopies(null) : undefined;
     if (!id) return setCopies([]);
     // The server says null to someone who has no part in it, so nothing waits for them.
     return often(async () => { const said = await releases.waiting(id).then(c => c ?? [], () => undefined); return () => setCopies(was => said ?? was ?? null); });
-  }, [releases, id, place === undefined]);
+  }, [releases, id, place === undefined, late && place === undefined]);
   return copies;
 }
 /** Asks now, every 30 seconds and on coming back to the window. Only the newest answer counts. */
@@ -70,13 +70,14 @@ function often(ask: () => Promise<() => void>): () => void {
 function Out({ place, late, releases, changes, compared, name }: { place: Place | undefined; late: boolean; releases: Releases; changes: Changes | undefined; compared: Compared | undefined; name(id: string): string | undefined }) {
   const id = place?.id, where = place?.label ?? '', prepares = !!place?.may.includes('prepare'), ids = [...changes?.keys() ?? []], names = ids.flatMap(id => name(id) ?? []), few = names.slice(0, 3), more = ids.length - few.length;
   /** The front page visitors have. Undefined until it is read, and false while it can’t be. It is read again once something has gone out, and no oftener, because the server reads the whole release for it. */
-  const [page, setPage] = useState<string | false | undefined>(undefined), known = useRef<number>(undefined);
-  if (known.current === undefined) known.current = changes?.size; // The first count says nothing about what went out.
-  const sent = changes?.size === known.current ? '' : `${changes?.size}`;
+  const [page, setPage] = useState<string | false | undefined>(undefined), first = useRef<number>(undefined);
+  // What is served when the first comparison comes is what the first reading got. After one that didn’t come nobody knows, so it is read again.
+  if (first.current === undefined) first.current = compared?.serving ?? (compared?.lost ? -1 : undefined);
+  const sent = compared?.serving === first.current ? undefined : compared?.serving;
   useEffect(() => {
     if (id === undefined) return;
     let read = false;
-    return often(async () => { const said = read ? null : await releases.servedPage('/', id).catch(() => null); read ||= !!said; return () => { if (!read) setPage(was => was || false); else if (said) setPage(said); }; });
+    return often(async () => { const said = read ? null : await releases.servedPage('/', id).catch(() => null); return () => { if (said) { read = true; setPage(said); } else if (!read) setPage(was => was || false); }; });
   }, [releases, id, sent]);
   const adapter = useMemo((): PreviewAdapter => ({ pages: () => [], showing: async () => [], render: async () => ({ html: page || '', occurrences: [] }) }), [page]);
   const source = useMemo<PreviewSource>(() => ({ kind: 'served', destinationId: id ?? '' }), [id]), goes = ids.length > 0 || !!compared?.design;

@@ -22,6 +22,8 @@ export interface Stand extends ExampleSite {
   held: { path: string; until: Promise<void> } | null;
   /** Copies that wait for someone, as the server lists them. */
   waiting: object[];
+  /** Which release is served, counted up when something goes out. */
+  generation: number;
   begin(): void;
   stop(): void;
 }
@@ -31,9 +33,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template: Template = await import(pathToFileURL(first.template).href);
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, {})).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, says: {}, posts: [], held: null, waiting: [], begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, says: {}, posts: [], held: null, waiting: [], generation: 1, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { says: {}, posts: [], held: null, waiting: [] }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { says: {}, posts: [], held: null, waiting: [], generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -77,7 +79,7 @@ export async function stand(name: string): Promise<Stand> {
     if (release === 'served-page') { const all = everything(template, here.collections, { entries: Object.fromEntries(Object.entries(here.published).map(([id, body]) => [id, { collection: kind(id)!.id, revision: 1, body }])) }); return [{ html: template.render({ path: body.path, records: all.records, purpose: 'public' as 'preview', look: (_, v) => here.pictures[v] ?? { label: v }, ...all.at(body.path) }).html }]; }
     if (release === 'compare') {
       const differences = Object.entries(entries).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], here.published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: here.published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
-      return [{ destination: place, serving: { releaseId: 'r-1', generation: 1 }, differences, blockers: [], records: here.published }];
+      return [{ destination: place, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], records: here.published }];
     }
     return [{}, 404];
   };
