@@ -29,6 +29,8 @@ export interface Stand extends ExampleSite {
   silent: string | null;
   /** Copies that wait for someone, as the server lists them, for Test site unless `on` says another stage. */
   waiting: { on?: string; [k: string]: unknown }[];
+  /** The site’s code has a newer page design than any stage serves. */
+  redesigned: boolean;
   /** Which release is served, counted up when something goes out. */
   generation: number;
   begin(): void;
@@ -40,9 +42,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], generation: 1, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -88,7 +90,7 @@ export async function stand(name: string): Promise<Stand> {
     if (release === 'compare') {
       const published = servedBy(body.destinationId), destination = here.stages[body.destinationId] ? placeOf(body.destinationId) : place;
       const differences = Object.entries(entries).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
-      return [{ destination, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], records: published }];
+      return [{ destination, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], records: published, ...(here.redesigned ? { design: { live: 'd-1', next: 'd-2' } } : {}) }];
     }
     return [{}, 404];
   };

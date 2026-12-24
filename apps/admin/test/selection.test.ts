@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
-import { allPartners, chosen, include, missingNames, ownWork, partners, recall } from '../src/selection.ts';
+import { allPartners, chosen, include, missingNames, missingParts, ownWork, partners, recall } from '../src/selection.ts';
 import type { Comparison, Difference } from '../src/release-contracts.ts';
+import type { Json } from '../src/contracts.ts';
 
 const of = (fieldId: string, draft: string, more: Partial<Difference> = {}): Difference => ({ recordId: 'tides', recordTitle: 'Tides', fieldId, live: null, draft, mine: true, ...more });
 const about = (differences: Difference[], more: Partial<Comparison> = {}): Comparison => ({ destination: { id: 'test', label: 'Test site', url: '' }, serving: { releaseId: 't-1', generation: 1 }, blockers: [], records: { tides: served.tides! }, differences, ...more });
@@ -31,6 +32,17 @@ test('a link to an entry that isn’t out yet names what is missing, until it is
   assert.deepEqual(missingNames(given, { 'tides.artist': { value: 'e-1' } }), [name]);
   assert.deepEqual(missingNames(given, { 'tides.artist': { value: 'e-1' }, 'e-1.name': { value: 'Iris Calloway' } }), []);
   assert.deepEqual(missingNames({ comparison: about([link, { ...name, live: 'Iris C.' }]), unsettled: {} }, { 'tides.artist': { value: 'e-1' } }), [], 'one that is out keeps the name it has');
+});
+
+test('a page design that is made for new pages and menus isn’t sent without them unasked', () => {
+  const at = (recordId: string, fieldId: string, draft: Json, more: object = {}) => ({ ...of(fieldId, ''), recordId, recordTitle: recordId, draft, ...more });
+  const rows = [of('title', 'Tides'), at('home', 'page_path', '/'), at('home', 'lead', 'Three rooms.'), at('menu_main', 'menu_items', [{ label: 'Visit', entry: 'home' }], { live: [] }), at('site_details', 'phone', '01632 960 077'), at('about', 'page_path', '/about', { live: '/us' }), at('idea', 'page_path', null), at('idea', 'lead', 'Later.')];
+  const missing = (picks: object = {}, more: object = {}) => missingParts({ comparison: about(rows, more), unsettled: {} }, picks as never).map(d => d.recordId);
+  assert.deepEqual(missing(), ['home', 'menu_main', 'site_details'], 'not an exhibition, a page that is out, or one with no address');
+  const home = { 'home.page_path': { value: '/' }, 'home.lead': { value: 'Three rooms.' } };
+  assert.deepEqual(missing({ ...home, 'menu_main.menu_items': { value: [] } }), ['site_details']);
+  assert.deepEqual(missing({ 'home.page_path': { value: '/' } }), ['home', 'menu_main', 'site_details'], 'a page whose opening words stay behind, as when a colleague changed only those');
+  assert.deepEqual(missing({}, { blockers: [{ recordId: 'site_details', fieldId: 'phone', message: 'Someone asked.' }] }), ['home', 'menu_main'], 'one that can’t go isn’t offered');
 });
 
 test('someone’s own work is ticked for them, and nobody else’s', () => {

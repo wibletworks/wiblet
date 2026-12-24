@@ -305,6 +305,16 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Menus says what is i
   await close();
 });
 
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a new page design is offered together with the pages and the menu that it is made for`, async () => {
+  quarry.redesigned = true; for (const id of ['about', 'menu_main']) quarry.published[id] = {}; quarry.published.visit!.hours = 'Older';
+  const { page, close } = await open('#/changes', size), tick = (name: string) => page.getByRole('checkbox', { name, exact: true }), words = page.getByText(/^Not all of (Main menu and About the quarry|About the quarry and Main menu) is on Test site yet or ticked\. The new page design may leave a gap there\.$/);
+  await tick('Use the new page design').waitFor(); const all = page.locator('.wb-column input[type=checkbox]:checked'); while (await all.count()) await all.first().uncheck();
+  assert.equal(await words.count(), 0); assert.deepEqual(await moved(page, async () => { await tick('Use the new page design').check(); await words.waitFor(); }), []); await shot(page, `design-with-parts${size === PHONE ? '-phone' : ''}`);
+  await page.getByRole('button', { name: 'Tick all of them' }).click(); await words.waitFor({ state: 'detached' });
+  for (const name of ['Main menu', 'About the quarry']) assert.equal(await tick(`Everything in ${name}`).isChecked(), true, name); assert.equal(await tick('Everything in Visit').isChecked(), false);
+  await close();
+});
+
 /** Three stages: nothing is on Development yet, and Production has one page at another address. */
 const three = () => { const production = { label: 'Production', published: structuredClone(quarry.published) }; production.published.about!.page_path = '/old-quarry'; quarry.stages = { dev: { label: 'Development', private: true, published: {} }, production }; };
 for (const size of [WIDE, PHONE, SMALL]) test(`at ${size.width}px, with several stages every list says which one it is about, and nothing moves when that is known`, async () => {
