@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Field } from '../src/contracts.ts';
-import { addressFor, isAddress, itemIssue, itemsOf, switching, tidyAddress, tidyColour } from '../src/pages.ts';
+import { addressFor, isAddress, itemFault, itemIssue, itemsOf, switching, tidyAddress, tidyColour } from '../src/pages.ts';
 
 test('an address comes from the title, and what someone types is made into one', () => {
   assert.equal(addressFor('How to find us'), '/how-to-find-us'); assert.equal(addressFor(' Café & bar’s hours! '), '/cafe-bars-hours'); assert.equal(addressFor('展覧'), '');
@@ -26,5 +26,6 @@ test('an item of a menu says what it still needs', () => {
   assert.equal(itemIssue({ label: ' ', entry: 'visit' }), 'Write what the menu says.'); assert.equal(itemIssue({ label: 'Visit', entry: '' }), 'Choose where it goes.');
   for (const href of ['https://shop.example/a', 'mailto:hello@example.test', 'tel:+61 2 5550 0100', '/works#top', '/']) assert.equal(itemIssue({ label: 'x', href }), null, href);
   for (const href of ['', 'shop.example', 'javascript:alert(1)', '//shop.example', 'https://', 'data:text/html,x']) assert.ok(itemIssue({ label: 'x', href }), href);
+  assert.deepEqual([{ label: '', entry: '' }, { label: 'A', entry: '' }, { label: 'A', href: 'x' }, { label: 'A', entry: 'a' }].map(itemFault), ['label', 'where', 'href', null]);
   assert.deepEqual(itemsOf([{ label: 'A', entry: 'a' }, { label: 'B', href: '/b' }, { label: 'C' }, 7]), [{ label: 'A', entry: 'a' }, { label: 'B', href: '/b' }]); assert.deepEqual(itemsOf(null), []);
 });

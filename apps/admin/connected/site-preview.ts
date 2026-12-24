@@ -105,7 +105,11 @@ export function sitePreview({ template, collections, content, pictures, entry, l
   let links: PageLink[] | undefined;
   const pagesOf = (): PageLink[] => {
     if (links) return links;
-    const { [entry.id]: _, ...rest } = content.entries, without = everything(template, collections, { entries: rest }), there = new Set(without.pages.map(p => p.path));
+    const { [entry.id]: _, ...rest } = content.entries;
+    let without: Everything;
+    // A template that can’t do without it says nothing of where it shows.
+    try { without = everything(template, collections, { entries: rest }); } catch { return links = own; }
+    const there = new Set(without.pages.map(p => p.path));
     const showing = others(now).filter(p => { try { const page = draw(now, p.path, plainly); return mine(now, page).length > 0 || !there.has(p.path) || page.html !== draw(without, p.path, plainly).html; } catch { return false; } });
     return links = [...own, ...(part && !kept && !showing.length ? others(now) : showing).map(p => ({ path: p.path, label: called(now, p) }))];
   };

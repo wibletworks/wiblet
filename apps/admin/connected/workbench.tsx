@@ -323,7 +323,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The same one from letter to letter, so that the editor doesn’t begin anew at each. */
   const template = state?.body[PAGE.template], waiting = state && kind?.part === 'pages' ? Object.keys({ ...state.conflicts, ...state.typed, ...state.issues }).sort().join(' ') : '';
   const shownSchema = useMemo(() => schema && structure && kind?.part === 'pages' ? pageSchema(schema, structure.collections, template, waiting.split(' ')) : null, [schema, structure, kind?.part, template, waiting]);
-  const fielded = (editor: (more: MoreItem[]) => React.ReactNode) => whole && state && kind?.part ? <SiteFields {...whole} entry={record} schema={kind.schema} session={shown!.session!} draft={state} preview={preview} servedAt={typeof servedAt === 'string' ? servedAt : null}>{editor}</SiteFields> : editor([]);
+  const fielded = (editor: (more: MoreItem[]) => React.ReactNode) => whole && state && kind?.part ? <SiteFields {...whole} entry={record} schema={kind.schema} session={shown!.session!} draft={state} preview={preview} servedAt={typeof servedAt === 'string' ? { path: servedAt, place: served![0]!.destination.label } : null}>{editor}</SiteFields> : editor([]);
   /** An entry’s own page, for a screen that isn’t about one entry. */
   const ownPage = (id: string): PageLink => { const path = content?.entries[id]?.body[PAGE.path]; return typeof path === 'string' ? { path, label: 'This page' } : project.pagesOf(id)[0] ?? { path: '/', label: 'The front page' }; };
   /** The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */

@@ -51,14 +51,14 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
 | **… has the address … already**, or **Another page has this address already** | Each page needs its own. Nothing was saved | Write another |
 | **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
-| **Visitors have this page at … That address stops working once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
-| **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one |
+| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
+| **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
 | **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
 | **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
 | **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |
 | **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
 | **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
-| **Visitors don’t get …, because that page is off the site** | A menu has an item whose page has no address | Give the page an address, or take the item out |
+| **… goes to a page that is off the site. The menu can’t be published like this** | A menu has an item whose page has no address | Give the page an address, or take the item out |
 | A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign to read what is missing |
 | **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
 | **Can’t read the pages**, **the menus**, **the site** or **this page** | The server didn’t answer. What you see may be out of date | **Try again** |
@@ -120,9 +120,9 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Every item needs a name, and a page or an address to go to** | An item in the menu isn’t finished | Finish it or take it out |
 | **… can’t go out like this. Choose it again** | The value isn’t one that this field can have any more | Choose another and wait until it is saved |
 | **Take this page off …?**, or **Take 2 pages off …?** | Visitors have a page at each address named, and with what is ticked they would get “Page not found” there. There are no redirects yet. Nothing has been made or published yet | Choose **Publish without it**, or **Send without it**, if that is meant. Otherwise choose **Cancel** and take the tick off the page’s **Address** |
-| **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Move this page on …?** | Visitors have the page at its old address, and with what is ticked it goes out at the new one. The old address stops working, and nothing sends visitors on | Choose **Publish the move**, or **Send the move**. To keep the old address, choose **Cancel** and take the tick off the page’s **Address** |
 | **Let 2 addresses stop working on …?** | Some of the pages named move, and some go off the site | Read what happens to each. Then choose **Publish it like this**, or **Cancel** |
+| **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
 | **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |
 | **… is meant to be private, but it shows its pages to anyone** | That stage’s own program was started before it was made private. Nothing was published | Ask whoever runs Wiblet to [restart it](setup.md#three-stages), then publish again |
