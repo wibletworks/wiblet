@@ -127,11 +127,7 @@ What was changed in one visit to a field is undone together, back to before the 
 
 A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
 
-**In the editor**, choose the picture on the page or in the fields. Under **Framing here**:
-
-1. **Zoom** goes from 100% to 400%. Start with it.
-2. **Horizontal** and **Vertical** choose the point to look at, from the left and from the top.
-3. **Reset framing** gives the page’s own framing back. It changes nothing else.
+**In the editor**, this is under **Framing here**. [Frame the cover](../../docs/user-guide.md#frame-the-cover) has the steps. **Zoom** goes from 100% to 400% and comes first, because of the frame’s shape (below). **Horizontal** and **Vertical** are the point to look at, from the left and from the top. **Reset framing** changes nothing else.
 
 The small picture and the page follow at once, and the draft is saved half a second after the last movement, like typing. Every control is an ordinary slider, so the arrow keys, Page Up, Page Down, Home and End work, and Escape goes back to the page. Someone who may only read the cover sees the numbers and can’t move them. Choosing another picture starts without framing, because the numbers belong to the picture they were made for. Choose the first one again before leaving the exhibition, and its description and framing come back.
 
@@ -188,70 +184,24 @@ pnpm --filter @wiblet-internal/admin example
 
 Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). The second, one port higher, is the isolated test site: finished pages only, with no access to drafts or the admin. It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin. They change who you are, disconnect it, lose a reply, have Ana change the same date or keep an old page on the test site.
 
-**Correct a date**
+**[Use Wiblet](../../docs/user-guide.md) has the steps** for changing a draft, sending it, approving, publishing and going back. Change them there, with the screen. To try them here, correct the date of **Tides**: type `12 feb` in **Opens**. What the steps rely on:
 
-1. Choose **Tides**. In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
-2. Click the date on the page, or Tab to it and press Enter. **Opens** takes focus.
-3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar. The text is selected again after Enter or Escape, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
-4. Wait for **Saved to draft** in the status line. The detail under the date shows the draft beside what Test site serves now. Visitors still get 5 February.
-5. Press Escape to return to the same place on the page.
+- **Room.** In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
+- **A date** shows its full day below while you type. Enter uses it, and Escape puts the old text back. The text is selected again after either, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
+- **Beside the draft,** the detail under a field shows what Test site serves now. Visitors still get 5 February.
+- **Page** and **Sheet** are two views of the same draft. **P** never fires while you type. **Browse** changes nothing. **Showing** switches the page between the draft and what a destination serves.
 
-**Page** and **Sheet** are two views of the same draft. **P** or **Hide fields** hides the fields, and never fires while you type. **Browse** makes a click follow links instead of choosing fields; it changes nothing. **Showing** switches the page between the draft and what a destination serves.
+What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the full list. Change it with the words on the screen, and the few rows of it at the end of the user guide.
 
-| You see | What it means | What to do |
-| --- | --- | --- |
-| **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
-| **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
-| **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
-| **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
-| **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
-| **Undo my change** under a field | Your last visit to this field changed it, and that is saved. The value it puts back is beside the button. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you get **Two values, choose one**, with theirs in the draft until you choose. The offer goes when you reload or leave the exhibition |
-| **Not saved** | The server refused a value | Read the reason beside the field and change it |
-| **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
-| **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
-| **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
-| **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
-| **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
-| **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
-| **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
+**Releasing only that date.** In the example Jo edits, and Kit (**Be Kit** in the bar at the top) reviews and publishes. The site asks for someone who didn’t work on the change. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
 
-**Release only that date**
+- **A tick covers the value you saw.** If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays, and doesn’t change the draft.
+- **An approval** covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends.
+- **Publishing** switches, reads the pages back, and says **Published and checked** only if they match.
 
-You need the date saved first, a reviewer, and a publisher. In the example Jo edits and Kit does both other jobs; the site asks for someone who didn’t work on the change.
+[Every message on these screens](../../docs/user-messages.md#sending-and-publishing) is in the same list.
 
-1. Under the date choose **Review just this change**. **Opens** is ticked. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
-2. To send a date the draft doesn’t have, choose **Send a different date, and keep the draft’s**. The draft isn’t changed. If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays.
-3. Choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in.
-4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Your approval covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends. Visitors still get the old date.
-5. Choose **Publish to Test site**. It switches, reads the pages back, and says **Published and checked** only if they match.
-6. **Open Test site** shows what a visitor gets. **Back to the draft** returns to the unfinished work.
-
-| You see | What it means | What to do |
-| --- | --- | --- |
-| **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
-| **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
-| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many tries in a row got no answer. While one is out, **Asked … times** counts every press. Afterwards an overtaken try isn’t counted, because its answer was ignored. Your ticks and note stay |
-| **You can’t compare with this destination** | You no longer have access. The list is removed. This stays until a new list arrives: a try that gets no answer says so, but doesn’t undo it | Ask a site administrator, then **Try again**. Your note stays. Every tick and any different date you chose is cleared, because values may have changed meanwhile. Look again and tick what should go. If a copy was refused, the reason goes too, because it can quote the draft. **The copy wasn’t made** stays |
-| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
-| **… has a change that isn’t saved to the draft yet** | Something you typed hasn’t been stored, so it may be missing here | Go **Back to the draft** and wait for **Saved to draft** |
-| **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value. The notice goes, and the field is listed without a tick, if it differs again |
-| **A copy was being made when access ended** | You had already chosen **Send**. Losing access doesn’t take that back, and the answer hasn’t come | Wait. If a copy was made its address opens, and says **No access** if you can’t see it. If the reply is lost, **Find out** appears |
-| **Reading the list again before anything else is sent…** | The draft changed, a request was refused, or a lookup showed no copy was made. The list may be old | Wait. **Send** works again when the list has been read. If it takes too long, **Compare again** |
-| **Comparing with what is served now…** | The first list hasn’t arrived | Wait, or **Try again** if it takes too long |
-| **You don’t have permission to prepare a release** | You can’t send now. The list is read again at once, and goes if you can’t see it any more | Ask a site administrator. Your ticks and note stay while you can still see the list |
-| **The copy wasn’t made** | No copy exists and that request can’t make one later. Either we looked it up after a lost reply, or it was refused and your access ended before you could be shown why | Send again when you’re ready. If it is refused again, you’ll see the reason |
-| **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered |
-| **Don’t know if it was published** | The reply was lost | Wait, or **Find out**. In the connected Workbench it also asks by itself every few seconds. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
-| **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
-| **No access** (on a copy) | You can’t see this copy now, or there is none at this address. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
-| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
-| **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
-| **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check again**. Publishing again won’t help |
-| **Published, with no page to check** | The switch happened, and this copy changes no page | Nothing. No further check is offered, because it couldn’t find out more |
-| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
-| **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
-
-To undo a release, [go back to an earlier one](releases.md#go-back-to-an-earlier-release), or correct the field and send that for review.
+To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-to-an-earlier-release), or correct the field and send that for review.
 
 ## The connected workbench
 
@@ -320,40 +270,19 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 ### Use it
 
-1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
-2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
-3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
-4. Write in **Description** while someone else does too. Their words join yours when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
-5. If you may take part in publishing, **Review changes** and **Releases of Test site** appear. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer), then follow [the release screens](releases.md).
-6. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+[Use Wiblet](../../docs/user-guide.md) has the steps, from signing in to signing out. [`browser/guide.check.ts`](../server/README.md#test-it) follows them on the real server. What they rely on:
 
-| You see | What it means | What to do |
-| --- | --- | --- |
-| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
-| **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
-| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
-| **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
-| **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
-| **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
-| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
-| **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
-| **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
-| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
-| **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
-| **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
-| **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
-| **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
-| **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
-| **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
+- **A server with only one draft** opens it straight away, and there is nothing to create.
+- **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
+- **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
+- **Releases of Test site** appears for anyone who may take part in publishing, and **Review changes** only for someone who may prepare a release. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
+- **Signing out** removes what isn’t saved, so it asks first.
+
+[The messages here](../../docs/user-messages.md#the-list-and-signing-in) are in the list for editors.
 
 ### Writing a description together
 
-| You see | What it means | What to do |
-| --- | --- | --- |
-| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the status line’s job | Read it through, because two edits can contradict each other |
-| **… changed this. The text here was updated.** | Someone saved a change, and you had nothing unsaved in it | Nothing |
-| **Undo is off here…** | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
-| **Two values, choose one** | You both changed the same words | As for [any field](#edit-an-exhibition-the-local-example) |
+[What someone sees](../../docs/user-messages.md#writing-a-description-together) is in the list of messages.
 
 **Someone else** stands for a name, because the local server doesn’t say who changed a field. Both messages are read out politely. While you are in the box, the same message isn’t repeated, however much the other person types, and nothing is said about it while you are in another field. The one exception is your own unsaved words being joined, which is said wherever you are. Nothing arrives while an input method is composing a character.
 
@@ -372,21 +301,16 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Let an agent in
 
-[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. In the workbench choose **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. It is at **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
 
-1. Give the agent a name, choose the exhibition and tick the fields. For **Artist**, tick which ones it may choose. Only what you can change now is offered, and never a picture, because an agent sets one plain value.
-2. Choose how long, from an hour to 30 days, then **Make its token**.
-3. **Copy token** and put it in a file as shown, then **Copy settings** for your MCP client. The token isn’t in the settings. **It is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again.
-4. **End** asks you to confirm. Its token stops working for good.
-5. **Who did what** lists changes and refusals in one exhibition, newest first. **Show older** gives 100 more.
+[Let a program change a draft](../../docs/user-guide.md#let-a-program-change-a-draft) has the steps. What they rely on:
 
-| You see | What it means | What to do |
-| --- | --- | --- |
-| **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
-| **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
-| **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
-| **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
-| **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+- **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
+- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. It isn’t in the settings.
+- **End** asks you to confirm. Its token stops working for good.
+- **Who did what** covers one exhibition, newest first. **Show older** gives 100 more.
+
+[The messages here](../../docs/user-messages.md#agents) are in the list too.
 
 `<Agents person link entries schema />` takes the signed-in person, their `Connection`, the exhibitions they may open and the schema. [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
 

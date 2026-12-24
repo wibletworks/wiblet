@@ -1,0 +1,99 @@
+# Every message, and what to do
+
+Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
+
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Agents](#agents)
+
+## Editing
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
+| **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
+| **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
+| **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
+| **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
+| **Undo my change** under a field | Your last visit to this field changed it, and that is saved. The value it puts back is beside the button. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you get **Two values, choose one**, with theirs in the draft until you choose. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
+| **Not saved** | The server refused a value | Read the reason beside the field and change it |
+| **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
+| **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
+| **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
+| **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
+| **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
+| **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
+| **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
+
+## Writing a description together
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the status line’s job | Read it through, because two edits can contradict each other |
+| **… changed this. The text here was updated.** | Someone saved a change, and you had nothing unsaved in it | Nothing |
+| **Undo is off here…** | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
+| **Two values, choose one** | You both changed the same words | As for [any field](#editing) |
+
+## The list, and signing in
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
+| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
+| **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
+| **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
+| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
+| **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
+| **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
+| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
+| **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
+| **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
+| **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
+| **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
+| **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
+| **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
+
+## Sending and publishing
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
+| **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
+| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many tries in a row got no answer. While one is out, **Asked … times** counts every press. Afterwards an overtaken try isn’t counted, because its answer was ignored. Your ticks and note stay |
+| **You can’t compare with this destination** | You no longer have access. The list is removed. This stays until a new list arrives: a try that gets no answer says so, but doesn’t undo it | Ask a site administrator, then **Try again**. Your note stays. Every tick and any different date you chose is cleared, because values may have changed meanwhile. Look again and tick what should go. If a copy was refused, the reason goes too, because it can quote the draft. **The copy wasn’t made** stays |
+| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
+| **… has a change that isn’t saved to the draft yet** | Something you typed hasn’t been stored, so it may be missing here | Go **Back to the draft** and wait for **Saved to draft** |
+| **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value. The notice goes, and the field is listed without a tick, if it differs again |
+| **A copy was being made when access ended** | You had already chosen **Send**. Losing access doesn’t take that back, and the answer hasn’t come | Wait. If a copy was made its address opens, and says **No access** if you can’t see it. If the reply is lost, **Find out** appears |
+| **Reading the list again before anything else is sent…** | The draft changed, a request was refused, or a lookup showed no copy was made. The list may be old | Wait. **Send** works again when the list has been read. If it takes too long, **Compare again** |
+| **Comparing with what is served now…** | The first list hasn’t arrived | Wait, or **Try again** if it takes too long |
+| **You don’t have permission to prepare a release** | You can’t send now. The list is read again at once, and goes if you can’t see it any more | Ask a site administrator. Your ticks and note stay while you can still see the list |
+| **The copy wasn’t made** | No copy exists and that request can’t make one later. Either we looked it up after a lost reply, or it was refused and your access ended before you could be shown why | Send again when you’re ready. If it is refused again, you’ll see the reason |
+| **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered |
+| **Don’t know if it was published** | The reply was lost | Wait, or **Find out**. In the connected Workbench it also asks by itself every few seconds. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
+| **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
+| **No access** (on a copy) | You can’t see this copy now, or there is none at this address. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
+| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
+| **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
+| **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check again**. Publishing again won’t help |
+| **Published, with no page to check** | The switch happened, and this copy changes no page | Nothing. No further check is offered, because it couldn’t find out more |
+| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
+| **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
+
+## Earlier releases
+
+| You see | What to do |
+| --- | --- |
+| **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
+| **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
+| **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
+
+## Agents
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
+| **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
+| **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
+| **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |

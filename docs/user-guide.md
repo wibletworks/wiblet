@@ -1,0 +1,123 @@
+# Use Wiblet
+
+For people who look after a site’s words and pictures. You need no technical knowledge, only an address, an email and a password from whoever [set Wiblet up](setup.md).
+
+Words in bold are on your screen, spelled the same way. The example is a small gallery with exhibitions, so your own site may have other fields.
+
+> This version is a private prototype. Use invented content only. Publishing works in the [built-in example](../internal/publishing/README.md#try-it-on-this-computer), not yet on a site you import. If you see no **Releases of Test site** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. On a site that publishes, someone else may still send out what you save.
+
+## Saved isn’t published
+
+1. **Saved to draft**, at the bottom of the screen, means your change is kept. Only people who may open the exhibition can see it.
+2. **Approved, not published** means someone has agreed that one fixed copy may go out. Visitors still see the old page.
+3. **Published and checked** means visitors have it.
+
+Later edits never slip into a copy that was already sent for approval.
+
+## Add an exhibition
+
+You need the right to create one. Only you can open what you create: there is no way to share it on screen yet.
+
+1. Sign in and choose **All exhibitions**. On a phone it is under **Menu**.
+2. Under **Title of the new exhibition**, type a title. Choose **Create exhibition**. It opens with its page beside its fields.
+3. Choose the **Artist**.
+4. Type a date in **Opens**, such as `14 aug 2027`, and press Enter. Read back the day it shows. Do the same in **Closes**.
+5. Under **Cover image**, choose a picture. Fill in **Description for people who can’t see it**.
+6. Write in **Description**.
+7. Wait for **Saved to draft**. There is no save button.
+
+## Change something
+
+Choose the exhibition from the list. Then click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
+
+- To take back a change, go to the field and choose **Undo my change**. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
+- For more room, **Hide fields** leaves only the page. **Sheet** puts the fields first, and **Page** brings the page back.
+- To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
+- If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
+
+## See it on a phone
+
+In the row above the page, change **Desktop, fit** to **Phone**. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
+
+## Frame the cover
+
+Choose the cover on the page. Under **Framing here**, move **Zoom** first, then **Horizontal** and **Vertical** until the page shows the part you want. **Reset framing** goes back to the page’s own.
+
+This changes the picture in this exhibition only. Others that use the same picture keep theirs.
+
+## Work on it together
+
+Other people’s changes appear on your screen within a few seconds of being saved.
+
+- In **Description** you can both write at once. If you see **Both edits were put together here.**, read the text through, because two edits can contradict each other. The browser’s undo is then off in that box, so correct it by hand.
+- **Two values, choose one** means you both changed the same thing. The draft has theirs, and yours is kept until you decide. Choose **Use yours**, or **Keep theirs, already in the draft**. The one you don’t choose is gone, so copy it first if you may need it.
+
+## If the connection drops
+
+**No answer from the server** means your last change may not be saved. Keep the tab open and carry on: your work is kept in it, and Wiblet tries again by itself. After a long break that can take a minute. Wait for **Saved to draft** before you close the tab or sign out.
+
+## Send a change for approval
+
+You need the right to prepare a release. Wait for **Saved to draft** first.
+
+1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
+2. If you came from a field, it is ticked already. Tick anything else that should go out. Changes in other exhibitions are listed too, under their own titles. Everything under **Staying in the draft** stays behind.
+3. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
+
+This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
+
+- A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
+- To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
+- **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
+
+## Approve and publish
+
+You need the right to approve, and the right to publish. The site can ask for someone who didn’t work on the change. You see only copies of exhibitions you can open.
+
+1. Choose **Releases of Test site**. Under **Waiting to go out**, open the copy.
+2. Compare the pages: **This copy** is the new one, and the name beside it, such as **t-1**, is what visitors have now. **Phone size** shows both as on a phone. If several pages change, look at each one in the list above them.
+3. Choose **Approve this copy for Test site**. Visitors still see the old page.
+4. Choose **Publish to Test site**. Wait for **Published and checked**.
+5. **Open Test site** shows what visitors get.
+
+**Out of date** means something else was published after this copy was made. Choose **Start again**, or ask someone who prepares releases to. If there is no such button, as on a copy that brings back an earlier release, make the copy again. The new copy needs its own approval.
+
+## Go back to an earlier release
+
+You need the right to prepare a release. This changes what visitors see, not your drafts.
+
+1. Choose **Releases of Test site**. Under **Earlier releases**, choose **Bring back t-1**, or the one you want.
+2. If it names pages that would go, visitors will get “Page not found” there. Tick the box only if that’s right.
+3. Add a note for the reviewer if it helps, then choose **Make a fixed copy for approval**. After that it is approved and published like any other.
+
+If that release had another page design, **Use only the page design of t-1** brings back the design and keeps today’s content.
+
+## Let a program change a draft
+
+For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
+
+1. Choose **Agents**. Fill in **Name of the agent**, choose the exhibition and tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose.
+2. Choose **For how long**, then **Make its token**.
+3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for.
+4. To stop it, choose **End**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
+
+## Finish
+
+Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
+
+## Without a mouse
+
+Tab moves through the page’s parts, and Enter opens the field. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. **P** hides or shows the fields, except while you type.
+
+## If something looks wrong
+
+| You see | Do this |
+| --- | --- |
+| **Not saved yet** that doesn’t go away | Finish or correct the date you were typing |
+| **Not saved** | Read the reason beside the field. Change it, or choose **Save again** if it is offered |
+| **Locked** or **Not available to you** | You may not change or see that field. Ask whoever runs the site |
+| **… may or may not have been created**, or **Don’t know if it was published** | The answer was lost. Before you reload, choose **Try again** or **Find out**. Neither does it twice |
+| **Published, but …** | It went out, but a page is wrong or couldn’t be confirmed, so visitors may see something else there. Choose **Check again**. Publishing again won’t help |
+| **Your session has ended** | Sign in again. Anything that wasn’t saved is gone |
+
+[Every message, and what to do](user-messages.md) has the rest. There is no password reset yet, so keep yours somewhere safe.

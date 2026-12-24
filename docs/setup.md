@@ -20,7 +20,7 @@ Open <http://127.0.0.1:4320/workbench/>, type the code and choose your name, ema
 docker compose exec wiblet wiblet import projects/gallery
 ```
 
-Go back to the browser and create an exhibition. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
+Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is the guide for whoever edits. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
 
 | To | Run |
 | --- | --- |
