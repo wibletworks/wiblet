@@ -1,1 +1,1 @@
-*
+field,field-phone,field-ink,field-phoneink,field-small,choice,choice-phone,choice-ink,choice-phoneink,choice-small,cover,cover-phone,cover-ink,cover-phoneink,cover-small,title,title-phone,title-ink,title-phoneink,title-small,text,text-phone,text-ink,text-phoneink,text-small,calendar,calendar-phone,calendar-ink,calendar-phoneink,calendar-small

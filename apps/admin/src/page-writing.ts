@@ -7,10 +7,14 @@ import { follow, mergeText } from './text-merge.ts';
 export type Texts = { [fieldId: string]: string };
 export function textsOf(schema: RecordSchema, state: SessionState): Texts {
   if (['loading', 'unavailable', 'missing', 'denied'].includes(state.phase)) return {}; // There may be words to copy, but nowhere to put new ones.
-  return Object.fromEntries(schema.fields.filter(f => f.type === 'text' && accessOf(state, f.id) === 'edit').map(f => [f.id, String(state.body[f.id] ?? '')]));
+  return Object.fromEntries(schema.fields.filter(f => (f.type === 'text' || f.type === 'long-text') && accessOf(state, f.id) === 'edit').map(f => [f.id, String(state.body[f.id] ?? '').replace(/\r\n?/g, '\n')]));
 }
+/** Texts with several lines. */
+export const longOf = (schema: RecordSchema): string[] => schema.fields.filter(f => f.type === 'long-text').map(f => f.id);
 
 export interface PageWritingOptions {
+  /** Fields where two people’s words are put together, and which may have lines. */
+  long(): string[];
   /** What the draft was last known to hold in this field. */
   saved(fieldId: string): string;
   session: Pick<DraftSession, 'edit' | 'clash' | 'compose' | 'leave'>;
@@ -18,10 +22,10 @@ export interface PageWritingOptions {
   texts(): Texts;
   /** Whether typing may begin at all now. It doesn’t end what has begun. */
   open(): boolean;
-  send(m: Extract<ToFrame, { type: 'text' | 'stop' }>): void;
-  /** Someone has begun, in one field of an area that leads to these. */
-  onBegin(at: { fieldIds: string[]; fieldId: string }): void;
-  onEnd(): void;
+  send(m: Extract<ToFrame, { type: 'text' | 'shared' | 'stop' }>): void;
+  /** Someone has begun, in one field of an area that leads to these. `late`: someone else’s text had taken the place of what they began on. */
+  onBegin(at: { fieldIds: string[]; fieldId: string; late: boolean }): void;
+  onEnd(fieldId: string): void;
 }
 
 /**
@@ -48,7 +52,8 @@ export class PageWriting {
       this.#end();
       if (!this.#o.open() || !o || fieldId === null || !o.fieldIds.includes(fieldId) || !Object.hasOwn(this.#o.texts(), fieldId)) { this.#over = m.n; return this.#o.send({ type: 'stop', n: m.n, drop: true }); }
       this.#at = { n: m.n, occurrence: m.occurrence, part: m.part, fieldId, last: m.drawn, from: 0, to: 0, composing: false, told: null };
-      this.#o.onBegin({ fieldIds: o.fieldIds, fieldId });
+      const now = this.#o.texts()[fieldId];
+      this.#o.onBegin({ fieldIds: o.fieldIds, fieldId, late: now !== m.drawn && now === this.#o.saved(fieldId) });
     }
     const at = this.#at!;
     if (m.n !== at.n || m.occurrence !== at.occurrence || m.part !== at.part) return;
@@ -59,8 +64,8 @@ export class PageWriting {
     if (m.text !== last && m.text !== now) {
       // Another text can get here while a letter is on its way. Then the letter was typed over an older one, and mustn’t replace the newer.
       const other = now !== last && now === this.#o.saved(at.fieldId); // Someone else’s is saved. The person’s own, typed at the side a moment ago, isn’t yet.
-      const next = now === last ? m.text : mergeText(last, m.text, now) ?? now;
-      if (other) this.#o.session.clash(at.fieldId, m.text); else if (next !== now) this.#o.session.edit(at.fieldId, next);
+      const both = now === last ? m.text : mergeText(last, m.text, now), next = both ?? now;
+      if (other && (both === null || !this.#o.long().includes(at.fieldId))) this.#o.session.clash(at.fieldId, m.text); else if (next !== now) this.#o.session.edit(at.fieldId, next);
     }
     this.look();
   }
@@ -70,12 +75,15 @@ export class PageWriting {
     const at = this.#at;
     if (!at) return;
     const now = this.#o.texts()[at.fieldId];
-    if (now === undefined || /[\n\r\t\f]/.test(now)) return this.stop(); // A short text with lines in it, which only a program can send, isn’t for one line on a page.
+    if (now === undefined || (!this.#o.long().includes(at.fieldId) && /[\n\r\t\f]/.test(now))) return this.stop(); // A short text with lines in it, which only a program can send, isn’t for one line on a page.
     if (at.composing || now === at.last || now === at.told) return;
     at.told = now;
     const to = follow(at.last, now, at.to);
     this.#o.send({ type: 'text', n: at.n, was: at.last, text: now, from: at.from === at.to ? to : follow(at.last, now, at.from, true), to });
   }
+
+  /** Someone else’s words may be in this text now. */
+  share(fieldId: string): void { if (this.#at?.fieldId === fieldId) this.#o.send({ type: 'shared', n: this.#at.n }); }
 
   done(n: number): void { if (this.#at?.n === n) this.#end(); }
 
@@ -95,6 +103,6 @@ export class PageWriting {
     this.#at = null; this.#over = at.n;
     if (at.composing) this.#o.session.compose(null);
     this.#o.session.leave(at.fieldId);
-    this.#o.onEnd();
+    this.#o.onEnd(at.fieldId);
   }
 }

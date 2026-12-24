@@ -97,6 +97,8 @@ export interface Candidate {
   design?: { before: string; after: string };
   /** Set when this copy brings back an earlier release, whole or only its page design. */
   restores?: { releaseId: string; part: RestorePart };
+  /** Set when this copy was made out of what another destination serves. Someone who may not see all of that hears no more than what stops showing here. */
+  brings?: Brings | { elsewhere: true; drops: string[] };
   policyVersion: string;
   /** Null when there is none or when it no longer counts; then `approvalEnded` says why. */
   approval: { by: string; at: string } | null;
@@ -108,6 +110,85 @@ export interface Candidate {
   serving: Serving | null;
   /** True, or the reason to show. The server checks again when the action arrives. */
   may: { approve: true | string; publish: true | string };
+}
+
+/** Which side goes into a copy that is brought from one destination to another. The source is where it comes from. */
+export type Take = 'source' | 'target';
+export interface BringChoice {
+  recordId: string;
+  /** Null for an entry that only one side has. */
+  fieldId: string | null;
+  take: Take;
+}
+/** One value, or one whole entry, that isn’t the same on both sides. */
+export interface BringLine extends Omit<BringChoice, 'take'> {
+  recordTitle: string;
+  kind?: string;
+  /** For a whole entry: the side that has it. */
+  has?: Take;
+  source: Json;
+  target: Json;
+  /** What the copy gets as things stand. Null while someone has to choose. */
+  take: Take | null;
+  /** The release on the target that last changed it, for one that only the target changed or both did. */
+  since?: string;
+  /** It goes into the copy, but the page design there has no place for it. */
+  unseen?: true;
+}
+export interface Brings {
+  from: Destination & Serving;
+  /** The releases both sides come from. Empty when they have nothing in common yet. Null for one on a destination this person may not see. */
+  base: (string | null)[];
+  /** Exactly what the source serves, with nothing of the target’s kept. */
+  exact: boolean;
+  /** What the source has otherwise and this copy leaves as the target had it. */
+  kept: BringLine[];
+  /** Fields that aren’t empty and that no page will show any more. */
+  drops: string[];
+}
+/** What going from one destination to another would do now. */
+export interface Between {
+  from: Destination & Serving;
+  to: Destination & Serving;
+  /** As in `Brings`. */
+  base: (string | null)[];
+  /** Only the source changed these since. */
+  goes: BringLine[];
+  /** Only the target changed these since, as a live correction does. */
+  kept: BringLine[];
+  /** Both did, or nobody can say what it was before. */
+  choose: BringLine[];
+  /** Left out when both have the same page design. */
+  design?: { source: string; target: string; verdict: 'goes' | 'kept' | 'choose'; take: Take | null; since?: string };
+  exact: boolean;
+  /** Nothing would change. */
+  nothing: boolean;
+  /** To be named in the request, so nobody loses them unseen. */
+  drops: { fieldId: string; recordId: string; recordTitle: string }[];
+  removes: PageLink[];
+  /** Why no copy can be made of this as it stands, for this reader. */
+  wrong: string[];
+  fields?: Field[];
+  names?: Names;
+}
+export interface BringRequest {
+  operationId: string;
+  from: string;
+  /** What the source served when the person looked. */
+  releaseId: string;
+  to: string;
+  expectedGeneration: number;
+  choices: BringChoice[];
+  design?: Take;
+  /** Fields and pages that the person agreed to lose. */
+  drops: string[];
+  removes: string[];
+  note: string;
+}
+export interface StageGateway {
+  /** Null when this person can’t see all of both sides, or takes no part in one. */
+  between(request: { from: string; to: string; choices?: BringChoice[]; design?: Take }): Promise<Between | null>;
+  bring(request: BringRequest): Promise<FreezeResult>;
 }
 
 /** Names exactly what the person saw. The server refuses if any part is no longer true. */

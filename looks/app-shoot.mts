@@ -16,13 +16,15 @@ const none: Step = async () => {}, tick: Step = async p => { for (const c of awa
 const jobs: [string, string, Step][] = [
   ['list', bench, none], ['editor', bench + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('h1').first().waitFor(); }], ['structure', bench + '#/structure', none], ['installation', bench + '#/installation', none], ['agents', bench + '#/agents', none], ['releases', bench + '#/releases', none], ['claim', bench + '?claim', none],
   ['field', site.url + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('[data-wb-part=opens]').first().click(); await p.waitForTimeout(400); }],
+  ...([['choice', 'artist:'], ['cover', 'cover:'], ['title', 'title:'], ['text', 'summary:']] as const).map(([n, o]): [string, string, Step] => [n, site.url + '#/exhibitions/tides', async p => { const f = p.frameLocator('iframe'); await (n === 'title' ? f.locator('h1') : f.locator(`[data-wb-occurrence^="${o}"]`)).first().click(); await p.waitForTimeout(500); }]),
+  ['calendar', site.url + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('[data-wb-part=opens]').first().click(); await p.getByRole('button', { name: 'Choose Opens from a calendar' }).first().click(); await p.waitForTimeout(400); }],
   ['review', site.url + '#/review/tides', tick],
   ['copy', site.url + '#/review/tides', async p => { await p.getByRole('checkbox', { name: 'Everything in Tides', exact: true }).check(); await p.getByRole('button', { name: /^Send/ }).click(); await p.waitForTimeout(1200); }],
 ];
-const looks: [string, object][] = [['', { viewport: { width: 1440, height: 900 } }], ['-phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['-ink', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }]];
+const looks: [string, object][] = [['', { viewport: { width: 1440, height: 900 } }], ['-phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['-ink', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }], ['-phoneink', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }], ['-small', { viewport: { width: 1100, height: 700 } }]];
 await Promise.all(looks.map(async ([tail, options]) => { for (const [name, url, step] of jobs) {
   if (!only.includes("*") && !only.includes(name + tail)) continue;
-  if (tail === '-ink' && !['editor', 'list', 'review', 'field'].includes(name) && only.includes("*")) continue;
+  if (['-ink', '-phoneink', '-small'].includes(tail) && !['editor', 'list', 'review', 'field'].includes(name) && only.includes("*")) continue;
   const c = await b.newContext(options), p = await c.newPage(); p.setDefaultTimeout(4000); p.on('pageerror', (e: Error) => console.log('PAGE ERROR', name + tail, e.message));
   try { await p.goto(url); await p.locator('h1').first().waitFor(); await p.waitForTimeout(700); await step(p); await p.waitForTimeout(300); } catch (e) { console.log('step Error', name + tail, String(e).slice(0, 200)); }
   say(name + tail, await p.screenshot({ type: 'jpeg', quality: 80 }));

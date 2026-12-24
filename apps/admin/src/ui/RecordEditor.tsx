@@ -5,7 +5,7 @@ import { accessOf, type DraftSession } from '../draft-session.ts';
 import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
 import { describeDraft, stateWord } from '../status.ts';
 import { Decisions } from './Decisions.tsx';
-import { FieldSheet } from './FieldSheet.tsx';
+import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
@@ -94,15 +94,31 @@ export function RecordEditor(p: RecordEditorProps) {
   /** `wrong` goes to the part of the field that needs correcting. */
   const go = useCallback((id: string, wrong = false) => setFieldFocus(f => ({ id, n: (f?.n ?? 0) + 1, wrong })), []);
 
+  // A date, a choice or a picture isn’t printed as it is stored, so there is nothing to type on. Its field comes up beside it, above the page.
+  const leftPictures = useRef<FieldSheetProps['leftPictures']>({});
+  const [above, setAbove] = useState<string[] | null>(null), draftShown = showing === 'draft';
+  const shut = useCallback((back: boolean) => {
+    // Leaving the box is what uses a date that was typed, so leave it before it goes.
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.closest('.wb-above')) at.blur();
+    setAbove(null);
+    if (back) setPageFocus(n => n + 1);
+  }, []);
   const point = useCallback((to: Pointing) => {
     const known = to.fieldIds.filter(id => schema.fields.some(f => f.id === id));
     if (!known.length) return;
     const part = to.part && known.includes(to.part) ? to.part : known[0]!;
+    const kind = (id: string) => schema.fields.find(f => f.id === id)!.type;
+    if (room !== 'compact' && draftShown && ['date', 'choice', 'image'].includes(kind(part))) {
+      setPointing({ fieldIds: known, part }); setEverything(true); go(part);
+      return setAbove(kind(part) === 'date' ? known.filter(id => kind(id) === 'date') : [part]);
+    }
+    setAbove(null);
     setPointing({ fieldIds: known, part }); setEverything(false); setFields(true); go(part);
     setReveal(r => r + 1);
-  }, [schema, go]);
+  }, [schema, go, room, draftShown]);
   /** Typed on the page itself. The field is marked, and neither the page nor the keyboard moves. */
-  const type = useCallback((to: Pointing) => { setPointing(to); setEverything(true); if (root.current!.clientWidth <= 700) setFields(false); }, []);
+  const type = useCallback((to: Pointing) => { setAbove(null); setPointing(to); setEverything(true); if (root.current!.clientWidth <= 700) setFields(false); }, []);
   const draft = useMemo(() => ({ session, schema: p.schema }), [session, p.schema]);
   const enter = useCallback((id: string) => {
     setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id });
@@ -120,10 +136,11 @@ export function RecordEditor(p: RecordEditorProps) {
     if (view === 'page') { setFields(f => !f); setEverything(true); } else if (pages.length) { setView('page'); setFields(false); }
   }, [view, pages.length]);
   const leave = useCallback(() => {
+    if (above) return shut(true);
     if (view === 'sheet' && room === 'compact') return;
     if (room !== 'beside' && view === 'page') setFields(false);
     setPageFocus(n => n + 1);
-  }, [view, room]);
+  }, [view, room, above, shut]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog],dialog,[data-choice]');
@@ -186,6 +203,39 @@ export function RecordEditor(p: RecordEditorProps) {
     ...(state.phase === 'read-only' && !state.unsaved.length ? [{ label: 'Check again what I may change', onSelect: () => session.retry() }] : []),
   ];
 
+  // Something else on screen changed while a field was above the page. If the keyboard was there, it goes to the same field at the side.
+  useEffect(() => {
+    if (!above) return;
+    const held = document.activeElement === document.body || document.activeElement?.closest('.wb-above');
+    shut(false);
+    if (!held) return;
+    if (showSheet) go(current && above.includes(current) ? current : above[0]!);
+    else { if (inside !== null) { session.leave(inside); visit(null); } setPageFocus(n => n + 1); }
+  }, [sight.frame, room, view, path, mode, showing]);
+  const sheet: Omit<FieldSheetProps, 'only' | 'onCurrent'> = {
+    recordId,
+    schema,
+    session,
+    state,
+    served: p.served,
+    preview,
+    path,
+    lists,
+    onReadList: readList,
+    notes,
+    dropped,
+    leftPictures: leftPictures.current,
+    current,
+    onInside: visit,
+    onWrong: (id, why) => setMistyped(was => (was[id] ?? null) === why ? was : { ...was, [id]: why }),
+    onLeave: leave,
+    onReturn: go,
+    onReview: p.onReview,
+    onChoose: id => setAsked(was => ({ id, n: (was?.n ?? 0) + 1 })),
+    onRefuse: setRefusedUndo,
+    onPage: (to, id) => { setPath(to); setView('page'); setPointing({ fieldIds: [id], part: id }); setReveal(r => r + 1); },
+  };
+
   return (
     <div className="wb-editor" ref={root} data-room={room} data-view={view} data-fields={showSheet ? '' : undefined}>
       <PageHead crumb={p.listing} title={ready ? title : schema.label} state={stateWord(state)} actions={ready && <>
@@ -217,7 +267,9 @@ export function RecordEditor(p: RecordEditorProps) {
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}
               pointing={pointing} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
-              draft={draft} onType={type} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              draft={draft}
+              above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
+              onType={to => { type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={point} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href);
                 if (target) { setPath(href); setNotice(''); } else setNotice(`${href} isn’t part of this preview.`);
@@ -232,13 +284,7 @@ export function RecordEditor(p: RecordEditorProps) {
               <button type="button" className="wb-button" onClick={leave}>Done</button>
             </header>}
             <div className="wb-scroll">
-              <FieldSheet recordId={recordId} schema={schema} session={session} state={state} served={p.served} preview={preview} path={path}
-                lists={lists} onReadList={readList} notes={notes} dropped={dropped}
-                current={current} only={group}
-                onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }}
-                onInside={visit} onWrong={(id, why) => setMistyped(was => (was[id] ?? null) === why ? was : { ...was, [id]: why })}
-                onLeave={leave} onReturn={go} onReview={p.onReview} onChoose={id => setAsked(was => ({ id, n: (was?.n ?? 0) + 1 }))} onRefuse={setRefusedUndo}
-                onPage={(to, id) => { setPath(to); setView('page'); setPointing({ fieldIds: [id], part: id }); setReveal(r => r + 1); }} />
+              <FieldSheet {...sheet} only={group} elsewhere={above} onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }} />
             </div>
           </section>
         </div>)}
