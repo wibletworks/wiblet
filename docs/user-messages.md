@@ -116,7 +116,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… uses a template that the page design of this copy doesn’t have** | The page uses a design that visitors’ version of the site doesn’t know yet | Tick the new page design too, or leave the page out |
 | **Every item needs a name, and a page or an address to go to** | An item in the menu isn’t finished | Finish it or take it out |
 | **… can’t go out like this. Choose it again** | The value isn’t one that this field can have any more | Choose another and wait until it is saved |
-| **This takes … off …. Look again and agree to that first** | Visitors have a page at that address now, and it would be gone. There are no redirects yet | Agree if that is meant. Otherwise leave the page’s address out |
+| **Take this page off …?**, or **Take 2 pages off …?** | Visitors have a page at each address named, and with what is ticked they would get “Page not found” there. There are no redirects yet. Nothing has been made or published yet | Choose **Publish without it**, or **Send without it**, if that is meant. Otherwise choose **Cancel** and take the tick off the page’s **Address** |
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
 | **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |

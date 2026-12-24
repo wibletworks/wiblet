@@ -33,7 +33,7 @@ const each = (v: unknown, ...keys: string[]) => Array.isArray(v) && v.every(x =>
 /** An answer in any other shape is no answer. A screen must never fill in what is missing, least of all that something was published. */
 function check<T>(v: unknown, fits: boolean): T { if (!fits) throw new Error('Unexpected release answer'); return v as T; }
 
-const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string'));
+const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string' && (v.removes === undefined || links(v.removes))));
 const isCandidate = (c: unknown): c is Candidate => plain(c) && texts(c, 'id', 'digest', 'preparedBy', 'preparedAt', 'note', 'policyVersion') && destination(c.destination) && serving(c.base)
   && each(c.included, 'recordId', 'recordTitle', 'fieldId') && each(c.leftOut, 'recordId', 'recordTitle', 'fieldId') && links(c.pages) && (c.removes === undefined || links(c.removes)) && each(c.blockers, 'message')
   && (c.approval === null || (plain(c.approval) && texts(c.approval, 'by', 'at'))) && (c.serving === null || serving(c.serving)) && plain(c.may) && [c.may.approve, c.may.publish].every(m => m === true || typeof m === 'string')

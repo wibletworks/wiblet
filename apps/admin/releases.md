@@ -22,6 +22,10 @@ An entry is one `TickRow`. Its arrow, **Show changes**, opens a `Both` table: ea
 
 **Work someone else had a part in is always named** in a notice over the foot of the sheet, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
 
+## When a page would go
+
+If visitors have a page that the ticked changes take away, the server refuses with `changed` and names it in `removes`. The screen then asks **Take this page off Test site?** in a dialog, because it is a question and not a mistake. Nobody has made a copy yet. **Publish without it**, or **Send without it**, sends the same choice again with exactly those paths, and **Cancel** leaves everything as it was. [What stops a copy](../../internal/publishing/README.md#pages-menus-and-settings) has the rule. It is the same for one entry, for all of someone’s changes, and for the one press that publishes. `browser/releases.check.ts` shows both answers, and `test/release-connection.test.ts` what is sent.
+
 ## One person, one press
 
 When the comparison says `alone`, this person may do every part here, so the main button says **Publish 3 changes to Test site** and the note is optional. The press makes the fixed copy and passes `publish: true` to `onFrozen`. The host opens the copy and calls `publishNow()` on its `ReleaseSession`, once. That sends an ordinary approval and then an ordinary publish, each for the digest of the copy just made. Neither ever reads the draft.
