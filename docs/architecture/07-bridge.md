@@ -69,9 +69,9 @@ The private admin can pull pending records over an outbound authenticated connec
 | Part | Owns | Never holds |
 |---|---|---|
 | Custom site: the owner’s templates, components and form markup | Page source, design, and the form bindings it declares (form ID, fields, revision) | Secrets, host names, provider choices or a Bridge address |
-| Management: admin, API, MCP, worker and PostgreSQL | Content, approval, release records, stage bindings, grants, secret references, the policy the Bridge obeys, and receipts once pulled and acknowledged | A place in the visitor’s read path. A public page never waits on it |
+| Management: admin, API, MCP, worker and PostgreSQL | Content, approval, release records, stage bindings, grants, secret references, the policy the Bridge obeys, and the inbox once pulled and acknowledged | A place in the visitor’s read path. A public page never waits on it. No copy of members that can authorise a request |
 | Optional runtime: the Bridge | Public intake for named forms, receipts and outbox in its own durable store, a signed copy of current policy, and its own keys | A management credential, the release store, any right to edit content or publish |
-| Optional runtime: an account runtime, where website members are on | Member sessions and short-lived claims | A management session, or another plugin’s records |
+| Optional runtime: the Bridge or an approved independent account runtime, where website members are on | Member records, entitlements, revocations and sessions. It is the sole live authority for members | A management session, another plugin’s records, or a second copy of the members that anyone else can authorise from |
 
 A static-only site needs the first two, and visitors do not need management running. The single-server profile runs all of them together and shares one failure domain.
 
@@ -99,32 +99,35 @@ Proposed. Neither is part of publishing.
 
 ### Who owns durable data
 
-Decided: PostgreSQL is the only primary database ([direction](../decisions/direction.md#consolidated-decisions--23122026)). Everything else in this table is proposed.
+Decided: PostgreSQL is the installation’s primary database ([direction](../decisions/direction.md#consolidated-decisions--23122026)), which settles management’s store. **Open:** whether the Bridge’s and an account runtime’s stores are PostgreSQL, on which host and storage, and in how many databases. Everything else in this table is proposed.
 
 | Data | Authority | Copy or cache | If it is lost |
 |---|---|---|---|
 | Content, releases, grants, audit, settings, secret references | Management PostgreSQL | None | Restore from [backup](31-recovery.md) |
-| Receipts and outbox, before acknowledgement | The Bridge’s own store, proposed as a separate PostgreSQL database on separate storage. The engine is not decided | None | Lost unless a [protected-intake policy or backup](31-recovery.md#when-the-bridge-is-lost) holds them |
-| Receipts, after acknowledgement | Management PostgreSQL | The Bridge keeps a copy for bounded retention. It is evidence, not authority | Pull again by receipt ID |
+| Receipts and outbox, before acknowledgement | The Bridge’s own durable store. A separate PostgreSQL database on separate storage is one option. Engine and topology are open | None | May be lost unless a [protected-intake policy or backup](31-recovery.md#when-the-bridge-is-lost) holds them |
+| Enquiry inbox, after acknowledgement | Management PostgreSQL | The Bridge keeps a copy for bounded retention. It is evidence, not authority | Pull again by receipt ID |
 | Policy and revocation | Management | The Bridge holds a signed copy with an expiry. Stale means expired, and it is never renewed locally | Fetch or push again. Intake rules in [23](23-security.md) apply meanwhile |
-| Member claims | The membership record | Short-lived signed claims in the runtime | Sign in again. Protected features lapse on expiry |
+| Live records a runtime owns: orders, bookings and other plugin records | The runtime that owns them | Management reads and acts through the scoped API and keeps no second authority. Anything it shows is labelled with its age | Restore the runtime from its backup. Until then management shows them unavailable, not last-seen as current |
+| Member records, entitlements, suspensions and revocations | The Bridge or approved account runtime, alone | None that can authorise. A claim is a short-lived token, not a copy | Restore from backup with later revocations applied first ([31](31-recovery.md#clean-restore-no-replay)) |
 | Rendered pages, search indexes, HTTP and CDN caches | Rebuildable from a release | Cache only | Rebuild. Private output never enters a shared cache |
 
 A cache may speed a read or shorten a lifetime. It never grants authority, confirms a receipt or hides a loss. No mandatory Redis ([22](22-installation.md)).
 
 ### How management and the Bridge talk
 
-- **Earlier proposal: pull and acknowledge.** Management dials out, authenticated, and pulls pending records. It deduplicates by receipt ID, commits locally, then acknowledges. A lost acknowledgement means a harmless second delivery. Downstream effects are keyed by receipt and effect, so a repeat creates no second send.
-- **New proposal: a scoped management API on the Bridge.** Management also runs the Bridge through a small, separate set of operations, each a scope that can be granted alone and expires: `receipts.read`, `receipts.ack`, `forms.bind`, `policy.publish`, `keys.rotate`, `health.read` and `backup.read`. It is not a general proxy, and no scope reads or writes content. The Bridge holds no credential that reads or writes content in management. Whether policy is pushed by management or fetched by the Bridge is open.
+- **Earlier proposal: pull and acknowledge, for the enquiry inbox.** Management dials out, authenticated, and pulls pending records. It deduplicates by receipt ID, commits locally, then acknowledges. Management becomes the authority and the Bridge keeps evidence. A lost acknowledgement means a harmless second delivery. Downstream effects are keyed by receipt and effect, so a repeat creates no second send.
+- **New proposal: a scoped management API on the runtime, for live records.** Orders, bookings and other plugin-owned operational records change after they arrive, so they stay with the runtime that owns them. Management reads and acts on them through the API under the caller’s own permissions, and the runtime checks again and applies each action once by operation ID. A plugin declares which of its record types are inbox (pulled, then owned by management) and which are live. Which type uses which is open. The same API runs the Bridge. Each scope is granted alone and expires: `receipts.read`, `receipts.ack`, `forms.bind`, `policy.publish`, `keys.rotate`, `secrets.provision`, `records.read` and `records.act` (per plugin and collection), `members.manage`, `health.read` and `backup.read`. It is not a general proxy, and the runtime holds no credential that reads or writes content in management. Whether policy is pushed or fetched is open.
 - **Idempotency.** The Bridge stores the receipt and its outbox record in one transaction before it confirms. A repeat with the same site, stage, form and attempt key and the same payload returns the original receipt. The same key with another payload is a conflict.
 
 ### Website membership
 
-Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members are separate from management accounts, and an unreachable membership check leaves public content working and private features unavailable. The rest is proposed.
+Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members are separate from management accounts, and when a membership check cannot be made, public content keeps working and private features are unavailable. The rest is proposed.
 
-A sign-in proves who someone is, not what they may do now. Decide each protected request from the current membership or entitlement record, not from a login cookie, a claim past its expiry or an earlier page. Claims given to a runtime are signed, short-lived and bound to the site and stage. Revocation, suspension or expiry wins at the next check or when the claim expires, whichever is first. Once a claim expires and authority cannot be reached, the feature is unavailable. “Was a member yesterday” is not a fallback.
+**One live authority.** The Bridge, or an approved independent account runtime, is the sole live authority for members: records, entitlements, suspensions, revocations and sessions. Management holds no copy that can authorise a request, and nothing is replicated between two authorities. Owners and plugins administer members through `members.manage`, and the runtime applies and records each change. A sign-in proves who someone is, not what they may do now, so the runtime decides each protected request from its current record.
 
-**Open: the runtime member store.** (a) Authority stays in management and the runtime holds only expiring claims. It is simple, and protected features lapse during an outage. (b) The runtime holds a replicated copy with its own authority. Features survive an outage, but there are two authorities, revocation lags and a restore can bring back a revoked member. Use (a) until evidence says otherwise. Neither is decided.
+**Disconnected sign-in.** While cut off from management, the runtime admits a sign-in or a protected request only under current independent authorisation: its own live record shows the member active, and unexpired owner policy permits member sign-in while disconnected. The default is not permitted, as for forms in [Outages](#outages). A claim, cookie or token issued earlier is never enough alone. Honour it only within its short expiry, with revocation rechecked on each request. If current authorisation cannot be shown, protected features are unavailable and public content works.
+
+**Open.** Whether the Bridge or a separate account runtime hosts members, and how the owner sees member state when it is unreachable. A restore of a member store applies later revocations before it reopens ([31](31-recovery.md#clean-restore-no-replay)). Neither is decided.
 
 ### What is built and checked
 
