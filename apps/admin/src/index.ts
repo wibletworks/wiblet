@@ -1,5 +1,5 @@
 export * from './contracts.ts';
-export { DraftSession, accessOf, unsureOf, type Phase, type SessionState } from './draft-session.ts';
+export { DraftSession, accessOf, unsureOf, type Arrival, type Phase, type SessionState } from './draft-session.ts';
 export { ChoiceLists, namedBy, withChoices, type ChoiceState } from './choice-lists.ts';
 export { describeDraft } from './status.ts';
 export * from './release-contracts.ts';

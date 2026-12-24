@@ -269,7 +269,8 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
 2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
 3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
-4. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+4. Write in **Description** while someone else does too. Their words join yours when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
+5. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
@@ -289,6 +290,21 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
+
+### Writing a description together
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… also changed this. Both edits were put together here.** | Someone saved a change to words you hadn’t touched, while yours wasn’t saved. The box has both. It says nothing about saving: that is the status line’s job | Read it through, because two edits can contradict each other |
+| **… changed this. The text here was updated.** | Someone saved a change, and you had nothing unsaved in it | Nothing |
+| **Undo is off here…** | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
+| **Two values, choose one** | You both changed the same words | As for [any field](#edit-an-exhibition-the-local-example) |
+
+**Someone else** stands for a name, because the local server doesn’t say who changed a field. Both messages are read out politely. While you are in the box, the same message isn’t repeated, however much the other person types, and nothing is said about it while you are in another field. The one exception is your own unsaved words being joined, which is said wherever you are. Nothing arrives while an input method is composing a character.
+
+[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It hasn’t been tried with a real server yet.
+
+### How the screens are checked
 
 `browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. `test/draft-session.test.ts` covers the moments a browser can’t place exactly: a newer cover arriving after the choice, before its save is sent and while that save is out. **None of this is a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. Then again with the lists unavailable and no descriptions: say what they can and can’t tell, and find a way on without losing their choice. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It loses a cover save before it is stored and after, at 1440px and 390px, and requires the same words, marks and table for both until the server answers. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
 

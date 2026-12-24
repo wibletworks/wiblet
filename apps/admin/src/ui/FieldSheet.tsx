@@ -8,6 +8,7 @@ import { describeDraft } from '../status.ts';
 import { comparisonNote, showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
 import { ImageValue } from './ImageValue.tsx';
+import { LongText } from './LongText.tsx';
 
 /** Things worth saying before anyone sends this for review. They don’t stop a draft being saved. */
 export function draftWarning(field: Field, body: Body, schema: RecordSchema): string | null {
@@ -119,7 +120,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         ) : field.type === 'image' ? (
           <ImageValue field={field} value={value} missing={missing} locked={locked} common={common} set={set} />
         ) : field.type === 'long-text' ? (
-          <textarea {...common} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
+          <LongText fieldId={field.id} value={value} locked={locked} session={session} arrival={state.arrivals[field.id]} common={common} />
         ) : (
           <input {...common} type="text" className={field.display === 'title' ? 'wb-title' : undefined} readOnly={locked} value={String(value ?? '')} onChange={e => set(e.currentTarget.value)} />
         )}
