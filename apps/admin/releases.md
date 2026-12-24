@@ -8,6 +8,17 @@ The screens for sending changes out, approving them and going back. They work th
 | A fixed copy | [`ReleaseScreen`](src/ui/ReleaseScreen.tsx) | Comparing, approving, publishing and checking |
 | What a destination has served | [`ReleaseList`](src/ui/ReleaseList.tsx) | Finding copies to approve, and going back |
 
+## Send out one correction
+
+You need the correction saved in the draft. If the site asks for a second person, someone who didn’t work on it approves.
+
+1. Beside the field choose **Review just this change**, or **Review changes** at the top for all of them. What you came for is ticked. Everything else is listed under **Staying in the draft**.
+2. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in. Leaving this screen first drops the ticks and the note.
+3. **To approve,** open the copy: under **Releases of** and the site’s name, choose it from **Waiting to go out**. Look at each page as it is now and as **This copy**, then choose **Approve this copy**. Visitors still get the old page.
+4. **To publish,** choose **Publish**. It reads the pages back and says **Published and checked** only if visitors get exactly what was approved.
+
+What the messages mean, and what to do, is under [Release only that date](README.md#edit-an-exhibition-the-local-example).
+
 ## Include a new page design
 
 When a developer has changed the site’s pages, **Review changes** shows **Page design**. It is never ticked for you, because it can change every page.

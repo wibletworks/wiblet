@@ -12,7 +12,7 @@ Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with 
 
 | Asked for | | Shown by |
 | --- | --- | --- |
-| Correct the date on the page and in the list, leaving out another editor’s unfinished cover and text | ✓ | [Journey](../../../apps/server/browser/publish.check.ts), first test. `correcting a date sends out only the date…` compares both pages byte for byte |
+| Correct the date on the page and in the list, leaving out another editor’s unfinished cover and text | ✓ | [Journey](../../../apps/server/browser/publish.check.ts), first test. `correcting a date sends out only the date…` compares the page byte for byte, and every card in the list |
 | Exact output, page title, pictures, and no private marks | ✓ | `public pages have the right title, picture and headers, and no trace of the editor`. The template has no other metadata |
 | Lose the answer after the switch | ✓ | Journey: the server is killed after switching, before answering |
 | Interrupt the check that follows | ✓ | `a server killed after the switch…` stays **not checked**. `a check that a newer release overtakes says nothing about either` |
@@ -70,7 +70,7 @@ Saving waits for a pause in typing, which is most of its time. With so few tries
 | --- | --- |
 | `pnpm typecheck` | Yes. The admin’s screens have no typecheck yet |
 | `pnpm test` · storage, delivery folder, test site | 76 |
-| `pnpm --filter @wiblet-internal/admin test` | 269 |
+| `pnpm --filter @wiblet-internal/admin test` | 270 |
 | `pnpm test:server` · with MCP and releases | 204 |
 | `pnpm --filter @wiblet-internal/admin test:browser` | 205 |
 | `pnpm test:journey` | 21 |
@@ -84,7 +84,7 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 | Stop on | Seen |
 | --- | --- |
 | Data loss, or a conflict nobody is told about | None in these checks |
-| A right that doesn’t hold | Review found some, now fixed and tested: approving one’s own words after more typing, and an approval that came back with a right |
+| A right that doesn’t hold | Review found some, now fixed and tested: approving one’s own words after more typing or after a colleague’s edit, and an approval that came back with a right |
 | Draft leaking | Review found a title and a link ID shown to people without access, now fixed and tested |
 | Different preview and release rendering | None. One function draws both, and a copy’s preview is the stored public page |
 | Repairing by hand | Review found one way to need it, now fixed and tested. A damaged pointer still needs a person, by design |
@@ -92,6 +92,12 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 ## Not covered
 
 - **A site imported into an installation can’t be published yet.** Only the local example can. G1 needs both.
+- **Found in review and not fixed yet.** Nothing wrong goes out in any of them:
+  - Leaving **Review changes** drops its ticks and the note without a warning.
+  - **Start again** drops a deliberately different date if the draft’s own date has gone out meanwhile. It is still on the old copy.
+  - One failed read of the test site switches the editor’s preview from it to the draft, labelled as the draft.
+  - On a phone, opening **Menu** straight after a reload of a release screen can close it once.
+  - Many people waiting on one slow publish can delay ordinary saves for a few seconds.
 - A second destination, two computers, power loss, a full disk or a real network.
 - Screen readers, Firefox, Safari and a real phone. Phone widths were a resized window.
 - An open question on a field. Nothing can raise one yet, so nothing stops a copy for it.
