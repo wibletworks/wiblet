@@ -156,15 +156,31 @@ test('a list that takes longer than the pause between two readings still arrives
   await s.close();
 });
 
-test('an answer that takes its own button away hands the keyboard to the heading', async () => {
+test('once it is known that no copy was made, the window is back with the note, and closing it leaves the keyboard at the heading', async () => {
+  const s = await open(), note = s.page.getByRole('textbox', { name: 'Note for the reviewer (optional)' }), box = s.page.getByRole('dialog', { name: 'Bring back t-2' });
+  await s.set('world.answer = "lost"; world.operation = { status: "unknown" }');
+  await s.button('Bring back t-2').click(); await note.fill('The dates were right'); await s.button('Make a fixed copy for approval').click();
+  await s.page.getByText('may or may not have been made').waitFor(); assert.equal(await box.count(), 0, 'nothing covers the question');
+  await s.set('world.operation = { status: "not-applied" }');
+  await s.button('Find out').press('Enter');
+  await box.getByText('The copy wasn’t made.').waitFor();
+  assert.equal(await note.inputValue(), 'The dates were right');
+  await s.page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
+  assert.equal(await s.focus(), 'Test site serves t-3');
+  await s.close();
+});
+
+test('something else going live while a reply is missing leaves only the question, and then its answer', async () => {
   const s = await open();
   await s.set('world.answer = "lost"; world.operation = { status: "unknown" }');
   await s.button('Bring back t-2').click(); await s.button('Make a fixed copy for approval').click();
   await s.page.getByText('may or may not have been made').waitFor();
-  await s.set('world.operation = { status: "not-applied" }');
-  await s.button('Find out').press('Enter');
-  await s.page.getByText('The copy wasn’t made.').waitFor();
-  assert.equal(await s.focus(), 'Test site serves t-3');
+  await s.set('world.releases = [past(4, { current: true }), past(3), past(2, { otherDesign: true, note: "Second" })]; dispatchEvent(new Event("focus"))');
+  await s.page.getByRole('heading', { name: 'Test site serves t-4' }).waitFor();
+  assert.equal(await s.page.getByText('has changed since you chose').count(), 0);
+  await s.set('world.operation = { status: "not-applied" }'); await s.button('Find out').press('Enter');
+  await s.page.getByText('The copy wasn’t made. You can try again.').waitFor();
+  assert.equal(await s.page.getByRole('dialog').count(), 0, 'the choice was about t-3'); assert.equal(await s.focus(), 'Test site serves t-4');
   await s.close();
 });
 

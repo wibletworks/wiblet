@@ -57,7 +57,7 @@ A link to one that isn’t out yet asks for its name before anything is sent, an
 
 What reading a page back found is in that page’s own row, which is there from the start, so no answer moves anything. While something is being sent, its button can’t be pressed and keeps its words. The heading says what is going on.
 
-In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered.
+In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered. If no copy was made, the window is back with the note in it. After a reload only the question is left, because the note is never stored.
 
 ## Copies that wait
 
@@ -67,7 +67,7 @@ In `ReleaseList` each release is a row, and choosing one opens a window over the
 
 Bringing one back only makes a fixed copy. Approved and published, it becomes a new release, and the drafts stay as they are. If pages would go, they are named, and **Take these pages off Test site** has to be ticked. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
-By keyboard, opening a screen puts you at its start, **Bring back** moves you into its window, and **Cancel** back to the button that opened it.
+By keyboard, opening a screen puts you at its start, **Bring back** moves you into its window, and **Cancel** back to the button that opened it. From a window that came back after a lost reply, it moves you to the heading.
 
 ## Run the checks
 
