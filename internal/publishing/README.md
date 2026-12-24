@@ -117,6 +117,19 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 **Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
 
+### Going back
+
+`releases('test')` lists what was live. `restore` makes a copy from one of them, which needs approval like any other.
+
+| `part` | Gives |
+| --- | --- |
+| `all` | That release exactly, from the stored pages |
+| `design` | Today’s content drawn with that release’s page design. The content keeps its ID |
+
+- **It is a new release with a new generation.** History isn’t rewound, and no draft changes.
+- **If pages served now would go,** `removes` must name exactly those paths. The visitor then gets **Page not found**. There are no redirects yet.
+- **A draft value from the withdrawn release** now counts as older than what is served. Sending it again needs `replaces`.
+
 ### Set it up and test it
 
 `setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.

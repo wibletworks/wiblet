@@ -78,6 +78,8 @@ export interface Candidate {
   removes?: PageLink[];
   /** The page design before and after. The same unless this copy changes it. */
   design?: { before: string; after: string };
+  /** Set when this copy brings back an earlier release, whole or only its page design. */
+  restores?: { releaseId: string; part: RestorePart };
   policyVersion: string;
   /** Null when there is none or when it no longer counts; then `approvalEnded` says why. */
   approval: { by: string; at: string } | null;
@@ -126,4 +128,36 @@ export interface ReleaseGateway {
    * `unknown` means ask again later.
    */
   operation(operationId: string): Promise<{ status: 'applied'; candidateId: string } | { status: 'not-applied' } | { status: 'unknown' }>;
+}
+
+/** `all`: that release exactly as it was. `design`: today’s content in that release’s page design. */
+export type RestorePart = 'all' | 'design';
+export interface PastRelease {
+  releaseId: string;
+  generation: number;
+  by: string;
+  at: string;
+  note: string;
+  /** What visitors get now. */
+  current: boolean;
+  /** Its page design isn’t the one served now. */
+  otherDesign: boolean;
+  /** Pages served now that bringing all of it back would take away. */
+  removes: PageLink[];
+}
+export interface RestoreRequest {
+  operationId: string;
+  destinationId: string;
+  expectedGeneration: number;
+  releaseId: string;
+  part: RestorePart;
+  /** Exactly the paths the person agreed to take away. The server refuses if that isn’t what would happen. */
+  removes: string[];
+  note: string;
+}
+/** Earlier releases. Restoring makes a fixed copy that needs its own approval. It never touches a draft. */
+export interface ReleaseHistory {
+  /** Newest first. Null when this person has nothing to do with the destination. */
+  releases(destinationId: string): Promise<PastRelease[] | null>;
+  restore(request: RestoreRequest): Promise<FreezeResult>;
 }

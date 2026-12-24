@@ -131,6 +131,49 @@ test('with management and the database stopped, a site started fresh serves a pa
   await cold.stop();
 });
 
+test('bringing back an earlier release is a new copy with its own approval, and the newer draft stays', async () => {
+  const first = await approved(); const one = await w.publish(first.c);
+  const second = await approved(); await w.publish(second.c);
+  await w.edit('ana', 'tides', { summary: 'Newer words, still in the draft.' });
+  const draft = await w.draft('tides'), live = await w.generation(), releaseId = one.activation!.releaseId;
+  const list = (await kit().releases('test'))!;
+  assert.deepEqual(list.slice(0, 2).map(r => [r.current, r.removes]), [[true, []], [false, []]]);
+  const ask = { operationId: w.op(), destinationId: 'test', expectedGeneration: live, releaseId, part: 'all' as const, removes: [], note: 'Wrong date' };
+  assert.deepEqual(await kit().restore(ask), { status: 'denied' }, 'publishing doesn’t include preparing');
+  const made = await w.as('jo').restore(ask);
+  assert.equal(made.status, 'frozen', JSON.stringify(made));
+  const c = await w.copy((made as { candidateId: string }).candidateId);
+  assert.deepEqual(c.restores, { releaseId, part: 'all' });
+  assert.deepEqual(c.included.map(i => [i.fieldId, i.before, i.after]), [['opens', second.date, first.date]]);
+  assert.match(await page(), second.words, 'nothing changes yet');
+  refused(await kit().activate(w.intent(c)), /needs approval first/);
+  const out = await w.publish(c);
+  assert.equal(out.activation!.check.state, 'matched');
+  assert.equal(out.activation!.generation, live + 1, 'history goes on; it isn’t rewound');
+  assert.match(await page(), first.words);
+  assert.deepEqual(await w.draft('tides'), draft);
+  // Sending the withdrawn date again must be meant.
+  refused(await w.freeze([w.change('tides', 'opens', second.date)]), new RegExp(`was corrected in ${out.activation!.releaseId}`));
+  refused(await w.as('jo').restore({ ...ask, operationId: w.op(), expectedGeneration: live + 1 }), /Nothing here differs/);
+});
+
+test('bringing back a release that lacks a page says so, and takes agreement to exactly that', async () => {
+  const before = (await kit().releases('test'))![0]!;
+  await w.exhibition('low-water');
+  await w.edit('jo', 'low-water', { title: 'Low water', opens: '2027-05-01', closes: '2027-06-01' });
+  await w.publish(await w.frozen(w.whole('low-water', { title: 'Low water', opens: '2027-05-01', closes: '2027-06-01' })));
+  const listed = (await kit().releases('test'))!.find(r => r.releaseId === before.releaseId)!;
+  assert.deepEqual(listed.removes, [{ path: '/exhibitions/low-water', label: 'Low water' }]);
+  const ask = async (removes: string[]) => w.as('jo').restore({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), releaseId: before.releaseId, part: 'all', removes, note: '' });
+  refused(await ask([]), /takes \/exhibitions\/low-water off Test site/);
+  refused(await ask(['/exhibitions/low-water', '/exhibitions/banks']), /takes/);
+  const made = await ask(['/exhibitions/low-water']);
+  const out = await w.publish(await w.copy((made as { candidateId: string }).candidateId));
+  assert.deepEqual([out.activation!.check.state, out.activation!.check.pages.find(p => p.path === '/exhibitions/low-water')!.result], ['matched', 'matched']);
+  assert.equal((await w.visit('/exhibitions/low-water')).status, 404);
+  assert.equal((await w.draft('low-water')).title, 'Low water');
+});
+
 /** The gallery with a visible difference, as a developer might ship it. */
 async function redesign(name: string, change: (code: string) => string) {
   const file = join(fileURLToPath(new URL('../src/releases/', import.meta.url)), `.test-${name}.ts`);
@@ -138,7 +181,7 @@ async function redesign(name: string, change: (code: string) => string) {
   try { return await buildDesign(file, w.builds); } finally { renameSync(file, join(w.folder, `${name}.ts`)); }
 }
 
-test('a new page design goes out only when chosen, never with a correction', async () => {
+test('a new page design goes out only when chosen, and going back to the old one keeps the content', async () => {
   const design = await redesign('red', code => code.replace("'public', look).html;", "'public', look).html.replace('</style>', 'h1{color:#a4472c}</style>');"));
   assert.notEqual(design.id, w.design.id);
   const jo = w.as('jo', { design }), them = w.as('kit', { design });
@@ -155,6 +198,16 @@ test('a new page design goes out only when chosen, never with a correction', asy
   assert.deepEqual([red.included, red.design], [[], { before: w.design.id, after: design.id }]);
   await them.approve(w.intent(red)); assert.deepEqual(await them.activate(w.intent(red)), { status: 'applied' });
   assert.match(await page(), /#a4472c/);
+  const content = async () => (await w.base.delivery.manifest((await w.base.delivery.live())!.bundle)).content, kept = await content();
+
+  const newer = await approved(); // The content moves on under the new design.
+  await w.publish(newer.c);
+  const old = (await them.releases('test'))!.find(r => r.otherDesign)!, now = await content();
+  assert.notEqual(now, kept);
+  const back = await jo.restore({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), releaseId: old.releaseId, part: 'design', removes: [], note: '' });
+  await w.publish(await w.copy((back as { candidateId: string }).candidateId));
+  assert.equal(await content(), now, 'the same content, by its ID');
+  assert.match(await page(), newer.words); assert.doesNotMatch(await page(), /#a4472c/);
 });
 
 test('fields that no longer fit the page design stop a copy, and stop one already approved', async () => {
