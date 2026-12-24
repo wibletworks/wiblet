@@ -25,6 +25,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
 | **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
 | **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
+| **This site no longer has …** | A newer version of the site came in without that field while you had something open in it | Choose **OK**. It says whether what you wrote goes to the draft |
 | **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
 
 ## Writing a description together

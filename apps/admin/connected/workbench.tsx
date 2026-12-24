@@ -173,7 +173,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const screens: Screen[] = entries && structure !== undefined ? [...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given] : [];
   const [unread, setUnread] = useState(false);
-  const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
+  const asked = useRef(0), hasList = useRef(false), hasStructure = useRef(false), mark = useRef<string | null | undefined>(undefined);
   /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
   const [creating, setCreating] = useState<{ [kind: string]: string }>({});
   /** Titles that had no clear answer, each with the operation ID to ask again with. */
@@ -182,11 +182,12 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     const turn = ++asked.current;
     try {
       const [now, list] = await Promise.all([link.structure(), link.entries()]);
+      if (now) hasStructure.current = true;
       if (list) hasList.current = true; // Even a late one says what kind of server this is.
       const more = Object.fromEntries(await Promise.all((now?.collections ?? []).filter(c => !c.main).map(async c => [c.id, await link.entries(c.id) ?? []] as const)));
       const late = turn !== asked.current;
       if (late && !list) return;
-      if (!list && hasList.current) return setUnread(true); // It had a list, so this isn’t a server with one draft.
+      if ((!list && hasList.current) || (!now && hasStructure.current)) return setUnread(true); // It had these, so this isn’t an older server. What was read stays.
       // A late one is better than none, until a later read replaces it.
       setStructure(was => late && was !== undefined ? was : now); setOthers(was => late ? { ...more, ...was } : more); setEntries(was => late ? was ?? list : list);
       if (!late) { mark.current = now ? now.mark : null; setUnread(false); }
