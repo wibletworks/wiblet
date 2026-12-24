@@ -6,6 +6,7 @@ import { Agents } from './agents.tsx';
 import { ownership, type Entry, type Installation } from './connection.ts';
 import { Door } from './door.tsx';
 import { InstallationScreen } from './installation.tsx';
+import { PeopleScreen } from './people.tsx';
 import { ACCOUNT, settingsList, start, Workbench, type Inside, type Look, type Project, type Screen } from './workbench.tsx';
 
 /** What an imported template exports. The server passes on what the operator’s import checked. */
@@ -48,7 +49,8 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
   const screens: Screen[] = here.owner ? [{ label: 'This installation', href: HERE, icon: 'installation', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
-    ...(project ? [{ label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> }] : [])] : [];
+    ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
+      { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> }] : [])] : [];
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;

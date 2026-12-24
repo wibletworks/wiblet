@@ -85,7 +85,7 @@ If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setu
 
 Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
-**There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
+**Nobody can reset your password.** You claimed Wiblet, so keep yours somewhere safe. For anyone else, an owner [makes a new sign-in link](user-guide.md#change-it-or-end-it). If you lose yours, and there is nothing in the installation you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 
 ## Import a site
 
@@ -168,13 +168,13 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 
 ## Try it with two people
 
-`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+`wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation: to let in someone of your own, use [**People**](user-guide.md#people) in the browser.
 
 1. Create at least one exhibition, then run the command.
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
 3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
 
-Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone, and the owner can’t open it. To share everything from then on, and what Kit made before, choose Kit under [**People**](user-guide.md#change-it-or-end-it) and tick a job.
 
 ## Publish to a test site
 
@@ -343,4 +343,4 @@ On the same computer a container on Docker’s ordinary network did reach that p
 - **It also updates the site** while a page is open: a new label arrives without a reload, and what was typed stays. By hand, an installation made with an earlier copy of Wiblet took the newer one and then an update, on Linux. An update killed half-way there changed nothing.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

@@ -40,6 +40,9 @@ const ELSEWHERE: { [words: string]: string } = {
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
   'Sign out everywhere else': 'apps/server/browser/sessions.check.ts',
+  // An installation has these, and the local copy this walks through doesn’t.
+  ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access']
+    .map(words => [words, 'apps/server/browser/people.check.ts'])),
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
 const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];

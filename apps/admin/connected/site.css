@@ -1,4 +1,4 @@
-/* What the shared pieces in ../src/ui/parts.tsx don’t have, for the list on the left and Your account. Colours by name, from ../src/ui/admin.css. */
+/* What the shared pieces in ../src/ui/parts.tsx don’t have, for People and Your account. Colours by name, from ../src/ui/admin.css. */
 
 /* The foot of the list of places */
 .wb-side nav:has(>.wb-last){display:flex;flex-direction:column}.wb-last{margin-top:auto}
@@ -6,8 +6,22 @@
 /* Windows without a form, and what couldn’t be read */
 .wb-dialog>.wb-actions{margin-top:12px}.wb-dialog .wb-actions .wb-button{min-height:34px}.wb-dialog strong{color:var(--ink);font-weight:600}
 .wb-failed{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;color:var(--ink-2)}
-.wb-set .wb-waiting{padding:4px 4px 4px 0}
+
+/* People and settings */
+.wb-group+.wb-set{margin-top:32px}.wb-set .wb-waiting{padding:4px 4px 4px 0}
+.wb-permits,.wb-column .wb-group+.wb-after{color:var(--ink-2)}.wb-permits{display:grid}.wb-card>.wb-permits{padding:12px 16px}.wb-permits>div{grid-area:1/1}.wb-permits>[data-off]{visibility:hidden}
+.wb-app :is(.wb-permits,.wb-means) :is(ul,li),.wb-app .wb-means{list-style:disc}.wb-permits ul,.wb-app .wb-means{margin:0 0 8px;padding-left:18px}.wb-permits li,.wb-means li{padding:1px 0}.wb-app .wb-means{margin-top:12px;color:var(--ink-2)}
+.wb-asked{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;color:var(--ink-2)}.wb-app .wb-create .wb-asked label{display:inline}
+.wb-jobs{margin:0;padding:0;border:0;min-width:0}.wb-jobs legend{padding:0;color:var(--ink-2)}.wb-jobs b{color:var(--ink)}
+.wb-app .wb-jobs .wb-tick{display:flex;align-items:flex-start;gap:10px;padding:7px 0;color:var(--ink-2)}.wb-app .wb-jobs .wb-tick input{margin-top:1px}
+/* The end of a dialog that is longer than a small window: what went wrong and the buttons stay in sight. */
+.wb-stay{position:sticky;bottom:-24px;display:grid;gap:12px;margin-bottom:-24px;padding-bottom:24px;border-top:1px solid var(--rule);background:var(--raise)}.wb-dialog:has(.wb-stay){scroll-padding-bottom:112px}
+.wb-control>input[type=checkbox]{display:block}.wb-control:has(>input[type=checkbox]){flex:none;align-self:center}
+.wb-column>.wb-group>h2{margin-top:8px}
+.wb-once{display:flex;gap:8px;margin-top:16px}.wb-once input{flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid var(--edge);border-radius:var(--round);background:var(--sheet);font:400 12px var(--mono)}.wb-dialog>.wb-once+.wb-said{margin-top:8px}.wb-once .wb-button{min-height:34px}
 
 @media (max-width:820px){
-  .wb-dialog .wb-actions .wb-button{min-height:44px}.wb-dialog{padding:20px 16px}
+  .wb-once input{flex:1 1 200px;height:44px;font-size:16px}
+  .wb-dialog .wb-actions .wb-button,.wb-once .wb-button{min-height:44px}.wb-dialog{padding:20px 16px}.wb-stay{bottom:-20px;margin-bottom:-20px;padding-bottom:20px}.wb-app .wb-jobs .wb-tick{padding:11px 0}.wb-app .wb-jobs .wb-tick input{width:22px;height:22px;margin-top:-1px}.wb-once{flex-wrap:wrap}
 }
+@media (max-width:700px){.wb-people .wb-end{display:none}.wb-setting:has(input[type=checkbox]){flex-wrap:nowrap}.wb-setting:has(input[type=checkbox])>div:first-child{flex:1 1 0}}

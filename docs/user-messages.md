@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [Your account](#your-account)
 
 ## Editing
 
@@ -41,7 +41,7 @@ One word beside the title says how the draft stands. Anything about one field is
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
 | **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
@@ -144,6 +144,37 @@ Only owners of a site have this screen.
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Choose the exhibition again to see what you can lend |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 
+## People
+
+Only owners of a site have this screen.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Other access**, or **Got access outside this screen** | They have it from a command, or from before this screen. Entries that others add don’t reach them | Nothing, or give them a job here |
+| **… claimed this installation, so this can’t be changed** | The first owner keeps their access | Nothing |
+| **There is nobody with access at that address** | It was taken away, or the address is wrong | Choose someone in the list |
+| **Choose at least one** | Nothing is ticked | Tick a job. To give someone nothing, take their access away |
+| **Someone with this address has access already** | One person has one account | Look for them in the list, and change what they may do |
+| **There is an open invitation for this address** | The link you made earlier still works | Take it back first, then make another |
+| **That isn’t an email address someone can sign in with** | It has a mistake in it, or a form that Wiblet doesn’t take | Correct it |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
+| **A link was made, but its answer was lost** | Only its creation is known. The link can’t be shown again | Make another. For an invitation, take that one back first |
+| **This changed meanwhile, so nothing was done** | Someone else changed their access. It has been read again | Look at it again, then repeat what you wanted |
+| **… has no access now** | You took it away, or another owner did while you were looking | Nothing |
+| **Can’t read who has access**, or **what was changed** | The server didn’t answer | **Try again** |
+| **You don’t own this site now** | Another owner changed what you may do | Ask them |
+
+## A link you were given
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **This link doesn’t work** | It has been used, taken back or is over 7 days old. The page doesn’t say which | If you chose a password with it, sign in. Otherwise ask whoever sent it for a new one |
+| **This browser is signed in as …** | Someone else, or you, is signed in here. Carrying on signs them out | Use another browser if that isn’t what you want |
+| **Use 16 to 128 characters for the password** | It was too short or too long. The link still works | Choose another |
+| **No clear answer, so this may be done** | Your password may be stored | Try again with the same password |
+| **Your password is set** | It is, but signing in didn’t finish | Sign in with it |
+| **Can’t reach Wiblet** | The server didn’t answer | **Try again**. The link isn’t used up |
+
 ## Your account
 
 | You see | What it means | What to do |
@@ -151,7 +182,7 @@ Only owners of a site have this screen.
 | **Saved**, beside **Your account** | Your new name is stored. Others see it when their page next reads it | Nothing |
 | **Your name may not be saved** | The server gave no clear answer | **Try again**. It is safe |
 | **Type your name on one line, up to 100 characters** | It is empty, too long or has something in it that can’t be seen | Type it again |
-| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again |
+| **That isn’t the password you have now** | The first of the two is wrong. Nothing was changed | Try again, or ask an owner for a new sign-in link |
 | **Use 16 to 128 characters for the new password** | It was too short or too long | Choose another |
 | **Too many wrong tries** | Five were wrong. This holds wherever you are signed in | Wait 5 minutes |
 | **Your password is changed**, or **You are signed out everywhere else** | It is done. Another browser notices at its next request | Nothing |
