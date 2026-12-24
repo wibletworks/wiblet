@@ -84,6 +84,8 @@ export type Field =
 export interface RecordSchema {
   /** What one of these is called, such as “Exhibition”. */
   label: string;
+  /** What several are called. Left out, it is the label and an s. */
+  plural?: string;
   titleField: string;
   fields: Field[];
 }

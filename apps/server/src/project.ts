@@ -122,7 +122,8 @@ export async function load(at: string): Promise<Project> {
   const s = m.schema, fields: RecordSchema['fields'] = [], taken = new Set<string>();
   if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');
   else {
-    only(s, ['label', 'titleField', 'fields'], 'The schema');
+    only(s, ['label', 'plural', 'titleField', 'fields'], 'The schema');
+    if (s.plural !== undefined && !isWords(s.plural)) wrong('"plural" isn’t one line of text.', 'say what several of them are called, such as "Exhibitions", or remove it.', 'plural');
     for (const f of s.fields) {
       if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); continue; }
       const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
@@ -145,7 +146,9 @@ export async function load(at: string): Promise<Project> {
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   stop();
-  const schema = { label: (s as { label: string }).label, titleField: (s as { titleField: string }).titleField, fields } satisfies RecordSchema;
+  // Left out when absent, so a project without it keeps the digest it was imported under.
+  const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
+  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields };
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
   const { code, map, template } = await compile(dir, at, entry!);
   const id = m.id as string, name = m.name as string;

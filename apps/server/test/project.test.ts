@@ -37,6 +37,14 @@ test('the gallery is a separate project with content of its own', async () => {
   for (const file of ['template/site.ts', 'template/contract.ts', 'template/components/marks.ts']) assert.doesNotMatch(readFileSync(join(gallery, file), 'utf8'), /\.\.\/\.\.\/|apps\//, `${file} uses nothing of Wiblet's own`);
 });
 
+test('a project keeps the digest it was imported under until it says something new', async t => {
+  const was = 'c32ef5b085316018851ceca86b0ce5024431041849567835eb75904b63cc8b73', at = copy(t);
+  assert.equal((await sound(gallery)).digest, was, 'an import of the same files is recognised by this');
+  change(at, 'wiblet.json', '"titleField": "title"', '"plural": "Shows", "titleField": "title"');
+  const { schema, digest } = await sound(at);
+  assert.equal(schema.plural, 'Shows'); assert.notEqual(digest, was);
+});
+
 test('a crop frames the picture in the same place for an editor and for visitors', async () => {
   const p = await sound(gallery), look = (field: string, value: string) => ({ label: value, ...(field === 'cover' ? { src: 'data:image/png;base64,x' } : {}) });
   const draw = (cover: unknown, purpose: 'preview' | 'public') => p.template.render({ path: '/exhibitions/one', records: { one: { ...p.fixtures['paper-weather'], cover } }, purpose, look }).html;
@@ -90,6 +98,7 @@ for (const [what, file, from, to, line, says] of [
   ['a repeated field', 'wiblet.json', '"id": "room"', '"id": "title"', 15, /Two fields have the ID title/],
   ['a choice from nothing', 'wiblet.json', '"records": "artists"', '"records": "makers"', 12, /which records it chooses from/],
   ['a missing picture', 'wiblet.json', 'pictures/kite-field.svg', 'pictures/kite-feild.svg', 28, /isn’t a file here/],
+  ['a plural that is no word', 'wiblet.json', '"titleField": "title"', '"titleField": "title", "plural": " "', 9, /"plural" isn’t one line of text/],
   ['a title field that is not one', 'wiblet.json', '"titleField": "title"', '"titleField": "opens"', 9, /doesn’t name a text field/],
   ['a link to nothing', 'fixtures.json', '"iris-calloway"', '"iris-galloway"', 4, /isn’t among this project’s artists/],
   ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 2, /cover of paper-weather isn’t an image value/],
