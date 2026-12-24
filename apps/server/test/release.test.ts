@@ -1,0 +1,183 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SITE, world, type World } from './release-world.ts';
+
+let w: World;
+before(async () => { w = await world('release'); });
+after(async () => { await w?.stop(); });
+const refused = (r: { status: string; message?: string }, words: RegExp) => { assert.equal(r.status, 'changed', JSON.stringify(r)); assert.match(r.message!, words); };
+
+test('an empty destination serves an empty site, and a first release goes out through the ordinary steps', async () => {
+  assert.deepEqual([(await w.visit('/exhibitions')).status, (await w.visit('/exhibitions/tides')).status], [200, 404]);
+  const c = await w.seed();
+  assert.equal(c.base.releaseId, 't-0');
+  assert.equal(c.activation!.releaseId, 't-1');
+  assert.deepEqual([c.activation!.check.state, c.activation!.by, c.approval!.by, c.preparedBy], ['matched', 'Kit', 'Kit', 'Jo']);
+  assert.match((await w.visit('/exhibitions/tides')).text, /5 February.*Alex Lee|Alex Lee.*5 February/s);
+});
+
+test('correcting a date sends out only the date, on the page and in the list, and leaves others’ work in the draft', async () => {
+  await w.edit('ana', 'tides', { summary: 'Unfinished words nobody has approved.', cover: { asset: 'tide-lines-red', alt: 'Two dark lines above a red sea.' } });
+  await w.edit('jo', 'tides', { opens: '2027-02-12' });
+  const all = (await w.as('jo').compare({ recordId: 'tides', destinationId: 'test' }))!;
+  assert.deepEqual(all.differences.map(d => [d.fieldId, d.changedBy]), [['opens', 'Jo'], ['cover', 'Ana'], ['summary', 'Ana']]);
+  const c = await w.frozen([w.change('tides', 'opens', '2027-02-12')], { note: 'New date' });
+  assert.deepEqual(c.included.map(i => [i.fieldId, i.before, i.after, i.differsFromDraft]), [['opens', '2027-02-05', '2027-02-12', false]]);
+  assert.deepEqual(c.leftOut.map(l => l.fieldId), ['cover', 'summary']);
+  assert.deepEqual(c.pages.map(x => x.path).sort(), ['/', '/exhibitions', '/exhibitions/tides'], 'Banks’ own page doesn’t change');
+  assert.match((await w.visit('/exhibitions/tides')).text, /5 February/, 'visitors see no change yet');
+
+  const before = new Map(await Promise.all(c.pages.map(async x => [x.path, (await w.visit(x.path)).text] as const)));
+
+  // Everything moves on after the approval: a field, the artist and the picture.
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+  await w.edit('jo', 'tides', { title: 'Tides, again', artist: 'sam-ray', opens: '2027-03-01', cover: { asset: 'river-banks', alt: 'Something else.' } });
+  const approved = await w.copy(c.id);
+  assert.equal(approved.digest, c.digest);
+  const out = await w.publish(approved);
+  assert.equal(out.activation!.check.state, 'matched');
+  // Byte for byte the pages visitors had, with Tides' new date and nothing else. The list goes by opening date, so Tides moves below Banks.
+  const dated = (html: string) => html.replaceAll('>5 February', '>12 February'), cards = (html: string) => html.split(/(?=<li>)|(?<=<\/li>)/);
+  for (const path of ['/', '/exhibitions/tides']) assert.equal((await w.visit(path)).text, dated(before.get(path)!), path);
+  assert.deepEqual(cards((await w.visit('/exhibitions')).text).sort(), cards(before.get('/exhibitions')!).map(x => x.includes('/exhibitions/tides') ? dated(x) : x).sort());
+  assert.equal((await w.draft('tides')).title, 'Tides, again', 'the newer draft is as it was');
+});
+
+test('public pages have the right title, picture and headers, and no trace of the editor', async () => {
+  const page = await w.visit('/exhibitions/tides'), src = /<img src="([^"]+)" alt="([^"]+)"/.exec(page.text)!;
+  assert.match(page.text, /<title>Tides<\/title>/);
+  assert.equal(src[2], 'Two dark lines above a blue sea.');
+  const picture = await w.visit(src[1]!);
+  assert.deepEqual([picture.status, picture.type], [200, 'image/svg+xml']);
+  assert.match(picture.text, /#38586a/);
+  for (const path of ['/', '/exhibitions', '/exhibitions/tides', '/exhibitions/banks', '/nothing']) assert.doesNotMatch((await w.visit(path)).text, /data-wb|data-|<script|tide-lines|alex-lee|sam-ray|revision|operation|c-\d/i, path);
+});
+
+test('the preview of a copy is the public page itself, with its pictures put inside', async () => {
+  const c = await w.frozen([w.change('banks', 'opens', '2027-02-07')]);
+  const after = (await w.as('kit').page(c.id, 'after', '/exhibitions/banks'))!, before = (await w.as('kit').page(c.id, 'before', '/exhibitions/banks'))!;
+  const bare = (html: string) => html.replace(/src="[^"]*"/, 'src');
+  assert.equal(bare(before), bare((await w.visit('/exhibitions/banks')).text));
+  assert.match(after, /7 February/); assert.match(after, /src="data:image\/svg\+xml;base64,/);
+  await w.publish(c);
+  assert.equal(bare(after), bare((await w.visit('/exhibitions/banks')).text));
+});
+
+test('a value the draft doesn’t have can go out, and the draft keeps its own', async () => {
+  const c = await w.publish(await w.frozen([w.change('banks', 'closes', '2027-03-28')]));
+  assert.equal(c.included[0]!.differsFromDraft, true);
+  assert.equal((await w.draft('banks')).closes, '2027-03-14');
+  // The draft's older value would now undo that. It takes a choice that names what it replaces.
+  const d = (await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === 'closes')!;
+  assert.deepEqual([d.live, d.draft, d.corrected], ['2027-03-28', '2027-03-14', { releaseId: c.activation!.releaseId }]);
+  refused(await w.freeze([w.change('banks', 'closes', '2027-03-14')]), /was corrected in t-\d+/);
+  refused(await w.freeze([w.change('banks', 'closes', '2027-03-14', { replaces: 't-1' })]), /was corrected/);
+  assert.equal((await w.freeze([w.change('banks', 'closes', '2027-03-14', { replaces: c.activation!.releaseId })])).status, 'frozen');
+  // A value written after the correction is newer, so it needs no such choice.
+  await w.edit('jo', 'banks', { closes: '2027-04-02' });
+  assert.equal((await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === 'closes')!.corrected, undefined);
+});
+
+test('what is only in the draft stops a copy until it is included or finished', async () => {
+  await w.exhibition('low-water');
+  await w.edit('jo', 'low-water', { title: 'Low water', opens: '2027-05-01', cover: { asset: 'river-banks', alt: '' } });
+  refused(await w.freeze([w.change('low-water', 'title', 'Low water')]), /Low water needs Opens, which is only in the draft.*Low water needs Closes before it can go out/);
+  refused(await w.freeze([w.change('low-water', 'title', 'Low water'), w.change('low-water', 'opens', '2027-05-01'), w.change('low-water', 'cover', { asset: 'river-banks', alt: '' })]), /Describe the picture/);
+  await w.edit('jo', 'low-water', { closes: '2027-04-01', cover: { asset: 'river-banks', alt: 'Two dark lines above a green bank.' } });
+  const all = async () => w.whole('low-water', Object.fromEntries(Object.entries(await w.draft('low-water')).filter(([, v]) => v !== null)));
+  refused(await w.freeze(await all()), /Closes would be before Opens/);
+  await w.edit('jo', 'low-water', { closes: '2027-06-01' });
+  const c = await w.publish(await w.frozen(await all()));
+  assert.ok(c.pages.some(p => p.path === '/exhibitions/low-water'));
+  assert.equal((await w.visit('/exhibitions/low-water')).status, 200);
+  assert.match((await w.visit('/exhibitions')).text, /Tides|Banks.*Low water/s);
+});
+
+test('nobody approves work they had a part in unless the site’s rules say an owner may', async () => {
+  await w.allow('jo', ['approve', 'publish']); await w.allow('ana', ['approve']);
+  await w.edit('ana', 'banks', { summary: 'Clay and willow.' });
+  const c = await w.frozen([w.change('banks', 'summary', 'Clay and willow.')]);
+  for (const person of ['jo', 'ana']) {
+    assert.match(String((await w.copy(c.id, person)).may.approve), /didn’t work on this/);
+    assert.deepEqual(await w.as(person).approve(w.intent(c)), { status: 'denied' });
+  }
+  assert.deepEqual(await w.as('sam').approve(w.intent(c)), { status: 'denied' });
+  refused(await w.as('kit').activate(w.intent(c)), /needs approval first/);
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+
+  // Loosening the rules ends that approval, and doesn't by itself let everyone approve their own work.
+  await w.policy(false);
+  const now = await w.copy(c.id, 'jo');
+  assert.equal(now.approval, null); assert.match(now.approvalEnded!, /rules changed/);
+  refused(await w.as('kit').activate(w.intent(c)), /rules changed/);
+  assert.match(String(now.may.approve), /Only an owner/);
+  await w.admin.query('INSERT INTO site_owners VALUES ($1, $2)', [SITE, 'jo']);
+  assert.deepEqual(await w.as('jo').approve(w.intent(now)), { status: 'applied' });
+  assert.deepEqual(await w.as('jo').activate(w.intent(now)), { status: 'applied' });
+  await w.policy(true);
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana' OR actor = 'jo' AND action <> 'prepare'");
+});
+
+test('an approval covers one copy, one base and one set of rules, and ends with the approver’s right', async () => {
+  await w.edit('jo', 'banks', { title: 'Banks and beds' });
+  const c = await w.frozen([w.change('banks', 'title', 'Banks and beds')]), other = await w.frozen([w.change('banks', 'title', 'Banks and beds')], { note: 'Another' });
+  assert.notEqual(c.digest, other.digest);
+  refused(await w.as('kit').approve(w.intent(c, { digest: other.digest })), /isn’t the copy you reviewed/);
+  refused(await w.as('kit').approve(w.intent(c, { expectedGeneration: 0 })), /isn’t the copy/);
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'applied' });
+  refused(await w.as('kit').activate(w.intent(other)), /needs approval first/);
+  await w.allow('sam', ['publish']);
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'kit' AND action = 'approve'");
+  assert.match((await w.copy(c.id)).approvalEnded!, /may no longer/);
+  refused(await w.as('kit').activate(w.intent(c)), /needs approval first/);
+  await w.allow('kit', ['approve']);
+  // Something else goes out first, so this one is out of date even though it is approved.
+  await w.publish(other);
+  refused(await w.as('kit').activate(w.intent(c)), /has moved on/);
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'sam'");
+});
+
+test('someone who can’t see a value in a copy can’t open or approve it, and the list doesn’t show it', async () => {
+  await w.edit('ana', 'tides', { artist: 'sam-ray' });
+  const c = await w.frozen([w.change('tides', 'artist', 'sam-ray')]);
+  await w.admin.query("DELETE FROM link_grants WHERE id = 'sam-ray' AND actor = 'kit'");
+  assert.deepEqual(await w.as('kit').candidate(c.id), { status: 'denied' });
+  assert.deepEqual(await w.as('kit').approve(w.intent(c)), { status: 'denied' });
+  assert.equal(await w.as('kit').page(c.id, 'after', '/exhibitions/tides'), null);
+  const list = (await w.as('kit').compare({ recordId: 'tides', destinationId: 'test' }))!;
+  assert.doesNotMatch(JSON.stringify(list), /sam-ray|Sam Ray/);
+  await w.admin.query("INSERT INTO link_grants VALUES ($1, 'artist', 'sam-ray', 'kit')", [SITE]);
+  assert.equal((await w.as('kit').candidate(c.id)).status, 'ok');
+
+  await w.admin.query("DELETE FROM draft_grants WHERE actor = 'jo' AND name = 'tides' AND field = 'summary'");
+  assert.ok(!(await w.as('jo').compare({ recordId: 'tides', destinationId: 'test' }))!.differences.some(d => d.recordId === 'tides' && d.fieldId === 'summary'));
+  assert.deepEqual(await w.freeze([w.change('tides', 'summary', 'Guess')]), { status: 'denied' });
+  assert.deepEqual(await w.freeze([w.change('nowhere', 'summary', 'Guess')]), { status: 'denied' });
+  assert.ok(!(await w.copy(c.id, 'jo')).leftOut.some(l => l.fieldId === 'summary'));
+  assert.deepEqual(await w.as('sam').candidate(c.id), { status: 'denied' });
+  assert.equal(await w.as('sam').compare({ recordId: 'tides', destinationId: 'test' }), null);
+  await w.admin.query("INSERT INTO draft_grants (site, name, actor, action, field) SELECT $1, 'tides', 'jo', a, 'summary' FROM unnest('{read,save}'::text[]) a", [SITE]);
+});
+
+test('an agent counts with the person behind it, and can’t take part in publishing', async () => {
+  const agent = (await w.admin.query("INSERT INTO delegations (site, sponsor, client, expires_at) VALUES ($1, 'ana', 'Example agent', now() + interval '1 hour') RETURNING actor", [SITE])).rows[0].actor as string;
+  await w.admin.query("INSERT INTO draft_grants (site, name, actor, action, field) SELECT $1, 'banks', $2, a, 'summary' FROM unnest('{read,save}'::text[]) a", [SITE, agent]);
+  const now = await w.editor(agent).read('banks');
+  assert.equal((await w.editor(agent).setField({ draftId: 'banks', operationId: 'agent-1', baseRevision: now.status === 'ok' ? now.draft.revision : -1, field: 'summary', value: 'Written by a program.' })).status, 'saved');
+  await w.allow(agent, ['prepare', 'approve', 'publish']); await w.allow('ana', ['approve']);
+  const d = (await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === 'summary')!;
+  assert.equal(d.changedBy, 'Example agent, for Ana');
+  const c = await w.frozen([w.change('banks', 'summary', 'Written by a program.')]);
+  assert.match(String((await w.copy(c.id, 'ana')).may.approve), /didn’t work on this/);
+  assert.equal(await w.as(agent).compare({ recordId: 'banks', destinationId: 'test' }), null);
+  assert.deepEqual([await w.as(agent).approve(w.intent(c)), await w.freeze([w.change('banks', 'summary', 'x')], {}, agent)], [{ status: 'denied' }, { status: 'denied' }]);
+  await w.admin.query("DELETE FROM releases.grants WHERE actor = 'ana'");
+});
+
+test('the record of releases can’t be rewritten by the server’s login or by accident', async () => {
+  for (const table of ['policies', 'files', 'contents', 'bundles', 'candidates', 'approvals', 'operations', 'attempts', 'activations']) await assert.rejects(w.admin.query(`DELETE FROM releases.${table}`), /cannot change/, table);
+  const { rows } = await w.admin.query("SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type NOT IN ('SELECT', 'INSERT')");
+  assert.deepEqual(rows, []);
+  const writes = (await w.admin.query("SELECT table_name FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type = 'INSERT'")).rows.map(r => r.table_name);
+  assert.ok(!writes.includes('grants') && !writes.includes('policies') && !writes.includes('destinations'));
+});

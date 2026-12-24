@@ -17,7 +17,7 @@ function release(words: string): Bundle {
   const manifest: Manifest = { format: 1, content: sha256(words), design: sha256('d'), pages: [{ path: '/', label: 'Home', file: sha256(page) }], media: [{ path: '/media/a.svg', type: 'image/svg+xml', file: sha256(picture) }], missing: sha256(missing) };
   return { digest: digestOf(manifest), manifest, files: new Map([page, missing, picture].map(f => [sha256(f), f])) };
 }
-const publish = (b: Bundle, expected: number) => writeDelivery(folder).activate(b, { expected, bundle: b.digest, candidateId: null, operationId: 'x', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z' }, async () => {});
+const publish = (b: Bundle, expected: number) => writeDelivery(folder).activate(b, { expected, bundle: b.digest, approved: null, operationId: 'x', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z' }, async () => {});
 const get = (path: string, { method = 'GET', host = new URL(site.origin).host } = {}) => new Promise<{ status: number; headers: Record<string, any>; text: string }>((ok, no) => {
   request(site.origin + path, { method, agent: false, headers: { host } }, res => { let text = ''; res.on('data', c => { text += c; }).on('end', () => ok({ status: res.statusCode!, headers: res.headers, text })); }).on('error', no).end();
 });

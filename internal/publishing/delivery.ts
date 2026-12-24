@@ -19,7 +19,8 @@ export interface Activation {
   generation: number;
   releaseId: string;
   bundle: string;
-  candidateId: string | null;
+  /** The reviewed copy it came from and what allowed it. Null only for the empty site a destination starts with. */
+  approved: { candidateId: string; digest: string; approval: string; policy: string } | null;
   operationId: string;
   actor: string;
   by: string;

@@ -67,3 +67,64 @@ The gallery has a home page only once **Tides** is published, because that page 
 ```sh
 node --test apps/server/test/release-design.test.ts   # no database
 ```
+
+## Reviewed copies
+
+[`release.sql`](release.sql) keeps what was reviewed, who allowed it and what was switched, in a `releases` schema beside the drafts. [`gateway.ts`](../../apps/server/src/releases/gateway.ts) is the only way to use it. It answers the admin’s [`ReleaseGateway`](../../apps/admin/src/release-contracts.ts) for one signed-in person, taken from the server’s own session.
+
+```ts
+const people = releases(host, session, site, publishing);
+await people.compare({ recordId: 'tides', destinationId: 'test' });          // drafts against what is served
+await people.freeze({ operationId, destinationId: 'test', expectedGeneration: 4, changes: [{ recordId: 'tides', fieldId: 'opens', value: '2027-02-12' }], note: '' });
+await people.approve(intent); await people.activate(intent);                 // the intent names exactly what the person saw
+await people.check({ candidateId: 'c-7', generation: 5 });                   // asks the site for every page
+```
+
+### What goes in
+
+- **A copy starts from what is served and adds only the named changes.** Everything else in the drafts is listed as left out. The pages are drawn and stored at that moment, so nothing later can get in.
+- **Values come from one moment** of the drafts and of what is served. Pictures and artist names are pinned with them.
+- **Sending a value the draft doesn’t have** takes the right to save that field. The draft keeps its own.
+- **It is refused, with the reason,** if a page would lack something its design needs, if a needed value is only in the draft and not included, if a picture has no description, or if it would close before it opens.
+- **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces.
+- **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
+
+### Who may do what
+
+| Right in `releases.grants` | Lets someone |
+| --- | --- |
+| `prepare` | Make a copy from fields they can read |
+| `approve` | Approve a copy, if they can see every value in it |
+| `publish` | Make an approved copy live, if they can see every value in it |
+
+- **Editing a draft or owning the site includes none of these.** An external agent has none, whatever rows name it.
+- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed the draft value since it last matched what was served, and the person behind an agent. Without it, an owner of the site may approve their own work.
+- **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve. All of this is asked again just before the switch.
+- **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it.
+- **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
+
+### When an answer is lost
+
+Ask `operation(id)`. Don’t send a new request.
+
+| It says | Meaning |
+| --- | --- |
+| `applied` | It happened, once. A newer release may have replaced it since |
+| `not-applied` | It didn’t, and now it never can, even if the first request is still on its way |
+| `unknown` | Someone still has the turn, or the folder can’t be read. Ask again later |
+
+A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
+
+**Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
+
+### Set it up and test it
+
+`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
+
+```sh
+node --test --test-concurrency=1 apps/server/test/release*.test.ts
+```
+
+These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
+
+**Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.

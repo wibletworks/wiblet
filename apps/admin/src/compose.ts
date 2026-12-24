@@ -49,7 +49,7 @@ export function compose({ comparison, picks, schema, unsettled }: ComposeInput):
     if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${place} was corrected in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
     else if (same(pick.value, d.live)) say(`${place} already has this value for ${label(d.fieldId)}.`);
     for (const b of comparison.blockers) if (keyOf(b) === key) say(b.message);
-    changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value });
+    changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value, ...(d.corrected && pick.decided === d.corrected.releaseId ? { replaces: pick.decided } : {}) });
     results[d.recordId] = { ...results[d.recordId], [d.fieldId]: pick.value };
   }
   for (const [recordId, body] of Object.entries(results)) {

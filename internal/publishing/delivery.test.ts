@@ -17,7 +17,7 @@ function bundle(words: string): Bundle {
     media: [{ path: '/media/a.svg', type: 'image/svg+xml', file: sha256(picture) }], missing: sha256(missing) };
   return { digest: digestOf(manifest), manifest, files: new Map([page, picture, missing].map(f => [sha256(f), f])) };
 }
-const next = (b: Bundle, expected: number, more: Partial<Next> = {}): Next => ({ expected, bundle: b.digest, candidateId: 'c-1', operationId: 'op', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z', ...more });
+const next = (b: Bundle, expected: number, more: Partial<Next> = {}): Next => ({ expected, bundle: b.digest, approved: { candidateId: 'c-1', digest: 'd', approval: '1', policy: 'p1' }, operationId: 'op', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z', ...more });
 const fine = async () => {};
 const words = async (root: string) => {
   const site = readDelivery(root), live = await site.live();

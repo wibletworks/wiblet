@@ -1,0 +1,155 @@
+-- What was reviewed, who allowed it and what the destination accepted. Never what is live: the delivery folder decides that.
+-- Run after draft.sql, in the same database. Safe to repeat. It creates what is absent and never alters a table.
+DO $setup$ BEGIN
+  PERFORM set_config('lock_timeout', '8s', true);
+  PERFORM pg_advisory_xact_lock(hashtextextended('wiblet publishing setup', 0));
+
+  CREATE SCHEMA IF NOT EXISTS releases;
+
+  -- Locking this row is how everything about one destination takes turns: freezing, approving, switching, and changing who may.
+  CREATE TABLE IF NOT EXISTS releases.destinations (
+    site text NOT NULL CHECK (site <> ''),
+    id text NOT NULL CHECK (id ~ '^[a-z][a-z0-9-]{0,40}$'),
+    label text NOT NULL CHECK (label <> ''),
+    url text NOT NULL,
+    PRIMARY KEY (site, id)
+  );
+  -- The newest one counts. A change ends every approval given under the one before.
+  CREATE TABLE IF NOT EXISTS releases.policies (
+    site text NOT NULL,
+    destination text NOT NULL,
+    version bigint NOT NULL CHECK (version > 0),
+    independent boolean NOT NULL, -- whether someone who worked on a change is barred from approving it
+    set_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (site, destination, version),
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
+  -- One row, one act. Editing a draft or owning the site includes none of these.
+  CREATE TABLE IF NOT EXISTS releases.grants (
+    site text NOT NULL,
+    destination text NOT NULL,
+    actor text NOT NULL CHECK (actor <> ''),
+    action text NOT NULL CHECK (action IN ('prepare', 'approve', 'publish')),
+    expires_at timestamptz,
+    PRIMARY KEY (site, destination, actor, action),
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
+
+  -- Each is named by the SHA-256 of what it holds, so none can change.
+  CREATE TABLE IF NOT EXISTS releases.files (hash text PRIMARY KEY, bytes bytea NOT NULL, CHECK (hash = encode(sha256(bytes), 'hex')));
+  CREATE TABLE IF NOT EXISTS releases.contents (hash text PRIMARY KEY, body text NOT NULL, CHECK (hash = encode(sha256(convert_to(body, 'UTF8')), 'hex')));
+  CREATE TABLE IF NOT EXISTS releases.bundles (hash text PRIMARY KEY, manifest text NOT NULL, CHECK (hash = encode(sha256(convert_to(manifest, 'UTF8')), 'hex')));
+
+  CREATE TABLE IF NOT EXISTS releases.candidates (
+    n bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+    id text PRIMARY KEY GENERATED ALWAYS AS ('c-' || n::text) STORED,
+    site text NOT NULL,
+    destination text NOT NULL,
+    base_generation bigint NOT NULL,
+    digest text NOT NULL,
+    bundle text NOT NULL REFERENCES releases.bundles(hash),
+    content text NOT NULL REFERENCES releases.contents(hash),
+    fixed jsonb NOT NULL,         -- everything else the digest covers, as it is shown
+    contributors text[] NOT NULL, -- everyone whose work is in it, with whoever lent an agent its access
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
+  CREATE TABLE IF NOT EXISTS releases.approvals (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    candidate text NOT NULL REFERENCES releases.candidates(id),
+    digest text NOT NULL,
+    policy bigint NOT NULL,
+    actor text NOT NULL,
+    name text NOT NULL,
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+  -- An operation ID means one request for good. 'refused' is a promise that it can never take effect.
+  CREATE TABLE IF NOT EXISTS releases.operations (
+    site text NOT NULL,
+    actor text NOT NULL,
+    id text NOT NULL,
+    request text NOT NULL,
+    outcome text NOT NULL CHECK (outcome IN ('applied', 'refused')),
+    candidate text,
+    PRIMARY KEY (site, actor, id)
+  );
+  -- How far each draft had got when a publish began, kept before the switch so that a crash can't lose it. It says nothing of what happened.
+  CREATE TABLE IF NOT EXISTS releases.attempts (
+    site text NOT NULL,
+    actor text NOT NULL,
+    operation text NOT NULL,
+    heads jsonb NOT NULL,
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (site, actor, operation)
+  );
+  -- A copy of the delivery folder's own records, for history. If one is missing here it is added from there, never the other way.
+  CREATE TABLE IF NOT EXISTS releases.activations (
+    site text NOT NULL,
+    destination text NOT NULL,
+    generation bigint NOT NULL,
+    release text NOT NULL,
+    bundle text NOT NULL,
+    candidate text,
+    operation text NOT NULL,
+    actor text NOT NULL,
+    name text NOT NULL,
+    at timestamptz NOT NULL,
+    heads jsonb NOT NULL, -- each draft's revision when this was published, to tell older draft values from newer ones
+    check_state text NOT NULL DEFAULT 'not-checked' CHECK (check_state IN ('not-checked', 'matched', 'failed')),
+    check_at timestamptz,
+    check_pages jsonb NOT NULL DEFAULT '[]',
+    PRIMARY KEY (site, destination, generation),
+    FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
+  );
+
+  CREATE OR REPLACE FUNCTION releases.keep() RETURNS trigger LANGUAGE plpgsql AS $fn$
+  BEGIN
+    IF TG_TABLE_NAME = 'activations' AND TG_OP = 'UPDATE' AND to_jsonb(NEW) - '{check_state,check_at,check_pages}'::text[] = to_jsonb(OLD) - '{check_state,check_at,check_pages}'::text[] THEN RETURN NEW; END IF;
+    RAISE EXCEPTION 'what was released cannot change';
+  END;
+  $fn$;
+  -- Changing who may, or the rules, waits for a switch under way. Once it commits, no later switch can rely on the old ones.
+  CREATE OR REPLACE FUNCTION releases.take_turn() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
+  DECLARE it record;
+  BEGIN
+    IF TG_OP = 'INSERT' THEN it := NEW; ELSE it := OLD; END IF;
+    PERFORM 1 FROM releases.destinations d WHERE d.site = it.site AND d.id = it.destination FOR UPDATE;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END;
+  $fn$;
+  CREATE OR REPLACE TRIGGER take_turn BEFORE UPDATE OR DELETE ON releases.grants FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
+  CREATE OR REPLACE TRIGGER take_turn BEFORE INSERT ON releases.policies FOR EACH ROW EXECUTE FUNCTION releases.take_turn();
+END $setup$;
+
+DO $setup$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY '{policies,files,contents,bundles,candidates,approvals,operations,attempts,activations}'::text[] LOOP
+    EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
+    EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
+  END LOOP;
+END $setup$;
+
+-- Whether this actor may do this now. An external agent never may, whatever rows name it: people approve and publish in G1.
+CREATE OR REPLACE FUNCTION releases.may(place text, dest text, who text, act text)
+RETURNS boolean LANGUAGE sql VOLATILE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = who) AND EXISTS (SELECT FROM releases.grants g
+    WHERE g.site = place AND g.destination = dest AND g.actor = who AND g.action = act AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()));
+$fn$;
+
+-- Who put a draft's present value in one field: everyone who changed it since it last matched `live`, with the person behind
+-- each agent, latest first. An edit names whoever sent it, so a field merged from several people's text needs all of its edits.
+CREATE OR REPLACE FUNCTION releases.authors(place text, label text, field text, live jsonb)
+RETURNS TABLE (actor text, sponsor text, client text, revision bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH h AS (
+    SELECT e.revision, e.actor, coalesce(e.body -> field, 'null') AS v, coalesce(lag(e.body -> field) OVER (ORDER BY e.revision), 'null') AS was
+    FROM drafts.site_drafts m JOIN drafts.edits e ON e.draft = m.draft WHERE m.site = place AND m.name = label)
+  SELECT h.actor, d.sponsor, d.client, max(h.revision) FROM h LEFT JOIN drafts.delegations d ON d.actor = h.actor
+  WHERE h.v <> h.was AND h.revision > (SELECT coalesce(max(x.revision), 0) FROM h x WHERE x.v = coalesce(live, 'null'))
+  GROUP BY 1, 2, 3 ORDER BY 4 DESC;
+$fn$;
+
+-- Approving one's own work, where the policy allows it, takes owning the site. The server's login can't read that table.
+CREATE OR REPLACE FUNCTION releases.owns(place text, who text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
+$fn$;
+REVOKE ALL ON FUNCTION releases.owns FROM PUBLIC;
