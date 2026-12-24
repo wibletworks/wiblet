@@ -45,7 +45,7 @@ Steps 3 and 7 need both windows. They do both parts themselves, so you see wheth
 One row for each step: done alone, done with help or not done, the time, and their words where they were wrong or unsure. Then:
 
 - the commit, the date, the computer and the browser
-- the releases they made, from **Releases of Test site**, and the number at the end of each copy’s address
+- the releases they made, from **Releases**, and the number at the end of each copy’s address
 - anything you had to repair by hand, which [stops the gate](../../roadmap.md#g1b--review-publication-and-recovery)
 
 **It passes** if they do 1 to 7 with the guide alone, answer steps 2 and 5 and the first closing question correctly, and nothing goes public that they didn’t mean to publish. Otherwise write down what misled them and fix that before the next person. One person is not enough to call it easy.

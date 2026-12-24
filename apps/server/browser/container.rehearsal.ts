@@ -100,7 +100,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
   await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
-  await page.getByRole('heading', { name: 'Settings', level: 1, exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
 
@@ -108,7 +108,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   const broken = await main.wiblet('import', '/tmp/broken');
   console.log(broken.text.trim());
   assert.equal(broken.code, 1); assert.match(broken.text, /site\.ts:1:23: There is no \.\/components\/covr\.ts/);
-  await page.reload(); await page.getByRole('heading', { name: 'Settings', level: 1, exact: true }).waitFor();
+  await page.reload(); await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory())[1], 'None yet');
 
   const said = await main.wiblet('import', 'projects/gallery');

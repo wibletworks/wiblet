@@ -12,6 +12,6 @@ export { PictureLibrary } from './ui/ImageValue.tsx';
 export { ReviewChanges } from './ui/ReviewChanges.tsx';
 export { ReleaseScreen } from './ui/ReleaseScreen.tsx';
 export { ReleaseList } from './ui/ReleaseList.tsx';
-export { DraftLine, Shell } from './ui/Shell.tsx';
+export { DraftLine, Shell, type NavItem, type ShellProps } from './ui/Shell.tsx';
 export { Icon, type IconName } from './ui/icons.tsx';
 export { Card, Caution, Dialog, Empty, Filters, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Status, Waiting, Words, type MoreItem, type Tone } from './ui/parts.tsx';

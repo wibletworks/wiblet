@@ -84,6 +84,9 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const cover = page.locator('[data-field=cover]'), artist = page.locator('[data-field=artist]'), alt = cover.getByLabel('Description for people who can’t see it');
   const date = (name: string) => page.getByRole('textbox', { name, exact: true });
   const nav = (name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
+  /** To an exhibition through its list, or straight to its address, as a link from elsewhere does. */
+  const pick = async (title: string) => { await nav('Exhibitions').click(); await page.locator('.wb-list').getByRole('link', { name: title }).click(); };
+  const straight = (id: string) => page.evaluate((id: string) => { (globalThis as any).location.hash = `#/exhibitions/${id}`; }, id);
   const opened = (title: string) => page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
   const shows = async (frame: any, x: { title: string; artist: string; alt: string; printed: readonly string[] }, words: string) => {
     for (const text of [x.title, x.artist, ...x.printed, words]) await frame.getByText(text, { exact: true }).first().waitFor();
@@ -122,7 +125,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const low = await make(`Low water ${stamp}`, 'Alex Lee', 'tide-lines', 'Two dark lines above a blue sea.', 'Forty drawings of one shore.',
     { typed: ['12 feb 2027', '11 apr 2027'], printed: ['12 February', '11 April 2027'] });
   // Leaving at once: the switch waits for the save, then happens by itself.
-  await nav('All exhibitions').click();
+  await nav('Exhibitions').click();
   await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   const before = await stored(page, low.id);
   assert.deepEqual([before.draft.body.opens, before.draft.body.closes], ['2027-02-12', '2027-04-11']);
@@ -130,7 +133,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   const high = await make(`High water ${stamp}`, 'Sam Ray', 'river-banks', 'Two dark lines above a green bank.', 'Clay from three rivers.',
     { typed: ['3 may 2027', '30 may 2027'], printed: ['3 May', '30 May 2027'] });
   assert.notEqual(high.id, low.id); assert.notEqual(high.src, low.src);
-  await nav(low.title).click(); await opened(low.title);
+  await pick(low.title); await opened(low.title);
   await shows(preview, low, 'Forty drawings of one shore.');
   const other = await stored(page, high.id);
   assert.deepEqual([other.draft.body.opens, other.draft.body.closes], ['2027-05-03', '2027-05-30']);
@@ -144,13 +147,13 @@ test('create two exhibitions, edit both through an outage, start again and find 
   await status.getByText('No answer from the server').first().waitFor();
   // It was sent and nobody answered, so it may be stored. Saying it isn’t would be a guess.
   const held = page.getByRole('alert').getByText(`Description in ${low.title} may not be saved.`);
-  await nav(high.title).click(); await held.waitFor();
+  await straight(high.id); await held.waitFor();
   assert.equal(await page.getByRole('alert').getByText('isn’t saved').count(), 0);
   await shot(page, 'connected-held');
   await page.getByRole('button', { name: 'Stay here' }).click();
   await held.waitFor({ state: 'detached' }); await opened(low.title);
   assert.equal(await about.inputValue(), 'Changed during the outage.');
-  await nav(high.title).click(); await held.waitFor();
+  await straight(high.id); await held.waitFor();
   await page.getByRole('button', { name: 'Leave anyway' }).click();
   await page.locator('.wb-strip').getByText('Can’t open the draft').waitFor();
 
@@ -163,7 +166,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
   }
   assert.equal(await about.inputValue(), 'Clay from three rivers.', 'the kept change does not follow into the other exhibition');
   assert.deepEqual([await stored(page, high.id), await stored(page, low.id)], [other, before], 'both came through the restart, and the kept change is not sent from here');
-  await nav(low.title).click(); await opened(low.title);
+  await pick(low.title); await opened(low.title);
   await shows(preview, low, 'Changed during the outage.');
   let after = before;
   for (const until = Date.now() + 10_000; after.draft.revision === before.draft.revision && Date.now() < until; await delay(200)) after = await stored(page, low.id);
@@ -238,7 +241,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
     assert.equal(await shows(phone.frameLocator('iframe'), x, words), x.src, 'each with its own cover');
     await shot(phone, `connected-phone-${x.artist === 'Alex Lee' ? 'low' : 'high'}`);
     await phone.getByRole('button', { name: 'Menu' }).click();
-    await phone.getByRole('link', { name: 'All exhibitions' }).click();
+    await phone.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Exhibitions', exact: true }).click();
   }
   assert.deepEqual([await stored(phone, low.id), await stored(phone, high.id)], [after, other]);
 
@@ -248,7 +251,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
     await page.locator('.wb-strip').getByText('No access').waitFor();
     const seen: string = await page.locator('body').innerText();
     assert.ok(!seen.includes(id));
-    await nav('All exhibitions').click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+    await nav('Exhibitions').click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
     assert.ok(!(await page.locator('body').innerText()).includes(id), 'and it is not listed');
     return { seen, answer: await page.evaluate((id: string) => fetch(`/api/exhibitions/${id}/draft`).then(async r => [r.status, await r.text()]), id) };
   };

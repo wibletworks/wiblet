@@ -21,8 +21,8 @@ test('what a job permits is said in full, with what it doesn’t', () => {
   assert.match(editor.can, /Open and change all exhibitions .*later\. Add exhibitions.*Send changes for approval\.$/); assert.match(editor.cannot, /^Approve or publish\./);
   assert.match(reviewer.can, /^Open and read all exhibitions .* Approve changes and publish them\.$/); assert.match(reviewer.cannot, /^Change or add anything\./);
   assert.ok(/Send/.test(both.can) && /Approve/.test(both.can) && !/Approve|Change or add/.test(both.cannot));
-  for (const { cannot } of [editor, reviewer, both]) assert.match(cannot, /kept to the owners\. Use Structure, Agents, People or Settings\./);
-  assert.match(owner.can, /kept to the owners.*People and Settings/); assert.match(owner.cannot, /their own access/);
+  for (const { cannot } of [editor, reviewer, both]) assert.match(cannot, /kept to the owners\. Use Settings, apart from their own account\./);
+  assert.match(owner.can, /kept to the owners.*People, Agents/); assert.match(owner.cannot, /their own access/);
   assert.deepEqual(permits([], 'Exhibitions'), { can: [], cannot: [] });
 });
 

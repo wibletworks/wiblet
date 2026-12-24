@@ -11,7 +11,7 @@ const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'med
 export function InstallationScreen({ here, old, link, onRead }: { here: Installation; old: boolean; link: Pick<Connection, 'signIns' | 'request'>; onRead(): void }) {
   const { site, collections = [], plugins = [] } = here;
   useEffect(onRead, []); // What is shown may be from when they signed in.
-  return <div className="wb-list"><h1>Settings</h1>
+  return <div className="wb-list"><h1>General</h1>
     {old && <p role="alert">The server didn’t answer, so this may be out of date. <button type="button" className="wb-button" onClick={onRead}>Try again</button></p>}
     <h2>This installation</h2>
     <dl className="wb-inventory">

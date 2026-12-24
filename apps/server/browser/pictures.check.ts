@@ -63,7 +63,7 @@ async function photograph() {
 }
 
 test('several files are added at once: turned upright, made smaller, without the camera’s details, and each with its own answer', async () => {
-  await nav(owner, 'All pictures').click(); await heading(owner, 'Pictures'); await status(owner, '3 pictures');
+  await nav(owner, 'Pictures').click(); await heading(owner, 'Pictures'); await status(owner, '3 pictures');
   // The answer about the first is lost on its way. Trying again can't add it twice.
   let lose = 1;
   await owner.route('**/api/pictures?*', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
@@ -88,7 +88,7 @@ test('its words are corrected, and search finds it by them', async () => {
   await owner.getByLabel('Name', { exact: true }).fill('Port'); await owner.getByLabel('Credit').fill('Iris Calloway'); await owner.getByLabel('Suggested description').fill('Red above blue.'); await press(owner, 'Save the words');
   await status(owner, 'Saved. Lists of pictures have these words now.'); await heading(owner, 'Port'); await shot(owner, 'picture');
   await owner.getByRole('main').getByRole('link', { name: 'All pictures' }).click(); await heading(owner, 'Pictures');
-  await owner.waitForFunction('document.activeElement.textContent.startsWith("Port")', undefined, { timeout: 5000 }); // The keyboard is where it was.
+  await owner.locator('.wb-pictures a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
   await owner.getByLabel('Search by name, credit or description').fill('calloway'); await status(owner, '1 of 6 pictures'); await owner.getByLabel('Search by name, credit or description').fill('');
 });
 
@@ -96,7 +96,7 @@ const cover = (page: any) => page.locator('[data-field=cover]');
 const ids: { [title: string]: string } = {};
 test('in an entry a picture is chosen by how it looks, by keyboard, with its suggested description, and the list still works', async () => {
   for (const title of ['Slow granite', 'A ladder for rain']) {
-    await nav(owner, 'All exhibitions').click(); await owner.getByLabel('Title of the new exhibition').fill(title); await press(owner, 'Create exhibition'); await heading(owner, title);
+    await nav(owner, 'Exhibitions').click(); await owner.getByLabel('Title of the new exhibition').fill(title); await press(owner, 'Create exhibition'); await heading(owner, title);
     ids[title] = new URL(owner.url()).hash.split('/').at(-1)!;
     const open = cover(owner).getByRole('button', { name: 'Choose or add a picture' }); await open.focus(); await owner.keyboard.press('Enter');
     const dialog = owner.getByRole('dialog', { name: 'Choose a picture' }); await dialog.getByLabel('Search by name, credit or description').fill('port'); await dialog.getByRole('status').filter({ hasText: '1 of 6 pictures' }).waitFor();
@@ -112,7 +112,7 @@ test('in an entry a picture is chosen by how it looks, by keyboard, with its sug
 });
 
 test('it is replaced where someone wants it, with each description kept, and a colleague adds one on a phone without leaving the entry', async () => {
-  await nav(owner, 'All pictures').click(); await owner.locator('.wb-pictures a', { hasText: 'Port' }).click(); await heading(owner, 'Port');
+  await nav(owner, 'Pictures').click(); await owner.locator('.wb-pictures a', { hasText: 'Port' }).click(); await heading(owner, 'Port');
   await owner.getByRole('list', { name: 'Where it is used' }).getByRole('link', { name: 'Slow granite' }).waitFor();
   await press(owner, 'Choose the new picture'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click();
   await owner.getByRole('checkbox', { name: /Slow granite/ }).uncheck(); await press(owner, 'Replace in 1 place'); await status(owner, 'Replaced in 1 of 1.'); await shot(owner, 'replace');

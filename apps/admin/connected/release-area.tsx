@@ -3,8 +3,9 @@ import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, Re
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Addresses in this area. Null for one that belongs to the rest of the Workbench. */
-export type ReleaseRoute = { at: 'review'; recordId: string; fieldId: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history' };
+export type ReleaseRoute = { at: 'changes' } | { at: 'review'; recordId: string; fieldId: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history' };
 export function releaseRoute(hash: string): ReleaseRoute | null {
+  if (hash === '#/changes') return { at: 'changes' };
   const review = /^#\/review\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/.exec(hash);
   if (review) return { at: 'review', recordId: review[1]!, fieldId: review[2] };
   const copy = /^#\/releases\/([\w-]{1,100})$/.exec(hash);
@@ -16,7 +17,7 @@ export function usePlace(releases: Releases): Place | null | undefined {
   const [place, setPlace] = useState<Place | null | undefined>(undefined);
   useEffect(() => {
     let here = true, known = false, wait = 1000, timer: ReturnType<typeof setTimeout>;
-    const ask = () => releases.places().then(p => { known ||= !!p[0]; if (here) setPlace(was => JSON.stringify(p[0]) === JSON.stringify(was) ? was : p[0] ?? null); },
+    const ask = () => releases.places().then(p => { known ||= !!p[0]; const now = p[0] ?? null; if (here) setPlace(was => JSON.stringify(now) === JSON.stringify(was) ? was : now); },
       () => { if (here && !known) timer = setTimeout(ask, wait = Math.min(wait * 2, 15_000)); });
     // Publishing is set up in a terminal, and who may do what changes with who is here. So ask again on coming back.
     const back = () => { clearTimeout(timer); void ask(); };
@@ -44,6 +45,29 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
     return () => { turn = shown = Infinity; clearInterval(every); removeEventListener('focus', look); removeEventListener('visibilitychange', look); };
   }, [releases, recordId, on]);
   return served;
+}
+
+/** Stands for every entry at once where a comparison names one. The server compares them all whatever it is asked. */
+const EVERY = 'every';
+/** How many entries differ from what is served, as far as this person can see. Undefined until it is known, and while there is nowhere to send them. Asked again on coming back, when `when` changes, and now and then. */
+export function useChanges(releases: Releases, destinationId: string | null, when: string): number | undefined {
+  const [count, setCount] = useState<number>(), asking = useRef(false);
+  useEffect(() => {
+    if (!destinationId) return setCount(undefined);
+    let here = true;
+    const look = async () => {
+      if (asking.current || document.visibilityState !== 'visible') return;
+      asking.current = true; // A large site takes a moment, so never ask twice at once.
+      const said = await releases.compare({ recordId: EVERY, destinationId }).catch(() => undefined);
+      asking.current = false;
+      if (here && said !== undefined) setCount(said ? new Set(said.differences.map(d => d.recordId)).size : undefined); // Without an answer the last one stands.
+    };
+    void look();
+    const every = setInterval(look, 30_000);
+    addEventListener('focus', look);
+    return () => { here = false; clearInterval(every); removeEventListener('focus', look); };
+  }, [releases, destinationId, when]);
+  return count;
 }
 
 /** Counts up when the comparison on screen is no longer what the server would answer, also when only what this person may see has changed. */
@@ -110,11 +134,21 @@ export function ReleaseArea(p: ReleaseAreaProps) {
   /** The copy someone asked to have published when it was made. It is acted on once, by the screen that opens straight after. */
   const straight: Straight = useRef(null);
   switch (p.route.at) {
-    case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>Review changes</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
+    case 'changes': case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>Review changes</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
+      : p.route.at === 'changes' ? <AllChanges {...p} again={again} straight={straight} />
       : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} straight={straight} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
     case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} straight={straight} candidateId={p.route.candidateId} />;
     case 'history': return p.frame(<ReleaseList destination={p.place} gateway={p.releases} mayPrepare={p.place.may.includes('prepare')} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{p.place.label}</b></span>);
   }
+}
+
+/** The same screen as for one entry, with nothing ticked to begin with: nobody came here to send a particular one. */
+function AllChanges({ again, straight, releases, line, place, schema, address, frame }: ReleaseAreaProps & { again: Again; straight: Straight }) {
+  const recovery = useMemo(() => line.keep('review'), [line]), memory = useMemo(() => memoryOf(line, EVERY, undefined), [line]);
+  const { gateway, changed } = useWatch(releases, EVERY, place.id);
+  useEffect(() => { again.current = null; }, []);
+  return frame(<ReviewChanges recordId={EVERY} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} unsettled={{}} draftRevision={changed}
+    back={{ label: schema.plural ?? `${schema.label}s`, href: addressOf(address, '') }} onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <span>Everything that isn’t on <b>{place.label}</b></span>);
 }
 
 function Reviewing({ again, straight, recordId, fieldId, releases, line, place, schema, address, open, frame }: ReleaseAreaProps & { again: Again; straight: Straight; recordId: string; fieldId: string | undefined }) {

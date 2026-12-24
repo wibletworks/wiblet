@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
 import './pictures.css';
-import { ChoiceLists, DraftLine, DraftSession, PictureLibrary, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import './site.css';
+import { ChoiceLists, DraftLine, DraftSession, PictureLibrary, RecordEditor, Shell, withChoices, type IconName, type NavItem, type ShellProps, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
 import { codeIn } from './people-access.ts';
-import { ReleaseArea, justThis, releaseRoute, servedPreview, usePlace, useServed } from './release-area.tsx';
+import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { ChoosePicture } from './picture-dialog.tsx';
@@ -31,9 +32,19 @@ export interface Project {
   pagesOf(id: string): PageLink[];
   render(path: string, records: { [id: string]: Body }, purpose: 'preview', look: Look): RenderedPage;
 }
-/** One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of the site’s own collection, its fields, and the address it is open at. With `aside` it is reached from elsewhere, and isn’t listed. */
-export interface Screen { label: string; href: string; /** What it is listed under. Left out, it is only for an owner. */ section?: string; /** It has addresses of its own below `href`. */ deep?: true; aside?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
+/**
+ * One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of
+ * the site’s own collection, its fields, and the address it is open at. `under` says where it is listed: beside the collections,
+ * with what is the whole site’s, or in the settings, which have a list of their own.
+ */
+export interface Screen { label: string; href: string; icon: IconName; under: 'content' | 'site' | 'settings'; /** It has addresses of its own below `href`. */ deep?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
 const isAt = (s: Screen, id: string | undefined) => id === s.href || !!s.deep && !!id?.startsWith(`${s.href}/`);
+/** The settings’ own list. It begins with the way back. `rest` is only for who may use it. */
+export const settingsList = (name: string, rest: NavItem[], at: string | undefined, back?: string): ShellProps['sections'] => [
+  { items: back ? [{ label: 'Back to the site', href: back, icon: 'previous' }] : [] },
+  { label: name, items: [{ label: 'Your account', href: ACCOUNT, icon: 'person', current: at === ACCOUNT }] },
+  { label: 'This site', items: rest },
+];
 /** `what` says which Wiblet this is, for someone who isn’t in yet. Two can run on one computer. */
 interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership>; what?: string }
 export interface Inside { person: Person; link: Connection; onSignOut(): void; /** They changed their own name. */ onNamed(name: string): void }
@@ -154,7 +165,7 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
 }
 
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
-const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure';
+const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES = '#/changes';
 export const ACCOUNT = '#/account';
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
@@ -186,12 +197,14 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   /** For whoever has a field that holds one. */
-  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'All pictures', href: PICTURES, section: 'Pictures', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} place={use => {
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} place={use => {
     const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
   }} /> }] : [];
-  const screens: Screen[] = entries && structure !== undefined ? [...pictures, ...(structure?.mayChange ? [{ label: 'Structure', href: STRUCTURE, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : []), ...given,
-    { label: 'Your account', href: ACCOUNT, aside: true, render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [], tools = screens.filter(s => !s.aside);
+  /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
+  const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : [])];
+  const screens: Screen[] = entries && structure !== undefined ? [...pictures, ...settings,
+    { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [];
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false), mark = useRef<string | null | undefined>(undefined);
   /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
@@ -261,6 +274,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const servedNow = useServed(releases, shown?.session && paged ? record : '', !!place);
   const served = place && paged ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
+  const changes = useChanges(releases, prepares ? place!.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
+  useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
   useEffect(() => {
     const look = () => {
       if (document.visibilityState !== 'visible') return;
@@ -285,16 +300,29 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
-  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ name: person.name || person.email, role: person.name ? person.email : '', href: ACCOUNT, current: shown?.id === ACCOUNT }}
+  /** Which list of places is beside the screen. The settings have their own. Until it is known what someone may do here, there is none: a place that comes later would push the others down. */
+  const set = screen?.under === 'settings', known = structure !== undefined && entries !== undefined && (place !== undefined || waited);
+  const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under).map(item);
+  /** Where they were before the settings, for the way back. */
+  const from = useRef(LIST), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
+  useEffect(() => { if (known && !set && !toSettings) from.current = hash || LIST; }, [hash, known, set, toSettings]);
+  const reviewing = route?.at === 'changes' || route?.at === 'review';
+  const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current) : [
+    // Home goes first here, once there is a screen for it.
+    { items: prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish', count: changes, current: reviewing }] : [] },
+    // Pages goes first here.
+    { label: 'Content', items: [...kinds.map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
+    // Menus, Site details and Design go here, before Releases. Give each a Screen with `under: 'site'`.
+    { label: 'Site', items: [...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'history' as const, current: !!route && !reviewing }] : [])] },
+  ];
+  /** What someone may set, beginning with their own account, which everyone has. */
+  const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];
+  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ role: person.email }}
     account={<button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept()) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); onSignOut();
     }}>Sign out</button>}
-    status={status}
-    sections={[...kinds.map(k => ({ label: k.plural, items: [{ label: `All ${lower(k.plural)}`, href: addressOf(idOf(k)), current: shown?.id === idOf(k) && !route },
-      ...listed(k).map(e => ({ label: titled(k, e.id, e.title), href: addressOf(idOf(k, e.id)), current: shown?.id === idOf(k, e.id) }))] })),
-      ...(place && main ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
-      ...[...new Set(tools.map(s => s.section ?? 'Owner'))].map(label => ({ label, items: tools.filter(s => (s.section ?? 'Owner') === label).map(s => ({ label: s.label, href: s.href, current: isAt(s, shown?.id) })) }))]}>
+    status={status} sections={sections} foot={foot}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={main.schema} own={id => project.pagesOf(id)[0]!} address={entryAddress} open={id => link.open(id, id)} frame={frame} />;
@@ -305,7 +333,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></PictureLibrary></>
-      : screen && (main || screen.aside) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
+      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>
         {unread && <p role="alert">Can’t read the list of {lower(kind.plural)}.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
           {count ? <ul>{listed(kind).map(e => <li key={e.id}><a href={addressOf(idOf(kind, e.id))}>{titled(kind, e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no {lower(kind.plural)} yet.</p>}

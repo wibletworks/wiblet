@@ -64,7 +64,7 @@ test('one picture framed by keyboard in one exhibition leaves the other’s valu
     await page.getByLabel('Description for people who can’t see it').fill(picture.alt);
     await page.frameLocator('iframe').getByRole('img', { name: picture.alt }).waitFor(); await delay(700); await saved(page);
     const id: string = new URL(page.url()).hash.split('/').at(-1)!;
-    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'All exhibitions' }).click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Exhibitions', exact: true }).click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
     return id;
   };
   const one = await make(`Spring tide ${stamp}`), two = await make(`Spring flood ${stamp}`);

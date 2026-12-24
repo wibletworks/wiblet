@@ -51,7 +51,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
-3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
+3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
 
 **This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only the owner sees it. Nothing can install a plugin yet, so that list stays empty.
 
@@ -172,7 +172,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 2. It prints where Kit’s sign-in details are, in a private file. With Docker it prints the command that shows them.
 3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
 
-Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site, so under **Settings** there is only Kit’s own account. With no exhibitions yet there is nothing to edit, and it says so. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone, and the owner can’t open it. To share everything from then on, and what Kit made before, choose Kit under [**People**](user-guide.md#change-it-or-end-it) and tick a job.
 
 ## Publish to a test site
 
@@ -183,7 +183,7 @@ wiblet publishing        # the owner prepares, approves and publishes alone
 wiblet publishing team   # the owner prepares, and Kit approves and publishes
 ```
 
-Go back to the browser. **Releases of Test site** is on the left, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
+Go back to the browser. **Changes** and **Releases** are on the left now, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
 
 - **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
 - **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.

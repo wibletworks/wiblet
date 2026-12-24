@@ -4,24 +4,30 @@ import type { SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
 import { describeDraft } from '../status.ts';
 import { Dot } from './FieldSheet.tsx';
+import { Icon, type IconName } from './icons.tsx';
 
-export interface NavItem { label: string; href: string; count?: number; current?: boolean }
+export interface NavItem { label: string; href: string; icon?: IconName; count?: number | undefined; current?: boolean; /** Read out in place of `label`, and begins with it. */ name?: string }
 export interface ShellProps {
   site: { name: string; address: string };
-  sections: { label: string; items: NavItem[] }[];
-  /** `role` is the second line under the name. With `href`, the name leads to their own account. */
-  person: { name: string; role: string; href?: string; current?: boolean };
+  /** Where one can go, in groups. Without a label, a group is just a list. One without items isn’t drawn. */
+  sections: { label?: string; items: NavItem[] }[];
+  /** At the bottom of the same list: the settings, and one’s own name. */
+  foot?: NavItem[];
+  /** Who is signed in. Leave `name` out where the list has it. `role` is the line under it, such as the address they sign in with. */
+  person: { name?: string; role: string };
   /** Below the person, such as a way to sign out. */
   account?: React.ReactNode;
   status: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function Shell({ site, sections, person, account, status, children }: ShellProps) {
+export function Shell({ site, sections, foot = [], person, account, status, children }: ShellProps) {
   const [menu, setMenu] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
   useEffect(() => { if (menu) side.current?.querySelector<HTMLElement>('a,button')?.focus(); }, [menu]);
+  const list = (items: NavItem[]) => <ul>{items.map(i => (
+    <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name}>{i.icon && <Icon name={i.icon} />}{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul>;
   return (
     <div className="wb-app" data-menu={menu ? '' : undefined}>
       <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
@@ -29,11 +35,9 @@ export function Shell({ site, sections, person, account, status, children }: She
       <aside id="wb-side" ref={side} className="wb-side" onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
         onClick={e => { if ((e.target as Element).closest('a')) setMenu(false); }}>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
-        <nav aria-label="Admin">{sections.map(s => (
-          <div key={s.items[0]?.href ?? s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
-            <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
-        </nav>
-        <div className="wb-person"><p>{person.href ? <a href={person.href} aria-label={`${person.name}, your account`} aria-current={person.current ? 'page' : undefined}>{person.name}</a> : person.name}<span>{person.role}</span></p>{account}</div>
+        <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2>{s.label}</h2>}{list(s.items)}</div>)}
+          {foot.length > 0 && <div className="wb-foot">{list(foot)}</div>}</nav>
+        <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
       </aside>
       <main id="wb-main" tabIndex={-1}>{children}</main>
       <footer className="wb-status">{status}</footer>

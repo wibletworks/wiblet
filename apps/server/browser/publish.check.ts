@@ -85,7 +85,7 @@ async function send(page: any) {
 test('correct a date, have someone else approve it, lose the answer to the publish, and go back again', { timeout: 120_000 }, async () => {
   const jo = await person(fixtureLogin(dir)), before = await visit('/exhibitions/tides');
   assert.match(before.text, /5 February/);
-  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Tides', exact: true }).click();
+  await jo.locator('.wb-list').getByRole('link', { name: 'Tides' }).click();
   await jo.locator('.wb-status').getByText('Test site serves t-1').waitFor();
   await type(jo, 'Opens', '12 feb 2027');
   await shot(jo, 'publish-editor');
@@ -99,7 +99,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
 
   // Kit has their own sign-in and browser. The page they compare is the stored one.
   const kit = await person(colleagueLogin(dir));
-  await kit.getByRole('link', { name: 'Releases of Test site' }).click();
+  await kit.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await shot(kit, 'publish-waiting');
   await kit.getByRole('link', { name: 'Copy c-2' }).click(); // Nobody has to pass the address on.
   await headline(kit, 'Waiting for approval');
@@ -135,7 +135,7 @@ test('correct a date, have someone else approve it, lose the answer to the publi
   await startServer();
 
   await jo.reload();
-  await jo.getByRole('link', { name: 'Releases of Test site' }).click();
+  await jo.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Releases', exact: true }).click();
   await headline(jo, 'Test site serves t-2');
   await button(jo, 'Bring back t-1').click();
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was right before.');

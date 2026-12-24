@@ -9,7 +9,7 @@ export function StructureScreen({ link, structure, onRead }: { link: Pick<Connec
   const { collections } = structure, main = collections.find(c => c.main), called = (id: string | undefined) => collections.find(c => c.id === id)?.plural;
   const [done, setDone] = useState('');
   const after = async (said: string) => { await onRead(); setDone(said); };
-  return <div className="wb-list wb-structure"><h1>Structure</h1>
+  return <div className="wb-list wb-structure"><h1>Collections and fields</h1>
     <p>What this site keeps, and the fields of each. A change here is there for everyone within a few seconds. It changes no text or picture, and visitors see nothing new until a release.</p>
     <p role="status">{done}</p>
     {collections.map(c => <section key={c.id} aria-labelledby={`wb-in-${c.id}`}>
@@ -39,7 +39,8 @@ function useChange({ link, onRead }: Asking, onDone: (said: Extract<Changed, { s
     const asked = before && JSON.stringify(before.change) === JSON.stringify(change) ? before : { operationId: crypto.randomUUID(), change };
     setBusy(true); setIssues({}); setProblem('');
     const said = await link.change(asked.operationId, change).catch(() => null); // Null when the session ended, which has its own screen.
-    if (!said || !here.current) return;
+    if (!said) return;
+    if (!here.current) return void onRead(); // They went on meanwhile, and the list beside the next screen should have it.
     setOpen(said.status === 'unknown' ? asked : null);
     if (said.status === 'saved') await onDone(said, change);
     if (said.status === 'stale') await onRead();

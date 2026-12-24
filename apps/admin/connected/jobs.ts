@@ -22,13 +22,13 @@ export function permits(jobs: Job[], several: string): { can: string[]; cannot: 
   if (!held.length) return { can: [], cannot: [] };
   if (held[0] === 'owner') return {
     can: [`Open and change everything on the site: what is here now, and what anyone adds later. That includes what is kept to the owners.`, 'Send changes for approval, approve them and publish them.',
-      'Use Structure, Agents, People and Settings. They can give other people access and take it away.'],
+      'Use everything in Settings: General, People, Agents, and Collections and fields. They can give other people access and take it away.'],
     cannot: ['Change their own access, or that of whoever claimed this installation.'],
   };
   return {
     can: [edits ? `Open and change all ${all} and everything else that is shared: what is here now, and what anyone adds later.` : `Open and read all ${all} and everything else that is shared: what is here now, and what anyone adds later.`,
       ...(edits ? [`Add ${all}, and add to collections that aren’t only for owners.`, 'Send changes for approval.'] : []), ...(reviews ? ['Approve changes and publish them.'] : [])],
-    cannot: [...(edits ? [] : ['Change or add anything.']), ...(reviews ? [] : ['Approve or publish.']), 'See or change what is kept to the owners.', 'Use Structure, Agents, People or Settings.'],
+    cannot: [...(edits ? [] : ['Change or add anything.']), ...(reviews ? [] : ['Approve or publish.']), 'See or change what is kept to the owners.', 'Use Settings, apart from their own account.'],
   };
 }
 

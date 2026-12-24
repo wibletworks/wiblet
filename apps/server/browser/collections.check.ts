@@ -50,11 +50,16 @@ const press = (page: any, name: string) => page.getByRole('button', { name, exac
 const status = (page: any, words: string | RegExp) => page.getByRole('status').filter({ hasText: words }).first().waitFor();
 const saved = (page: any) => page.locator('.wb-status').getByText(/Saved to draft/).waitFor();
 const visit = async (path: string) => (await fetch(new URL(path, site.origin))).text();
+/** To a place in the site’s own list. The settings have another list, with the way back. */
+const to = async (page: any, name: string) => { const back = nav(page, 'Back to the site'); if (await back.count()) await back.click(); await nav(page, name).click(); };
 const added = async (page: any, kind: string, first: string, title: string) => {
-  await nav(page, `All ${kind}s`).click(); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
+  await to(page, `${kind[0]!.toUpperCase()}${kind.slice(1)}s`); await page.getByLabel(`${first} of the new ${kind}`).fill(title); await press(page, `Create ${kind}`); await heading(page, title);
   return new URL(page.url()).hash.split('/').at(-1)!;
 };
-const pick = async (page: any, exhibition: string, label: string) => { await nav(page, exhibition).click(); await heading(page, exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
+/** Opens an entry through its list. */
+const open = async (page: any, list: string, title: string) => { await to(page, list); await page.locator('.wb-list').getByRole('link', { name: title }).click(); await heading(page, title); };
+const structure = async (page: any) => { await to(page, 'Settings'); await nav(page, 'Collections and fields').click(); await heading(page, 'Collections and fields'); };
+const pick = async (page: any, exhibition: string, label: string) => { await open(page, 'Exhibitions', exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
 let slow = '', rain = '', iris = '';
 
 test('the owner makes Artist, links it, adds one and picks them in two exhibitions, with nothing restarted', async () => {
@@ -68,7 +73,7 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   }
   await addColleague(state.database, state.secret, 'quarry-steps', kit);
 
-  await nav(owner, 'Structure').click(); await heading(owner, 'Structure');
+  await structure(owner);
   await owner.getByLabel('What one is called').fill('Artist');
   assert.equal(await owner.getByLabel('What several are called').inputValue(), 'Artists');
   // The answer is lost on its way. Trying again can't make a second one.
@@ -95,18 +100,18 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await owner.getByText('Nothing you can see uses this yet.').waitFor();
   assert.equal(await owner.locator('iframe').count(), 0, 'an artist has no page of its own');
   for (const exhibition of ['Slow granite', 'A ladder for rain']) { await pick(owner, exhibition, 'Iris Calloway'); await owner.frameLocator('iframe').getByText('Iris Calloway', { exact: true }).waitFor(); }
-  await nav(owner, 'Iris Calloway').click();
+  await open(owner, 'Artists', 'Iris Calloway');
   const used = owner.getByRole('region', { name: 'Where this artist is used' });
   await used.getByRole('link', { name: 'Slow granite' }).waitFor(); await used.getByRole('link', { name: 'A ladder for rain' }).waitFor(); await shot(owner, 'artist');
   await used.getByRole('link', { name: 'Slow granite' }).click(); await heading(owner, 'Slow granite'); assert.equal(await owner.locator('.wb-uses').count(), 0, 'that was about the artist');
   await added(owner, 'artist', 'Name', 'Oona Blyth'); await owner.getByText('Nothing you can see uses this yet.').waitFor();
-  await nav(owner, 'Iris Calloway').click(); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
+  await open(owner, 'Artists', 'Iris Calloway'); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
   assert.deepEqual(problems, []);
 });
 
 test('both pages go out with the artist, a corrected name waits for its own release, and an earlier one brings the old name back', async () => {
   const send = async (exhibition: string, ticks: 'all' | string[]) => {
-    await nav(owner, exhibition).click(); await owner.getByRole('link', { name: 'Review and publish' }).click(); await heading(owner, 'Review changes');
+    await open(owner, 'Exhibitions', exhibition); await owner.getByRole('link', { name: 'Review and publish' }).click(); await heading(owner, 'Review changes');
     const boxes = owner.getByRole('checkbox'); await boxes.first().waitFor();
     for (const box of await boxes.all()) { const name = await box.evaluate((b: any) => b.closest('label')?.innerText ?? b.getAttribute('aria-label') ?? ''); if (ticks === 'all' ? true : ticks.some(t => name.includes(t))) await box.check(); }
     await owner.getByRole('button', { name: /^Publish \d+ changes? to Test site$/ }).click(); await published();
@@ -116,27 +121,27 @@ test('both pages go out with the artist, a corrected name waits for its own rele
   await send('Slow granite', 'all');
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);
 
-  await nav(owner, 'Iris Calloway').click(); await owner.getByRole('textbox', { name: 'Name', exact: true }).fill('Iris Galloway'); await saved(owner);
+  await open(owner, 'Artists', 'Iris Calloway'); await owner.getByRole('textbox', { name: 'Name', exact: true }).fill('Iris Galloway'); await saved(owner);
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/, 'visitors keep the name that was approved');
   await send('A ladder for rain', 'all');
   for (const path of ['/', `/exhibitions/${slow}`, `/exhibitions/${rain}`]) assert.match(await visit(path), /Iris Galloway/, path);
 
-  await nav(owner, 'Releases of Test site').click(); await press(owner, 'Bring back t-1'); await press(owner, 'Make a fixed copy for approval'); await publish();
+  await to(owner, 'Releases'); await press(owner, 'Bring back t-1'); await press(owner, 'Make a fixed copy for approval'); await publish();
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);
-  await nav(owner, 'Iris Galloway').click(); await heading(owner, 'Iris Galloway'); // The draft keeps the correction.
+  await open(owner, 'Artists', 'Iris Galloway'); // The draft keeps the correction.
   assert.deepEqual(problems, []);
 });
 
 test('a second person has the same collections, sees a rename and a new field while they work, and can’t change either', async () => {
   const page = await enter(kit, 390);
-  await page.getByRole('button', { name: 'Menu' }).click(); await page.getByRole('link', { name: 'All artists' }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Structure' }).count(), 0);
-  await page.getByRole('link', { name: 'Iris Galloway', exact: true }).click(); await heading(page, 'Iris Galloway');
+  await page.getByRole('button', { name: 'Menu' }).click(); await nav(page, 'Artists').waitFor();
+  await nav(page, 'Settings').click(); await heading(page, 'Your account'); await page.getByRole('button', { name: 'Menu' }).click(); assert.equal(await nav(page, 'Collections and fields').count(), 0, 'only an owner has that');
+  await nav(page, 'Back to the site').click(); await page.getByRole('button', { name: 'Menu' }).click(); await open(page, 'Artists', 'Iris Galloway');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone');
   const [words, button] = await Promise.all([page.locator('.wb-uses p'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
   assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');
 
-  await nav(owner, 'Structure').click(); await press(owner, 'Rename the field Artist of exhibitions');
+  await structure(owner); await press(owner, 'Rename the field Artist of exhibitions');
   await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
   await owner.getByText('Add a field to artists', { exact: true }).click();
   const form = owner.getByRole('region', { name: 'Artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');

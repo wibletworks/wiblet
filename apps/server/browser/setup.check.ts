@@ -55,6 +55,7 @@ const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthet
 const type = (p: any, label: string, text: string) => p.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 
 const inventory = () => page.locator('.wb-inventory dt, .wb-inventory dd').allInnerTexts();
+const nav = (p: any, name: string) => p.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 
 test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
   await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
@@ -67,7 +68,7 @@ test('an empty installation is claimed with a code from this computer, and is st
   await page.getByText('That code isn’t right, or it has ended.').waitFor();
   await shot(page, 'setup-claim');
   await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
-  await page.getByRole('heading', { name: 'Settings', level: 1, exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-empty');
@@ -89,7 +90,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   writeFileSync(file, readFileSync(file, 'utf8').replace('./components/cover.ts', './components/covr.ts'));
   await assert.rejects(wiblet('import', broken), /site\.ts:1:23: There is no \.\/components\/covr\.ts beside template\/site\.ts/);
   await page.reload();
-  await page.getByRole('heading', { name: 'Settings', level: 1, exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(0, 2), ['Site', 'None yet']);
 
   assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 pictures and what its fields can choose from: artists \(3\)\.\nIt has no exhibitions yet/);
@@ -97,14 +98,14 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
   await page.getByText('There are no exhibitions yet.').waitFor();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await nav(page, 'Settings').click(); await nav(page, 'General').click();
   await page.locator('.wb-inventory').getByText('Ninefold Yard').waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-imported');
 });
 
 test('the owner makes the first exhibition and sees it in the imported template, on a phone too', async () => {
-  await page.getByRole('link', { name: 'All exhibitions' }).click();
+  await nav(page, 'Back to the site').click(); await nav(page, 'Exhibitions').click();
   await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
@@ -158,9 +159,9 @@ test('a second person joins from the command and both see one edit', async () =>
   await type(theirs, 'Email', kit.email); await type(theirs, 'Password', kit.password);
   await theirs.getByRole('button', { name: 'Sign in' }).click();
   await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
-  assert.equal(await theirs.getByRole('link', { name: 'Settings', exact: true }).count(), 0, 'only the owner has that screen');
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
+  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest');
   await theirs.context().close();
   assert.deepEqual(problems, []);
 });

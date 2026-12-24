@@ -38,6 +38,7 @@ async function enter(who: { email: string; password: string }, width = 1440) {
 }
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };
 const told = (page: any) => page.getByRole('list', { name: 'Who signed in and out' }).getByRole('listitem').locator('div').allInnerTexts();
+const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 let owner: any;
 
 test('the owner reads who signed in before there is a site', async () => {
@@ -50,7 +51,7 @@ test('the owner reads who signed in before there is a site', async () => {
 
 test('a creation whose answer is lost is found by trying again, and there is one', async () => {
   await importSite(state.database, file('projects/gallery'));
-  await owner.getByText('Ninefold Yard').first().waitFor(); await owner.getByRole('link', { name: 'All exhibitions' }).click();
+  await owner.getByText('Ninefold Yard').first().waitFor(); await nav(owner, 'Exhibitions').click();
   let lose = 1;
   await owner.route('**/api/exhibitions', async (route: any) => {
     if (route.request().method() !== 'POST' || !lose) return route.continue();
@@ -65,15 +66,15 @@ test('a creation whose answer is lost is found by trying again, and there is one
 test('ending someone’s sessions closes the Workbench they have open, and the owner reads that it did', { timeout: 60_000 }, async () => {
   await addColleague(state.database, state.secret, 'ninefold-yard', kit);
   const theirs = await enter(kit);
+  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest'); await nav(theirs, 'Back to the site').click();
   await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
-  assert.equal(await theirs.getByRole('link', { name: 'Settings', exact: true }).count(), 0, 'only the owner has that screen');
   assert.deepEqual(await endSessions(state.database, kit.email), { name: 'Kit Example', ended: 1 });
   await theirs.getByText('Your session has ended. Sign in again to carry on.').waitFor(); // It asks every few seconds.
   assert.doesNotMatch(await theirs.evaluate('document.documentElement.innerText + JSON.stringify({ ...sessionStorage, ...localStorage })'), /Salt paper/);
   await theirs.context().close();
 
-  await owner.getByRole('link', { name: 'Settings', exact: true }).click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
+  await nav(owner, 'Settings').click(); await nav(owner, 'General').click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
   assert.deepEqual(await told(owner), ['Kit Example had a session ended for them', 'Kit Example signed in', 'Ada Example signed in']);
   await shot(owner, 'sign-ins');
 });
@@ -82,7 +83,7 @@ test('older ones come when asked for, and it fits a phone', async () => {
   const id = (await on.admin.query('SELECT id FROM identity."user" WHERE email = $1', [kit.email])).rows[0].id;
   await on.admin.query("INSERT INTO sign_ins (actor, what) SELECT $1, 'signed-out' FROM generate_series(1, 130)", [id]);
   const phone = await enter(ada, 390);
-  await phone.getByRole('button', { name: 'Menu' }).click(); await phone.getByRole('link', { name: 'Settings', exact: true }).click();
+  await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'Settings').click(); await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'General').click();
   const more = phone.getByRole('button', { name: 'Show older' }); await more.waitFor();
   assert.equal((await told(phone)).length, 100);
   await more.click(); await phone.getByText('Kit Example had a session ended for them').waitFor();
