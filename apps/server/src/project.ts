@@ -289,9 +289,9 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
       return undefined;
     }
   };
-  const pagesOf = (records: Records) => {
+  const pagesOf = (records: Records, fewest = 1) => {
     const list = attempt('The list of pages could not be made', () => p.template.pages(records));
-    if (list && (!Array.isArray(list) || !list.length || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) {
+    if (list !== undefined && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) {
       const says = 'pages() must give at least one { path, label }.';
       if (!problems.some(q => q.says === says)) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
       return [];
@@ -349,7 +349,7 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   // A new entry has nothing in it, and an editor may not see every field.
   const [id] = Object.keys(p.fixtures);
   for (const [body, when] of [[blank(own), ' while it is empty'], ...(ready.length ? [[blank([...own, ...ready.map(r => r.id)]), ' while it is empty'] as const] : []), [{}, ' when its fields are hidden']] as const) for (const { path } of pagesOf({ [id!]: body })) one(path, { [id!]: body }, 'preview', when);
-  for (const { path } of attempt('The list of pages could not be made for an empty site', () => p.template.pages({})) ?? []) alone(path, one(path, {}, 'public', ' with nothing to show')?.html ?? '');
+  for (const { path } of pagesOf({}, 0)) alone(path, one(path, {}, 'public', ' with nothing to show')?.html ?? '');
   // What visitors get in place of something missing may be a picture itself, on the entry's page or in a list. A page that can't be drawn like this isn't published like this.
   const without = own.map(f => Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, [f]: null }])));
   for (const records of [{ [id!]: blank(own) }, ...without]) for (const { path } of pagesOf(records)) try { alone(path, String(draw(p, path, records, 'public').html)); } catch { /* An editor's was drawn above. */ }

@@ -425,6 +425,18 @@ test('a field that is only ready for now keeps out of the way of the others', as
   await assert.rejects(update(version({ manifest: m => { m.records = { patron: [{ id: 'a', label: 'A' }] }; m.schema.fields.push({ id: 'giver', label: 'Giver', type: 'choice', records: 'patron' }); }, fixtures: f => each(f, body => { body.giver = 'a'; }) })), /The list patron has the ID of a field that an earlier version was ready for/);
 });
 
+test('a site whose pages hold a picture that visitors would never see is put right by an update', async () => {
+  await bring(quarry);
+  // Imported before that was checked.
+  await on.admin.query(`UPDATE installation.sites SET digest = repeat('e', 64), template = replace(template, 'Quarry Steps is invented.', '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">Quarry Steps is invented.')`);
+  const send = async () => { const { design } = await ask(owner, 'compare', { recordId: 'any', destinationId: 'test' }); return freeze(owner, [[rain, 'summary', (await read(owner, rain)).body.summary]], design.next); };
+  await save(owner, rain, { summary: 'With an umbrella.' });
+  assert.match((await send()).message, /visitors wouldn’t see/);
+  await bring(quarry);
+  await publish(await send());
+  assert.match((await visit(`/exhibitions/${rain}`)).text, /With an umbrella\./);
+});
+
 test('nobody can do this over HTTP or with the server’s own logins, and a restart keeps it', async () => {
   for (const path of ['/api/update', '/api/import']) assert.equal((await on.http('POST', path, { cookie: owner, body: { project: 'projects/quarry-steps' } })).status, 404);
   for (const statement of ["SELECT update_project('quarry-steps', '{}', '{}')", "UPDATE installation.sites SET name = 'x'", 'SELECT * FROM installation.site_versions']) await assert.rejects(pool.query(statement), /permission denied/);

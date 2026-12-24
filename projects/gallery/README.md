@@ -89,7 +89,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 - **A photograph that belongs to no record,** and a font file, have no place yet. Name fonts that people have, such as `system-ui` or `Georgia`.
 - **`<link rel="icon" href="data:,">`** is allowed. It only stops the browser asking for an icon. A site can’t have one of its own yet.
 
-A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. The template has to be corrected, and [an imported site can’t be updated yet](../../docs/setup.md#import-a-site), so the corrected project needs a new installation.
+A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is the first `wiblet publishing`. Correct the template, and [bring it in with `wiblet update`](../../docs/setup.md#update-a-site). Everything people made stays, and new copies work again.
 
 ## Fields
 
