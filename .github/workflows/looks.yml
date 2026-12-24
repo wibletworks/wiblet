@@ -12,4 +12,4 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
       - run: .github/prepare.sh browser
-      - run: node looks/shoot.mjs
+      - run: cd apps/admin && node --import tsx ../../looks/app-shoot.mts
