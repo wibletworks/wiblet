@@ -150,7 +150,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-steps{counter-reset:step}.wb-steps>li{counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:0;padding:14px 16px}.wb-steps>li::before{content:counter(step);color:var(--ink-3)}.wb-steps>[data-done]::before{content:"✓" / "";color:var(--ok)}
 /* As tall as two lines, so that what a step says next moves nothing. */
 .wb-steps>li>:first-child{min-height:64px}.wb-steps h3{font-weight:600}.wb-steps p{color:var(--ink-2);max-width:68ch}.wb-steps .wb-facts{margin:0}.wb-steps blockquote{margin:4px 0;padding-left:10px;border-left:2px solid var(--line)}
-.wb-do{display:grid;align-content:center;justify-items:end;gap:6px;padding-left:20px}.wb-steps>:last-child>.wb-do{min-height:66px}
+.wb-do{display:grid;align-content:center;justify-items:end;gap:6px;padding-left:20px}.wb-steps>:last-child>.wb-do{min-height:70px}
 .wb-differs+.wb-differs{margin-top:20px}.wb-differs h4{font-weight:500}.wb-both td small{display:block;color:var(--ink-3)}
 .wb-whole .wb-lede{min-height:42px}.wb-pagelist li{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px}.wb-pagelist.wb-pagelist .wb-word{display:inline-flex}
 .wb-compare{margin-top:28px;border:1px solid var(--rule);border-radius:8px;overflow:hidden}.wb-main>.wb-compare{max-width:none}.wb-compare .wb-preview{height:460px}

@@ -32,7 +32,7 @@ async function open(which = '', size = { width: 1280, height: 900 }) {
   const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));
   await page.goto(url + which);
   return { page, button: (name: string) => page.getByRole('button', { name, exact: true }), close: async () => { assert.deepEqual(errors, []); await context.close(); },
-    set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what), focus: () => page.evaluate('document.activeElement.textContent'), window: (name: string) => page.getByRole('dialog', { name, exact: true }) };
+    set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what), focus: () => page.evaluate('document.activeElement.innerText'), window: (name: string) => page.getByRole('dialog', { name, exact: true }) };
 }
 
 test('a new page design is offered unticked, can go out by itself, and a still newer one isn’t covered by that tick', async () => {
@@ -130,7 +130,7 @@ test('a lost answer is looked up and never sent again', async () => {
   await s.page.getByText('may or may not have been made').waitFor();
   assert.equal(await s.button('Make a fixed copy for approval').count(), 0);
   for (const name of ['Bring back t-2', 'Bring back t-1']) assert.equal(await s.button(name).getAttribute('aria-disabled'), 'true');
-  await s.button('Bring back t-1').click(); assert.equal(await s.window('Bring back t-1').count(), 0, 'one question at a time');
+  await s.button('Bring back t-1').press('Enter'); assert.equal(await s.window('Bring back t-1').count(), 0, 'one question at a time');
   await s.set('world.operation = { status: "applied", candidateId: "c-9" }');
   await s.button('Find out').click();
   await s.page.waitForFunction('world.went === "c-9"');

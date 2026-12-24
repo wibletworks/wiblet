@@ -55,7 +55,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
 
   const wantsLook = state.phase === 'unavailable' || state.phase === 'denied' || (c && !state.fresh) || (c && !c.serving);
   /** One button of a step. It keeps its width while it works, and a second press does nothing. */
-  const step = (at: 'approve' | 'publish' | 'check', words: [string, string], main = true) => <button type="button" className="wb-button" data-main={main ? '' : undefined} aria-disabled={!!doing} onClick={() => { if (!doing) void session[at](); }}><Words of={words} show={doing === at ? 1 : 0} /></button>;
+  const step = (at: 'approve' | 'publish' | 'check', words: string[], main = true, rest = 0) => <button type="button" className="wb-button" data-main={main ? '' : undefined} aria-disabled={!!doing} onClick={() => { if (!doing) void session[at](); }}><Words of={words} show={doing === at ? words.length - 1 : rest} /></button>;
   /** What one changed value was and is. A field nobody described can’t be shown, and must not look empty. */
   const values = (i: Candidate['included'][number]) => { const f = schema.fields.find(x => x.id === i.fieldId); return f ? [showValue(f, i.before), showValue(f, i.after)] as const : ['Can’t be shown here', 'Can’t be shown here'] as const; };
   const entries = [...new Set(c?.included.map(i => i.recordId))].map(id => c!.included.filter(i => i.recordId === id));
@@ -90,7 +90,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
                 {(c.may.publish === true || can.rebuild || a) && <div className="wb-do">{!a
                   ? <>{(can.publish || doing === 'publish') && step('publish', [`Publish to ${place}`, 'Publishing…'])}
                     {can.rebuild && onRebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined)}>Start again from {c.serving!.releaseId}</button>}</>
-                  : <>{(can.check || doing === 'check') && step('check', [a.check.state === 'not-checked' ? 'Check the pages' : 'Check again', 'Checking…'], false)}
+                  : <>{(can.check || doing === 'check') && step('check', ['Check the pages', 'Check again', 'Checking…'], false, a.check.state === 'not-checked' ? 0 : 1)}
                     {c.destination.url && <a className="wb-button" href={c.destination.url} target="_blank" rel="noreferrer">Open {place}</a>}</>}</div>}
               </li>
             </ol>
@@ -100,10 +100,11 @@ export function ReleaseScreen({ session, schema: fields, preview, back, onRebuil
           </>}
         </div>
         {c && <aside className="wb-rail" aria-label="What this copy contains">
-          <section><h2>{c.pages.length === 1 ? '1 page changes' : `${c.pages.length} pages change`}</h2><ul className="wb-pagelist">{c.pages.map(page)}{others.map(path => page({ path, label: '' }))}</ul></section>
+          <section><h2>{c.pages.length === 1 ? '1 page changes' : `${c.pages.length} pages change`}</h2><ul className="wb-pagelist">{c.pages.map(page)}</ul></section>
           {!!c.removes?.length && <section><h2>{c.removes.length === 1 ? '1 page goes' : `${c.removes.length} pages go`}</h2><ul className="wb-pagelist">{c.removes.map(page)}</ul><p className="wb-small">Visitors get “Page not found” there.</p></section>}
           <section><h2>Left out</h2>{c.leftOut.length ? <><ul>{c.leftOut.map(l => <li key={`${l.recordId}.${l.fieldId}`}>{valueName(l, label(l.fieldId))}{l.changedBy && <span>by {l.changedBy}</span>}</li>)}</ul><p className="wb-small">Still in the draft.</p></> : <p>The draft had no other changes.</p>}</section>
           <section><h2>Exact copy</h2><p>Goes to {place}, replacing {c.base.releaseId}. Review rules {c.policyVersion}.</p><details><summary>Fingerprint</summary><code className="wb-digest">{c.digest}</code></details></section>
+          {others.length > 0 && <section><h2>Also read back</h2><ul className="wb-pagelist">{others.map(path => page({ path, label: '' }))}</ul></section>}
         </aside>}
       </div>
       <Notices>{state.refusal && <Notice>{state.refusal}</Notice>}</Notices>

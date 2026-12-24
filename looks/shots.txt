@@ -1,1 +1,1 @@
-history-back,history-lost,history-phone,copy,published,out-of-date,mismatch,copy-390,copy-320,unknown,releases,releases-phone,releases-ink
+history-back,history-lost,history-phone,copy,published,out-of-date,mismatch,copy-390,copy-320,unknown

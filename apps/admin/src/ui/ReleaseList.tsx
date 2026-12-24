@@ -110,7 +110,7 @@ export function ReleaseList({ destination, gateway, mayPrepare, onFrozen, recove
           {/* Always there, so that the first copy to arrive moves nothing. */}
           <Rows label="Waiting to go out">{waiting.length ? waiting.map(c => <Row key={c.candidateId} href={`#/releases/${c.candidateId}`} title={`Copy ${c.candidateId}`}
             detail={said(`${c.preparedBy} made it, ${when(c.preparedAt)}. ${c.changes === 0 ? 'It changes no fields' : c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, c.note)}
-            status={<Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status>} />) : <li className="wb-after">Nothing is waiting.</li>}</Rows>
+            status={<Status tone={c.approved ? 'ok' : 'busy'}>{c.approved ? 'Approved' : 'Waiting for approval'}</Status>} />) : <li className="wb-row"><div><small>Nothing is waiting.</small></div></li>}</Rows>
           {now && <Rows label={`${place} serves ${now.releaseId}`} at={heading}><Row title={now.releaseId} detail={published(now)} status={<Status tone="ok">Served now</Status>} /></Rows>}
           {earlier.length > 0 ? <Rows label="Earlier releases">{earlier.map(r => <Row key={r.generation} title={r.releaseId} detail={published(r)}
             actions={mayPrepare && now && <><button type="button" className="wb-button" aria-disabled={off} onClick={() => { if (!off) pick({ release: r, part: 'all', over: now.generation }); }}>Bring back {r.releaseId}</button>

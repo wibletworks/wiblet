@@ -1,1 +1,1 @@
-browser/releases.check.ts browser/release.check.ts browser/crop.check.ts
+browser/releases.check.ts browser/release.check.ts
