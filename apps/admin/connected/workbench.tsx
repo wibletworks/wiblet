@@ -188,10 +188,11 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const unsaved = !!state?.unsaved.length;
   const ready = entries !== undefined;
   useEffect(() => { if (ready && shown?.id !== wanted && !unsaved) move(wanted); }, [ready, wanted, shown, unsaved]);
-  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown]);
+  const releasing = shown?.id === '' && releaseRoute(hash) ? hash : '';
+  useEffect(() => { if (shown) document.getElementById('wb-main')?.focus(); }, [shown, releasing]);
   useEffect(() => { void readList(); return shut; }, [readList]);
 
-  const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id), route = atList && place ? releaseRoute(hash) : null;
+  const atList = shown?.id === '', screen = screens.find(s => s.href === shown?.id), route = atList ? releaseRoute(hash) : null;
   const servedNow = useServed(releases, shown?.session ? shown.id : '', !!place);
   const served = place ? servedNow : [];
   const prepares = !!place?.may.includes('prepare');
@@ -219,6 +220,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
       ...(place ? [{ label: 'Publishing', items: [{ label: `Releases of ${place.label}`, href: '#/releases', current: !!route }] }] : []),
       ...(screens.length ? [{ label: 'Owner', items: screens.map(s => ({ label: s.label, href: s.href, current: shown?.id === s.href })) }] : [])]}>
     {content}</Shell>;
+  if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place) return <ReleaseArea route={route} releases={releases} line={link} place={place} schema={schema} own={id => project.pagesOf(id)[0]!} open={id => link.open(id, id)} frame={frame} />;
   return frame(<>
     {leaving && state && <Leaving state={state} schema={schema} name={titled(shown.id, '')} onStay={stay} onLeave={() => move(wanted)} />}

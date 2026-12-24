@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
@@ -43,6 +43,26 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
   return served;
 }
 
+/** Counts up when the comparison on screen is no longer what the server would answer, also when only what this person may see has changed. */
+function useWatch(releases: Releases, recordId: string, destinationId: string): { gateway: Releases; changed: number } {
+  const [changed, setChanged] = useState(0);
+  const last = useRef<string | null>(null);
+  const gateway = useMemo<Releases>(() => ({ ...releases, async compare(asked) { const said = await releases.compare(asked); last.current = JSON.stringify(said); return said; } }), [releases]);
+  useEffect(() => {
+    let here = true;
+    const look = async () => {
+      const was = last.current;
+      if (was === null || document.visibilityState !== 'visible') return;
+      const said = await releases.compare({ recordId, destinationId }).then(JSON.stringify, () => was); // No answer isn’t news.
+      if (here && last.current === was && said !== was) { last.current = said; setChanged(n => n + 1); }
+    };
+    const every = setInterval(look, 4000);
+    addEventListener('focus', look);
+    return () => { here = false; clearInterval(every); removeEventListener('focus', look); };
+  }, [releases, recordId, destinationId]);
+  return { gateway, changed };
+}
+
 /** A finished page. It has no marks, so nothing on it can be chosen. */
 export async function servedPreview(releases: Releases, path: string) {
   const html = await releases.servedPage(path);
@@ -63,25 +83,28 @@ export interface ReleaseAreaProps {
   frame(content: React.ReactNode, status: React.ReactNode): React.ReactNode;
 }
 
-/** Values handed from an outdated copy to the next comparison. */
-let rebuild: Change[] | null = null;
+/** What an outdated copy hands to the next comparison. */
+type Again = { current: { changes: Change[]; design: string | undefined } | null };
 const go = (hash: string) => { location.hash = hash; };
 const toCopy = (id: string) => go(`#/releases/${id}`);
 
 export function ReleaseArea(p: ReleaseAreaProps) {
+  const again: Again = useRef(null);
   switch (p.route.at) {
-    case 'review': return <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
-    case 'copy': return <Releasing key={p.route.candidateId} {...p} candidateId={p.route.candidateId} />;
+    case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>Review changes</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
+      : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
+    case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} candidateId={p.route.candidateId} />;
     case 'history': return p.frame(<ReleaseList destination={p.place} gateway={p.releases} mayPrepare={p.place.may.includes('prepare')} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{p.place.label}</b></span>);
   }
 }
 
-function Reviewing({ recordId, fieldId, releases, line, place, schema, open, frame }: ReleaseAreaProps & { recordId: string; fieldId: string | undefined }) {
+function Reviewing({ again, recordId, fieldId, releases, line, place, schema, open, frame }: ReleaseAreaProps & { again: Again; recordId: string; fieldId: string | undefined }) {
   const session = useMemo(() => new DraftSession({ draftId: recordId, ...open(recordId), merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), [recordId]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   const served = useServed(releases, recordId, true);
   const recovery = useMemo(() => line.keep('review'), [line]);
-  const [initial] = useState(() => { const from = rebuild; rebuild = null; return from ?? (fieldId ? [{ recordId, fieldId }] : []); });
+  const [from] = useState(() => { const was = again.current; again.current = null; return was ?? { changes: fieldId ? [{ recordId, fieldId }] : [], design: undefined }; });
+  const { gateway, changed } = useWatch(releases, recordId, place.id);
   useEffect(() => {
     void session.open();
     const look = () => { if (document.visibilityState === 'visible') void session.refresh(); };
@@ -91,16 +114,16 @@ function Reviewing({ recordId, fieldId, releases, line, place, schema, open, fra
   }, [session]);
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
-    : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={releases} recovery={recovery} initial={initial} unsettled={unsettled} draftRevision={state.revision}
+    : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
       back={{ label: 'Back to the draft', href: `#/exhibitions/${recordId}` }} onFrozen={toCopy} />, <DraftLine state={state} served={served} />);
 }
 
-function Releasing({ candidateId, releases, line, schema, own, frame }: ReleaseAreaProps & { candidateId: string }) {
+function Releasing({ again, candidateId, releases, line, place, schema, own, frame }: ReleaseAreaProps & { again: Again; candidateId: string }) {
   const session = useMemo(() => new ReleaseSession({ candidateId, gateway: releases, recovery: line.keep('copy') }), [candidateId, releases, line]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   useEffect(() => {
     void session.open();
-    const look = () => { if (document.visibilityState === 'visible' && !session.get().doing && !session.get().uncertain) void session.refresh(); };
+    const look = () => { if (document.visibilityState === 'visible') void session.look(); };
     const every = setInterval(look, 4000);
     addEventListener('focus', look);
     return () => { session.close(); clearInterval(every); removeEventListener('focus', look); };
@@ -117,6 +140,6 @@ function Releasing({ candidateId, releases, line, schema, own, frame }: ReleaseA
   }), [releases, own]);
   const c = state.candidate, from = c?.included[0]?.recordId;
   return frame(<ReleaseScreen session={session} schema={schema} preview={preview} back={from ? { label: 'Back to the draft', href: `#/exhibitions/${from}` } : { label: 'Releases', href: '#/releases' }}
-    onRebuild={changes => { rebuild = changes; go(`#/review/${changes[0]!.recordId}`); }} />,
+    {...(place.may.includes('prepare') ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(`#/review/${changes[0]!.recordId}`); } } : {})} />,
     c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>);
 }

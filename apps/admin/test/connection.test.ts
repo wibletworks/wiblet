@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, forget, signIn, signOut, whoIsHere, type Person } from '../connected/connection.ts';
+import { releaseConnection } from '../connected/release-connection.ts';
 import { DraftSession } from '../src/draft-session.ts';
 
 // A stand-in for the transport only. Nothing here proves Better Auth, the server or the database.
@@ -237,6 +238,25 @@ test('each entry has its own address, draft name and kept work', async () => {
   assert.equal(whole.leave(), 'cleared');
   assert.equal(kept.length, 0);
   assert.equal(whole.hasKept(), false);
+});
+
+test('the ID of an unanswered request is kept, isn’t called unsaved work, and goes with the person', async () => {
+  const kept = storage(), { whole } = linked({ 'POST /api/release/history': () => undefined }, kept);
+  whole.keep('copy').store('c-7', 'o-1');
+  assert.deepEqual([whole.keep('copy').load('c-7'), whole.keep('review').load('c-7')], ['o-1', null]);
+  assert.equal(linked({}, kept).whole.keep('copy').load('c-7'), 'o-1', 'after a reload too');
+  assert.equal(whole.hasKept(), false);
+  assert.equal(whole.leave(), 'none', 'so nobody is told that work was removed');
+  assert.equal(kept.length, 0);
+  assert.equal(whole.keep('copy').load('c-7'), null);
+});
+
+test('a server from before publishing offers nowhere to publish, and one that can’t answer isn’t taken for it', async () => {
+  const place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4321', may: ['prepare'] };
+  const asked = (answer: () => Promise<unknown>) => releaseConnection({ request: answer, keep: () => ({ load: () => null, store() {}, clear() {} }) }).places();
+  assert.deepEqual(await asked(async () => [place]), [place]);
+  assert.deepEqual(await asked(async () => { throw Object.assign(new Error('no such address'), { status: 404 }); }), []);
+  await assert.rejects(asked(async () => { throw Object.assign(new Error('unavailable'), { status: 503 }); }));
 });
 
 test('an entry whose access ended before it was read still loses its kept copy', async () => {
