@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, sep } from 'node:path';
@@ -16,6 +16,7 @@ const HEADERS = { 'content-security-policy': "default-src 'self'; script-src 'se
 function install(): void {
   const { packageManager } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')) as { packageManager: string };
   const run = (command: string, ...before: string[]) => spawnSync(command, [...before, 'install', '--frozen-lockfile', '--ignore-scripts'], { cwd: HERE, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (!existsSync(join(HERE, 'node_modules'))) console.log('The first time, this installs about 280 MB of packages into tools/docs-site/, which needs a network. Then it builds the guides and opens them.\n');
   // npx comes with Node. On Windows a missing command is a status, not an error.
   let { status, error } = run('pnpm');
   if (error || status === 9009 || process.platform === 'win32' && status === 1) ({ status, error } = run('npx', '--yes', packageManager));
