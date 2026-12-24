@@ -20,6 +20,8 @@ Open <http://127.0.0.1:4320/workbench/>, type the code and choose your name, ema
 docker compose exec wiblet wiblet import projects/gallery
 ```
 
+To make a collection yourself and see it on the page, bring in `projects/quarry-steps` instead. It has no artists, and its pages are [ready to show one](../projects/quarry-steps/README.md). An installation keeps the site it was given first.
+
 Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is the guide for whoever edits. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
 
 | To | Run |
@@ -29,7 +31,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Take a newer copy of this repository | `docker compose build`, then `docker compose up -d` |
+| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
 If `up` says **port is already allocated**, another program has 4320, or 4322, where the test site is. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.

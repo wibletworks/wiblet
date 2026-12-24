@@ -105,8 +105,8 @@ The steps of the three G1A scripts were tried by a program: the editor’s and t
 
 ## Not covered
 
-- **Needed for [G1](../../roadmap.md), and in neither slice yet:** make the linked Artist collection and its relationship in the admin, then read the same schema through MCP. Artists come from the imported project. It needs an owner’s decision about who builds it and when.
-- **An agent can change a field it was lent, but can’t read a draft,** over HTTP or MCP. No published MCP client was tried, only the protocol.
+- **Collections made in the admin** came after both slices. [What has been shown](../g1/README.md) is on its own page.
+- **An agent can change a field it was lent, but can’t read a draft’s words,** over HTTP or MCP. It can read [what the draft holds and may be given](../../../apps/server/src/mcp/README.md). No published MCP client was tried, only the protocol.
 - **An exhibition a colleague creates is theirs alone.** The site’s owner can’t open it or read its record.
 - [Timing](../g1b/README.md#timing) for G1 is on G1B’s page.
 - Firefox, Safari, a real phone, power loss, a full disk, more than two writers.

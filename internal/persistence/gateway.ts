@@ -66,7 +66,7 @@ export function draftGateway(host: Host, actor: string, site: string) {
       if (!isId(draftId) || !isId(fieldId)) return { status: 'denied' };
       return limited(async value => {
         const found = await value(`SELECT json_build_object('list', choices -> $4, 'link', EXISTS (SELECT FROM link_fields WHERE site = $1 AND field = $4)
-            AND NOT EXISTS (SELECT FROM collection_fields WHERE site = $1 AND id = $4 AND owner = 'site')) -- one an owner added, and hid, is not to be found out
+            AND NOT EXISTS (SELECT FROM collection_fields WHERE site = $1 AND id = $4 AND owner = 'site')) -- one an owner added is as unknown as any other where it is out of sight
           FROM link_choices($1, $2, $3)`, [site, draftId, actor, fieldId]);
         const { list, link } = found === undefined ? { list: null, link: true } : JSON.parse(found);
         return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };

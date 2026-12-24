@@ -1,6 +1,6 @@
 # 01a · Collections made in the admin
 
-Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built so far: steps 1 to 3, 6 and 8 of the [order of work](#order-of-work).** Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building.
+Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built, 24/12/2026.** [What has been shown, and what hasn’t](../evidence/g1/README.md). Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building.
 
 **An owner makes Artist, links it to Exhibition, and an editor picks an artist straight away.** Nothing is rebuilt or restarted. An external agent reads the same structure. No code knows what an artist is: the same steps make Venue or Publication.
 
@@ -27,7 +27,7 @@ An entry in any collection is a row in `site_drafts`, with the edits, retries, g
 | Artists in `link_targets`, beside imported ones | Those rows never change by design, so a name couldn’t be corrected. They have no history, author or undo |
 | A table for each collection | An ordinary admin action would become DDL. [01](01-core.md#1-what-belongs-where) rejects it |
 
-Imported lists and pictures stay in `link_targets`. A link’s `kind` is either one of those or a collection’s ID, never both, and the database refuses a clash.
+Imported lists and pictures stay in `link_targets`. A link’s `kind` is either one of those or a collection’s ID, never both: a new collection never gets an ID that a list has. Lists come only with a site’s import, before any collection is made.
 
 ### 2. A link asks one question: may this person read the target’s name?
 
@@ -130,7 +130,7 @@ Changing the structure through MCP isn’t offered. An agent in G1 is lent one d
 - **One section for each collection,** with its own list and create form. The word “exhibition” goes from code and stays only where the site supplies it. An imported project can give `plural`. Without one it is the label and an s.
 - **Structure**, under **Owner**: collections, their fields, who owns each, the ID a page design uses, and the three actions.
 - **An answer that never came** is handled as creating an exhibition is now: it may or may not have happened, and trying again can’t do it twice.
-- **An open page picks up a change** with its next regular look, or at once when it reads a field it doesn’t know. That look now reads the lists of choices too, so a corrected or withdrawn name doesn’t wait for the window to be used. An artist whose name is empty for a moment shows as **No name yet**. What someone is typing stays.
+- **An open page picks up a change** with its next regular look, within a few seconds. That look now reads the lists of choices too, so a corrected or withdrawn name doesn’t wait for the window to be used. An artist whose name is empty for a moment shows as **No name yet**. What someone is typing stays.
 
 ## The page design
 
