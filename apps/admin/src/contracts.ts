@@ -78,7 +78,7 @@ export type Field =
   | (FieldBase & { type: 'long-text' })
   | (FieldBase & { type: 'date'; notBefore?: string })
   | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
-  /** Value is `{ asset, alt }`. The placement owns its alt text; the asset is shared. */
+  /** Value is `{ asset, alt?, crop?: { x, y, zoom } }`. This use owns its alt text and crop; the asset is shared. The numbers are whole percentages. Without `crop`, the template shows the whole picture its own way. */
   | (FieldBase & { type: 'image'; options: (Choice & { src: string })[] });
 
 export interface RecordSchema {
