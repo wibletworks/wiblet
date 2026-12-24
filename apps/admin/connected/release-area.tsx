@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
-import { homeOf, inOrder, openAt, prepares, RELEASES, releasesOf, reviewAt, type ReleaseRoute } from './places.ts';
+import { BringScreen, DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { bringAt, homeOf, inOrder, openAt, prepares, RELEASES, releasesOf, reviewAt, type ReleaseRoute } from './places.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Asks again where each connection’s person takes part. */
@@ -145,11 +145,16 @@ export function ReleaseArea(p: ReleaseAreaProps) {
       return recordId === null ? <Everything {...p} place={place} where={where} straight={straight} /> : <Reviewing key={`${recordId}/${fieldId ?? ''}`} {...p} place={place} where={where} again={again} straight={straight} recordId={recordId} fieldId={fieldId} />;
     }
     case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} straight={straight} candidateId={p.route.candidateId} />;
+    case 'bring': {
+      const { from, to } = p.route, [a, b] = [from, to].map(id => p.places.find(x => x.id === id));
+      if (!a || !b || a === b || !prepares(b)) return p.frame(<><PageHead crumb={{ label: 'Releases', href: RELEASES }} title="Bring" /><Empty title={b && a !== b && !prepares(b) ? `You can’t prepare a release for ${b.label}` : 'You don’t take part there'} action={<a className="wb-button" href={RELEASES}>All releases</a>}>Ask a site administrator if you need to.</Empty></>, <span>Releases</span>);
+      return p.frame(<BringScreen key={`${from}>${to}`} from={a} to={b} schema={p.schema} gateway={p.releases} back={{ label: 'Releases', href: RELEASES }} recovery={p.line.keep('bring')} onFrozen={toCopy} />, <span>From <b>{a.label}</b> to <b>{b.label}</b></span>);
+    }
     case 'history': {
       const { of } = p.route, several = p.places.length > 1, place = of === undefined ? several ? undefined : p.place : p.places.find(x => x.id === of);
       if (place) return p.frame(<ReleaseList key={place.id} destination={place} back={several ? { label: 'Releases', href: RELEASES } : undefined} gateway={p.releases} mayPrepare={prepares(place)} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{place.label}</b></span>);
       if (of !== undefined) return p.frame(<><PageHead title="Releases" /><Empty title="You don’t take part there" action={<a className="wb-button" href={RELEASES}>All releases</a>}>Ask a site administrator if you need to.</Empty></>, <span>Releases</span>);
-      return p.frame(<StageList stages={p.places.map(x => ({ destination: x, private: x.private, open: openAt(x), releases: releasesOf(x.id) }))} gateway={p.releases} />, <span>{p.places.length} stages</span>);
+      return p.frame(<StageList stages={p.places.map((x, n) => { const next = p.places[n + 1]; return { destination: x, private: x.private, open: openAt(x), releases: releasesOf(x.id), bring: next && prepares(next) ? bringAt(x.id, next.id) : undefined }; })} gateway={p.releases} />, <span>{p.places.length} stages</span>);
     }
   }
 }
@@ -216,10 +221,10 @@ function Releasing({ again, straight, candidateId, releases, line, places, place
     showing: async () => [],
   }), [releases, own]);
   const c = state.candidate, from = c?.included.find(i => !i.kind)?.recordId; // One with pages, if there is any.
-  const { place: its, to } = homeOf(places, c?.destination, place), able = prepares(its), strange = c && !its ? c.destination.id : null;
+  const { place: its, to } = homeOf(places, c?.destination, place), source = c?.brings && 'from' in c.brings ? c.brings.from : undefined, able = prepares(its), strange = c && !its ? c.destination.id : null;
   // Someone may have been let in there since this page asked, as when a colleague sends them the address of a copy.
   useEffect(() => { if (strange) asks.get(releases)?.(); }, [releases, strange]);
-  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} open={its?.private ? openAt(its) : undefined} back={from ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
+  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} open={its?.private ? openAt(its) : undefined} again={source && its && able ? { label: `Bring ${source.label} to ${its.label}`, href: bringAt(source.id, its.id) } : undefined} back={from && !c?.brings ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
     {...(able ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(reviewAt(from ?? changes[0]!.recordId, undefined, to?.id)); } } : {})} />,
     c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>);
 }

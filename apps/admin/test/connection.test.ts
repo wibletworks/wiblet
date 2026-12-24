@@ -281,6 +281,16 @@ test('what is between two stages is taken only whole, and only for the two that 
     { design: {} }, { design: { ...between.design, verdict: 'maybe' } }, { exact: undefined }, { nothing: 'no' }, { drops: [{ fieldId: 'room' }] }, { removes: ['/a'] }, { wrong: [1] }].map(x => typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length ? { ...between, ...x } : x)) await assert.rejects(ask(odd), JSON.stringify(odd));
 });
 
+test('a copy that came from another stage says where from in full, or only what stops showing', async () => {
+  const copy = { id: 'c-9', digest: 'sha256:0', destination: at('production', 0), base: { releaseId: 'p-11', generation: 11 }, serving: null, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1', included: [], leftOut: [], pages: [], approval: null, blockers: [], activation: null, may: { approve: true, publish: true } };
+  const ask = async (brings: unknown) => (await said({ status: 'ok', candidate: { ...copy, brings } }).candidate('c-9') as { candidate: unknown }).candidate;
+  const whole = { from: at('test', 4), base: ['p-10', null], exact: false, kept: between.kept, drops: ['room'] };
+  for (const good of [whole, { elsewhere: true, drops: [] }]) assert.deepEqual(await ask(good), { ...copy, brings: good });
+  for (const odd of [null, {}, { drops: [] }, { elsewhere: true }, { ...whole, from: { id: 'test' } }, { ...whole, kept: [{}] }, { ...whole, exact: 'no' }]) await assert.rejects(ask(odd), JSON.stringify(odd));
+  const sent: unknown[] = [], line = { request: async (path: string, body: unknown) => { sent.push([path, body]); return { status: 'frozen', candidateId: 'c-9' }; } } as never, request = { operationId: 'o', from: 'test', releaseId: 't-4', to: 'production', expectedGeneration: 11, choices: [], drops: [], removes: [], note: '' };
+  assert.deepEqual(await releaseConnection(line).bring(request), { status: 'frozen', candidateId: 'c-9' }); assert.deepEqual(sent, [['/api/release/bring', request]]);
+});
+
 test('a release says what its check found, or nothing about it', async () => {
   const release = { releaseId: 't-4', generation: 4, by: 'Kit', at: '2026-12-24T09:00:00Z', note: '', current: true, otherDesign: false, removes: [] };
   for (const one of [release, { ...release, check: 'matched' }]) assert.deepEqual(await said({ releases: [one] }).releases('test'), [one]);

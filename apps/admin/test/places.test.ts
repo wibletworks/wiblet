@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { homeOf, inOrder, openAt, releaseRoute, releasesOf, reviewAt, screenOf, usual } from '../connected/places.ts';
+import { bringAt, homeOf, inOrder, openAt, releaseRoute, releasesOf, reviewAt, screenOf, usual } from '../connected/places.ts';
 import type { Place } from '../connected/release-connection.ts';
 
 const at = (id: string, may: Place['may'] = ['prepare']): Place => ({ id, label: id, url: '', may });
@@ -32,12 +32,12 @@ test('an address says which review it is and where it goes, and never takes an e
     ['#/review/to/test/tides', review('tides', undefined, 'test')], ['#/review/to/test/tides/opens', review('tides', 'opens', 'test')],
     // An entry called “to”, and a field of it.
     ['#/review/to', review('to')], ['#/review/to/opens', review('to', 'opens')], ['#/review/to/test/to', review('to', undefined, 'test')],
-    ['#/releases', { at: 'history' }], ['#/releases/at/test', { at: 'history', of: 'test' }], ['#/releases/at', { at: 'copy', candidateId: 'at' }], ['#/releases/c-7', { at: 'copy', candidateId: 'c-7' }],
+    ['#/releases', { at: 'history' }], ['#/releases/at/test', { at: 'history', of: 'test' }], ['#/bring/test/production', { at: 'bring', from: 'test', to: 'production' }], ['#/releases/at', { at: 'copy', candidateId: 'at' }], ['#/releases/c-7', { at: 'copy', candidateId: 'c-7' }],
   ] as const) {
     assert.deepEqual(releaseRoute(hash), means, hash);
     if (means.at === 'review') assert.equal(reviewAt(means.recordId, means.fieldId, means.to), hash);
   }
-  for (const other of ['', '#/', '#/changes/production', '#/changes/to/', '#/review/', '#/review/a/b/c', '#/review/to/a/b/c/d', '#/releases/', '#/exhibitions/tides', `#/review/${'a'.repeat(101)}`]) assert.equal(releaseRoute(other), null, other);
+  for (const other of ['', '#/', '#/changes/production', '#/changes/to/', '#/review/', '#/review/a/b/c', '#/review/to/a/b/c/d', '#/releases/', '#/bring/test', '#/bring/test/production/c-7', '#/exhibitions/tides', `#/review/${'a'.repeat(101)}`]) assert.equal(releaseRoute(other), null, other);
 });
 
 test('choosing another place is the same screen, and everything else is another one', () => {
@@ -51,7 +51,7 @@ test('a private stage is opened through Wiblet, and any other at its address', (
   const url = 'http://127.0.0.1:4322';
   assert.equal(openAt({ id: 'test', url, private: true }), '/open/test');
   assert.equal(openAt({ id: 'test', url, private: false }), url); assert.equal(openAt({ id: 'test', url }), url, 'one from before stages');
-  assert.deepEqual(releaseRoute(releasesOf('production')), { at: 'history', of: 'production' });
+  assert.deepEqual(releaseRoute(releasesOf('production')), { at: 'history', of: 'production' }); assert.deepEqual(releaseRoute(bringAt('dev', 'test')), { at: 'bring', from: 'dev', to: 'test' });
 });
 
 test('a copy goes by its own place, and one for a place that isn’t known here is never taken for another’s', () => {

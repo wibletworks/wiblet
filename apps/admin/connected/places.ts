@@ -13,8 +13,8 @@ export function usual(places: Place[], last: string | null): Place | null {
 }
 
 /** Addresses about releases. Null for one that belongs to the rest of the Workbench. `to` is where changes go, for someone who chose. */
-export type ReleaseRoute = { at: 'review'; /** Null for all of someone’s changes. */ recordId: string | null; fieldId: string | undefined; to: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history'; /** One stage. Left out for whatever there is. */ of?: string };
-const ID = '([\\w-]{1,100})', CHANGES = new RegExp(`^#/changes(?:/to/${ID})?$`), REVIEW = new RegExp(`^#/review/${ID}(?:/${ID})?$`), COPY = new RegExp(`^#/releases/${ID}$`), OF = new RegExp(`^#/releases/at/${ID}$`);
+export type ReleaseRoute = { at: 'review'; /** Null for all of someone’s changes. */ recordId: string | null; fieldId: string | undefined; to: string | undefined } | { at: 'copy'; candidateId: string } | { at: 'history'; /** One stage. Left out for whatever there is. */ of?: string } | { at: 'bring'; from: string; to: string };
+const ID = '([\\w-]{1,100})', CHANGES = new RegExp(`^#/changes(?:/to/${ID})?$`), REVIEW = new RegExp(`^#/review/${ID}(?:/${ID})?$`), COPY = new RegExp(`^#/releases/${ID}$`), OF = new RegExp(`^#/releases/at/${ID}$`), BRING = new RegExp(`^#/bring/${ID}/${ID}$`);
 /** An entry could be called “to”. With a place it always has a part more than any address about an entry alone, so neither is taken for the other. */
 const REVIEW_TO = new RegExp(`^#/review/to/${ID}/${ID}(?:/${ID})?$`);
 export function releaseRoute(hash: string): ReleaseRoute | null {
@@ -26,6 +26,8 @@ export function releaseRoute(hash: string): ReleaseRoute | null {
   if (one) return { at: 'review', recordId: one[1]!, fieldId: one[2], to: undefined };
   const of = OF.exec(hash);
   if (of) return { at: 'history', of: of[1]! };
+  const bring = BRING.exec(hash);
+  if (bring) return { at: 'bring', from: bring[1]!, to: bring[2]! };
   const copy = COPY.exec(hash);
   return copy ? { at: 'copy', candidateId: copy[1]! } : hash === '#/releases' ? { at: 'history' } : null;
 }
@@ -36,6 +38,7 @@ export function homeOf(places: Place[], of: Pick<Place, 'id' | 'label'> | undefi
   return { place, ...(places.length > 1 || of && !place ? { to: { id, label, href: releasesOf(id) } } : {}) };
 }
 export const RELEASES = '#/releases', releasesOf = (id: string) => `${RELEASES}/at/${id}`;
+export const bringAt = (from: string, to: string) => `#/bring/${from}/${to}`;
 /** Where a stage is opened. A private one refuses whoever comes straight to its address, so the server lets them in and leads there. */
 export const openAt = (p: Pick<Place, 'id' | 'url' | 'private'>) => p.private ? `/open/${p.id}` : p.url;
 /** What stays the same while someone only chooses another place, so that the keyboard stays where it is. */

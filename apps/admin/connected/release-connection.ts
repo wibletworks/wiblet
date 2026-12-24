@@ -18,7 +18,7 @@ export interface Place extends Destination {
   /** Only for those who take part, who are let in through Wiblet. Left out for a test site from before stages, which has only its address. */
   private?: boolean;
 }
-export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway, Pick<StageGateway, 'between'> {
+export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway, Pick<StageGateway, 'between' | 'bring'> {
   /** Where this person takes part in publishing. Empty when this server doesn’t publish at all. */
   places(): Promise<Place[]>;
   /** A page as a copy, or the release it starts from, has it. Null when it can’t be shown to this person. */
@@ -45,9 +45,12 @@ const isBetween = (v: unknown, from: string, to: string): v is Between => plain(
   && typeof v.exact === 'boolean' && typeof v.nothing === 'boolean' && each(v.drops, 'fieldId', 'recordId', 'recordTitle') && links(v.removes) && strings(v.wrong);
 
 const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string' && (v.removes === undefined || links(v.removes))));
+/** For whoever may see where it came from, all of it. For anyone else, only what stops showing here. */
+const isBrings = (b: unknown) => plain(b) && strings(b.drops) && (b.elsewhere === true || (destination(b.from) && serving(b.from) && releaseNames(b.base) && typeof b.exact === 'boolean' && lines(b.kept)));
 const isCandidate = (c: unknown): c is Candidate => plain(c) && texts(c, 'id', 'digest', 'preparedBy', 'preparedAt', 'note', 'policyVersion') && destination(c.destination) && serving(c.base)
   && each(c.included, 'recordId', 'recordTitle', 'fieldId') && each(c.leftOut, 'recordId', 'recordTitle', 'fieldId') && links(c.pages) && (c.removes === undefined || links(c.removes)) && each(c.blockers, 'message')
   && (c.approval === null || (plain(c.approval) && texts(c.approval, 'by', 'at'))) && (c.serving === null || serving(c.serving)) && plain(c.may) && [c.may.approve, c.may.publish].every(m => m === true || typeof m === 'string')
+  && (c.brings === undefined || isBrings(c.brings))
   && (c.activation === null || (serving(c.activation) && plain(c.activation) && texts(c.activation, 'by', 'at') && plain(c.activation.check) && ['not-checked', 'matched', 'failed'].includes(String(c.activation.check.state)) && each(c.activation.check.pages, 'path', 'result')));
 
 /** A server from before stages has no such address, and nothing to say about them. */
@@ -70,6 +73,7 @@ export function releaseConnection(line: Line): Releases {
     },
     freeze: r => frozen('freeze', r),
     restore: r => frozen('restore', r),
+    bring: r => frozen('bring', r),
     async candidate(candidateId) {
       const v = await ask('candidate', { candidateId });
       return check(v, plain(v) && (v.status === 'missing' || v.status === 'denied' || (v.status === 'ok' && isCandidate(v.candidate) && v.candidate.id === candidateId)));
