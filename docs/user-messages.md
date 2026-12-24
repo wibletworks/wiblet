@@ -52,6 +52,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created by this try | Change the title, or ask a site administrator |
 | **Not saved. This isn’t available to you** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
 | **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **Reading the picture…** | It is on its way. A picture can be large | Wait. It is asked for again by itself |
 | **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
 | **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Read the list again** in the field’s three dots. The page also asks by itself |
 | **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
