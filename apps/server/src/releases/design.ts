@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from '
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
-import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
+import type { Body, Field, Json, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { PAGE, partOf } from '../../../admin/src/site.ts';
 import { embedded } from '../embedded.ts';
 import type { DrawnParts } from './site-design.ts';
@@ -152,18 +152,22 @@ export function onPage({ design: { contract: { parts } } }: Built, body: Body | 
   return !!fields && !empty(body![PAGE.path]) && (Object.values<string>(PAGE).includes(fieldId) || fields.includes(fieldId));
 }
 /**
- * Fields of the site’s own pages that show now and that the page’s next template has no place for, though they aren’t empty. Each stage’s own design
- * says what its templates show, because the project can have changed them since. A page that goes isn’t here: its address is asked about.
+ * Fields of the site’s own pages that show now and that nobody would see there any more, though they aren’t empty: the page’s next template has no place
+ * for them, or the page goes while another takes its address. Each stage’s own design says what its templates show, because the project can have changed
+ * them since. `stays` says whether an address still has a page. One that goes with its address isn’t here, because that is asked about by itself.
  */
-export const covered = (before: Built, after: Built, was: Content['parts'] = {}, next: Content['parts'] = {}): { fieldId: string; recordId: string }[] =>
-  Object.entries(next).filter(([id, body]) => partOf(id) === 'pages' && onPage(after, body, PAGE.path)).flatMap(([recordId, body]) => Object.keys(body)
-    .filter(f => !empty(was[recordId]?.[f]) && !empty(body[f]) && onPage(before, was[recordId], f) && !onPage(after, body, f)).map(fieldId => ({ fieldId, recordId })));
+export const covered = (before: Built, after: Built, was: Content['parts'] = {}, next: Content['parts'] = {}, stays: (path: Json) => boolean): { fieldId: string; recordId: string }[] =>
+  Object.entries(was).filter(([id, had]) => partOf(id) === 'pages' && onPage(before, had, PAGE.path)).flatMap(([recordId, had]) => {
+    const body = next[recordId], there = onPage(after, body, PAGE.path);
+    if (!there && !stays(had[PAGE.path]!)) return [];
+    return Object.keys(had).filter(f => !empty(had[f]) && !(body && empty(body[f])) && f !== PAGE.path && f !== PAGE.template && onPage(before, had, f) && !(there && onPage(after, body, f))).map(fieldId => ({ fieldId, recordId }));
+  });
 
 /**
  * Fields that these pages show now and would stop showing under another design, though they aren’t empty. A design’s list of fields can’t tell,
- * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given.
+ * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given. `had` leaves out what isn’t shown there now at all.
  */
-export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[]): { fieldId: string; recordId: string }[] {
+export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true): { fieldId: string; recordId: string }[] {
   const look: Look = (fieldId, id) => {
     const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
     return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
@@ -193,7 +197,7 @@ export function vanishing(before: Built, after: Built, content: Content, fieldId
     // Three that show it now, because a design may show it only beside something else.
     let shown = 0, tried = 0;
     for (const recordId of Object.keys(all)) {
-      if (empty(all[recordId]![fieldId])) continue;
+      if (empty(all[recordId]![fieldId]) || !had(recordId, fieldId)) continue;
       if (++tried > 50) break;
       if (!reacts(before, was, recordId, fieldId, true)) continue;
       if (!reacts(after, now, recordId, fieldId, false)) return [{ fieldId, recordId }];
