@@ -217,6 +217,13 @@ test('locked and hidden fields follow the server', async () => {
   await context.close();
 });
 
+test('someone who takes no part in publishing is told so at its address', async () => {
+  const { page, context } = await arriveAtList();
+  await page.evaluate(() => { location.hash = '#/releases'; });
+  await page.getByText('You can’t take part in publishing here.', { exact: false }).waitFor(); // Not left as still being read.
+  await context.close();
+});
+
 test('sign-in and the workbench fit a phone', async () => {
   const { page, context } = await arrive({ viewport: { width: 390, height: 844 }, hasTouch: true });
   await door(page); await shot(page, 'sign-in-phone');

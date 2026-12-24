@@ -70,7 +70,7 @@ export function Agents({ person, link, entries, schema, contained = false }: Age
   const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
 
-  return <><PageHead title="Agents" actions={seen?.owner && <button type="button" className="wb-button" data-main="" onClick={() => setAsking(true)}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
+  return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => setAsking(true)}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
     <p>An agent is a program that may change the fields you lend it, in the draft of one {one}. It never has more access than the person who let it in, and it can’t publish.</p>
     <List seen={seen} unread={unread} read={again} ending={ending} onEnd={setSure} describe={a => a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see'} />
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}

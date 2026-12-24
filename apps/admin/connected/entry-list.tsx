@@ -35,7 +35,7 @@ export function ListScreen({ title, things, reading, failed, onRead, action, emp
 interface EntryListProps {
   /** What one is called, and several. */
   kind: { id: string | null; label: string; plural: string; schema: RecordSchema };
-  /** Undefined while that isn’t known, or where there is no list to add to. */
+  /** Undefined while that isn’t known, or where there is no list to add to. Its button’s place is kept until the list is there. */
   mayAdd: boolean | undefined;
   entries: Listed[] | undefined; unread: boolean; onRead(): void;
   link: Pick<Connection, 'create'>;
@@ -75,7 +75,7 @@ export function EntryList({ kind, mayAdd, entries, unread, onRead, link, busy, o
     if (title) void create(title, true); else if (!busy) setProblem(`Give it a ${called} first. You can change it later.`);
   };
   return <><ListScreen title={kind.plural} things={entries} reading="Reading the list…" failed={unread ? `Can’t read the list of ${many}` : undefined} onRead={onRead}
-    action={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>}
+    action={(mayAdd || !entries) && <button type="button" className="wb-button" data-main="" style={mayAdd ? undefined : { visibility: 'hidden' }} aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>}
     empty={{ title: `There are no ${many} yet.`, detail: mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.` }}
     notices={<>{refused && <Notice>{refused}</Notice>}{[...unclear.keys()].reverse().map(title => <Notice key={title} actions={<button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title, false)}><Words of={['Try again', 'Trying again…']} show={busy === title ? 1 : 0} /></button>}>
       The server didn’t give a clear answer, so “{title}” may or may not have been created. Trying again can’t make a second one.</Notice>)}</>}>

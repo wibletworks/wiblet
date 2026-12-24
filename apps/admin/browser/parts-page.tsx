@@ -35,7 +35,7 @@ function Page() {
             <Both label="Changes in Salt paper" head={['On the site', 'Yours']} rows={[
               { name: 'Description', was: 'Prints.', now: 'Prints made with sea water, dried flat on the beach through one long summer, and hung without glass so that the salt can be seen.', tick: { checked: inside.words, onTick: on => setInside(i => ({ ...i, words: on })) }, more: <More label="Description in Salt paper" items={[{ label: 'Go to it', onSelect: say('gone') }]} /> },
               { name: 'Closes', was: '3 October 2027', now: '1 August 2027', tick: { checked: inside.dates, onTick: on => setInside(i => ({ ...i, dates: on })) }, caution: inside.dates && 'This is before Opens.' }]} /></TickRow>
-          <TickRow name="Include Visit" title="Visit" checked={false} disabled describedBy="visit-why" onTick={say('ticked')} end={<button type="button" className="wb-button">Write it</button>} />
+          <TickRow name="Include Visit" title="Visit, and everything someone needs to know before they come by bus, by bicycle or on foot along the harbour" checked="some" disabled describedBy="visit-why" onTick={say('ticked')} end={<button type="button" className="wb-button">Write it</button>} />
           <p id="visit-why" style={{ padding: '0 16px 8px' }}>Someone else is changing Visit.</p>
         </Card>
         <Card title="Picture">

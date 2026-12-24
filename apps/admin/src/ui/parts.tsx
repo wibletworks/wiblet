@@ -126,7 +126,10 @@ interface TickProps { name: string; checked: boolean | 'some'; disabled?: boolea
 function Tick({ name, checked, disabled, onTick, id, about }: TickProps) {
   const box = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => { box.current!.indeterminate = checked === 'some'; });
-  return <input ref={box} id={id} type="checkbox" aria-label={name} checked={checked === true} aria-disabled={disabled} aria-describedby={about} onChange={() => { if (!disabled) onTick(checked !== true); }} />;
+  return <input ref={box} id={id} type="checkbox" aria-label={name} checked={checked === true} aria-disabled={disabled} aria-describedby={about} onChange={e => {
+    e.currentTarget.indeterminate = checked === 'some'; // A press clears it, and nothing is drawn again if the press changes nothing.
+    if (!disabled) onTick(checked !== true);
+  }} />;
 }
 
 /** One thing in a `Card` that is included or not. What it holds opens under it, only when someone asks for it. */
@@ -144,7 +147,7 @@ export function TickRow({ name, title, detail, picture, checked, disabled, descr
     {picture && <img className="wb-pic" src={picture} alt="" />}
     <div><span><label htmlFor={`${id}-tick`}>{title}</label> <Caution id={`${id}-wrong`} about={title} tone={tone}>{caution}</Caution></span>{detail && <small id={`${id}-more`}>{detail}</small>}</div>
     {end !== undefined && <small className="wb-end">{end}</small>}
-    <span className="wb-square">{onOpen && <button type="button" className="wb-square" aria-label={`Show changes in ${title}`} aria-expanded={open} aria-controls={open ? `${id}-in` : undefined} onClick={onOpen}><Icon name="next" /></button>}</span></div>
+    <span className="wb-room">{onOpen && <button type="button" className="wb-square" aria-label={`Show changes in ${title}`} aria-expanded={open} aria-controls={open ? `${id}-in` : undefined} onClick={onOpen}><Icon name="next" /></button>}</span></div>
     {open && <div id={`${id}-in`} className="wb-opened">{children}</div>}</div>;
 }
 
@@ -156,9 +159,9 @@ export function Both({ label, head, rows }: {
 }) {
   const id = useId(), more = rows.some(r => r.more);
   // The roles are written out because a phone lays the table out as blocks, and a browser then forgets that it is one.
-  return <table className="wb-both" role="table" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Field</th>{head.map(h => <th key={h} role="columnheader" scope="col">{h}</th>)}{more && <th role="columnheader" scope="col"><span className="wb-hidden">More</span></th>}</tr></thead>
+  return <table className="wb-both" role="table" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Field</th>{head.map(h => <th key={h} role="columnheader" scope="col">{h}</th>)}{more && <th role="columnheader" scope="col"><span className="wb-vh">More</span></th>}</tr></thead>
     <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${n}`; return <tr key={wrong} role="row">
-      <th role="rowheader" scope="row"><div>{r.tick && <Tick {...r.tick} name={r.name} id={`${wrong}-tick`} about={r.caution ? wrong : undefined} />}<span>{r.tick ? <label htmlFor={`${wrong}-tick`}>{r.name}</label> : r.name} <Caution id={wrong} about={r.name} tone={r.tone}>{r.caution}</Caution></span></div></th>
+      <th role="rowheader" scope="row" aria-labelledby={`${wrong}-name`}><div>{r.tick && <Tick {...r.tick} name={r.name} id={`${wrong}-tick`} about={r.caution ? wrong : undefined} />}<span><label id={`${wrong}-name`} htmlFor={r.tick && `${wrong}-tick`}>{r.name}</label> <Caution id={wrong} about={r.name} tone={r.tone}>{r.caution}</Caution></span></div></th>
       <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
 }
 

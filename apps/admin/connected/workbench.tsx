@@ -5,7 +5,7 @@ import './connected.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, Notices, PageHead, RecordEditor, Said, Shell, Waiting, Words, withChoices, type Body, type ChoiceState, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
-import { ReleaseArea, releaseRoute, servedPreview, useChanged, usePlace, useServed } from './release-area.tsx';
+import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanged, usePlace, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
@@ -285,7 +285,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
-        {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
+        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`}>{place?.alone ? 'Review and publish' : 'Review changes'}</a> } : {})} /></>
       : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {

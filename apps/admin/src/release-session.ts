@@ -83,6 +83,16 @@ export class ReleaseSession {
   async approve(): Promise<void> { if (this.can().approve) await this.#act('approve'); }
 
   async publish(): Promise<void> { if (this.can().publish) await this.#act('publish'); }
+
+  /**
+   * Approves and publishes in one act, for one person who may do both. Each is an ordinary action of its own, so each is checked and recorded,
+   * and the second is sent only once this copy’s approval has been read back. Anything unexpected leaves the copy where it got to.
+   */
+  async publishNow(): Promise<void> {
+    if (this.#state.candidate?.may.publish === true) await this.approve();
+    if (!this.#state.refusal) await this.publish();
+  }
+
   async #firstCheck(): Promise<void> { if (this.#state.candidate?.activation?.check.state === 'not-checked') await this.check(); }
 
   /** Reads the published pages back. Changes nothing visitors get. */
