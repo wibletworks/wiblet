@@ -59,7 +59,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
 | **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
 | **… goes to a page that is off the site. The menu can’t be published like this** | A menu has an item whose page has no address | Give the page an address, or take the item out |
-| A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign to read what is missing |
+| A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign, tap it or go to it with Tab to read what is missing. It comes once you have left the item |
 | **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
 | **Can’t read the pages**, **the menus**, **the site** or **this page** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **Can’t list the pages** or **show this page** | The site’s design stopped with an error | Tell whoever works on it. What you wrote is safe |

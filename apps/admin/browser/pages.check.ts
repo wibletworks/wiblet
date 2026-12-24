@@ -186,6 +186,7 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a menu is put in ord
   await page.keyboard.type('Write to us'); await items.getByLabel('Where Write to us goes').selectOption({ label: 'Another address…' });
   await until(() => (body('menu_main').menu_items as unknown[]).length === 2, 'it was saved without Exhibitions, and nothing unfinished is saved');
   await items.getByLabel('What item 1 says').focus(); await items.getByRole('button', { name: 'Write to us wasn’t accepted' }).waitFor();
+  await items.getByRole('button', { name: 'Write to us wasn’t accepted' }).focus(); await items.getByText('Write where it goes. The menu isn’t saved until then.').waitFor(); assert.match(String(await here()), /wasn’t accepted$/, 'its sign stays while someone reads it');
   assert.deepEqual(await items.locator('[data-wrong]').evaluateAll((all: any[]) => all.map(e => e.getAttribute('aria-label'))), ['Address of Write to us'], 'and only what is wrong has a line round it');
   await shot(page, `menu-unfinished${name}`);
   await items.getByLabel('Address of Write to us').fill('mailto:steps@example.test'); await saved();

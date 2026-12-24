@@ -54,7 +54,7 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
   const { targets, unread } = useContext(FieldToolsContext), id = useId(), list = useRef<HTMLOListElement>(null), empty = useRef<HTMLButtonElement>(null);
   const items = typed === undefined ? itemsOf(value) : itemsOf(parsed(typed));
   /** Which item and which of its controls gets the keyboard once the list is drawn again. */
-  const next = useRef<{ at: number; what: string } | null>(null), [said, setSaid] = useState(''), [inside, setInside] = useState<number | null>(null);
+  const next = useRef<{ at: number; what: string } | null>(null), [said, setSaid] = useState(''), /** The item someone is in the middle of. */ [writing, setWriting] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!next.current) return;
     const { at, what } = next.current, row = list.current?.children[at];
@@ -63,15 +63,15 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
     to?.focus();
   });
   const change = (now: MenuItem[]) => { if (now.some(itemIssue)) hold(JSON.stringify(now)); else finish(now as { label: string; entry: string }[]); };
-  const put = (at: number, item: MenuItem) => change(items.map((was, n) => n === at ? item : was));
-  const move = (at: number, by: -1 | 1) => { const now = [...items]; now.splice(at + by, 0, ...now.splice(at, 1)); next.current = { at: at + by, what: by < 0 ? 'up' : 'down' }; setSaid(`${items[at]!.label || 'This item'} is now ${at + by + 1} of ${items.length}.`); change(now); };
-  const remove = (at: number) => { next.current = { at: Math.min(at, items.length - 2), what: 'remove' }; setSaid(`${items[at]!.label || 'The item'} is out of the menu.`); change(items.filter((_, n) => n !== at)); };
+  const put = (at: number, item: MenuItem) => { setWriting(at); change(items.map((was, n) => n === at ? item : was)); };
+  const move = (at: number, by: -1 | 1) => { const now = [...items]; now.splice(at + by, 0, ...now.splice(at, 1)); next.current = { at: at + by, what: by < 0 ? 'up' : 'down' }; setWriting(null); setSaid(`${items[at]!.label || 'This item'} is now ${at + by + 1} of ${items.length}.`); change(now); };
+  const remove = (at: number) => { next.current = { at: Math.min(at, items.length - 2), what: 'remove' }; setWriting(null); setSaid(`${items[at]!.label || 'The item'} is out of the menu.`); change(items.filter((_, n) => n !== at)); };
   const nameOf = (entry: string) => targets.flatMap(g => g.of).find(t => t.value === entry)?.label;
   return <div className="wb-items" onKeyDown={e => { if (e.key === 'Escape') common.onKeyDown(e); }}>
     {items.length > 0 && <ol ref={list} aria-labelledby={common['aria-labelledby']}>{items.map((item, n) => {
-      const name = item.label || `Item ${n + 1}`, wrong = inside === n ? null : itemIssue(item), at = wrong && itemFault(item), wrongId = `${id}-${n}`, known = !('entry' in item) || !item.entry || nameOf(item.entry) !== undefined;
-      // Nothing is said of an item while someone is still writing it.
-      return <li key={n} onFocus={() => setInside(n)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInside(was => was === n ? null : was); }}>
+      const name = item.label || `Item ${n + 1}`, wrong = writing === n ? null : itemIssue(item), at = wrong && itemFault(item), wrongId = `${id}-${n}`, known = !('entry' in item) || !item.entry || nameOf(item.entry) !== undefined;
+      // Nothing is said of an item while someone is still writing it. Coming back to it to read why isn’t writing.
+      return <li key={n} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setWriting(was => was === n ? null : was); }}>
         <input data-what="label" {...(n ? {} : { 'data-focus': '' })} type="text" aria-label={`What item ${n + 1} says`} aria-describedby={at === 'label' ? wrongId : undefined} placeholder="What it says" readOnly={locked} value={item.label} onChange={e => put(n, { ...item, label: e.currentTarget.value })} />
         <span className="wb-order"><Caution id={wrongId} about={name} tone="stop">{wrong && `${wrong} The menu isn’t saved until then.`}</Caution>
           <button type="button" className="wb-square" data-what="up" aria-label={`Move ${name} up`} disabled={locked || n === 0} onClick={() => move(n, -1)}><Icon name="down" /></button>
@@ -89,7 +89,7 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
       </li>;
     })}</ol>}
     {!items.length && <p>Nothing in this menu yet.</p>}
-    {!locked && <button ref={empty} type="button" className="wb-button" {...(items.length ? {} : { 'data-focus': '' })} disabled={items.length >= MOST_ITEMS} onClick={() => { next.current = { at: items.length, what: 'label' }; setSaid(''); change([...items, { label: '', entry: '' }]); }}><Icon name="add" />Add an item</button>}
+    {!locked && <button ref={empty} type="button" className="wb-button" {...(items.length ? {} : { 'data-focus': '' })} disabled={items.length >= MOST_ITEMS} onClick={() => { next.current = { at: items.length, what: 'label' }; setSaid(''); setWriting(items.length); change([...items, { label: '', entry: '' }]); }}><Icon name="add" />Add an item</button>}
     <p className="wb-vh" role="status">{said}</p>
   </div>;
 }
