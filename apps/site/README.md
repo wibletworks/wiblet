@@ -5,7 +5,7 @@ What visitors get. A small server for one [stage](../../docs/architecture/08a-st
 ```sh
 node apps/site/src/serve.ts                      # http://127.0.0.1:4321/, from .wiblet-local/delivery/test
 SITE_PORT=4400 node apps/site/src/serve.ts /path/to/delivery
-pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation
+pnpm wiblet site                                 # http://127.0.0.1:4322/, for an installation. `site all` serves its three stages
 node --test apps/site/test/*.test.ts   # `pnpm test` runs it too
 ```
 
@@ -28,12 +28,12 @@ The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-ma
 | Search engines | Always asked to stay away | The same, unless the stage says they may list it |
 
 - **A link from Wiblet lets someone in once, within a minute.** `/-/enter` swaps it for a cookie that lasts 15 minutes at most and only for that release. No database or management is asked, so it works while they are down.
-- **If the file is damaged or lost, every address gives `500`,** also on an open stage. `has-stage` beside it says that there was one.
+- **If the file is damaged or lost, every address gives `500`,** also on an open stage. `has-stage` beside it says that there was one. [The server puts it right](../../internal/publishing/README.md#several-stages) when it starts, or at the next `wiblet stage` for that stage.
 - **What follows a `?` is left out of its log,** because it can be such a link.
 
 | You see | It means |
 | --- | --- |
-| **This site is private. Open it from Wiblet.** (`401`) | You haven’t been let in, or something newer went live, 15 minutes passed or someone’s rights changed. Open it again |
+| **This site is private. Open it from Wiblet.** (`401`) | You haven’t been let in, or something newer went live, 15 minutes passed or someone’s rights changed. [Open it again](../../docs/setup.md#three-stages) |
 | **Nothing has been published here yet** (`503`) | There is no release in that folder. Check that both programs use the same one |
 | **This page can’t be shown just now** (`500`) | The folder can’t be read or a file is damaged. The terminal names it |
 

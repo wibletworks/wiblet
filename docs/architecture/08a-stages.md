@@ -139,7 +139,7 @@ G1’s test site is open, so its code could say “every visitor has it”. That
 
 **A private stage asks on every request,** for pages and pictures alike. Without a valid visit it gives the same `401` for every address, so it doesn’t tell what exists or which release it has. Its answers are `private, no-store`.
 
-1. **Open Test site** in the admin asks the server. It checks that this person takes part in that stage and can see every value the release holds. A value that an open stage serves too counts as seen, if both are drawn with the same page design. Otherwise the open one may hold it without showing it.
+1. **Open Test site** in the admin is an ordinary link to `/open/test` on the server. It checks that this person takes part in that stage and can see every value the release holds. A value that an open stage serves too counts as seen, if both are drawn with the same page design. Otherwise the open one may hold it without showing it.
 2. The server gives an address with a ticket. It works once and for one minute. The stage remembers the ones it has seen, and refuses any made before it started. Tickets stay out of its log.
 3. The stage swaps it for a cookie of its own: `HttpOnly`, `SameSite=Strict`. The cookie is a different thing from the ticket, so a copied address is worthless afterwards.
 
@@ -275,7 +275,7 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands. **There, without the commands:** [what each does](../../internal/publishing/README.md#several-stages), except `after`, `together`, `needs` and `fronts`, which come with their own piece
+1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `after`, `together`, `needs` and `fronts`, which come with their own piece
 2. Bringing work across, and `after`
 3. Two approvals in one act, and rights by stage
 4. Late pages, cold reads, races and interruptions

@@ -34,7 +34,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. [Two more stages](#three-stages) use 4323 and 4324. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -198,7 +198,62 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 | `There is no site yet` | [Import one](#import-a-site) first |
 | **Nothing has been published here yet**, in the browser | Run `wiblet publishing`. With Node, check that the test site is from the same checkout |
 | **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check** |
-| `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
+| `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node. It names another stage if it is that one’s |
+
+## Three stages
+
+Development, a test site and Production, each with its own release. The drafts are shared. All of it is on this computer: “Production” is a stage that behaves like one, and nothing is put on the web.
+
+```sh
+wiblet stages        # adds the ones that are missing, with the parts people have on the test site
+wiblet stages team   # or: the owner prepares, and Kit approves and publishes on all three
+```
+
+Then start their sites. With Node, stop `pnpm wiblet site` if it is running, and run `pnpm wiblet site all` in its place. With Docker, tell it once that there are three. This adds a line to `.env`, a file of your own beside `compose.yaml` that Git ignores:
+
+```sh
+printf '\nCOMPOSE_PROFILES=stages\n' >> .env
+docker compose up -d
+```
+
+| Stage | Address | Who may look |
+| --- | --- | --- |
+| Development | <http://127.0.0.1:4320/open/dev>, which leads to port 4323 | Whoever is signed in, takes part there and can see all of it |
+| Test site | <http://127.0.0.1:4320/open/test>, which leads to port 4322 | The same |
+| Production | <http://127.0.0.1:4324/> | Anyone on this computer |
+
+- **A test site you had stays that stage,** with its address, releases and history. It becomes private, which ends approvals that haven’t gone out. Development and Production begin empty. Nothing moves to them by itself.
+- **Without a word, the parts stay as they are.** Without a test site from before, the owner does everything alone, as with `solo`. Running it again gives nobody back a right you took away. Another word than before does: it sets who does what on all three afresh.
+- **Changes and releases are about one stage for now,** the test site. In the editor, **Version to show** offers what each one serves. The **Open** button of a release leads to its own address, which refuses you unless you used the link above first. The screens for all three, and moving work from one to another, come later in [G2](architecture/08a-stages.md#order-of-work).
+- **You are let in for one release and at most 15 minutes.** After that, or when something newer goes live, open the link again. It works without a new sign-in while your session lasts.
+- **Taking a right away with these commands closes that stage’s open pages at once.** Any other change to someone’s access, and `end-sessions`, can leave a page open until its 15 minutes are over.
+- **Leave that line in `.env`.** Without it Docker passes over the two new sites: `up` and an update leave them as they are, and `stop` and `down` don’t stop them. If that has happened, put the line back and run the command again.
+
+| To | Run |
+| --- | --- |
+| Let anyone on this computer see a stage, or keep it to those who take part | `wiblet stage <stage> open`, or `private` |
+| Say whether search engines may list it | `wiblet stage <stage> search`, or `no-search`. This changes what the pages say. No search engine can reach them here |
+| Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing` |
+| Use other ports | Set `DEV_PORT`, `SITE_PORT` and `PRODUCTION_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
+
+`<stage>` is `dev`, `test` or `production`. Each change to a stage ends the approvals there that haven’t gone out. With two people, use `kit`’s address from the sign-in details.
+
+**If you put back an older copy of a stage’s folder,** run `wiblet stages` before you start its site. A folder from before stages doesn’t say that it is private.
+
+**To go back to a copy of this repository from before stages,** know that its site program shows the test site to anyone on this computer, because it doesn’t know that a stage can be private. It can’t make or approve a copy once there are stages. Your content isn’t changed by either.
+
+| It says | Do this |
+| --- | --- |
+| `There is no site yet` | [Import one](#import-a-site) first |
+| `Test site still shows its pages to anyone, because it was started before this` | Restart it. With Docker, `docker compose up -d --force-recreate site`. With Node, stop `wiblet site` and start it again |
+| `What answers at the address of … was started for another one` | That stage’s program has another port than the command. Set the same ports for both, and start it again. With Docker, `docker compose up -d` does |
+| **This page can’t be shown just now**, on every page of a stage | Its folder has lost or damaged the file that says who may look. Run `wiblet stage <stage> private`, or `open`, whichever it was |
+| `DEV_PORT isn’t a port`, or `… have to differ` | Use a number from 1 to 65535, and another one for each |
+| `Nobody takes part in …` | Adding the stages was cut short, or every right there was taken away. Run `wiblet stages solo` or `team`, or give rights with `wiblet allow` |
+| `This site has stages`, from `wiblet publishing` | Use `wiblet stages`, `stage` and `allow`. They cover the test site too |
+| **This site is private. Open it from Wiblet.**, in the browser | Use the `/open/` link in the first table, in the browser you signed in with |
+| `There is nothing here that you can open` | You take no part in that stage, which `wiblet allow` changes. Or it shows something you can’t see |
+| **Nothing has been published here yet**, on every page | Run `wiblet stages`. With Node, check that the sites are from the same checkout |
 
 ## Let an AI agent change a draft
 
@@ -206,7 +261,7 @@ An owner [lets it in on the **Agents** screen](user-guide.md#let-a-program-chang
 
 ## If a volume is missing
 
-With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows. Nothing stops without it, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
 
 | `docker compose logs prepare` says | What happened |
 | --- | --- |
@@ -215,7 +270,7 @@ With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_data
 | `… belongs to another installation than the private files` | The two come from different copies |
 | `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
 
-Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes all three. **There is no backup command yet,** and nothing here has been tested as one.
+Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes them all. **There is no backup command yet,** and nothing here has been tested as one.
 
 A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
 
@@ -228,7 +283,7 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The test site’s container gets one volume, which it can only read, and no secrets. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the test site and the database can reach the same programs on this computer.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites and the database can reach the same programs on this computer.
 
 ## What was tried, and what wasn’t
 

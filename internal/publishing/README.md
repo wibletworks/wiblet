@@ -189,7 +189,7 @@ await people.visit('test');                                              // an a
 - **That covers copies too.** Someone who could open a copy can’t while something newer is live that they may not see.
 - **A stage whose folder can’t be read** takes nothing from the others: `served` and `destinations` give what they have. They fail only if nobody has anything to say.
 - **A private stage has to be one.** Each switch asks its address first as a stranger, and stops if it gets a page, or if the program there was started for another address. No answer is fine, because then nobody else gets one either.
-- **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts.
+- **The table is what counts, and the folder follows.** Closing a stage changes the folder first and the table after. Opening one goes the other way, and reads the table again in a turn of its own, so two commands at once end as the table says. The server puts right a folder that disagrees when it starts, and so do `wiblet stages` and `wiblet stage`. The one it can’t is a test site from before whose first closing was cut short: it stays closed until `wiblet stages` is run again.
 - **Taking a right away makes a new key,** so every open visit there ends with it. Access that ends in another way, such as to one field of a draft, ends a visit within 15 minutes.
 - **A stage is made whole or not at all:** its row, rules, terms and first empty release are one transaction.
 - **A test site without terms** is one from before there were stages. It goes on as it was. Once a site has terms anywhere, a program from before them can read, but can’t make or approve a copy: the trigger `know_terms` refuses it.
@@ -250,7 +250,7 @@ Repeating it with the other argument switches between the two, which ends earlie
 
 ### In an installation
 
-[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
+[`wiblet publishing`](../../docs/setup.md#publish-to-a-test-site) does the same for an imported site, while the server runs, and [`wiblet stages`](../../docs/setup.md#three-stages) makes the three. `test/release-stages-installed.test.ts` does it to an installation with a history and a template that was updated between releases. The server asks for a destination until there is one, with its own login, and only at the addresses about releases. In Docker the test site is another container, so `reach` says where the server finds it, and the check still names the address people use.
 
 ### Set it up and test it
 
