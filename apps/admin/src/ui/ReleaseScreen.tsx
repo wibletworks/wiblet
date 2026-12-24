@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
+import { withNames } from '../choice-lists.ts';
 import type { Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
 import { describeCheck, describeRelease } from '../release-status.ts';
@@ -27,7 +28,7 @@ const redesigned = (c: Candidate) => !!c.design && c.design.before !== c.design.
 const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? `This brings back ${c.restores.releaseId} as it was.` : `This puts today’s content in the page design of ${c.restores.releaseId}.`
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema, preview, back, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, back, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
   const status = describeRelease(state), can = session.can();
@@ -45,6 +46,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
     look.current = null;
     if (document.activeElement === document.body) headline.current?.focus();
   });
+  const schema = withNames(fields, c?.names);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   const place = c?.destination.label ?? '';
   const a = c?.activation;

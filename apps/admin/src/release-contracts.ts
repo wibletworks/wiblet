@@ -18,6 +18,9 @@ export interface Difference {
 /** Something unresolved that stops a change going out. `message` must be safe for this reader to see. */
 export interface Blocker { id: string; recordId: string; fieldId: string; message: string }
 
+/** What the pictures and records in the values beside it are called, by field and ID. Only values this person was given. A schema without lists of its own needs these to say more than “we can’t show”. */
+export interface Names { [fieldId: string]: { [id: string]: string } }
+
 export interface Comparison {
   destination: Destination;
   serving: Serving;
@@ -25,6 +28,7 @@ export interface Comparison {
   blockers: Blocker[];
   /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
   records: { [recordId: string]: Body };
+  names?: Names;
   /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
   design?: { live: string; next: string };
 }
@@ -70,6 +74,7 @@ export interface Candidate {
   preparedAt: string;
   note: string;
   included: { recordId: string; recordTitle: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
+  names?: Names;
   /** Draft changes that are not in this copy, as they stood when it was made. */
   leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];
   /** Every page whose output differs from the base, worked out from the rendered pages. */

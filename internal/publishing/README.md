@@ -90,6 +90,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
 - **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
 
+`comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
+
 ### Who may do what
 
 | Right in `releases.grants` | Lets someone |

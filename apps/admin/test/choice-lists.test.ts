@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChoiceLists, choiceNote, withChoices } from '../src/choice-lists.ts';
+import { ChoiceLists, choiceNote, withChoices, withNames } from '../src/choice-lists.ts';
+import { showValue } from '../src/values.ts';
 import type { Choice, ChoicesResult, Field, RecordSchema } from '../src/index.ts';
 
 const src = 'data:image/svg+xml,x';
@@ -107,4 +108,12 @@ test('asking is finished only when the newest question is, so nobody is told the
   await say(1, ok(sea)); assert.deepEqual([first, second, now().phase], [true, true, 'ready']);
   let third = false; void lists.read('cover').then(() => { third = true; });
   lists.close(); await say(2, ok(sea)); assert.equal(third, true, 'and a closed list leaves nobody waiting');
+});
+
+test('names that came with a comparison go before the schema’s own, and into nothing but lists', () => {
+  const own: RecordSchema = { label: 'Page', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text' }, { id: 'artist', label: 'Artist', type: 'choice', options: [{ value: 'a', label: 'Old' }, { value: 'b', label: 'Bo' }] }] };
+  assert.equal(withNames(own, undefined), own);
+  const { fields: [title, artist] } = withNames(own, { artist: { a: 'Ada', c: 'Cy' }, title: { x: 'no' } });
+  assert.deepEqual(title, own.fields[0]);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(v => showValue(artist!, v)), ['Ada', 'Bo', 'Cy', 'A choice we can’t show']);
 });

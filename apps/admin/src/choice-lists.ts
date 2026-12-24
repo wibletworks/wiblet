@@ -83,6 +83,14 @@ export function withChoices(schema: RecordSchema, lists: ChoiceState): RecordSch
   }) };
 }
 
+/** The schema with the names a comparison or a fixed copy came with, before any of its own. */
+export function withNames(schema: RecordSchema, names: { [fieldId: string]: { [id: string]: string } } | undefined): RecordSchema {
+  return !names ? schema : { ...schema, fields: schema.fields.map(f => {
+    const given = names[f.id];
+    return !given || !('options' in f) ? f : { ...f, options: [...Object.entries(given).map(([value, label]) => ({ value, label })), ...f.options.filter(o => !Object.hasOwn(given, o.value))] } as Field;
+  }) };
+}
+
 /** What to say beside the field, if anything. */
 export function choiceNote({ phase, choices }: ChoiceList, value: string | null, locked: boolean): { text: string; retry?: boolean } | null {
   if (phase === 'ready' && value && !choices.some(c => c.value === value)) return { text: `What was chosen here isn’t available to you. It may have been removed.${locked ? '' : ' It stays until you choose another.'}` };
