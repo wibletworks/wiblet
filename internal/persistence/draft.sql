@@ -235,18 +235,29 @@ REVOKE ALL ON FUNCTION %1$I.note_edit FROM PUBLIC;
 CREATE OR REPLACE TRIGGER note_edit AFTER INSERT ON %1$I.edits
   FOR EACH ROW EXECUTE FUNCTION %1$I.note_edit();
 
--- In the project's own collection, once the site has one.
-CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text)
+-- Changes to one site's structure take turns here until their transactions end. Making a draft shares the turn.
+CREATE OR REPLACE FUNCTION %1$I.structure_turn(place text)
+RETURNS bigint LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT hashtextextended(jsonb_build_array('structure', place)::text, 0);
+$fn$;
+
+-- In the project's own collection, once the site has one, or in the collection named.
+CREATE OR REPLACE FUNCTION %1$I.create_draft_in(place text, label text, what text)
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   fresh text := gen_random_uuid();
 BEGIN
+  PERFORM pg_advisory_xact_lock_shared(%1$I.structure_turn(place));
   INSERT INTO %1$I.drafts (id) VALUES (fresh);
   INSERT INTO %1$I.site_drafts (site, name, draft) VALUES (place, label, fresh);
-  INSERT INTO %1$I.entry_collections (site, name, collection) SELECT place, label, c.id FROM %1$I.collections c WHERE c.site = place AND c.owner = 'project';
+  INSERT INTO %1$I.entry_collections (site, name, collection)
+    SELECT place, label, coalesce(what, (SELECT c.id FROM %1$I.collections c WHERE c.site = place AND c.owner = 'project')) AS kind
+    WHERE what IS NOT NULL OR EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.owner = 'project');
   RETURN fresh;
 END;
 $fn$;
+CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text)
+RETURNS text LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT %1$I.create_draft_in(place, label, NULL) $fn$;
 -- The same, starting with these fields empty. It grants nobody access to them.
 CREATE OR REPLACE FUNCTION %1$I.create_draft(place text, label text, declared text[])
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -433,7 +444,8 @@ BEGIN
     SELECT FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
       CROSS JOIN LATERAL %1$I.linked(NEW.kind, d.body -> NEW.field) x(id)
     WHERE m.site = NEW.site AND (NOT %1$I.link_shaped(NEW.kind, coalesce(d.body -> NEW.field, 'null')) -- a draft without the field is fine
-      OR x.id IS NOT NULL AND NOT EXISTS (SELECT FROM %1$I.link_targets t WHERE t.site = NEW.site AND t.kind = NEW.kind AND t.id = x.id))) THEN
+      OR x.id IS NOT NULL AND NOT EXISTS (SELECT FROM %1$I.link_targets t WHERE t.site = NEW.site AND t.kind = NEW.kind AND t.id = x.id)
+        AND NOT EXISTS (SELECT FROM %1$I.entry_collections e WHERE e.site = NEW.site AND e.collection = NEW.kind AND e.name = x.id))) THEN
     RAISE EXCEPTION 'a draft already holds a value in this field that links to nothing';
   END IF;
   RETURN NEW;
@@ -442,17 +454,37 @@ $fn$;
 CREATE OR REPLACE TRIGGER check_link_field BEFORE INSERT ON %1$I.link_fields
   FOR EACH ROW EXECUTE FUNCTION %1$I.check_link_field();
 
--- Whether this actor may use a target now. The row stays held until the transaction ends, so taking
--- the grant away waits for a save that relies on it. It runs with its owner's rights to lock that row.
+-- Whether this actor may link to a target now, and see its name, which is the same thing. For an imported target that
+-- takes a row in link_grants. For an entry it takes a read of its name, and never looks at the entry's other fields,
+-- so two entries that link to each other can't send it round. An agent may only while its sponsor may too.
+-- Whether its delegation still runs is for granted_fields to say, which every caller asks as well.
+-- Every question about a link comes here. Never answer it elsewhere.
+CREATE OR REPLACE FUNCTION %1$I.may_link(place text, what text, target text, who text)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
+BEGIN
+  IF behind IS NOT NULL AND NOT %1$I.may_link(place, what, target, behind) THEN RETURN false; END IF;
+  RETURN EXISTS (SELECT FROM %1$I.link_grants g WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = who
+      AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()))
+    OR EXISTS (SELECT FROM %1$I.entry_collections e JOIN %1$I.collections c ON c.site = e.site AND c.id = e.collection
+      JOIN %1$I.draft_grants g ON g.site = e.site AND g.name = e.name AND g.field = c.name_field AND g.action = 'read' AND g.actor = who
+      WHERE e.site = place AND e.collection = what AND e.name = target AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()));
+END;
+$fn$;
+-- The same, and holds the rows behind the answer until the transaction ends, so taking such a grant away
+-- waits for a save that relies on it. It runs with its owner's rights to lock them.
 CREATE OR REPLACE FUNCTION %1$I.hold_link(place text, what text, target text, who text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  until timestamptz;
-  behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
+  people text[] := ARRAY(SELECT who UNION SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
 BEGIN
-  SELECT g.expires_at INTO until FROM %1$I.link_grants g
-    WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = who FOR SHARE;
-  RETURN FOUND AND (until IS NULL OR until > clock_timestamp()) AND (behind IS NULL OR %1$I.hold_link(place, what, target, behind));
+  PERFORM 1 FROM %1$I.link_grants g WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = ANY (people)
+    ORDER BY g.actor FOR SHARE;
+  PERFORM 1 FROM %1$I.draft_grants g WHERE g.site = place AND g.name = target AND g.action = 'read' AND g.actor = ANY (people)
+    AND g.field = (SELECT c.name_field FROM %1$I.collections c JOIN %1$I.entry_collections e ON e.site = c.site AND e.collection = c.id
+      WHERE c.site = place AND c.id = what AND e.name = target) ORDER BY g.actor FOR SHARE;
+  RETURN %1$I.may_link(place, what, target, who); -- asked after any wait
 END;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
@@ -484,9 +516,7 @@ BEGIN
           JOIN %1$I.site_drafts m ON m.site = place AND m.name = label
           CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
           CROSS JOIN LATERAL %1$I.linked(l.kind, d.body -> l.field) x(id)
-        WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT EXISTS (
-          SELECT FROM %1$I.link_grants g WHERE g.site = place AND g.kind = l.kind AND g.id = x.id AND g.actor = who
-            AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))));
+        WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who))));
 END;
 $fn$;
 
@@ -501,17 +531,23 @@ RETURNS TABLE (revision bigint, body jsonb) LANGUAGE sql STABLE SET search_path 
   WHERE cardinality(may.fields) > 0;
 $fn$;
 
+-- What an entry is called in its draft now. Never empty, because someone has to be able to choose it.
+CREATE OR REPLACE FUNCTION %1$I.entry_name(place text, label text)
+RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce(nullif(btrim(CASE jsonb_typeof(d.body -> c.name_field) WHEN 'string' THEN d.body ->> c.name_field END), ''), 'No name yet')
+  FROM %1$I.entry_collections e JOIN %1$I.collections c ON c.site = e.site AND c.id = e.collection
+    JOIN %1$I.site_drafts m ON m.site = e.site AND m.name = e.name CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
+  WHERE e.site = place AND e.name = label;
+$fn$;
 -- What this actor may put in each link field they can see. No row: nothing here for this actor.
 CREATE OR REPLACE FUNCTION %1$I.link_choices(place text, label text, who text)
 RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
       SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('value', t.id, 'label', t.label, 'src', t.src)) ORDER BY t.label, t.id)
-      FROM %1$I.link_targets t JOIN %1$I.link_grants g ON g.site = t.site AND g.kind = t.kind AND g.id = t.id
-      WHERE t.site = place AND t.kind = l.kind AND g.actor = who AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
-        AND NOT EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who AND NOT EXISTS (
-          SELECT FROM %1$I.link_grants s WHERE s.site = t.site AND s.kind = t.kind AND s.id = t.id AND s.actor = d.sponsor
-            AND (s.expires_at IS NULL OR s.expires_at > clock_timestamp())))), '[]'))
+      FROM (SELECT i.id, i.label, i.src FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
+        UNION ALL SELECT e.name, %1$I.entry_name(place, e.name), NULL FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
+      WHERE %1$I.may_link(place, l.kind, t.id, who)), '[]'))
     FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
   FROM may WHERE cardinality(may.fields) > 0;
 $fn$;
@@ -537,6 +573,7 @@ BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'create_own_draft requires READ COMMITTED';
   END IF;
+  PERFORM pg_advisory_xact_lock_shared(%1$I.structure_turn(place)); -- before the row, as a structure change does
   -- An agent's grants on a new draft would have no sponsor behind them.
   IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who) THEN RETURN NULL; END IF;
   -- Holding the row makes taking this right away wait for us, and us for it.
@@ -761,9 +798,12 @@ BEGIN
   INSERT INTO %1$I.agent_tokens (actor, hash) VALUES (agent, proof);
   INSERT INTO %1$I.draft_grants (site, name, actor, action, field)
     SELECT place, label, agent, a, f FROM unnest('{read,save}'::text[]) a, unnest(wanted) f;
-  INSERT INTO %1$I.link_grants (site, kind, id, actor)
-    SELECT DISTINCT place, l.kind, t.id, agent FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
-      JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key;
+  FOR pick IN SELECT DISTINCT l.kind, t.id, c.name_field FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
+      JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key LEFT JOIN %1$I.collections c ON c.site = place AND c.id = l.kind LOOP
+    IF pick.name_field IS NULL THEN INSERT INTO %1$I.link_grants (site, kind, id, actor) VALUES (place, pick.kind, pick.id, agent);
+    -- An entry's name, to read. It may be this draft's own, which is lent already.
+    ELSE INSERT INTO %1$I.draft_grants (site, name, actor, action, field) VALUES (place, pick.id, agent, 'read', pick.name_field) ON CONFLICT DO NOTHING; END IF;
+  END LOOP;
   INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'issued');
   RETURN agent;
 END;

@@ -67,7 +67,7 @@ A draft without a mapping cannot be reached through the gateway. Storage tests a
 
 ## A site's structure
 
-A **collection** is a kind of entry, such as Exhibition. A site's project brings one, with its fields. [Owners will make others](../../docs/architecture/01a-collections.md). The tables are in [`draft.sql`](draft.sql), beside the drafts that use them. [`structure.sql`](structure.sql) has the functions that fill them, and runs after it.
+A **collection** is a kind of entry, such as Exhibition. A site's project brings one, with its fields. [An owner makes others](#changing-the-structure), such as Artist. The tables are in [`draft.sql`](draft.sql), beside the drafts that use them. [`structure.sql`](structure.sql) has the functions that fill them, and runs after it.
 
 | Table | Holds |
 | --- | --- |
@@ -95,6 +95,48 @@ SELECT record_project('north', '{"label": "Exhibition", "titleField": "title", "
 A draft on a site with no collection stays exactly as it was. Storage tests use such drafts.
 
 `apps/server/test/structure.test.ts` checks all this through the gateway and the server's login.
+
+### Changing the structure
+
+`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. Nothing else writes these tables after the import.
+
+```sql
+SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
+  "nameLabel": "Name", "seenBy": "everyone", "keptBy": "creators"}');
+-- {"status": "saved", "collection": "artist", "revision": 1}
+SELECT change_structure('north', 'ana', 'op-2', '{"make": "field", "collection": "exhibition", "base": 1,
+  "label": "Artist", "type": "choice", "target": "artist", "shared": true}');
+-- {"status": "saved", "collection": "exhibition", "revision": 2, "field": "artist-k3f9a"}
+SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection": "artist", "base": 1, "label": "Maker", "plural": "Makers"}');
+```
+
+| Answer | Means |
+| --- | --- |
+| `saved` | Done, or done already by this same request |
+| `stale` | `base` isn't the collection's newest revision. Read it again |
+| `mismatch` | This person used the operation ID for something else |
+| `invalid` | Nothing changed. `issues` names each part that is wrong |
+| `denied` | They don't own the site, or this is an agent |
+
+- **An ID is made from the first label and never changes.** If it is taken, a few random letters follow. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
+- **A field's type and target can't change,** and nothing can be removed. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
+- **`ready`** gives a field exactly the ID that the site's page design is waiting for. The design's list is part of what the project brought.
+- **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
+- **A refusal is on record** in `refused_saves`, without what was asked.
+
+**Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts).
+
+**End someone's access with `end_access`, not a `DELETE`,** as soon as a site has an owner who can add fields:
+
+```sql
+SELECT end_access('north', 'ed', '{home}'); -- leave out the list for every entry on the site
+```
+
+It locks the drafts in order, then removes the grants. A `DELETE` that waits while a field is being added leaves that field's grants behind.
+
+**Reading it.** `read_schema` gives one person the collections and fields they have a use for, and a `mark` that changes when that answer does. Only an owner gets revision numbers. `read_entry_schema` gives the same for one entry, with what each link may hold. `entry_uses` lists the entries that link to one, in fields this person can read. None of them says that something was left out.
+
+`apps/server/test/collections.test.ts` checks these, with changes, saves and ends of access that wait for each other.
 
 ## Who may read and save
 
@@ -224,6 +266,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 - **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is refused in the same words, and nothing in that save is stored. `save_draft` answers `link cover`, and the gateway turns that into `invalid` with an issue for that field, so the screen can point at it. A retry of a save that was stored is `denied` instead.
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
 - **Taking a grant away** waits for a save that is using it, and later saves wait for the change, with the same [limits](#taking-access-away). A retry is checked again too. Drafts keep the link: only access goes. When taking away both kinds of grant in one transaction, delete from `draft_grants` first, because saves lock in that order. When taking away several links, go by kind, then ID. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat.
+- **A `kind` can be a collection.** Then the targets are its entries, and the right to use one is a `read` grant on its name, with no row in `link_grants`. Its label is its name now, or **No name yet**. The same person may be unable to change it. `may_link` answers for both sorts, and every other function asks it.
 - **An ID never changes its meaning.** The database refuses to change or delete a target or a link field, so a different picture needs a new ID.
 - **Images are held in the row** as a `data:` URL. Nothing is fetched from elsewhere.
 
@@ -233,7 +276,7 @@ A crop with a missing or extra part, a fraction, text, a number out of range or 
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions, a separate crop for small screens, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
+Not built: uploads, image revisions, a separate crop for small screens, and changing or archiving an imported target. An artist that came with the project is a name with an ID. One made in the admin is [an entry of its own](#a-sites-structure).
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 

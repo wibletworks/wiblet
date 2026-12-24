@@ -22,7 +22,7 @@ export type ChoicesResult =
   /** `[]` means there is nothing this actor may use. */
   | { status: 'ok'; choices: Choice[] }
   | { status: 'denied' }
-  /** This field is not a link on this site. */
+  /** This field is not a link on this site, as far as this actor may know. */
   | { status: 'unlisted' };
 export type SaveResult =
   | { status: 'saved'; revision: number }
@@ -65,7 +65,8 @@ export function draftGateway(host: Host, actor: string, site: string) {
     async choices(draftId: string, fieldId: string): Promise<ChoicesResult> {
       if (!isId(draftId) || !isId(fieldId)) return { status: 'denied' };
       return limited(async value => {
-        const found = await value(`SELECT json_build_object('list', choices -> $4, 'link', EXISTS (SELECT FROM link_fields WHERE site = $1 AND field = $4))
+        const found = await value(`SELECT json_build_object('list', choices -> $4, 'link', EXISTS (SELECT FROM link_fields WHERE site = $1 AND field = $4)
+            AND NOT EXISTS (SELECT FROM collection_fields WHERE site = $1 AND id = $4 AND owner = 'site')) -- one an owner added, and hid, is not to be found out
           FROM link_choices($1, $2, $3)`, [site, draftId, actor, fieldId]);
         const { list, link } = found === undefined ? { list: null, link: true } : JSON.parse(found);
         return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };
