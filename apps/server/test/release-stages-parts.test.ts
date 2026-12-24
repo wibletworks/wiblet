@@ -150,7 +150,7 @@ test('a page that needs a newer page design goes with it, and a detail that desi
   // The other way round: a design that comes from there has no such template for a page that stays as it is here.
   const other = { design: 'source' as const, choices: [{ recordId: map, fieldId: 'page_template', take: 'target' as const }] };
   assert.equal((await between('test', other, 'production')).wrong[0], 'Map uses a template that the page design from Production doesn’t have. Keep the one Test site has, or give Map another template there first.');
-  assert.equal(said(await bring('production', { drops: [] })), 'The page design this brings has no place for Phone, which Production shows now. Production shows Words in Map now, and with the template in this copy it wouldn’t. Look again and agree to that first.');
+  assert.equal(said(await bring('production', { drops: [] })), 'The page design this brings has no place for Phone, which Production shows now. Production shows Words in Map now, and with this copy it wouldn’t. Look again and agree to that first.');
   // Urgent words on another page still go out under the design from before.
   await out('production', [['home', 'lead', 'Bring an umbrella.']]);
   assert.match((await page('production', '/')).text, /Bring an umbrella\..*555 0101/s);
@@ -226,7 +226,7 @@ test('words corrected on Production don’t disappear behind a template from Tes
   const b = await between();
   assert.deepEqual([lines(b)[0], b.kept.some(l => l.recordId === 'about' && l.fieldId === 'words'), b.wrong], [['About us.page_template', 'Shop.page_template'], true, []]);
   assert.deepEqual(b.drops, [{ recordId: 'about', fieldId: 'words', recordTitle: 'About us' }, { recordId: shop, fieldId: 'words', recordTitle: 'Shop' }]);
-  assert.equal(said(await bring('production', { drops: [] })), 'Production shows Words in About us and Words in Shop now, and with the template in this copy it wouldn’t. Look again and agree to that first.');
+  assert.equal(said(await bring('production', { drops: [] })), 'Production shows Words in About us and Words in Shop now, and with this copy it wouldn’t. Look again and agree to that first.');
   // Whoever keeps the template keeps the words, and is asked nothing.
   const stay = { choices: [{ recordId: 'about', fieldId: 'page_template', take: 'target' as const }, { recordId: shop, fieldId: 'page_template', take: 'target' as const }] };
   assert.deepEqual((await between('production', stay)).drops, []);
@@ -250,4 +250,29 @@ test('words corrected on Production don’t disappear behind a template from Tes
   assert.deepEqual(await marked({ choices: [words] }), ['Shop.lead']);
   assert.deepEqual(await marked({ choices: [words, stay.choices[0]!] }), ['About us.words', 'Shop.lead']);
   assert.deepEqual(await marked({ choices: [words, { recordId: shop, fieldId: 'page_path', take: 'source' }] }), []);
+});
+
+test('a page whose address another page takes doesn’t lose its words without a yes, and what Production never showed isn’t asked about', async () => {
+  const all = (await between()).choose.map(({ recordId, fieldId }) => ({ recordId, fieldId, take: 'source' as const }));
+  await publish(await copy(await bring('production', { choices: all })));
+  await out('production', [['about', 'page_template', 'plain'], ['about', 'words', 'Mind the wet steps again.']]);
+  await save('about', { page_path: null }); await save(map, { page_path: '/about', page_template: 'plain' });
+  await out('test', [['about', 'page_path', null], [map, 'page_path', '/about'], [map, 'page_template', 'plain'], [map, 'words', 'Along the canal.'], ['menu_main', 'menu_items', [{ label: 'Tonight', entry: 'home' }, { label: 'Map', entry: map }]]]);
+  const menu = { choices: [{ recordId: 'menu_main', fieldId: 'menu_items', take: 'source' as const }, { recordId: map, fieldId: 'page_path', take: 'source' as const }] }, b = await between('production', menu);
+  assert.deepEqual([b.wrong, b.removes.map(r => r.path), b.drops], [[], ['/map'], ['lead', 'page_title', 'words'].map(fieldId => ({ recordId: 'about', fieldId, recordTitle: 'About us' }))]);
+  assert.match(said(await bring('production', { ...menu, drops: [] })), /^Production shows Opening line in About us and Title in About us and Words in About us now, and with this copy it wouldn’t\./);
+  await publish(await copy(await bring('production', menu))); assert.match((await page('production', '/about')).text, /Along the canal\./);
+
+  // A page that is new on Test, one whose words only Test has, and a newer page design in which their template has no words. Production loses only what Map shows.
+  const fresh = await make('site_pages', 'Hours', { page_path: '/hours', page_template: 'plain' }), rooms = await make('site_pages', 'Rooms', { page_path: '/rooms', page_template: 'plain' });
+  const bare: Pick[] = [[rooms, 'page_title', 'Rooms'], [rooms, 'page_path', '/rooms'], [rooms, 'page_template', 'plain']]; await out('production', bare);
+  const at = version({
+    change: m => { m.parts.pages.templates.push({ id: 'list', label: 'A list', fields: ['aside'] }); m.parts.pages.fields.push({ id: 'aside', label: 'Aside', type: 'text' }); const plain = m.parts.pages.templates.find((t: { id: string }) => t.id === 'plain')!; plain.fields = plain.fields.filter((f: string) => f !== 'words'); },
+    template: TEMPLATE.replace("text(page.id, 'lead', page.values.lead)", "text(page.id, 'lead', page.values.lead) + text(page.id, 'aside', page.values.aside)").replace(" + text('site_details', 'phone', details.phone)", '').replace(" + text(page.id, 'words', page.values.words)", ''),
+  });
+  await out('test', [[fresh, 'page_title', 'Hours'], [fresh, 'page_path', '/hours'], [fresh, 'page_template', 'plain'], [fresh, 'words', 'From noon.'], ...bare, [rooms, 'words', 'Ask at the desk.']]);
+  const shown = await updateSite(state.database, at, { builds: folders.builds }); assert.ok('mark' in shown);
+  assert.equal((await updateSite(state.database, at, { agreed: shown.mark, builds: folders.builds })).status, 'done');
+  await out('test', [], { design: (await ask('compare', { destinationId: 'test' }) as Comparison).design!.next });
+  assert.deepEqual((await between('production', { design: 'source' })).drops.filter(d => d.fieldId === 'words'), [{ recordId: map, fieldId: 'words', recordTitle: 'Map' }]);
 });

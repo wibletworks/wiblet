@@ -615,9 +615,10 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const twice = pages.find(({ path }, n) => pages.findIndex(x => x.path === path) !== n);
     if (twice && next.parts) wrong.push(sharing(pages, twice.path));
     const removes = was.pages.filter(x => !pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label }));
-    const now = await designed(was.design), called = (d: { recordId: string; fieldId: string }) => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(next, d.recordId)) });
-    const lost = wrong.length || !all ? [] : vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!)))).map(called);
-    const hides = wrong.length ? [] : covered(now, built, content.parts, next.parts).filter(d => !lost.some(l => l.fieldId === d.fieldId && l.recordId === d.recordId)).map(called).sort((a, b) => a.recordTitle < b.recordTitle ? -1 : 1); // An ID says nothing about the order.
+    const now = await designed(was.design), called = (d: { recordId: string; fieldId: string }) => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(content, d.recordId), bodyIn(next, d.recordId)) });
+    const had = (id: string, f: string) => { const v = bodyIn(content, id)?.[f]; return !blank(v) && !none(v!) && (s.part(id)?.part !== 'pages' || onPage(now, bodyIn(content, id), f)); }; // What only the source has can’t stop showing here.
+    const lost = wrong.length || !all ? [] : vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!))), had).map(called);
+    const hides = wrong.length ? [] : covered(now, built, content.parts, next.parts, path => pages.some(x => x.path === path)).filter(d => !lost.some(l => l.fieldId === d.fieldId && l.recordId === d.recordId)).map(called).sort((a, b) => a.recordTitle < b.recordTitle ? -1 : 1); // An ID says nothing about the order.
 
     /** Whether visitors will find it. The address counts by itself, because clearing it takes the page away. */
     const reaches = (recordId: string, fieldId: string) => shows(s, built, recordId, fieldId) && (s.part(recordId)?.part !== 'pages' || fieldId === PAGE.path || onPage(built, bodyIn(next, recordId), fieldId));
@@ -681,7 +682,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (!included.length && built.id === a.was.design) throw changed(`${where} would stay as it is. Nothing here differs from what it serves.`);
       const drops = [...new Set(a.drops.map(d => d.fieldId))].sort(), gone = a.drops.filter(d => !a.covered.includes(d));
       if (canonical(drops) !== canonical([...new Set(r.drops)].sort())) throw changed(drops.length ? [...(gone.length ? [`The page design this brings has no place for ${gone.map(d => s.label(d.fieldId)).join(' and ')}, which ${where} shows now.`] : []),
-        ...(a.covered.length ? [`${where} shows ${a.covered.map(d => `${s.label(d.fieldId)} in ${d.recordTitle}`).join(' and ')} now, and with the template in this copy it wouldn’t.`] : []), 'Look again and agree to that first.'].join(' ') : 'No field would stop showing now. Look again.');
+        ...(a.covered.length ? [`${where} shows ${a.covered.map(d => `${s.label(d.fieldId)} in ${d.recordTitle}`).join(' and ')} now, and with this copy it wouldn’t.`] : []), 'Look again and agree to that first.'].join(' ') : 'No field would stop showing now. Look again.');
 
       usable(s, built);
       const bundle = merged.exact ? await bundleOf(value, source.bundle) : await assemble(built, merged.content, bytesOf(value)), drafts = await readDrafts(value, s);
