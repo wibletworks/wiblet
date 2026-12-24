@@ -70,7 +70,8 @@ function Person({ m, others, several, access, read, onGone }: Asking & { m: Memb
   const ask = useAsk({ access, read }, async () => { await read(); setJobs(null); setSaved(true); }), { busy } = ask;
   // Its answer was lost, and what was read since shows that it was done.
   const did = !busy && ask.asked?.do === 'change' && sameJobs(ask.asked.jobs, m.jobs);
-  useLayoutEffect(() => { if (did) { ask.settled(); setJobs(null); setSaved(true); } }, [did]);
+  useLayoutEffect(() => { if (did) { if (sameJobs(now, m.jobs)) { setJobs(null); setSaved(true); } ask.settled(); } }, [did]); // They may have ticked something else since.
+  useEffect(() => setAsking(a => a === 'unlink' ? '' : a), [m.link?.id]); // That link is no longer the one that is open.
   const loses = differs && m.acts.includes('approve') && !now.includes('reviewer') && !now.includes('owner');
   return <>
     <PageHead title={m.name} crumb={{ label: 'People', href: PEOPLE }} state={fixed ? undefined : busy ? 'Saving' : differs || ask.problem ? 'Not saved' : saved ? 'Saved' : ''}

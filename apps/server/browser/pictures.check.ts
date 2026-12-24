@@ -55,6 +55,7 @@ const tells = (page: any, words: string) => page.locator('.wb-bar').getByRole('s
 const filter = (page: any, name: string) => page.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: new RegExp(`^${name}`) });
 const asked = async (path: string) => owner.evaluate((path: string) => fetch(path).then(r => r.json()), path) as Promise<any>;
 const listed = async (label: string) => (await asked('/api/pictures')).pictures.find((p: any) => p.label === label);
+const until = async (yes: () => Promise<boolean>) => { for (let n = 0; !await yes(); n++) { if (n > 100) throw new Error('it never came to that'); await new Promise(r => setTimeout(r, 100)); } };
 const drawn = (at: any) => at.evaluate((i: any) => i.complete && i.naturalWidth > 0);
 
 /** A photograph as a phone keeps it: on its side, with a mark that says so and a place in its details. */
@@ -114,6 +115,13 @@ test('two people who correct the same picture both keep their words, and settle 
   assert.deepEqual(await moved(owner, async () => { await credit.fill('I. Calloway'); await credit.press('Enter'); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor(); }), [], 'the question lies over the page'); await shot(owner, 'picture-two-values');
   await owner.getByRole('button', { name: /Keep what a colleague wrote/ }).click(); await owner.getByRole('group', { name: 'Two values for Credit' }).waitFor({ state: 'detached' }); assert.equal(await credit.inputValue(), 'Oona Blyth');
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.deepEqual([now.credit, now.alt], ['Iris Calloway', 'Red above blue.']);
+
+  // They go on typing while their words are on the way, and a colleague's arrive before the answer has been looked at.
+  let meet = true;
+  await owner.route('**/api/pictures', async (route: any) => { if (meet) { meet = false; await credit.fill('Oona Blyth'); const at = await listed('Old port'); assert.equal((await colleague({ base: at.revision, label: 'Old port', credit: at.credit, alt: 'Red above blue, at noon.' })).status, 'saved'); } await route.fallback(); });
+  await name.fill('Old port'); await name.press('Enter'); await until(async () => (await listed('Old port'))?.credit === 'Oona Blyth'); await owner.unroute('**/api/pictures'); await tells(owner, 'Saved');
+  now = await listed('Old port'); assert.deepEqual([meet, now.credit, now.alt], [false, 'Oona Blyth', 'Red above blue, at noon.'], 'theirs is not undone');
+  await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port');
 
   // What couldn't be saved waits while they look at another, asks before they leave, and goes with what a colleague did meanwhile.
   await owner.route('**/api/pictures/*', (route: any) => route.request().method() === 'POST' ? route.abort('connectionreset') : route.continue());
