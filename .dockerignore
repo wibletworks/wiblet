@@ -4,6 +4,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !internal/persistence
+!internal/publishing
 !apps/admin/package.json
 !apps/admin/src
 !apps/admin/connected
@@ -13,6 +14,8 @@
 apps/admin/connected/main.tsx
 apps/server/src/local.ts
 apps/server/src/fixture.ts
+apps/server/src/releases/local.ts
+apps/server/src/releases/gallery.ts
 **/node_modules
 **/*.test.ts
 **/.wiblet-local

@@ -318,7 +318,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 - **`prepare` runs first at every `up`,** with no network. `src/prepare.ts` makes the private files once, marks the database volume with the installation’s ID, and refuses a pair that doesn’t match. That has to happen before PostgreSQL starts, because its own entrypoint would fill an empty volume.
 - **`docker/database.sh`** goes before PostgreSQL’s entrypoint. A database without `wiblet-ready`, which is written when its setup is complete, is set aside and made again.
-- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` is the example.
+- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` and `src/releases/local.ts` are the example. The publishing code is there because the server loads it, but [nothing sets it up in an installation](../../docs/setup.md#what-was-tried-and-what-wasnt) yet.
 - **`pull_policy: never`** makes Compose build a missing image rather than ask a registry for one with that name. `dns: 127.0.0.1` stops Docker passing unknown names to the computer’s own resolver, which it does even for a network with no way out.
 - **Behind a proxy that re-signs HTTPS,** give the build your certificates in a second Compose file that you don’t commit: `build.args.HTTPS_PROXY`, and a build secret called `ca`. Neither stays in the image.
 
