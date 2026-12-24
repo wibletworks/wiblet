@@ -1,0 +1,39 @@
+# Release screens
+
+The screens for sending changes out, approving them and going back. They work through [`ReleaseGateway` and `ReleaseHistory`](src/release-contracts.ts). The [publishing guide](../../internal/publishing/README.md#reviewed-copies) owns the rules, and [the admin guide](README.md#edit-an-exhibition-the-local-example) explains correcting a date and every message in **Review changes** and on a fixed copy.
+
+| Screen | Component | For |
+| --- | --- | --- |
+| Review changes | [`ReviewChanges`](src/ui/ReviewChanges.tsx) | Choosing what goes in |
+| A fixed copy | [`ReleaseScreen`](src/ui/ReleaseScreen.tsx) | Comparing, approving, publishing and checking |
+| What a destination has served | [`ReleaseList`](src/ui/ReleaseList.tsx) | Finding copies to approve, and going back |
+
+## Find a copy to approve
+
+**Waiting to go out** lists the copies you can open that were made from what is served now, newest first, with who made them and their note. Choose one to compare and approve it. A copy made from an older release isn’t listed, because it can’t go out any more.
+
+## Go back to an earlier release
+
+You need the right to prepare a release. Someone still has to approve and publish it.
+
+1. Under **Earlier releases** choose **Bring back t-1**. If that release had another page design, **Use only the page design of t-1** keeps today’s content instead.
+2. If pages would go, they are named. Tick **Take these pages off Test site** to go on. Visitors then get **Page not found** there.
+3. Add a note for the reviewer, then **Make a fixed copy for approval**. Nothing is published yet.
+4. Approve and publish it as usual. It becomes a new release, and the drafts stay as they are.
+
+| You see | What to do |
+| --- | --- |
+| **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
+| **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
+| **Can’t read what … has served** | **Try again**. The list may be out of date until it works |
+
+By keyboard, choosing a release moves you to its details, and **Cancel** takes you back to the heading. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
+
+## Run the checks
+
+```sh
+pnpm --filter @wiblet-internal/admin test
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/releases.check.ts
+```
+
+`releases.check.ts` draws the real screens with answers kept in the page. It covers the keyboard, a phone width, a lost answer, lost access and a release that changes underneath. It does not cover a screen reader or whether someone new understands the words.

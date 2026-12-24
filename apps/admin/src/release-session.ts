@@ -74,7 +74,8 @@ export class ReleaseSession {
       publish: open && !!c.approval && c.may.publish === true,
       // Once a check has finished with no page to read, another can’t find out more.
       check: !!c.activation && c.serving.generation === c.activation.generation && !readBack(c.activation.check, c.pages).nothing,
-      rebuild: !onBase && !c.activation,
+      // What a restore brings back isn’t a list of changes to pick from, so it starts again from the history.
+      rebuild: !onBase && !c.activation && !c.restores && c.included.length > 0,
     };
   }
 

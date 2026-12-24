@@ -250,7 +250,7 @@ You need the date saved first, a reviewer, and a publisher. In the example Jo ed
 | **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
 | **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
 
-There is no restore yet. To undo a release, correct the field and send that for review.
+To undo a release, [go back to an earlier one](releases.md#go-back-to-an-earlier-release), or correct the field and send that for review.
 
 ## The connected workbench
 

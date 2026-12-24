@@ -1,0 +1,97 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+/** Finding a copy to approve, and going back to an earlier release. The rest of a release is in release.check.ts. */
+const { chromium } = createRequire(join(process.env.WIBLET_PLAYWRIGHT!, 'package.json'))('playwright');
+let browser: any, url = '', stop = () => {};
+before(async () => {
+  const out = await build({ entryPoints: [fileURLToPath(new URL('releases-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
+  const file = (ext: string) => out.outputFiles.find(f => f.path.endsWith(ext))!.contents;
+  const server = createServer((req, res) => {
+    const ext = /\.(js|css)$/.exec(req.url!)?.[0];
+    res.writeHead(200, { 'content-type': ext === '.js' ? 'text/javascript' : ext ? 'text/css' : 'text/html; charset=utf-8' })
+      .end(ext ? file(ext) : '<!doctype html><html lang="en"><title>Releases</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/a.css"><div id="root"></div><script type="module" src="/a.js"></script></html>');
+  });
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
+  url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  stop = () => { server.closeAllConnections(); server.close(); };
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); stop(); });
+
+async function open(which = '', size = { width: 1280, height: 900 }) {
+  const context = await browser.newContext({ viewport: size }), page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));
+  await page.goto(url + which);
+  return { page, button: (name: string) => page.getByRole('button', { name, exact: true }), close: async () => { assert.deepEqual(errors, []); await context.close(); },
+    set: (change: string) => page.evaluate(change), get: (what: string) => page.evaluate(what), focus: () => page.evaluate('document.activeElement.textContent') };
+}
+
+test('copies waiting to go out are listed, so a reviewer needs no address', async () => {
+  const s = await open('?reader');
+  assert.equal(await s.page.getByRole('link', { name: 'Copy c-7' }).getAttribute('href'), '#/releases/c-7');
+  await s.page.getByText('2 changes').waitFor();
+  assert.equal(await s.page.getByRole('button', { name: /Bring back/ }).count(), 0, 'someone who can’t prepare isn’t offered it');
+  await s.close();
+});
+
+test('going back is chosen by keyboard, and pages it takes away have to be agreed to', async () => {
+  const s = await open();
+  await s.button('Bring back t-1').press('Enter');
+  assert.equal(await s.focus(), 'Bring back t-1', 'the keyboard moves to what opened');
+  const make = s.button('Make a fixed copy for approval');
+  await s.page.getByText('/exhibitions/banks').waitFor();
+  assert.equal(await make.getAttribute('aria-disabled'), 'true');
+  await make.press('Enter'); assert.equal(await s.get('world.sent.length'), 0);
+  await s.page.getByRole('checkbox', { name: 'Take this page off Test site' }).check();
+  await make.click();
+  await s.page.waitForFunction('world.went === "c-9"');
+  const { operationId, ...sent } = await s.get('world.sent[0]');
+  assert.deepEqual(sent, { destinationId: 'test', expectedGeneration: 3, releaseId: 't-1', part: 'all', removes: ['/exhibitions/banks'], note: '' });
+  assert.match(operationId, /.{30}/);
+  await s.button('Cancel').click();
+  assert.equal(await s.focus(), 'Test site serves t-3');
+  await s.button('Use only the page design of t-2').click();
+  assert.equal(await s.page.getByRole('checkbox').count(), 0, 'today’s pages all stay');
+  await s.close();
+});
+
+test('if something else goes live meanwhile, the choice closes and says why', async () => {
+  const s = await open();
+  await s.button('Bring back t-2').click();
+  await s.set('world.releases = [past(4, { current: true }), past(3), past(2, { otherDesign: true, note: "Second", removes: [{ path: "/x", label: "X" }] })]; dispatchEvent(new Event("focus"))');
+  await s.page.getByRole('alert').getByText('Test site has changed since you chose. Look again.').waitFor();
+  assert.equal(await s.button('Make a fixed copy for approval').count(), 0);
+  assert.equal(await s.focus(), 'Test site serves t-4');
+  await s.close();
+});
+
+test('a lost answer is looked up and never sent again', async () => {
+  const s = await open();
+  await s.set('world.answer = "lost"; world.operation = { status: "unknown" }');
+  await s.button('Bring back t-2').click(); await s.button('Make a fixed copy for approval').click();
+  await s.page.getByText('may or may not have been made').waitFor();
+  assert.equal(await s.button('Make a fixed copy for approval').getAttribute('aria-disabled'), 'true');
+  await s.set('world.operation = { status: "applied", candidateId: "c-9" }');
+  await s.button('Find out').click();
+  await s.page.waitForFunction('world.went === "c-9"');
+  assert.equal(await s.get('world.sent.length'), 1);
+  await s.close();
+});
+
+test('losing access removes the list, and a phone shows all of it', async () => {
+  const s = await open('', { width: 390, height: 844 });
+  await s.button('Bring back t-1').click();
+  assert.equal(await s.get('document.documentElement.scrollWidth <= innerWidth'), true);
+  await s.set('world.releases = null; dispatchEvent(new Event("focus"))');
+  await s.page.getByText('You can’t see the releases of Test site.').waitFor();
+  assert.equal(await s.page.getByText('Second').count(), 0);
+  assert.equal(await s.page.getByText('Please look').count(), 0);
+  await s.close();
+});
