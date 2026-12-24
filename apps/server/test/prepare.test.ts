@@ -34,9 +34,10 @@ test('stopping after any file carries on with the same installation', () => {
   assert.deepEqual([all(data).length, readInstallation(mine)!.id], [2, id]);
   // Stopped inside one, which leaves the half it was writing.
   unlinkSync(join(data, 'password')); unlinkSync(join(data, 'installation'));
-  for (const half of ['installation.0a1b2c3d', 'password.9f8e7d6c']) writeFileSync(join(data, half), '');
+  for (const half of ['installation.0a1b2c3d', 'password.20261224']) writeFileSync(join(data, half), 'half');
   assert.match(prepare(mine, data), /did not finish/);
-  assert.deepEqual(all(data), [['installation', `${id}\n`], ['password', readInstallation(mine)!.database.adminPassword]]);
+  // It leaves them there, because a name can't say whose file it is.
+  assert.deepEqual(all(data), [['installation', `${id}\n`], ['installation.0a1b2c3d', 'half'], ['password', readInstallation(mine)!.database.adminPassword], ['password.20261224', 'half']]);
 });
 
 for (const [what, spoil, says] of [

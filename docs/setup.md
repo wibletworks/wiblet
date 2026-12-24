@@ -110,7 +110,7 @@ With Docker, an installation is two volumes: `wiblet_private` holds its secrets 
 
 Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes both. **There is no backup command yet,** and nothing here has been tested as one.
 
-A first start that was cut short carries on at the next `up`. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`.
+A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`.
 
 ## What is kept, and who can read it
 
