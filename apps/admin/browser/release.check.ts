@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { served } from '../example/fixture.ts';
 import { example, open, says, shot, unfold, visit } from './open.ts';
+import { moved } from './still.ts';
 
 const opens = (page: any) => page.getByRole('textbox', { name: 'Opens', exact: true });
 const button = (page: any, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -41,15 +42,15 @@ test('correct only the date, have it approved and publish it to the test site', 
   await frame.getByText('12 February').waitFor();
   assert.match(await frame.locator('.text').innerText(), /one for each day/, 'the fixed copy keeps the served description');
   const fixed = await page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Fixed copy' }) }).innerText();
-  assert.match(fixed, /Fri 5 Feb 2027 → Fri 12 Feb 2027[\s\S]*2 other draft changes are left out/);
+  assert.match(fixed, /2 other draft changes are left out/);
+  assert.match(await page.getByRole('table', { name: 'What changes in Tides' }).innerText(), /Opens\s+Fri 5 Feb 2027\s+Fri 12 Feb 2027/);
   assert.match(await page.getByRole('complementary', { name: 'What this copy contains' }).innerText(), /Review rules p1/, 'an approval covers the rules, so they are shown');
   await shot(page, 'copy');
-  await button(page, 'Approve this copy for Test site').press('Enter');
-  await status(page, 'Approved, not published');
+  assert.deepEqual(await moved(page, async () => { await button(page, 'Approve this copy for Test site').press('Enter'); await status(page, 'Approved, not published'); }), [], 'approving moves nothing');
   assert.match(await visit('/exhibitions/tides'), /5 February/, 'approval publishes nothing');
-  await button(page, 'Publish to Test site').press('Enter');
-  await status(page, 'Published and checked');
+  assert.deepEqual(await moved(page, async () => { await button(page, 'Publish to Test site').press('Enter'); await status(page, 'Published and checked'); }), [], 'nor does publishing');
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2', 'focus lands on the result');
+  await page.getByRole('complementary', { name: 'What this copy contains' }).getByRole('listitem').filter({ hasText: '/exhibitions/tides' }).getByText('Matches').waitFor(); // What was read back is beside the page.
   await shot(page, 'published');
 
   for (const path of ['/', '/exhibitions', '/exhibitions/tides']) assert.match(await visit(path), /12 February/, path);
@@ -99,8 +100,7 @@ test('stopping before the switch leaves the site alone and says so', async () =>
   await toCopy(page);
   await button(page, /^Approve/).click(); await status(page, 'Approved, not published');
   await example('example/release-fault', { fault: 'stop-before-switch' });
-  await button(page, 'Publish to Test site').click();
-  await page.getByRole('alert').getByText(/wasn’t published/).waitFor();
+  assert.deepEqual(await moved(page, async () => { await button(page, 'Publish to Test site').click(); await page.getByRole('alert').getByText(/wasn’t published/).waitFor(); }), [], 'a refusal lies over the foot');
   assert.match(await visit('/exhibitions/tides'), /5 February/);
   await button(page, 'Publish to Test site').waitFor();
   await close();

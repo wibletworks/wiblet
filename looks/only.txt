@@ -1,1 +1,1 @@
-list,list-phone,list-ink,editor,editor-phone,editor-ink,structure,structure-phone,structure-ink,installation,installation-phone,agents,agents-phone,agents-ink,releases,releases-phone,claim,claim-phone,field,field-phone,sheet,sheet-phone,review,review-phone,review-ink,copy,copy-phone
+releases,releases-phone,releases-ink
