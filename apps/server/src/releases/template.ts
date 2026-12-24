@@ -37,3 +37,9 @@ export function designOf(site: string, schema: { titleField: string; fields: { i
     },
   };
 }
+
+/** The same design, on a site that may not have these fields yet. */
+export function readyFor(design: SiteDesign, fields: string[]): SiteDesign {
+  for (const id of fields) design.contract.fields[id]!.ready = true;
+  return design;
+}

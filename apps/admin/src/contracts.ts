@@ -81,6 +81,8 @@ export type Field =
   /** Value is `{ asset, alt?, crop?: { x, y, zoom } }`. This use owns its alt text and crop; the asset is shared. The numbers are whole percentages. Without `crop`, the template shows the whole picture its own way. */
   | (FieldBase & { type: 'image'; options: (Choice & { src: string })[] });
 
+/** A field the site’s page design can show once an owner has added it, under exactly this ID. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
+export interface ReadyField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice'; sample: string }
 export interface RecordSchema {
   /** What one of these is called, such as “Exhibition”. */
   label: string;
@@ -88,6 +90,7 @@ export interface RecordSchema {
   plural?: string;
   titleField: string;
   fields: Field[];
+  ready?: ReadyField[];
 }
 
 /**

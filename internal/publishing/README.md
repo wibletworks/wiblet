@@ -73,7 +73,7 @@ node --test apps/server/test/release-design.test.ts   # no database
 
 [`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
 
-- **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty.
+- **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty. What the project’s manifest lists as [`ready`](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) is in it as `ready`. A project that lists nothing gets the design it always had, byte for byte.
 - **Records go to it in the order of their IDs,** and fields in the site’s order. A list it doesn’t sort is then the same each time.
 - **A page of one record is listed by that record’s title.** The template may call each of them **Its own page**.
 - **For an address it doesn’t have,** the template is asked for `/not-found`. If it stops or gives no whole page, visitors get a plain one.

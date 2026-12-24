@@ -29,14 +29,18 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 /** Compiles the site’s code once and keeps the result under the SHA-256 of its bytes, so any release can be drawn again. */
 export const buildDesign = (entry: string, folder: string): Promise<Built> => keep({ entryPoints: [entry] }, folder);
 
-/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. */
-export const templateDesign = (site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> => keep({
-  stdin: { contents: `import { designOf } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default designOf(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: schema.fields.map(({ id, type }) => ({ id, type })) })}, template);`, resolveDir: root, sourcefile: 'imported.ts' },
-  plugins: [{ name: 'template', setup(b) {
-    b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
-    b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
-  } }],
-}, folder);
+/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. A site whose project is ready for nothing gets the very design it had before that existed. */
+export function templateDesign(site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> {
+  const plain = (fields: { id: string; type: string }[]) => fields.map(({ id, type }) => ({ id, type })), ready = schema.ready ?? [];
+  const made = `designOf(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: plain([...schema.fields, ...ready]) })}, template)`;
+  return keep({
+    stdin: { contents: `import { designOf${ready.length ? ', readyFor' : ''} } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default ${ready.length ? `readyFor(${made}, ${JSON.stringify(ready.map(r => r.id))})` : made};`, resolveDir: root, sourcefile: 'imported.ts' },
+    plugins: [{ name: 'template', setup(b) {
+      b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
+      b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
+    } }],
+  }, folder);
+}
 
 async function keep(what: BuildOptions, folder: string): Promise<Built> {
   const { outputFiles } = await build({ ...what, absWorkingDir: root, bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'node24', logLevel: 'warning' });

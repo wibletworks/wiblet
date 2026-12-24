@@ -9,12 +9,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { preview } from '../src/preview.ts';
 import { Broken, build, sound, type Problem } from '../src/project.ts';
+import { templateDesign } from '../src/releases/design.ts';
 
 // No database, network or Git: only the project in the repository, copied and then broken in one way at a time.
-const root = fileURLToPath(new URL('../../../', import.meta.url)), gallery = join(root, 'projects/gallery');
-function copy(t: TestContext): string {
+const root = fileURLToPath(new URL('../../../', import.meta.url)), gallery = join(root, 'projects/gallery'), quarry = join(root, 'projects/quarry-steps');
+function copy(t: TestContext, from = gallery): string {
   const at = join(mkdtempSync(join(tmpdir(), 'wiblet-project-')), 'site');
-  cpSync(gallery, at, { recursive: true, filter: from => !from.endsWith('/dist') });
+  cpSync(from, at, { recursive: true, filter: file => !file.endsWith('/dist') });
   t.after(() => rmSync(dirname(at), { recursive: true, force: true }));
   return at;
 }
@@ -126,6 +127,50 @@ for (const [what, file, from, to, says] of [
   const at = copy(t);
   change(at, file, from, to);
   assert.ok((await wrong(at)).some(p => says.test(p.says)), String(says));
+});
+
+test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {
+  const p = await sound(quarry), at = '/exhibitions/slow-granite';
+  assert.deepEqual([p.schema.plural, p.schema.ready, p.schema.fields.some(f => f.id === 'artist'), p.targets.every(t => t.kind === 'asset')],
+    ['Exhibitions', [{ id: 'artist', label: 'Artist', type: 'choice', sample: 'Iris Calloway' }], false, true]);
+  const draw = (body: object, purpose: 'preview' | 'public') => p.template.render({ path: at, records: { 'slow-granite': { ...p.fixtures['slow-granite'], ...body } }, purpose, look: () => ({ label: 'Oona <Blyth>' }) });
+  for (const purpose of ['preview', 'public'] as const) assert.doesNotMatch(draw({}, purpose).html, /artist|class="by"/i, 'nothing to see, or to fill in, before the site has the field');
+  assert.match(draw({ artist: 'x' }, 'public').html, /<p class="by">Oona &#60;Blyth&#62;<\/p>/);
+  assert.match(draw({ artist: null }, 'preview').html, /No artist yet/); assert.doesNotMatch(draw({ artist: null }, 'public').html, /class="by"/);
+  assert.deepEqual(draw({ artist: null }, 'preview').occurrences.filter(o => o.fieldIds.includes('artist')).map(o => o.id), ['artist:slow-granite']);
+});
+
+const READY = '{ "id": "artist", "label": "Artist", "type": "choice", "sample": "Iris Calloway" }';
+for (const [what, file, from, to, says, fix] of [
+  ['that stops once the site has the field', 'template/site.ts', "'No artist yet', named('artist')", "'No artist yet', () => { throw new Error('no artist'); }", /could not be drawn for an editor on a site with artist: no artist/, /correct this line/],
+  ['that no page shows', 'template/site.ts', "Object.hasOwn(body, 'artist') ?", "Object.hasOwn(body, 'nobody') ?", /^No page shows artist/, /take it out of "ready"/],
+  ['that is marked on a site without it', 'template/site.ts', "Object.hasOwn(body, 'artist') ?", "'artist' ?", /leads to no field in the schema/, /only when the record has it/],
+  ['that draws two different pages', 'template/site.ts', "named('artist'), ' class", "v => preview ? 'Someone' : named('artist')(v), ' class", /isn’t the same page for an editor and for visitors\. That is on a site with artist\./, /same way/],
+  ['listed twice', 'wiblet.json', READY, `${READY}, ${READY}`, /^artist is a field already, or is in "ready" twice/, /ID of its own/],
+  ['the project brings already', 'wiblet.json', READY, READY.replace('"artist"', '"summary"'), /^summary is a field already/, /don’t list it as ready too/],
+  ['with the ID of the collection', 'wiblet.json', READY, READY.replace('"artist"', '"exhibition"'), /can’t have the ID exhibition/, /used once on a site/],
+  ['with the ID pictures have', 'wiblet.json', READY, READY.replace('"artist"', '"asset"'), /can’t have the ID asset/, /used once on a site/],
+  ['with the ID of a list', 'wiblet.json', '"pictures": [', '"records": { "artist": [] }, "pictures": [', /can’t have the ID artist/, /used once on a site/],
+  ['of a type no owner can add', 'wiblet.json', '"choice"', '"image"', /has no type an owner can add/, /text, long-text, date or choice/],
+  ['with no sample', 'wiblet.json', ', "sample": "Iris Calloway"', '', /needs a "sample"/, /name of something it could link to/],
+  ['with a sample that is no date', 'wiblet.json', '"choice"', '"date"', /needs a "sample"/, /2027-03-06/],
+  ['with more than it takes', 'wiblet.json', '"sample":', '"records": "artists", "sample":', /can’t have “records”/, /takes id, label, type, sample/],
+  ['that isn’t in a list', 'wiblet.json', `[\n      ${READY}\n    ]`, '{}', /"ready" must be a list/, /square brackets/],
+  ['filled in by a fixture', 'fixtures.json', '"title": "Slow granite",', '"title": "Slow granite", "artist": "x",', /a field the schema doesn’t: artist/, /leave it out/],
+] as const) test(`check refuses a ready field ${what}`, async t => {
+  const at = copy(t, quarry);
+  change(at, file, from, to);
+  const problems = await wrong(at);
+  assert.ok(problems.some(p => says.test(p.says) && fix.test(p.fix)), JSON.stringify(problems));
+});
+
+test('a design is ready for exactly what its project lists, and otherwise the one it always was', async t => {
+  const builds = mkdtempSync(join(tmpdir(), 'wiblet-ready-'));
+  t.after(() => rmSync(builds, { recursive: true, force: true }));
+  const design = async (at: string) => { const p = await sound(at); return templateDesign(p.id, p.schema, p.code, builds); };
+  assert.deepEqual((await design(quarry)).design.contract.fields.artist, { type: 'choice', ready: true });
+  assert.ok(Object.values((await design(gallery)).design.contract.fields).every(f => !f.ready));
+  assert.doesNotMatch(readFileSync(join(builds, `${(await design(gallery)).id}.mjs`), 'utf8'), /ready/, 'so a site keeps the page design its releases name');
 });
 
 test('a build is whole, repeatable, marked as a fixture and never replaces anything else', async t => {
