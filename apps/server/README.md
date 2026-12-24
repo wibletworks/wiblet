@@ -112,6 +112,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 - **`src/installation.sql` owns the rules,** as functions the server’s account login may call. That login can’t read the code’s hash, make a code or name an owner without one.
 - **One transaction** checks the code, makes the person through Better Auth, names the owner and spends the code. `within` in `src/identity.ts` gives Better Auth that one connection and turns its own `BEGIN` and `COMMIT` into a savepoint. A second claim waits for the first, then gets `closed`.
+- **`GET /workbench/site/<digest>.js`** is the imported site’s template, as a module for the Workbench. It needs a session, and any other digest is `404`.
 - **`establish` in `src/installation.ts`** compares the ID in the private file with the one in the database before it changes anything.
 
 `serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
@@ -210,6 +211,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **`src/project.ts`** reads the manifest and fixtures, and bundles the template with `esbuild` from the project’s own files alone. The result is one JavaScript module and a digest of the name, fields, pictures, records and template. Fixtures aren’t in it. Neither is the folder’s path, so the digest is the same anywhere.
 - **Loading a project runs its code,** in this process and with this account’s rights. There is no sandbox. Only name a folder you would run a script from.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
+- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. There is no address that imports: `installation.sites` holds one row, for good.
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check.
 
 ## Libraries
@@ -319,6 +321,8 @@ It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
 
 `test/project.test.ts` copies the gallery project, breaks it in one way at a time and reads what the commands say. It needs neither Docker nor a network.
+
+`test/claim.test.ts`, `test/inventory.test.ts` and `test/import.test.ts` each start from a new, empty database.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
 
