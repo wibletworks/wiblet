@@ -9,7 +9,7 @@ const out = await build({ entryPoints: [join(import.meta.dirname, 'app-page.tsx'
 const server = createServer((q, s) => { const ext = /\.(js|css)$/.exec(q.url!)?.[0]; s.writeHead(200, { 'content-type': ext === '.js' ? 'text/javascript' : ext ? 'text/css' : 'text/html; charset=utf-8' }).end(ext ? out.outputFiles.find((f: any) => f.path.endsWith(ext))!.contents : '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/a.css"><div id="root"></div><script type="module" src="/a.js"></script>'); });
 await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
 const bench = `http://127.0.0.1:${(server.address() as any).port}/`, site = await start(0), b = await chromium.launch();
-const only = process.env.ONLY?.split(',');
+const only = (await (await import("node:fs/promises")).readFile(join(import.meta.dirname, "only.txt"), "utf8")).trim().split(",").filter(Boolean); if (!only.length) only.push("*");
 const say = (name: string, buf: Buffer) => { const t = buf.toString('base64'); console.log(`@@ ${name} ${t.length}`); for (let i = 0; i < t.length; i += 4000) console.log(`@@+${t.slice(i, i + 4000)}`); console.log('@@ end'); };
 type Step = (p: any) => Promise<unknown>;
 const none: Step = async () => {}, tick: Step = async p => { for (const c of await p.locator('.wb-changes input[type=checkbox]').all()) if (!await c.isChecked() && await c.isEnabled()) await c.check().catch(() => {}); };
@@ -18,12 +18,12 @@ const jobs: [string, string, Step][] = [
   ['field', site.url + '#/exhibitions/tides', async p => { await p.frameLocator('iframe').locator('[data-wb-part=opens]').first().click(); await p.waitForTimeout(400); }],
   ['sheet', site.url + '#/exhibitions/tides', async p => { await p.getByRole('button', { name: 'Sheet', exact: true }).click(); }],
   ['review', site.url + '#/review/tides', tick],
-  ['copy', site.url + '#/review/tides', async p => { await tick(p); await p.getByRole('button', { name: /^Send/ }).click(); await p.waitForTimeout(1200); }],
+  ['copy', site.url + '#/review/tides', async p => { await p.locator('.wb-changes input[type=checkbox]').nth(1).check(); await p.getByRole('button', { name: /^Send/ }).click(); await p.waitForTimeout(1200); }],
 ];
 const looks: [string, object][] = [['', { viewport: { width: 1440, height: 900 } }], ['-phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['-ink', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }]];
 await Promise.all(looks.map(async ([tail, options]) => { for (const [name, url, step] of jobs) {
-  if (only && !only.includes(name + tail)) continue;
-  if (tail === '-ink' && !['editor', 'list', 'review', 'field'].includes(name) && !only) continue;
+  if (!only.includes("*") && !only.includes(name + tail)) continue;
+  if (tail === '-ink' && !['editor', 'list', 'review', 'field'].includes(name) && only.includes("*")) continue;
   const c = await b.newContext(options), p = await c.newPage(); p.setDefaultTimeout(4000); p.on('pageerror', (e: Error) => console.log('PAGE ERROR', name + tail, e.message));
   try { await p.goto(url); await p.locator('h1').first().waitFor(); await p.waitForTimeout(700); await step(p); await p.waitForTimeout(300); } catch (e) { console.log('step Error', name + tail, String(e).slice(0, 200)); }
   say(name + tail, await p.screenshot({ type: 'jpeg', quality: 80 }));
