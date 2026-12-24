@@ -14,17 +14,17 @@ The screens for sending changes out, approving them and going back. They work th
 
 ## One row for each entry
 
-An entry is one row with one tick. Its changes are folded away under **Show changes**, each with its own. The row says how many go out and names what is left out, and whose work that is, so nobody has to open it to know. With more than one entry, **Everything listed** ticks all of them.
+An entry is one `TickRow`. Its arrow, **Show changes**, opens a `Both` table: each field with its own tick, what visitors have and what the draft has. The row says how many go out and names what is left out, and whose work that is, so nobody has to open it to know. With more than one entry, **Everything listed** ticks all of them.
 
 [`src/selection.ts`](src/selection.ts) decides what one tick may include. **It leaves out whatever needs a look of its own:** a blocked change, one that isn’t saved or has two values, and one older than a correction visitors have. Those can still be ticked one by one, and then say what they need. An entry opens by itself when a tick in it needs an answer, or sends something other than the draft’s value, and stays open afterwards, so the keyboard never loses its place.
 
 **What is ticked on arrival** is the person’s own work: in the entry they came from, with the names it needs that are theirs too, or in every entry if they came to **Changes** from the sidebar. From there, an entry with unsent work in this tab is left out, because the draft may be older than what they wrote, and a new name goes only with something of theirs that links to it. A change a colleague or an agent had a part in is never ticked for anyone, nor is one in another entry than they came for: it may not be finished, and this person may not have looked. `ownWork` holds that rule. Someone who came from **Review just this change** finds only that field ticked, and **Start again** brings the values of the old copy. After access has been lost and restored, nothing is ticked for anyone until they open the review afresh.
 
-**Work someone else had a part in is always named** beside **Send**, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
+**Work someone else had a part in is always named** in a notice over the foot of the sheet, with the people, because one tick can include it. The server says whose it is, in [`mine` and `others`](../../internal/publishing/README.md#what-goes-in). A change with no known author counts as someone else’s.
 
 ## One person, one press
 
-When the comparison says `alone`, this person may do every part here, so the main button says **Publish 3 changes to Test site** and the note is folded away. The press makes the fixed copy and passes `publish: true` to `onFrozen`. The host opens the copy and calls `publishNow()` on its `ReleaseSession`, once. That sends an ordinary approval and then an ordinary publish, each for the digest of the copy just made. Neither ever reads the draft.
+When the comparison says `alone`, this person may do every part here, so the main button says **Publish 3 changes to Test site** and the note is optional. The press makes the fixed copy and passes `publish: true` to `onFrozen`. The host opens the copy and calls `publishNow()` on its `ReleaseSession`, once. That sends an ordinary approval and then an ordinary publish, each for the digest of the copy just made. Neither ever reads the draft.
 
 - **Anything unexpected stops it where it got to.** A refusal, or an answer nobody can find, leaves the copy on screen with its usual state and buttons.
 - **Only the press itself carries on.** A copy found after a reload, or with **Find out**, waits for the person. A reload of the copy never publishes it.
@@ -49,17 +49,25 @@ An owner can add a field while someone has these screens open. `fields` in a com
 
 An artist an owner’s own collection has goes out as a name, and has a line of its own in every list. `kind` on that line is what the site calls such an entry, so the screen says **Artist: Iris Calloway** without knowing what an artist is. A line without `kind` is an entry with pages, and goes by its title.
 
-A link to one that isn’t out yet asks for its name before anything is sent, and a button beside **Send** includes it. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
+A link to one that isn’t out yet asks for its name before anything is sent, and a button in a notice includes it. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
+
+## A copy, and what has been served
+
+`ReleaseScreen` is one column: how far the copy is, what goes out, the pages that change, what is left out, and the pages themselves to compare. **Each step has its button in its own row**, at the right. **Approve** and **Publish** never share a place, because a second press meant for the first would publish. A destination is one row, so that there is room for more of them. What only sometimes has to be decided lies over the foot of the sheet: **Find out**, **Look again** and **Start again**.
+
+What reading a page back found is in that page’s own row, which is there from the start, so no answer moves anything. While something is being sent, its button can’t be pressed and keeps its words. The heading says what is going on.
+
+In `ReleaseList` each release is a row, and choosing one opens a window over the list. If something else goes live meanwhile, the window closes and a notice says why. A lost reply is asked about over the foot of the sheet, and nothing else can be started until it is answered.
 
 ## Copies that wait
 
-**Waiting to go out** lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.
+**Waiting to go out** is there also when nothing waits. It lists the copies someone can open that were made from what is served now, newest first, with who made them and their note. A copy made from an older release isn’t listed, because it can’t go out any more.
 
 ## An earlier release
 
 Bringing one back only makes a fixed copy. Approved and published, it becomes a new release, and the drafts stay as they are. If pages would go, they are named, and **Take these pages off Test site** has to be ticked. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
-By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading.
+By keyboard, opening a screen puts you at its start, **Bring back** moves you into its window, and **Cancel** back to the button that opened it.
 
 ## Run the checks
 

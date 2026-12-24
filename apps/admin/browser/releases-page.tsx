@@ -19,6 +19,8 @@ const world = {
   copy: { id: 'c-7', digest: 'sha256:0', destination, base: { releaseId: 't-2', generation: 2 }, serving: { releaseId: 't-3', generation: 3 }, preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: '', policyVersion: 'p1',
     included: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', before: '2027-02-05', after: '2027-02-12', differsFromDraft: false }], leftOut: [], pages: [], removes: [], design: { before: 'd1', after: 'd2' },
     approval: null, blockers: [], activation: null, may: { approve: true, publish: true } } as Candidate,
+  /** The changes at `?rows`. */
+  rows: [{ recordId: 'tides', recordTitle: 'Tides', fieldId: 'opens', live: '2027-02-05', draft: '2027-02-12' }, { recordId: 'tides', recordTitle: 'Tides', fieldId: 'closes', live: '2027-04-04', draft: '2027-04-11' }] as Comparison['differences'],
   asked: 0, kept: null as string | null, again: null as unknown,
 };
 Object.assign(window, { world, past });
@@ -41,10 +43,11 @@ const renamed = async (): Promise<Comparison> => { const c = await linked(); ret
 function Harness() {
   const [revision, setRevision] = useState(1);
   Object.assign(window, { again: () => setRevision(r => r + 1) });
-  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'auto' }}>{location.search.startsWith('?copy')
+  return <div className="wb-app" style={{ display: 'block' }}><main style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>{location.search.startsWith('?copy')
     ? <ReleaseScreen session={copy} schema={schema} preview={{ pages: () => [], render: async () => ({ html: '', occurrences: [] }), showing: async () => [] }} back={{ label: 'Back', href: '#' }}
       {...(location.search === '?copy' ? { onRebuild: (changes: Change[], design: string | undefined) => { world.again = { changes, design }; } } : {})} />
     : location.search === '?linked' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: linked }} initial={[{ recordId: 'tides', fieldId: 'maker' }]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
+    : location.search === '?rows' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: async () => { const said = { ...await compare(), differences: world.rows }, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, wait)); return said; } }} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?renamed' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: renamed }} initial={[]} unsettled={{}} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?again' ? <ReviewChanges recordId="tides" destinationId="test" schema={schema} gateway={{ ...gateway, compare: differs }} initial={[{ recordId: 'tides', fieldId: 'opens' }]} initialDesign="d2" unsettled={{ tides: { closes: 'unsaved' } }} draftRevision={revision} back={{ label: 'Back', href: '#' }} onFrozen={went} />
     : location.search === '?review'

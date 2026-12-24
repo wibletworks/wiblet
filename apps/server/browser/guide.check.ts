@@ -33,7 +33,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Try again': 'apps/server/browser/journey.check.ts',
   'Don’t know if it was published': 'apps/server/browser/publish.check.ts',
   'Review and publish': 'apps/server/browser/setup.check.ts',
-  'Publish 1 change to Test site': 'apps/server/browser/publish.check.ts',
+  'Publish 1': 'apps/server/browser/publish.check.ts',
   'Look at the copy before publishing': 'apps/admin/browser/release.check.ts',
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
@@ -164,13 +164,13 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await jo.keyboard.press('p'); await box(jo, 'Opens').waitFor();
 
   // Send a change for approval
-  const unfold = async () => { const shut = button(jo, /^Show changes/); await button(jo, /^(Show|Hide) changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
+  const unfold = async () => { const shut = jo.getByRole('button', { name: /^Show changes/, expanded: false }); await button(jo, /^Show changes/).first().waitFor(); while (await shut.count()) await shut.first().click(); };
   const ticks = (name: string) => jo.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name, exact: true }); // Other exhibitions are listed too.
   const before = await visitors(); assert.match(before, /5 February/);
   await saved(jo, async () => { await box(jo, 'Opens').fill('12 feb 2027'); await jo.keyboard.press('Enter'); });
   await look(jo); await choose(jo, 'Opens', 'Review just this change'); await headline(jo, 'Choose what goes in'); await look(jo); await unfold();
   assert.equal(await ticks('Opens').isChecked(), true); assert.equal(await ticks('Description').isChecked(), false);
-  await look(jo); await button(jo, 'Send a different date, and keep the draft’s').click(); await button(jo, 'Use the draft’s date').click();
+  await look(jo); for (const words of ['Send a different date, and keep the draft’s', 'Use the draft’s date']) { await jo.getByRole('region', { name: 'Tides' }).getByRole('button', { name: 'More for Opens' }).click(); await look(jo); await button(jo, words).click(); }
   await jo.getByLabel('Note for the reviewer (optional)').fill('The date was wrong.');
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold(); await ticks('Description').check(); await look(jo);
@@ -183,7 +183,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   const kit = await person(colleagueLogin(dir));
   await nav(kit, 'Tides').click(); await opened(kit, 'Tides'); await point(kit, 'opens', /^Locked\./);
   await nav(kit, 'Releases of Test site').click(); await kit.getByRole('heading', { name: 'Waiting to go out' }).waitFor(); await shot(kit, 'guide-waiting');
-  await kit.getByRole('listitem').filter({ hasText: 'The date was wrong.' }).getByRole('link').click(); await headline(kit, 'Waiting for approval');
+  await kit.locator('.wb-setting').filter({ hasText: 'The date was wrong.' }).getByRole('link').click(); await headline(kit, 'Waiting for approval');
   await button(kit, 'Phone size').click(); await button(kit, 't-1').click(); await kit.frameLocator('iframe').getByText('5 February').first().waitFor();
   await button(kit, 'This copy').click(); await kit.frameLocator('iframe').getByText('12 February').first().waitFor(); await look(kit);
   await button(kit, 'Approve this copy for Test site').click(); await headline(kit, 'Approved, not published'); await look(kit); assert.equal(await visitors(), before, 'visitors still see the old page');

@@ -199,7 +199,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 
 What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the full list. Change it with the words on the screen, and the few rows of it at the end of the user guide.
 
-**Releasing only that date.** In the example Jo edits, and Kit (**Be Kit** in the bar at the top) reviews and publishes. The site asks for someone who didn’t work on the change. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
+**Releasing only that date.** In the example Jo edits, and Kit (**Be Kit** in the bar at the top) reviews and publishes. The site asks for someone who didn’t work on the change. Tom’s cover and Ana’s description are named after **Left out**.
 
 - **A tick covers the value you saw.** If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays, and doesn’t change the draft.
 - **An approval** covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends.
@@ -372,7 +372,7 @@ Layout follows the room, not the device. From 1000px of work area, fields sit be
 | **Compare again** | Keeps focus | The **Send for approval** section, or **Try again** if access has ended |
 | **Try again** | Keeps focus | The heading **Choose what goes in** |
 | **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
-| **Send … for approval**, **Publish …** or **Look at the copy before publishing** | Keeps focus, also when refused | The **Send for approval** section, called **Publish** for one person alone, where **Find out** appears if the reply was lost |
+| **Send … for approval**, **Publish …** or **Look at the copy before publishing** | Keeps focus, also when refused | They stay, and can’t be used while **Find out** is offered |
 | **Include … too** | Nothing to wait for | The **Send for approval** section |
 | **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
 

@@ -5,6 +5,7 @@ import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
+import { Both, Card, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
 import { entryName, valueName } from '../release-status.ts';
 import { same } from '../json.ts';
 import { showValue } from '../values.ts';
@@ -79,7 +80,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [design, setDesign] = useState<string | null>(p.initialDesign ?? earlier?.design ?? null);
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
-  const noteId = useId(), problemsId = useId(), designId = useId();
+  const problemsId = useId();
   const initial = useRef(p.initial), away = useRef((p.kept ?? []).map(k => k.recordId)), unsettled = useRef(p.unsettled);
   unsettled.current = p.unsettled;
   const here = useRef(true);
@@ -187,15 +188,19 @@ export function ReviewChanges(p: ReviewChangesProps) {
     return () => { here.current = false; };
   }, []);
 
-  const heading = <div className="wb-bar"><nav aria-label="Where you are">{p.back && <><a href={p.back.href}>{p.back.label}</a><span aria-hidden="true">/</span></>}<h1>{recordId === null ? 'Changes' : 'Review changes'}</h1></nav></div>;
-  // Shown wherever the screen has got to: an open question matters more than the list.
+  const head = (actions?: React.ReactNode) => <PageHead {...(p.back ? { crumb: p.back } : {})} title={recordId === null ? 'Changes' : 'Review changes'} actions={actions} />;
+  // Asked wherever the screen has got to: an open question matters more than the list.
   const to = comparison && picks ? 'sending' : undefined;
-  const question = lost && <div className="wb-alert" role="alert"><p>The reply was lost, so the copy may or may not have been made.{comparison?.alone && ' Nothing has been published.'}</p><button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button></div>;
-  if (!comparison || !picks) return <div className="wb-release" {...watch}>{heading}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>{busy && !lost && <p className="wb-alert" role="status">A copy was being made when access ended. It may still be made. We’re waiting for the answer.</p>}{trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}{question}</div>;
+  const question = lost && <Notice actions={<button type="button" className="wb-button" data-keep="question" data-to={to} aria-disabled={busy} onClick={() => { if (!busy) void settle(lost); }}>Find out</button>}><strong>The reply was lost,</strong> so the copy may or may not have been made.{comparison?.alone && ' Nothing has been published.'}</Notice>;
+  const refusal = trouble && <Notice actions={<button type="button" className="wb-button" data-to={to} onClick={() => setTrouble(null)}>OK</button>}>{trouble.text}</Notice>;
+  // The notices lie over the foot of this.
+  const frame = { ...watch, className: 'wb-release', style: { position: 'relative' as const } };
+  if (!comparison || !picks) return <div {...frame}>{head()}<p className="wb-loading" role="status" tabIndex={-1}>{why ?? 'Comparing with what is served now…'} <button type="button" className="wb-button" data-keep="compare" onClick={compareAgain}>Try again</button></p>
+    <Notices>{busy && !lost && <Notice>A copy was being made when access ended. It may still be made. We’re waiting for the answer.</Notice>}{refusal}{question}</Notices></div>;
 
   const place = comparison.destination.label, schema = withNames(withFields(p.schema, comparison.fields), comparison.names);
   const redesign = !!comparison.design && design === comparison.design.next;
-  const { changes, leftOut, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, design: redesign });
+  const { changes, problems } = compose({ comparison, picks, schema, unsettled: p.unsettled, design: redesign });
   const unfinished = Object.entries(typing).some(([k, on]) => on && picks[k]);
   const label = (id: string) => schema.fields.find(f => f.id === id)?.label ?? id;
   /** Not in the draft, so nothing else here would mention them. One that is ticked says so itself. */
@@ -233,116 +238,105 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
   /** This person may take it all the way. The server decides again at each step. */
   const alone = comparison.alone === true, count = changesOf(changes.length + Number(redesign));
-  const notes = <><label htmlFor={noteId}>{alone ? 'Note for the history (optional)' : 'Note for the reviewer (optional)'}</label>
-    <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} /></>;
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
+  // The button is named whole and shown short, so that there is room for it on a phone. Where it goes is in the first line.
+  const still = busy || !!lost;
+  const send = busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval`, short = `${alone ? 'Publish' : 'Send'} ${changes.length + Number(redesign)}`;
+  const asksAgain = trying > 0 && !stale, first = problems[0], where = first?.key && records.length > 1 ? `${entryName(comparison.differences.find(d => keyOf(d) === first.key)!)}: ` : '';
+  const reason = lost ? 'Nothing else can be sent until we know about the last copy.' : stale ? 'Nothing can be sent until the list has been read again.' : waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.'
+    : first ? `${where}${first.message}${problems.length > 1 ? ` Then ${problems.length - 1} more to look at.` : ''}`
+    : (alone ? `This makes a fixed copy built on ${comparison.serving.releaseId}, records your approval of it, and publishes exactly that copy.` : `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`);
+
   return (
-    <div className="wb-release" {...watch}>
-      {heading}
-      <div className="wb-columns">
-        <div className="wb-main">
-          <h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2>
-          <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.{recordId === null && ' Work that is wholly yours starts ticked.'}</p>
-          {unsent.length > 0 && <p className="wb-alert">{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</p>}
-          {!!p.kept?.length && <p className="wb-alert">You have work that isn’t saved to the draft yet in {p.kept.map((k, n) => <Fragment key={k.recordId}>{n > 0 && ', '}{k.href ? <a href={k.href}>{k.name}</a> : k.name}</Fragment>)}. The draft may be older, so its values aren’t ticked for you there, and any you had ticked were taken off. Open {p.kept.length === 1 ? 'it' : 'each'}, wait until it is saved, then come back.</p>}
-          <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => valueName(d, label(d.fieldId))).join(', ')}. Look again and tick what should go.</p>}
-            {missing.length > 0 && <p>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
-          {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
-          <ul className="wb-changes">{records.length > 1 && <Bundle name="Everything listed" rows={comparison.differences} picks={picks} given={given} label={d => valueName(d, label(d.fieldId))} disabled={busy || !!lost} onAll={on => setAll(comparison.differences, on)} />}
-            {records.map(id => {
-              const rows = comparison.differences.filter(d => d.recordId === id), first = rows[0]!, name = entryName(first), stuck = rows.filter(d => problems.some(x => x.key === keyOf(d)));
-              const open = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]) || (opened[id] ?? asking.current.has(id)), list = `${noteId}-${id}`;
-              return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={busy || !!lost} onAll={on => setAll(rows, on)}>
-                {!open && stuck.length > 0 && <p className="wb-small">Look at {few(stuck.map(d => label(d.fieldId)))} first.</p>}
-                {rows.some(apart) && <p className="wb-small">Not as in the draft: {few(rows.filter(apart).map(d => label(d.fieldId)))}.</p>}
-                {first.kind && first.live !== null && <p className="wb-small">Every page that shows this name changes with it.</p>}
-                <button type="button" className="wb-plain" aria-expanded={open} aria-controls={list} onClick={() => setOpened(o => ({ ...o, [id]: !open }))}>{open ? 'Hide changes' : 'Show changes'}<span className="wb-vh"> in {name}</span></button>
-                <ul id={list} className="wb-changes" hidden={!open}>{rows.map(d => <Row key={keyOf(d)} d={d} schema={schema} place={place} pick={picks[keyOf(d)] ?? null} set={x => set(keyOf(d), x)} disabled={busy || !!lost}
-                  problems={problems.filter(x => x.key === keyOf(d)).map(x => x.message)} onTyping={on => setTyping(t => ({ ...t, [keyOf(d)]: on }))} />)}</ul>
-              </Bundle>;
-            })}</ul>
-          {comparison.design && <section aria-label="Page design"><h3>Page design</h3><ul className="wb-changes"><li data-picked={redesign ? '' : undefined}>
-            <input id={designId} type="checkbox" checked={redesign} disabled={busy || !!lost} aria-describedby={`${designId}-help`} onChange={e => setDesign(e.currentTarget.checked ? comparison.design!.next : null)} />
-            <div><label htmlFor={designId}>Use the new page design</label><p id={`${designId}-help`} className="wb-small">The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.{p.initialDesign && p.initialDesign !== comparison.design.next ? ' It has changed again since the copy you started from.' : ''}</p></div></li></ul></section>}
-        </div>
-        <aside className="wb-rail" aria-label="This release">
-          <section data-sending="" tabIndex={-1} aria-label={alone ? 'Publish' : 'Send for approval'}>
-            {alone ? <details open={!!earlier?.note}><summary>Add a note</summary>{notes}</details> : notes}
-            <div role="status">{shared.length > 0 && <p className="wb-alert">This includes work by {few(allPartners(shared))}: {few(shared.map(nameOf))}. {alone ? 'Publish' : 'Send'} it only if they’ve finished.</p>}</div>
-            {names.map(n => <button key={keyOf(n)} type="button" className="wb-button wb-block" data-to="sending" disabled={busy || !!lost} onClick={() => set(keyOf(n), { value: n.draft })}>Include {entryName(n)} too</button>)}
-            {stale && <div className="wb-alert" role="alert"><p>{why} This list may be out of date.</p><button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></div>}
-            {trouble && <p className="wb-alert" role="alert">{trouble.text}</p>}
-            {lost ? question
-              : <button type="button" className="wb-button wb-block" data-main="" data-to="sending" aria-disabled={cannotSend} aria-describedby={problemsId} onClick={() => { if (!cannotSend) void freeze(alone); }}>
-                {busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval`}</button>}
-            <p id={problemsId} className="wb-small">{waiting ? 'Reading the list again before anything else is sent…' : unfinished ? 'Finish the date you’re typing first.' : problems[0]?.message ?? (alone ? `This makes a fixed copy built on ${comparison.serving.releaseId}, records your approval of it, and publishes exactly that copy.` : `This makes a fixed copy built on ${comparison.serving.releaseId}. Nothing is published.`)}</p>
-            {alone && !lost && <button type="button" className="wb-plain" data-to="sending" aria-disabled={cannotSend} onClick={() => { if (!cannotSend) void freeze(false); }}>Look at the copy before publishing</button>}
-            {/* Last, so that Send doesn’t move when this comes and goes. The out-of-date alert above still moves it, but holds it off too. */}
-            <div role="status">{trying > 0 && !stale && <p>{why}</p>}</div>
-            {waiting && !stale && <button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}
-          </section>
-          <section><h2>Going to {place}</h2>{changes.length || redesign ? <ul>{redesign && <li><strong>Page design</strong> new</li>}{going.length > 3 ? records.filter(id => going.some(d => d.recordId === id)).map(id => { const rows = going.filter(d => d.recordId === id); return <li key={id}><strong>{entryName(rows[0]!)}</strong> {changesOf(rows.length)}{rows.some(apart) && `, ${few(rows.filter(apart).map(d => label(d.fieldId)))} not as in the draft`}</li>; }) : changes.map(c => {
-            const f = schema.fields.find(x => x.id === c.fieldId)!, d = comparison.differences.find(x => keyOf(x) === keyOf(c))!;
-            return <li key={keyOf(c)}><strong>{nameOf(d)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
-          })}</ul> : <p>Nothing yet.</p>}</section>
-          <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{valueName(d, label(d.fieldId))}{partners(d).length > 0 && <span> by {few(partners(d))}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
-        </aside>
-      </div>
+    <div {...frame}>
+      {head(<button type="button" className="wb-button" data-main="" data-to="sending" aria-label={send} aria-disabled={cannotSend || !!lost} aria-describedby={problemsId} onClick={() => { if (!cannotSend && !lost) void freeze(alone); }}>
+        <Words of={['Making…', short]} show={busy ? 0 : 1} /></button>)}
+      <div className="wb-scroll"><div className="wb-column">
+        <div><h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2></div>
+        <p>This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.{recordId === null && ' Work that is wholly yours starts ticked.'}</p>
+        {/* Room is kept for the longest of these words and for Compare again, so that a tick below stays where it is while they change. */}
+        <section data-sending="" tabIndex={-1} aria-label={alone ? 'Publish' : 'Send for approval'}>
+          <p style={{ minHeight: room(2, 4) }}><span id={problemsId}><span role="status">{asksAgain && why}</span>{!asksAgain && reason}</span>
+            {waiting && !stale && <> <button type="button" className="wb-plain" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button></>}</p>
+          {alone && <p><button type="button" className="wb-plain" data-to="sending" aria-disabled={cannotSend || !!lost} onClick={() => { if (!cannotSend && !lost) void freeze(false); }}>Look at the copy before publishing</button></p>}
+        </section>
+        {!!p.kept?.length && <p className="wb-alert">You have work that isn’t saved to the draft yet in {p.kept.map((k, n) => <Fragment key={k.recordId}>{n > 0 && ', '}{k.href ? <a href={k.href}>{k.name}</a> : k.name}</Fragment>)}. The draft may be older, so its values aren’t ticked for you there, and any you had ticked were taken off.{p.kept.some(k => k.href) && ` Open ${p.kept.length === 1 ? 'it' : 'each'}, wait until it is saved, then come back.`}</p>}
+        {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
+        {comparison.differences.length > 0 && <Card>
+          {records.length > 1 && <Bundle name="Everything listed" rows={comparison.differences} picks={picks} given={given} label={d => valueName(d, label(d.fieldId))} disabled={still} onAll={on => setAll(comparison.differences, on)} />}
+          {records.map(id => {
+            const rows = comparison.differences.filter(d => d.recordId === id), first = rows[0]!, name = entryName(first), stuck = rows.filter(d => problems.some(x => x.key === keyOf(d))), look = stuck.length > 0 && `Look at ${few(stuck.map(d => label(d.fieldId)), 1)} first`, changed = rows.filter(apart);
+            const midway = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]), open = midway || (opened[id] ?? asking.current.has(id));
+            return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={still} onAll={on => setAll(rows, on)} open={open} onOpen={() => { if (!midway) setOpened(o => ({ ...o, [id]: !open })); }}
+              caution={look && `${look}.`} end={look}
+              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
+              <Fields name={name} rows={rows} schema={schema} place={place} picks={picks} set={(d, x) => set(keyOf(d), x)} disabled={still} problems={d => problems.filter(x => x.key === keyOf(d)).map(x => x.message).join(' ')} onTyping={(d, on) => setTyping(t => ({ ...t, [keyOf(d)]: on }))} /></Bundle>;
+          })}</Card>}
+        {comparison.design && <Card title="Page design"><TickRow name="Use the new page design" title="Use the new page design" checked={redesign} disabled={still} onTick={on => setDesign(on ? comparison.design!.next : null)} />
+          <div className="wb-opened"><p>The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.{p.initialDesign && p.initialDesign !== comparison.design.next ? ' It has changed again since the copy you started from.' : ''}</p></div></Card>}
+        <Card title="Note"><SettingRow title={alone ? 'Note for the history (optional)' : 'Note for the reviewer (optional)'} detail="It stays with the copy.">{ids => <textarea {...ids} value={note} onChange={e => setNote(e.currentTarget.value)} />}</SettingRow></Card>
+      </div></div>
+      <Notices>
+        {question}
+        {stale && <Notice actions={<button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}>{why} This list may be out of date.</Notice>}
+        {refusal}
+        {names.length > 0 && <Notice actions={names.map(n => <button key={keyOf(n)} type="button" className="wb-button" data-to="sending" disabled={busy || !!lost} onClick={() => set(keyOf(n), { value: n.draft })}>Include {entryName(n)} too</button>)}>{few(names.map(entryName))} {names.length === 1 ? 'isn’t' : 'aren’t'} on {place} yet, and something you ticked links there.</Notice>}
+        {unticked.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" onClick={() => setUnticked([])}>OK</button>}>These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => valueName(d, label(d.fieldId))).join(', ')}. Look again and tick what should go.</Notice>}
+        {shared.length > 0 && <Notice><strong>This includes work by {few(allPartners(shared))}:</strong> {few(shared.map(nameOf))}. {alone ? 'Publish' : 'Send'} it only if they’ve finished.</Notice>}
+        {unsent.length > 0 && <Notice>{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</Notice>}
+        {missing.length > 0 && <Notice actions={<button type="button" className="wb-button" data-to="sending" onClick={() => setMissing([])}>OK</button>}>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</Notice>}
+      </Notices>
     </div>
   );
 }
 
-/** One tick for several changes, and what it comes to in a line or two, so nobody has to open the list to know what goes and whose it is. */
-function Bundle({ name, entry, rows, picks, given, label, disabled, onAll, children }: { name: string; entry?: boolean; rows: Difference[]; picks: ComposeInput['picks']; given: Parameters<typeof ready>[0]; label(d: Difference): string; disabled: boolean; onAll(on: boolean): void; children?: React.ReactNode }) {
-  const id = useId(), box = useRef<HTMLInputElement>(null);
+/** One tick for several changes, and what it comes to in two lines, so nobody has to open it to know what goes and whose it is. */
+function Bundle({ name, entry, rows, picks, given, label, disabled, onAll, caution, end, more, open, onOpen, children }: { name: string; entry?: boolean; rows: Difference[]; picks: ComposeInput['picks']; given: Parameters<typeof ready>[0]; label(d: Difference): string; disabled: boolean; onAll(on: boolean): void; caution?: React.ReactNode; /** In place of what goes out. */ end?: string | false; more?: string; open?: boolean; onOpen?(): void; children?: React.ReactNode }) {
   const going = rows.filter(d => picks[keyOf(d)]), left = rows.filter(d => !picks[keyOf(d)]), able = rows.filter(d => ready(given, d)), n = rows.length;
   const all = going.length === n || (going.length > 0 && !left.some(d => able.includes(d)));
-  useLayoutEffect(() => { box.current!.indeterminate = going.length > 0 && !all; });
   const by = (rows: Difference[]) => few(rows.map(d => `${label(d)}${partners(d).length ? ` by ${few(partners(d))}` : ''}`));
-  const title = <label htmlFor={id}>{name}</label>;
-  const inside = <>{entry ? <div><h3>{title}</h3></div> : title}
-    <div id={`${id}-sum`} className="wb-small"><p>{left.length === 0 ? n === 1 ? '1 change goes out.' : `All ${n} changes go out.` : going.length ? `${going.length} of ${n} changes go out.` : `${changesOf(n)}, staying in the draft.`}</p>
-      {left.length > 0 && <p>{going.length > 0 && 'Left out: '}{by(left)}.</p>}</div>{children}</>;
-  return <li data-picked={going.length ? '' : undefined}>
-    <input ref={box} id={id} type="checkbox" checked={all} disabled={disabled || (!going.length && !able.length)} aria-label={entry ? `Everything in ${name}` : name} aria-describedby={`${id}-sum`} onChange={e => onAll(e.currentTarget.checked)} />
-    {entry ? <section aria-label={name}>{inside}</section> : <div>{inside}</div>}</li>;
+  const row = <TickRow name={entry ? `Everything in ${name}` : name} title={name} checked={all || (going.length > 0 && 'some')} disabled={disabled || (!going.length && !able.length)} onTick={onAll} caution={caution}
+    detail={<span style={{ display: 'block', minHeight: room(1, 2) }}>{left.length > 0 && going.length > 0 && 'Left out: '}{by(left.length ? left : rows)}.</span>} {...(onOpen ? { open: !!open, onOpen } : {})}
+    end={end || (left.length === 0 ? n === 1 ? '1 change goes out' : `All ${n} changes go out` : going.length ? `${going.length} of ${n} changes go out` : `${changesOf(n)}, staying in the draft`)}>{children}</TickRow>;
+  return entry ? <section aria-label={name}>{row}{more && <div className="wb-opened"><p>{more}</p></div>}</section> : row;
 }
 
-function Row({ d, schema, place, pick, set, problems, disabled, onTyping }: { d: Difference; schema: RecordSchema; place: string; pick: Pick | null; set(p: Pick | null): void; problems: string[]; disabled: boolean; onTyping(on: boolean): void }) {
-  const field = schema.fields.find(f => f.id === d.fieldId);
-  const id = useId(), valueId = useId();
-  const [other, setOther] = useState(false);
-  // A row can vanish mid-word. What was being typed goes with it.
-  const row = useRef<HTMLLIElement>(null), goTo = useRef<string | null>(null);
+/** What one entry changes, field by field, beside what visitors have. What only some of them need is asked under it. */
+function Fields({ name, rows, schema, place, picks, set, disabled, problems, onTyping }: { name: string; rows: Difference[]; schema: RecordSchema; place: string; picks: ComposeInput['picks']; set(d: Difference, pick: Pick | null): void; disabled: boolean; problems(d: Difference): string; onTyping(d: Difference, on: boolean): void }) {
+  /** Dates being given a value of their own. */
+  const [other, setOther] = useState<{ [key: string]: boolean }>({});
+  const root = useRef<HTMLDivElement>(null), goTo = useRef<string | null>(null), id = useId();
   // The button just pressed is gone. Put the keyboard where the work went.
-  useLayoutEffect(() => { if (goTo.current) row.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
-  const typingEnds = useRef(onTyping);
-  typingEnds.current = onTyping;
-  useEffect(() => () => typingEnds.current(false), []);
-  if (!field) return null;
-  const custom = pick && (other || JSON.stringify(pick.value) !== JSON.stringify(d.draft));
-  return (
-    <li ref={row} data-picked={pick ? '' : undefined}>
-      <input id={id} type="checkbox" checked={!!pick} disabled={disabled} onChange={e => { set(e.currentTarget.checked ? { value: d.draft } : null); setOther(false); onTyping(false); }} />
-      <div>
-        <label htmlFor={id}>{field.label}</label>{partners(d).length > 0 && <span className="wb-small"> with work by {few(partners(d))}</span>}
-        <dl>
-          <div><dt>{place} now</dt><dd>{showValue(field, d.live)}</dd></div>
-          <div><dt>Draft</dt><dd>{showValue(field, d.draft)}</dd></div>
-          {pick && custom && <div><dt>Going out</dt><dd><strong>{showValue(field, pick.value)}</strong></dd></div>}
-        </dl>
-        {pick && d.corrected && <fieldset disabled={disabled}><legend>{place} was corrected in {d.corrected.releaseId}, after this draft value was written.</legend>
-          <label><input type="radio" name={id} checked={false} onChange={() => { goTo.current = '[type=checkbox]'; set(null); setOther(false); }} /> Leave {showValue(field, d.live)} on {place}</label>
-          <label><input type="radio" name={id} checked={pick.decided === d.corrected.releaseId} onChange={() => set({ ...pick, decided: d.corrected!.releaseId })} /> Replace it with {showValue(field, pick.value)}</label></fieldset>}
-        {pick && field.type === 'date' && (custom
-          ? <div className="wb-other"><span id={valueId}>Date to send out</span>
-              <DateField label={`${field.label} to send out`} labelId={valueId} value={String(pick.value ?? '')} disabled={disabled} onHold={t => onTyping(t !== null)} onCommit={value => set({ ...pick, value })} />
-              <p className="wb-small">The draft keeps {showValue(field, d.draft)}.</p>
-              <button type="button" className="wb-plain" onClick={() => { goTo.current = '[type=checkbox]'; setOther(false); onTyping(false); set({ ...pick, value: d.draft }); }}>Use the draft’s date</button></div>
-          : <button type="button" className="wb-plain" disabled={disabled} onClick={() => { goTo.current = '.wb-other input'; setOther(true); }}>Send a different date, and keep the draft’s</button>)}
-        {problems.map(m => <p key={m} className="wb-alert">{m}</p>)}
-      </div>
-    </li>
-  );
+  useLayoutEffect(() => { if (goTo.current) root.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
+  // Everything about a row goes by its key: rows come and go while someone is in another one.
+  const known = rows.flatMap(d => { const field = schema.fields.find(f => f.id === d.fieldId); return field ? [{ d, field, pick: picks[keyOf(d)] ?? null, at: `${id}-${keyOf(d)}` }] : []; });
+  const apart = (d: Difference, pick: Pick | null) => !!pick && !same(pick.value, d.draft), choosing = (d: Difference, pick: Pick | null) => !!pick && (!!other[keyOf(d)] || apart(d, pick));
+  const settle = (d: Difference, pick: Pick | null) => { setOther(o => ({ ...o, [keyOf(d)]: false })); onTyping(d, false); set(d, pick); };
+  const tick = (d: Difference) => { goTo.current = `tr[data-row="${CSS.escape(keyOf(d))}"] input`; };
+  // Without its tick a date goes back to the draft’s, however the tick came off.
+  const over = Object.keys(other).filter(k => other[k] && !picks[k]);
+  useEffect(() => { if (over.length) setOther(o => Object.fromEntries(Object.entries(o).filter(([k]) => !over.includes(k)))); });
+  return <div ref={root}>
+    <Both label={`Changes in ${name}`} head={[place, 'Draft']} rows={known.map(({ d, field, pick, at }) => ({
+      key: keyOf(d), name: field.label, caution: problems(d) || undefined, was: showValue(field, d.live),
+      now: <>{showValue(field, d.draft)}{partners(d).length > 0 && <small> with work by {few(partners(d))}</small>}{apart(d, pick) && <p>Going out: <strong>{showValue(field, pick!.value)}</strong></p>}</>,
+      tick: { checked: !!pick, disabled, onTick: on => settle(d, on ? { value: d.draft } : null) },
+      ...(field.type === 'date' ? { more: <More label={field.label} items={[pick && choosing(d, pick) ? { label: 'Use the draft’s date', disabled, onSelect: () => { tick(d); settle(d, { ...pick, value: d.draft }); } }
+        : { label: 'Send a different date, and keep the draft’s', disabled, onSelect: () => { goTo.current = `[id="${CSS.escape(at)}-other"] input`; if (!pick) set(d, { value: d.draft }); setOther(o => ({ ...o, [keyOf(d)]: true })); } }]} /> } : {}) }))} />
+    {known.map(({ d, field, pick, at }) => pick && d.corrected && <Fragment key={at}><p id={`${at}-why`}>{field.label}: {place} was corrected in {d.corrected.releaseId}, after this draft value was written.</p>
+      <div className="wb-choice" role="group" aria-labelledby={`${at}-why`}>
+        <button type="button" disabled={disabled} onClick={() => { tick(d); settle(d, null); }}><strong>Leave {showValue(field, d.live)} on {place}</strong><span>This change stays in the draft</span></button>
+        <button type="button" disabled={disabled} aria-pressed={pick.decided === d.corrected.releaseId} onClick={() => set(d, { ...pick, decided: d.corrected!.releaseId })}><strong>Replace it with {showValue(field, pick.value)}</strong><span>{pick.decided === d.corrected.releaseId ? 'Chosen' : 'Goes out with the rest'}</span></button></div></Fragment>)}
+    {known.map(({ d, field, pick, at }) => choosing(d, pick) && <Sending key={at} id={`${at}-other`} onEnd={() => onTyping(d, false)}><span id={`${at}-label`}>{field.label} to send out</span>
+      <DateField label={`${field.label} to send out`} labelId={`${at}-label`} value={String(pick!.value ?? '')} disabled={disabled} onHold={t => onTyping(d, t !== null)} onCommit={value => set(d, { ...pick!, value })} />
+      <p className="wb-small">The draft keeps {showValue(field, d.draft)}.</p></Sending>)}</div>;
+}
+
+/** What is being typed goes with its box, whether the row vanished, was folded or lost its tick. */
+function Sending({ id, onEnd, children }: { id: string; onEnd(): void; children: React.ReactNode }) {
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => () => end.current(), []);
+  return <div id={id} className="wb-other">{children}</div>;
 }

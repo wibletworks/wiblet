@@ -197,7 +197,7 @@ Go back to the browser. **Releases of Test site** is on the left, and [the user 
 | --- | --- |
 | `There is no site yet` | [Import one](#import-a-site) first |
 | **Nothing has been published here yet**, in the browser | Run `wiblet publishing`. With Node, check that the test site is from the same checkout |
-| **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check again** |
+| **Published, but a page didn’t answer** | The release is out, but Wiblet couldn’t reach the test site. Start it, then choose **Check** |
 | `Test site has a history in the database, but its delivery folder is empty` | What was published is missing. Put it back: the `published` volume, or `.wiblet-local/installation/delivery/` with Node |
 
 ## Let an AI agent change a draft

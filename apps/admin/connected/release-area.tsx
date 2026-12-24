@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { DraftLine, DraftSession, Empty, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Addresses in this area. Null for one that belongs to the rest of the Workbench. */
@@ -128,7 +128,7 @@ export function ReleaseArea(p: ReleaseAreaProps) {
   /** The copy someone asked to have published when it was made. It is acted on once, by the screen that opens straight after. */
   const straight: Straight = useRef(null);
   switch (p.route.at) {
-    case 'review': return !p.place.may.includes('prepare') ? p.frame(<div className="wb-list"><h1>{p.route.recordId === null ? 'Changes' : 'Review changes'}</h1><p>You can’t prepare a release for {p.place.label}. Ask a site administrator if you need to.</p></div>, <span>{p.place.label}</span>)
+    case 'review': return !p.place.may.includes('prepare') ? p.frame(<><PageHead title={p.route.recordId === null ? 'Changes' : 'Review changes'} /><Empty title={`You can’t prepare a release for ${p.place.label}`}>Ask a site administrator if you need to.</Empty></>, <span>{p.place.label}</span>)
       : p.route.recordId === null ? <Everything {...p} straight={straight} /> : <Reviewing key={`${p.route.recordId}/${p.route.fieldId ?? ''}`} {...p} again={again} straight={straight} recordId={p.route.recordId} fieldId={p.route.fieldId} />;
     case 'copy': return <Releasing key={p.route.candidateId} {...p} again={again} straight={straight} candidateId={p.route.candidateId} />;
     case 'history': return p.frame(<ReleaseList destination={p.place} gateway={p.releases} mayPrepare={p.place.may.includes('prepare')} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{p.place.label}</b></span>);

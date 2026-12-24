@@ -44,7 +44,7 @@ test('a draft value older than a live correction needs a decision', () => {
   assert.deepEqual(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences }).problems, []);
   assert.equal(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences }).changes[0]!.replaces, 't-2', 'the server is told which one');
   const later = [{ ...differences[0]!, live: '2027-02-13', corrected: { releaseId: 't-3' } }];
-  assert.match(messages(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences: later })), /corrected in t-3.*Choose which/, 'a choice about one correction says nothing about the next');
+  assert.match(messages(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences: later })), /^Opens was corrected on .+ in t-3.*Choose which/, 'a choice about one correction says nothing about the next');
 });
 
 test('dates are checked against what will actually be served', () => {

@@ -85,6 +85,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Said` | What a whole form has to say, in a line kept for it above its button |
 | `Waiting` | A list that is being read |
 | `Words` | The words on a button that change while it works |
+| `room` | A `minHeight` for words that change: how many lines to keep for them, and how many on a phone |
 | `Rows`, `Row` | A list, and one thing in it. All of a row opens it, except what is in `actions` |
 | `Filters` | Ways to see less of a list. Each has an address of its own |
 | `Card`, `SettingRow` | Settings that belong together. A row takes a `caution` of its own. Pass a function as the control and spread the IDs it gets, so that the control is read out with its name, what it does and what is wrong |
