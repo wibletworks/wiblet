@@ -1,0 +1,36 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/calm-review']
+permissions:
+  contents: read
+concurrency: { group: trial-calm, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: admin, run: 'pnpm --filter @wiblet-internal/admin test:browser' }
+          - { name: journeys, run: 'pnpm test:journey' }
+          - { name: guides, run: 'node tools/docs-site/start.mts --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser' }
+          - { name: container, run: 'docker compose build && pnpm test:container' }
+          - { name: after, run: 'node walk/clicks.mts $PWD after' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - run: ${{ matrix.run }}
+  before:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false, path: trial }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false, path: main, ref: 7abb5c9004d3dbd226545f80539e04684f1279e8 }
+      - run: cd main && .github/prepare.sh database browser
+      - run: cp -r trial/walk main/ && cd main && node walk/clicks.mts $PWD before
