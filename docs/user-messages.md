@@ -59,7 +59,8 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
 | **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page |
-| **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Tick its name as well, or take the link out |
+| **… isn’t on … yet. Tick that name too**, or **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Tick its name as well, under its own title in the list, or take the link out |
+| **Every page that shows this name changes with it** | This line is the name of something exhibitions link to, such as an artist. It is written once and shown on many pages | Nothing, unless you want those pages to stay as they are. Then leave it unticked |
 | **… links to has no … yet**, or **… needs … before it can go out** | The page would have a gap there. The first is about something your change links to | Fill it in and wait until it is saved. Then tick it too, or leave the link out |
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |

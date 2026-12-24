@@ -4,6 +4,7 @@ import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { DateField } from './DateField.tsx';
+import { entryName, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
 
 export interface ReviewChangesProps {
@@ -48,7 +49,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const [picks, setPicks] = useState<{ [key: string]: Pick } | null>(null);
   const [typing, setTyping] = useState<{ [key: string]: boolean }>({});
   /** Rows whose tick came off because the draft changed under it. */
-  const [unticked, setUnticked] = useState<{ recordId: string; fieldId: string; recordTitle: string }[]>([]);
+  const [unticked, setUnticked] = useState<{ recordId: string; fieldId: string; recordTitle: string; kind?: string | undefined }[]>([]);
   /** Asked for on arrival, but the draft and the destination have the same value. */
   const [missing, setMissing] = useState<{ recordId: string; fieldId: string }[]>([]);
   const seen = useRef<Comparison | null>(null);
@@ -93,7 +94,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setMissing(was => (before ? was : initial.current).filter(i => !next.differences.some(x => keyOf(x) === keyOf(i))));
     if (!before) {
       // First list, or access is back. A notice still applies only if there is something left to look at.
-      setUnticked(next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d))).map(d => ({ ...named(d), recordTitle: d.recordTitle })));
+      setUnticked(next.differences.filter(d => now.current.unticked.some(u => keyOf(u) === keyOf(d))).map(d => ({ ...named(d), recordTitle: d.recordTitle, kind: d.kind })));
       // Only the first list ticks anything. Values may have changed while access was gone, and what was seen isn’t kept to compare.
       const first = !begun.current;
       begun.current = true;
@@ -189,7 +190,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
           <h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2>
           <p className="wb-lede">This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.</p>
           {unsent.length > 0 && <p className="wb-alert">{unsent.map(label).join(' and ')} {unsent.length === 1 ? 'has a change' : 'have changes'} that {unsent.length === 1 ? 'isn’t' : 'aren’t'} saved to the draft yet, so this list may not show {unsent.length === 1 ? 'it' : 'them'}.</p>}
-          <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => `${d.recordTitle}: ${label(d.fieldId)}`).join(', ')}. Look again and tick what should go.</p>}
+          <div role="status">{unticked.length > 0 && <p className="wb-alert">These changed in the draft after you ticked them, so they were taken out: {unticked.map(d => valueName(d, label(d.fieldId))).join(', ')}. Look again and tick what should go.</p>}
             {missing.length > 0 && <p>{missing.map(m => label(m.fieldId)).join(' and ')} {missing.length === 1 ? 'has' : 'have'} nothing to send. The draft has the same value as {place}.</p>}</div>
           {comparison.design && <section aria-label="Page design"><h3>Page design</h3><ul className="wb-changes"><li data-picked={redesign ? '' : undefined}>
             <input id={designId} type="checkbox" checked={redesign} disabled={busy || !!lost} aria-describedby={`${designId}-help`} onChange={e => setDesign(e.currentTarget.checked ? comparison.design!.next : null)} />
@@ -197,17 +198,17 @@ export function ReviewChanges(p: ReviewChangesProps) {
           {!comparison.differences.length && <p>The draft is the same as what {place} serves.</p>}
           {records.map(id => {
             const rows = comparison.differences.filter(d => d.recordId === id);
-            return <section key={id} aria-label={rows[0]!.recordTitle}><h3>{rows[0]!.recordTitle}</h3>
+            return <section key={id} aria-label={entryName(rows[0]!)}><h3>{entryName(rows[0]!)}</h3>{rows[0]!.kind && <p className="wb-small">Every page that shows this name changes with it.</p>}
               <ul className="wb-changes">{rows.map(d => <Row key={keyOf(d)} d={d} schema={schema} place={place} pick={picks[keyOf(d)] ?? null} set={x => set(keyOf(d), x)} disabled={busy || !!lost}
                 problems={problems.filter(x => x.key === keyOf(d)).map(x => x.message)} onTyping={on => setTyping(t => ({ ...t, [keyOf(d)]: on }))} />)}</ul></section>;
           })}
         </div>
         <aside className="wb-rail" aria-label="This release">
           <section><h2>Going to {place}</h2>{changes.length || redesign ? <ul>{redesign && <li><strong>Page design</strong> new</li>}{changes.map(c => {
-            const f = schema.fields.find(x => x.id === c.fieldId)!;
-            return <li key={keyOf(c)}><strong>{label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
+            const f = schema.fields.find(x => x.id === c.fieldId)!, d = comparison.differences.find(x => keyOf(x) === keyOf(c));
+            return <li key={keyOf(c)}><strong>{d?.kind ? valueName(d, label(c.fieldId)) : label(c.fieldId)}</strong> {f.type === 'long-text' ? 'rewritten' : showValue(f, c.value)}</li>;
           })}</ul> : <p>Nothing yet.</p>}</section>
-          <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{d.recordTitle}: {label(d.fieldId)}{d.changedBy && <span> by {d.changedBy}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
+          <section><h2>Staying in the draft</h2>{leftOut.length ? <ul>{leftOut.map(d => <li key={keyOf(d)}>{valueName(d, label(d.fieldId))}{d.changedBy && <span> by {d.changedBy}</span>}</li>)}</ul> : <p>Nothing. Every difference is going in.</p>}</section>
           <section data-sending="" tabIndex={-1} aria-label="Send for approval">
             <label htmlFor={noteId}>Note for the reviewer (optional)</label>
             <textarea id={noteId} value={note} onChange={e => setNote(e.currentTarget.value)} />

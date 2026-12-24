@@ -67,6 +67,7 @@ You need the right to prepare a release. Wait for **Saved to draft** first.
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
+- **Something an exhibition links to has a line of its own,** such as **Artist: Iris Calloway**, when its name isn’t what visitors have. The first time, tick the name together with the link. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
 - To send another date than the draft’s, tick the date and choose **Send a different date, and keep the draft’s**.
 - **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
 

@@ -48,6 +48,20 @@ test('a new page design is offered unticked, can go out by itself, and a still n
   await s.close();
 });
 
+test('a link to someone who isn’t out yet asks for the name too, in the site’s own words', async () => {
+  const s = await open('?linked'), maker = s.page.getByRole('region', { name: 'Maker: Iris Calloway' });
+  assert.equal(await s.page.getByRole('region', { name: 'Tides' }).getByRole('checkbox', { name: 'Made by' }).isChecked(), true, 'a field the screen’s own schema doesn’t have');
+  await s.page.getByText('Iris Calloway isn’t on Test site yet. Tick that name too, or leave Made by out.').first().waitFor();
+  assert.equal(await s.button('Send 1 change for approval').getAttribute('aria-disabled'), 'true');
+  await maker.getByText('Every page that shows this name changes with it.').waitFor();
+  await maker.getByRole('checkbox', { name: 'Full name' }).check();
+  await s.page.getByText('Maker: Iris Calloway, Full name').waitFor();
+  await s.button('Send 2 changes for approval').click();
+  await s.page.waitForFunction('world.went === "c-9"');
+  assert.deepEqual((await s.get('world.sent[0].changes') as { recordId: string }[]).map(c => c.recordId).sort(), ['e-1', 'tides']);
+  await s.close();
+});
+
 test('copies waiting to go out are listed, so a reviewer needs no address', async () => {
   const s = await open('?reader');
   assert.equal(await s.page.getByRole('link', { name: 'Copy c-7' }).getAttribute('href'), '#/releases/c-7');

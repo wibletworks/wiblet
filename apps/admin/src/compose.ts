@@ -50,6 +50,9 @@ export function compose({ comparison, picks, schema, unsettled, design = false }
     else if (state === 'unsaved') say(`${label(d.fieldId)} isn’t saved to the draft yet.`);
     if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${place} was corrected in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
     else if (same(pick.value, d.live)) say(`${place} already has this value for ${label(d.fieldId)}.`);
+    // A link to an entry that isn’t out yet can’t go without its name.
+    const first = comparison.differences.find(x => x.kind && x.recordId === pick.value && x.live === null && !picks[keyOf(x)]);
+    if (first) say(`${first.recordTitle} isn’t on ${place} yet. Tick that name too, or leave ${label(d.fieldId)} out.`);
     for (const b of comparison.blockers) if (keyOf(b) === key) say(b.message);
     changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value, ...(d.corrected && pick.decided === d.corrected.releaseId ? { replaces: pick.decided } : {}) });
     results[d.recordId] = { ...results[d.recordId], [d.fieldId]: pick.value };
