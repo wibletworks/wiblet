@@ -296,7 +296,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       'owner', CASE WHEN me.owns THEN k.owner END, 'revision', CASE WHEN me.owns THEN k.revision END, 'seenBy', CASE WHEN me.owns THEN k.seen_by END, 'keptBy', CASE WHEN me.owns THEN k.kept_by END,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)
         WHERE NOT EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = r.value ->> 'id')) END,
-      'fields', (SELECT jsonb_agg(d.value || jsonb_strip_nulls(jsonb_build_object('target', CASE WHEN EXISTS (SELECT FROM fields t WHERE t.collection = f.target) THEN f.target END,
+      'fields', (SELECT jsonb_agg(CASE WHEN EXISTS (SELECT FROM fields o WHERE o.id = d.value ->> 'notBefore') THEN d.value ELSE d.value - 'notBefore' END || jsonb_strip_nulls(jsonb_build_object('target', CASE WHEN EXISTS (SELECT FROM fields t WHERE t.collection = f.target) THEN f.target END,
           'owner', CASE WHEN me.owns THEN f.owner END, 'shared', CASE WHEN me.owns THEN f.shared END)) ORDER BY d.nth)
         FROM jsonb_array_elements(k.definition -> 'fields') WITH ORDINALITY d(value, nth) JOIN fields f ON f.id = d.value ->> 'id'))) AS one
     FROM me, kinds k WHERE EXISTS (SELECT FROM fields f WHERE f.collection = k.id)
@@ -309,7 +309,7 @@ $fn$;
 CREATE OR REPLACE FUNCTION drafts.read_entry_schema(place text, label text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_build_object('collection', jsonb_build_object('id', e.collection, 'label', n.definition -> 'label'), 'fields', (
-      SELECT jsonb_agg(d.value || jsonb_strip_nulls(jsonb_build_object('choices', c.choices -> (d.value ->> 'id'))) ORDER BY d.nth)
+      SELECT jsonb_agg(CASE WHEN d.value ->> 'notBefore' = ANY (may.fields) THEN d.value ELSE d.value - 'notBefore' END || jsonb_strip_nulls(jsonb_build_object('choices', c.choices -> (d.value ->> 'id'))) ORDER BY d.nth)
       FROM jsonb_array_elements(n.definition -> 'fields') WITH ORDINALITY d(value, nth) WHERE d.value ->> 'id' = ANY (may.fields)))
   FROM drafts.entry_collections e CROSS JOIN LATERAL drafts.newest(place, e.collection) n
     CROSS JOIN LATERAL (SELECT drafts.granted_fields(place, label, who, 'read') AS fields OFFSET 0) may CROSS JOIN LATERAL drafts.link_choices(place, label, who) c

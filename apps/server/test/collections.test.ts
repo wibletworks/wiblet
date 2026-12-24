@@ -197,6 +197,15 @@ test('a rename changes no entry, link or ID', async () => {
   assert.deepEqual(await options(id, 'tides', 'jo', field), [{ value: iris, label: 'Iris' }]);
 });
 
+test('a date says which other it follows only to someone who can see that one', async () => {
+  const id = 'dates', day = (field: string, more = {}) => ({ id: field, label: field, type: 'date', ...more }), project = { ...PROJECT, fields: [...PROJECT.fields.filter(f => f.id !== 'opens'), day('opens'), day('ends', { notBefore: 'opens' })] };
+  await record(id, project); await admin.query("INSERT INTO site_owners VALUES ('dates', 'own')");
+  const ids = project.fields.map(f => f.id); await exhibition(id, 'tides', { own: ids, jo: ['title', 'ends'] });
+  const both = async (who: string) => [(await schema(id, who)).collections[0].fields, JSON.parse(await one("SELECT read_entry_schema('dates', 'tides', $1)::text", who) as string).fields].map(fields => fields.find((f: any) => f.id === 'ends').notBefore);
+  assert.deepEqual(await both('own'), ['opens', 'opens']);
+  assert.deepEqual(await both('jo'), [undefined, undefined]);
+});
+
 test('a field the page design is ready for gets exactly that ID, once', async () => {
   const id = await site('ready', { ...PROJECT, ready: [{ id: 'artist', label: 'Artist', type: 'choice' }, { id: 'credit', label: 'Credit', type: 'text' }] });
   assert.deepEqual((await schema(id, 'own')).collections[0].ready.map((r: any) => r.id), ['artist', 'credit']);
