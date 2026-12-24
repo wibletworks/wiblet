@@ -275,9 +275,9 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 The site’s own collection is at `#/exhibitions`, under whatever name the site gives it. Each one an owner made is at `#/in/<collection>`, with its own list, form and entries. Its entries have no page, so they open as a sheet, with where they are used above.
 
-- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change in a line that stays in sight at the top, below **Menu** where the screen has one. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
+- **What the server says decides what is here.** The Workbench reads the structure with the lists, and again every few seconds. It reads everything afresh when that answer’s `mark` has changed. **Structure** confirms a change over the foot of the screen until someone closes it. If a collection has gone while someone has unsaved words in one of its entries, they stay there with what they typed. **Used in** above an artist belongs to that entry alone, and goes with it.
 - **A field added while a draft is open** appears in it. `DraftSession.merge` and `ChoiceLists.know` tell the open draft about it, so nothing is opened again and what someone is typing stays.
-- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks: the database decides. After no clear answer it offers the same request again, with the same operation ID.
+- **Structure** is for someone who may change it. [`connected/structure.tsx`](connected/structure.tsx) only asks, each time in a window of its own: the database decides. After no clear answer it offers the same request again, with the same operation ID. What was typed is still there if the window is closed and opened again.
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.

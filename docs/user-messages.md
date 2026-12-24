@@ -118,7 +118,7 @@ Only owners of a site have this screen.
 | **This came with the site’s project, so it can only be renamed there** | A developer’s project owns it | Ask a developer |
 | **The page design has no place for this** | The field will work here. Visitors won’t see it | Go on if that’s fine, or ask a developer to add it to the page |
 | **Someone changed this meanwhile, so nothing was done** | The collection isn’t what your screen had. It has been read again | Look at it again, then repeat what you wanted |
-| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice. If you left the screen, look whether it is there |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. If you closed the window, choose **Open it again** at the foot first. It can’t do it twice. If you left the screen, look whether it is there |
 | **You can’t change this now** | You don’t own this site any more | Ask another owner |
 
 ## Agents

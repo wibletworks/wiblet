@@ -121,7 +121,7 @@ Above its fields, the venue says where it is used, as far as you can see. **No n
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-1. Choose **Structure**. Under **New collection**, fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+1. Choose **Structure**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
 3. Choose **Make the collection**. It is on the left now.
 4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
