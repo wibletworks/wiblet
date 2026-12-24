@@ -161,6 +161,11 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
 | **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
 | **The copy wasn’t made. You can try again.** | Nothing was made. The window is open again with your note, unless you left, reloaded or lost access, or something else went live meanwhile |
+| **Can’t read what … serves** | **Try again**. The other stages are as they say. It is also read again every few seconds |
+| **Comparing with …** | Wait. On a large site it takes a moment |
+| **You can’t see all of both, so nothing can be said about it** | One of the two stages has something you may not see. Ask a site administrator |
+| **The server didn’t answer. It is asked again in a moment** | Nothing. Come back to the window to ask at once |
+| **You don’t take part there** | The address names a stage you have no part in. **All releases** has yours |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
 ## Pictures

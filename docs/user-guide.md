@@ -191,6 +191,14 @@ You need the right to prepare a release. This changes what visitors see, not you
 
 If that release had another page design, **Use only the page design of t-1** in its three dots brings back the design and keeps today’s content.
 
+## Several stages
+
+If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in.
+
+- **What each serves** is at its top, with who published it, when, and whether its pages were checked. **Open** shows it as visitors get it. Development and Test site are only for people who take part, so open them from here.
+- **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
+- **Releases** in a stage has the copies that wait there and its earlier releases. [Approving](#approve-and-publish) and [going back](#go-back-to-an-earlier-release) work the same on each.
+
 ## Keep something that several exhibitions share
 
 A venue or an artist can be kept once and used in many exhibitions. Its name is then written in one place. An owner [sets this up](#add-a-collection-or-a-field). Each collection has its own place on the left. This example uses venues.
