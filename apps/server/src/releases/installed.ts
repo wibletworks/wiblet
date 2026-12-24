@@ -20,8 +20,8 @@ interface Imported { id: string; digest: string; schema: RecordSchema }
 
 const design = ({ id, schema }: Imported, template: string, builds: string): Promise<Built> => templateDesign(id, schema, template, builds);
 
-/** `wiblet publishing`. Creates the test site, serving nothing yet, and says who does what there. Repeating it switches between the two. */
-export async function openPublishing(s: DatabaseSettings, folders: Folders, url: string, mode: 'solo' | 'team', colleague: (site: string) => Promise<string>): Promise<void> {
+/** `wiblet publishing`. Creates the test site, serving nothing yet, and says who does what there. Repeating it switches between the two. Gives the site’s fields, and what it calls its entries. */
+export async function openPublishing(s: DatabaseSettings, folders: Folders, url: string, mode: 'solo' | 'team', colleague: (site: string) => Promise<string>): Promise<RecordSchema> {
   const admin = adminPool(s);
   try {
     const [here] = (await admin.query('SELECT s.id, s.digest, s.schema, s.template, i.owner FROM installation.sites s, installation.installation i')).rows as (Imported & { template: string; owner: string })[];
@@ -29,6 +29,7 @@ export async function openPublishing(s: DatabaseSettings, folders: Folders, url:
     const kit = mode === 'team' ? await colleague(here.id) : undefined;
     await addDestination(s, here.id, { id: DESTINATION, label: 'Test site', url }, join(folders.delivery, DESTINATION), await design(here, here.template, folders.builds));
     await takeParts(s, here.id, DESTINATION, here.owner, here.schema.fields.map(f => f.id), kit);
+    return here.schema;
   } finally { await admin.end(); }
 }
 
