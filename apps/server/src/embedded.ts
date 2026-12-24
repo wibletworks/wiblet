@@ -44,8 +44,8 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
       next.lastIndex = to;
     }
     for (const [name, value] of has) {
-      if (PICTURE[name]?.test(tag) && (tag !== 'link' || /icon|preload/i.test(has.get('rel') ?? ''))) see(value);
-      else if (/^(?:image)?srcset$/.test(name)) for (const [each] of value.matchAll(/[^\s,]\S*/g)) see(each.replace(/^[\d.]+[wxh],+|,+$/g, ''));
+      if (PICTURE.get(name)?.test(tag) && (tag !== 'link' || /icon|preload/i.test(has.get('rel') ?? ''))) see(value);
+      else if (/^(?:image)?srcset$/.test(name)) for (const [each] of value.matchAll(/[^\s,]\S*/g)) see(each.replace(/^[\d.]+[wxh],+|(?<!,),+$/g, ''));
       else if (/^(?:style|fill|stroke|filter|mask|clip-path|cursor|marker(?:-\w+)?)$/.test(name)) css(value);
     }
   }
@@ -53,7 +53,7 @@ export function embedded(html: string, given: ReadonlySet<string> = new Set()): 
 }
 const CSS = /\\[\s\S]|@font-face|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|(?<![\w-])([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
 /** Where a tag names a picture by itself. A style sheet, a sound or a video from such an address is shown nowhere. */
-const PICTURE: { [attribute: string]: RegExp | undefined } = { src: /^(?:img|input)$/, poster: /^video$/, background: /./, href: /^(?:image|feimage|link)$/, 'xlink:href': /^(?:image|feimage)$/ };
+const PICTURE = new Map([['src', /^(?:img|input)$/], ['poster', /^video$/], ['background', /./], ['href', /^(?:image|feimage|link)$/], ['xlink:href', /^(?:image|feimage)$/]]);
 const character = (n: number) => n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd';
 const decoded = (value: string) => value.replace(/&(?:#(\d{1,7});?|#x([\da-f]{1,6});?|(amp|quot|apos|colon|lt|gt|tab|newline);)/gi, (_, ten, hex, name) =>
   name ? { amp: '&', quot: '"', apos: "'", colon: ':', lt: '<', gt: '>', tab: '\t', newline: '\n' }[String(name).toLowerCase()]! : character(ten ? Number(ten) : parseInt(hex, 16)));

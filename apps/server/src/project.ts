@@ -289,7 +289,11 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   };
   const pagesOf = (records: Records) => {
     const list = attempt('The list of pages could not be made', () => p.template.pages(records));
-    if (list && (!Array.isArray(list) || !list.length || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) { problems.push({ file, says: 'pages() must give at least one { path, label }.', fix: 'start each path with / and use letters, digits, _, - and / in it.' }); return []; }
+    if (list && (!Array.isArray(list) || !list.length || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && isWords(g.label)))) {
+      const says = 'pages() must give at least one { path, label }.';
+      if (!problems.some(q => q.says === says)) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
+      return [];
+    }
     return list ?? [];
   };
   const ready = p.schema.ready ?? [], own = p.schema.fields.map(f => f.id), blank = (ids: string[]) => Object.fromEntries(ids.map(f => [f, null]));
