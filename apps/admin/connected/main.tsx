@@ -8,4 +8,4 @@ const project: Project = {
   // The site’s home page names only its first exhibition.
   pagesOf: id => [{ path: `/exhibitions/${id}`, label: 'Its own page' }, ...pages.filter(p => p.path === '/exhibitions' || (p.path === '/' && id === ONLY))],
 };
-start(p => <Workbench {...p} project={project} />);
+start({ inside: p => <Workbench {...p} project={project} /> });

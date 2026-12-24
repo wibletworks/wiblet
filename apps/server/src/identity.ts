@@ -1,7 +1,7 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { verifyPassword } from 'better-auth/crypto';
 import { getMigrations } from 'better-auth/db/migration';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 // The rest of the server knows only this interface. Better Auth is a private prototype behind it.
 export interface Session { id: string; actor: string; name: string }
@@ -62,4 +62,11 @@ export async function addPerson(pool: Pool, secret: string, person: { name: stri
     throw new Error('That person already exists with another password. Nothing was changed.');
   }
   return (await betterAuth(options(pool, 'http://127.0.0.1', secret, true)).api.signUpEmail({ body: person })).user.id;
+}
+
+const OWN: { [statement: string]: string } = { begin: 'SAVEPOINT person', commit: 'RELEASE SAVEPOINT person', rollback: 'ROLLBACK TO SAVEPOINT person' };
+/** A pool of this one connection. What Better Auth stores through it belongs to the transaction already open there, and is undone with it. */
+export function within(client: PoolClient): Pool {
+  const query = (statement: string, values?: unknown[]) => client.query(OWN[statement] ?? statement, values);
+  return { query, connect: async () => ({ query, release() {} }) } as unknown as Pool;
 }

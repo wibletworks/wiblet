@@ -8,33 +8,36 @@ import { setUp, type DatabaseSettings } from './database.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, SITE } from './fixture.ts';
 import { serve } from './serve.ts';
 
-interface State { project: string; secret: string; database: DatabaseSettings }
+export interface State { project: string; secret: string; database: DatabaseSettings }
 
 const secret = () => randomBytes(24).toString('base64url');
 /** For this account only. `wx` never replaces a file that is there. */
 const keep = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-const freePort = () => new Promise<number>((ok, no) => {
+export const freePort = () => new Promise<number>((ok, no) => {
   const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => ok(port)); });
 });
+
+/** Each copy's containers and volume have a name of their own. */
+export const projectName = () => `wiblet-local-${randomBytes(4).toString('hex')}`;
 
 /** Everything private to one local copy lives in `dir`, which Git ignores. Its database belongs to it. */
 export async function localState(dir: string): Promise<State> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, 'state.json');
   if (!existsSync(file)) keep(file, {
-    project: `wiblet-local-${randomBytes(4).toString('hex')}`, secret: secret(),
+    project: projectName(), secret: secret(),
     database: { port: await freePort(), database: 'postgres', adminPassword: secret(), identityPassword: secret(), draftsPassword: secret() },
   } satisfies State);
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-export function compose(state: State, ...args: string[]): string {
+export function compose(state: Pick<State, 'project' | 'database'>, ...args: string[]): string {
   return execFileSync('docker', ['compose', '-p', state.project, '-f', fileURLToPath(new URL('../compose.yaml', import.meta.url)), ...args], {
     encoding: 'utf8', timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, WIBLET_DB_PORT: String(state.database.port), WIBLET_DB_PASSWORD: state.database.adminPassword },
   });
 }
-export const startDatabase = (state: State) => compose(state, 'up', '-d', '--wait', '--wait-timeout', '60');
+export const startDatabase = (state: Pick<State, 'project' | 'database'>) => compose(state, 'up', '-d', '--wait', '--wait-timeout', '60');
 
 export function fixtureLogin(dir: string): { email: string; password: string } {
   const file = join(dir, 'fixture-login.json');

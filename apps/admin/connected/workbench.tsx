@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import './connected.css';
 import { ChoiceLists, DraftLine, DraftSession, RecordEditor, Shell, withChoices, type Body, type ChoiceState, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
-import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Person } from './connection.ts';
+import { Claim } from './claim.tsx';
+import { Door } from './door.tsx';
+import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Connection, type Entry, type Ownership, type Person } from './connection.ts';
 
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
 export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
@@ -19,6 +21,7 @@ export interface Project {
 }
 /** One more screen beside the exhibitions. `href` starts with `#/` and is not under `#/exhibitions`. */
 export interface Screen { label: string; href: string; render(): React.ReactNode }
+interface Entrance { inside(p: Inside): React.ReactNode; ownership?(): Promise<Ownership> }
 export interface Inside { person: Person; link: Connection; onSignOut(): void }
 
 /** What an older server’s single draft is called here. */
@@ -52,13 +55,14 @@ const previewOf = (project: Project, id: string, lists: ChoiceState): PreviewAda
 type Where =
   | { at: 'checking' | 'unreachable' | 'leaving' }
   | { at: 'out' | 'stuck'; note: string }
+  | { at: 'unclaimed'; command: string }
   | { at: 'in'; person: Person; link: Connection };
 
 const lost = (left: Cleared) => left === 'cleared' ? ' Changes that weren’t saved were removed from this browser.'
   : left === 'failed' ? ' This browser didn’t let us remove its copy of your unsaved changes. Close this tab and clear its site data.' : '';
 
-/** `inside` is what a signed-in person gets. */
-function App({ inside }: { inside(p: Inside): React.ReactNode }) {
+/** `inside` is what a signed-in person gets. `ownership` is for a server that can be without an owner. */
+function App({ inside, ownership }: Entrance) {
   const [where, setWhere] = useState<Where>({ at: 'checking' });
 
   const enter = (person: Person) => {
@@ -70,7 +74,9 @@ function App({ inside }: { inside(p: Inside): React.ReactNode }) {
     setWhere({ at: 'checking' });
     try {
       const person = await whoIsHere();
-      if (person) enter(person); else setWhere({ at: 'out', note: lost(forget(sessionStorage)).trim() });
+      if (person) return enter(person);
+      const note = lost(forget(sessionStorage)).trim(), owned = await ownership?.();
+      setWhere(owned && !owned.claimed ? { at: 'unclaimed', command: owned.command } : { at: 'out', note });
     } catch { setWhere({ at: 'unreachable' }); }
   };
   const leave = async (note: string) => {
@@ -84,6 +90,7 @@ function App({ inside }: { inside(p: Inside): React.ReactNode }) {
       const left = where.link.leave();
       void leave(left === 'failed' ? lost(left).trim() : '');
     } })}</Fragment>;
+    case 'unclaimed': return <Claim command={where.command} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
     case 'out': return <SignIn note={where.note} onIn={enter} />;
     case 'stuck': return <Door title="You may still be signed in"><p role="alert">The server didn’t confirm that you signed out. The draft is gone from this screen, but someone using this browser could open it again. {where.note}</p>
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void leave(where.note)}>Try signing out again</button></Door>;
@@ -91,10 +98,6 @@ function App({ inside }: { inside(p: Inside): React.ReactNode }) {
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void check()}>Try again</button></Door>;
     default: return <Door title="Wiblet"><p role="status">{where.at === 'leaving' ? 'Signing out…' : 'Checking who is signed in…'}</p></Door>;
   }
-}
-
-function Door({ title, children }: { title: string; children: React.ReactNode }) {
-  return <div className="wb-app wb-door"><main><h1>{title}</h1>{children}</main></div>;
 }
 
 function SignIn({ note, onIn }: { note: string; onIn(person: Person): void }) {
@@ -256,6 +259,6 @@ function Create({ link, busy, onBusy, onCreated, onUnsure }: { link: Connection;
     <p role="alert">{problem}</p></form>;
 }
 
-export function start(inside: (p: Inside) => React.ReactNode): void {
-  createRoot(document.getElementById('root')!).render(<App inside={inside} />);
+export function start(entrance: Entrance): void {
+  createRoot(document.getElementById('root')!).render(<App {...entrance} />);
 }
