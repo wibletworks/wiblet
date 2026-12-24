@@ -98,7 +98,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   assert.match(await wiblet('add-colleague'), /There are none to edit yet, so run this again after the first/);
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
-  await page.getByText('There are no exhibitions yet.').waitFor();
+  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
   await nav(page, 'Settings').click(); await nav(page, 'General').click();
   await page.getByRole('region', { name: 'This installation' }).getByText('Ninefold Yard', { exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
@@ -138,7 +138,7 @@ test('the owner makes the first exhibition and sees it in the imported template,
   const phone = await visit(390, 844);
   await type(phone, 'Email', ada.email); await type(phone, 'Password', ada.password);
   await phone.getByRole('button', { name: 'Sign in' }).click();
-  await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
+  await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'Exhibitions').click(); await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   const small = phone.frameLocator('iframe');
   await reads(small);
   const width = await small.locator('html').evaluate((e: any) => [e.scrollWidth, e.clientWidth]);
@@ -163,7 +163,7 @@ test('a second person joins from the command and both see one edit', async () =>
   const theirs = await visit(1280, 800);
   await type(theirs, 'Email', kit.email); await type(theirs, 'Password', kit.password);
   await theirs.getByRole('button', { name: 'Sign in' }).click();
-  await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
+  await nav(theirs, 'Exhibitions').click(); await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
   await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
   await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest');

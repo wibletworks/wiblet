@@ -11,3 +11,10 @@
 @media (max-width:700px){.wb-sitelist .wb-slot{width:auto}.wb-sitelist .wb-end{width:72px}.wb-menulist .wb-end{display:none}.wb-sides,.wb-fate{grid-template-columns:minmax(0,1fr)}.wb-sides .wb-preview{height:200px}.wb-why{padding-inline:14px}}
 /* Too narrow for a name, its state and its template: the page itself says its template. */
 @media (max-width:359px){.wb-sitelist .wb-end{display:none}}
+/* Home. What visitors see keeps the shape of a screen, so nothing moves when it comes. */
+.wb-home{display:grid;align-content:start;gap:20px;padding-top:20px}.wb-home>.wb-group{margin:0}
+.wb-out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding:0 12px}.wb-out .wb-set{display:flex;flex-direction:column}.wb-out .wb-card{flex:1}
+.wb-ready{display:flex;flex-direction:column;align-items:flex-start;gap:8px;height:100%;min-height:220px;padding:16px;overflow-wrap:anywhere}.wb-ready>a{margin-top:auto}
+.wb-out figure{min-width:0}.wb-out figcaption{display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;font-weight:600}.wb-out figcaption a{font-weight:400}
+.wb-live{display:flex;aspect-ratio:16/10;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--wash);color:var(--ink-2)}.wb-live>p{margin:auto}
+@media (max-width:820px){.wb-out{grid-template-columns:minmax(0,1fr)}.wb-ready{min-height:150px}}
