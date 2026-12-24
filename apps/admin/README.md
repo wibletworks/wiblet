@@ -141,7 +141,7 @@ These four types of field exist for [a site’s pages, menus and settings](../..
 - **A menu is saved whole.** While one item has no words or leads nowhere, all of it is held, and the draft keeps the last menu that was right. Each item has a sign of its own, in a place that is always kept. **Up**, **Down** and **Remove** keep the keyboard in the list, and each move is read out.
 - **`FieldToolsContext`** gives the controls what they need to know of the rest of the site: what a menu can lead to, what the field’s sign should say about a value that is allowed, and what to do instead of clearing an address. It can also replace the control of one field. Without it, each control still works.
 
-`test/pages.test.ts` holds the rules, and `test/field-note.test.ts` what the sign says.
+`test/pages.test.ts` holds the rules, and `test/field-note.test.ts` what the sign says. [`browser/pages.check.ts`](#pages) uses the controls by keyboard.
 
 ## Framing one use of a picture
 
@@ -332,7 +332,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### Serve it
 
-[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`. Each has a label, an icon, an address starting with `#/`, [where it goes](#the-list-on-the-left) and something to draw. Opening one waits for unsaved work like any other switch.
+[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`. Each has a label, an icon, an address starting with `#/`, [where it goes](#the-list-on-the-left) and something to draw. One that is `deep` also answers at every address below its own. Opening one waits for unsaved work like any other switch.
 
 Bundle the entry, which mounts into `#root` and imports its own styles. From `apps/admin`:
 
@@ -352,14 +352,14 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 | Where | What | `under` |
 | --- | --- | --- |
 | First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
-| **Content** | Each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
+| **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
 | **Site** | **Releases**, for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
 
-- **Comments in `workbench.tsx` mark where the next places go:** Home first of all, Pages first under **Content**, and Menus, Site details and Design under **Site**.
+- **Comments in `workbench.tsx` mark where the next places go:** Home first of all, and Menus, Site details and Design under **Site**.
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
-- **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing hasn’t answered after three seconds, the rest appears without it. The count has room beside its name.
+- **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing or the site’s pages haven’t answered after three seconds, the rest appears without them. The count has room beside its name.
 - **Changes** is `#/changes`: [the review screen](#use-it) for everything at once, with what is wholly this person’s own work ticked. Its count is asked for on opening, on coming back, after moving to another place, and every 30 seconds while the window is in sight.
 
 ### Collections and fields
@@ -372,6 +372,20 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
+
+### Pages
+
+[`connected/pages.tsx`](connected/pages.tsx) has the list at `#/pages`, a page that only a developer changes at `#/pages/look/<its address>`, **New page**, and the two changes to a page that ask first. [`connected/pages.css`](connected/pages.css) has the little that the shared styles don’t. A page, a menu and the site’s settings open in the editor like any entry, at `#/in/<collection>/<entry>`.
+
+- **Everything comes from [one reading of the site](#the-whole-site-around-one-draft).** The list is what the template and the kept pages make together, so it is also right for a project without pages of its own.
+- **Whether visitors have a page** comes from the comparison that counts the changes on the left, so it needs a person who takes part in publishing.
+- **A page has the fields of its template,** after the template itself. The others stay in the draft. The editor gets a schema with only those fields, and in `all` the rest, which are hidden and not gone. One that waits for the person, such as two values to choose from, comes back at the end until that is settled.
+- **Making a page is asked once,** as for [any entry](#what-the-server-provides). Its address and template are its first edit, not a second request.
+- **The screens for menus, details and design are still to come.** Until then someone reaches them from a page.
+
+[Change a page of the site](../../docs/user-guide.md#change-a-page-of-the-site) has the steps, and [the messages](../../docs/user-messages.md#pages) are in the list.
+
+`test/pages-screen.test.tsx` holds what each row says. `browser/pages.check.ts` does all of this in Chromium at 1280 and 390 pixels, on [Quarry Steps](../../projects/quarry-steps/README.md) and [Ninefold Yard](../../projects/gallery/README.md) as if they had just been imported. It also checks that nothing moves when a dialog or a field has something to say. Its server is a stand-in, [`browser/example-server.ts`](browser/example-server.ts), so it shows nothing about what the real one allows.
 
 ### Your account
 

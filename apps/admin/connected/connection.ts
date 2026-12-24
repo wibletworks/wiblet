@@ -105,7 +105,7 @@ function choicesResult(v: unknown): ChoicesResult {
 /** One entry in a collection’s list. The ID never changes; the title can, and need not be unique. */
 export interface Entry { id: string; title: string }
 /** `unknown`: it may exist. Repeating the same title with the same operation ID can’t make a second one. */
-export type Created = { status: 'created'; entry: Entry } | { status: 'denied' | 'unknown' }
+export type Created = { status: 'created'; entry: Entry } | { status: 'denied' | 'unknown'; about?: undefined }
   /** `about` says what wasn’t accepted, when it wasn’t the title: the address, which another page may have, or something else it was to begin with. */
   | { status: 'refused'; about?: 'address' | 'values' };
 

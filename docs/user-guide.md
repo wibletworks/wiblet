@@ -63,6 +63,29 @@ Choose the cover on the page. Under **Framing here**, move **Zoom** first, then 
 
 This changes the picture in this exhibition only. Others that use the same picture keep theirs.
 
+## Change a page of the site
+
+**Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here.
+
+Choose a page to change its words and pictures, as you would an exhibition’s. Its menu, the site’s name and the phone number are on many pages, so each is kept once. Choose one on a page to see where it is changed, then **Open it**.
+
+As with everything, visitors get none of this until [it is published](#publish-by-yourself).
+
+### Make a page
+
+1. Choose **New page**, and a template: how the page is laid out.
+2. Type a **Title**. The **Address** fills itself in, and you can write another, such as `/find-us`.
+3. Choose **Make the page**. Visitors don’t see it until it is published, and it is in no menu yet.
+
+### Change its template
+
+Beside **Template**, choose **Change**. Pick one to see the page both ways, with what stays, what won’t show and what is still empty. Nothing changes until you choose the last button, such as **Use Words**. What the new template doesn’t show stays in the draft, and comes back with the old one.
+
+### Move a page, or take it off the site
+
+- **Address** is where the page is. The old one stops working once the change is published. Nothing sends visitors on from it yet, so tell anyone who has the link.
+- To take the page off the site, clear its address, or choose **Take off the site** in the three dots at the top. Its words stay under **Off the site**, and it comes back when you give it an address.
+
 ## Pictures
 
 Choose **Pictures** to see every picture you can use on this site. You can add some if you may create exhibitions, or own the site.

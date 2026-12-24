@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -39,6 +39,27 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… changed this while you had it open** in the sign beside it | Someone saved a change, and you had nothing unsaved in it. A screen reader says so too if you are in the text | Nothing |
 | **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
 | **Description has two values** | You both changed the same words | As for [any field](#editing) |
+
+## Pages
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it |
+| **Off the site** | The page has no address, so visitors can’t reach it and menus leave it out | Give it an address when it should be there |
+| **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
+| **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
+| **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
+| **… has the address … already**, or **Another page has this address already** | Each page needs its own. Nothing was saved | Write another |
+| **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
+| **Visitors have this page at … That address stops working once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
+| **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one |
+| **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
+| **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
+| **Visitors don’t get …, because that page is off the site** | A menu has an item whose page has no address | Give the page an address, or take the item out |
+| A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign to read what is missing |
+| **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
+| **Can’t read the pages**, **the site** or **this page** | The server didn’t answer. What you see may be out of date | **Try again** |
+| **Can’t list the pages** or **show this page** | The site’s design stopped with an error | Tell whoever works on it. What you wrote is safe |
 
 ## The list, and signing in
 

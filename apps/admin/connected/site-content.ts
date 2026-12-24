@@ -40,7 +40,10 @@ export class Pictures extends Told {
   readonly #found = new Map<string, Picture | null>();
   readonly #failed = new Set<string>();
   readonly #out = new Map<string, Promise<void>>();
+  #late = 0;
   constructor(get: (id: string) => Promise<Picture | null>) { super(); this.#get = get; }
+  /** Goes up each time some came too late, so that whoever drew without them can draw again. */
+  count = () => this.#late;
   /** Null when this person may not see it. */
   peek(id: string): Picture | null | 'reading' | 'failed' { return this.#found.get(id) ?? (this.#found.has(id) ? null : this.#failed.has(id) ? 'failed' : 'reading'); }
   /** Asks again about those that were refused or had no answer, the next time a page wants them. */
@@ -57,6 +60,6 @@ export class Pictures extends Told {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = await Promise.race([all, new Promise<false>(late => { timer = setTimeout(() => late(false), patience); })]);
     clearTimeout(timer);
-    if (!soon) void all.then(() => this.tell());
+    if (!soon) void all.then(() => { this.#late++; this.tell(); });
   }
 }
