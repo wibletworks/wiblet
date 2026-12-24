@@ -163,6 +163,19 @@ test('the phone number and the colour are changed once, and every page has them'
   assert.deepEqual(problems, []);
 });
 
+test('a page moves: the question names both addresses, and visitors have it at the new one', { timeout: 120_000 }, async () => {
+  const page = owner, dialog = page.getByRole('dialog'), to = async (path: string) => { await nav(page, 'Pages').click(); await row(page, 'About the quarry').click(); await heading(page, 'About the quarry'); const address = field(page, 'Address').locator('input'); await change(page, async () => { await address.fill(path); await address.press('Enter'); }); };
+  for (const [from, path] of [['/about', '/the-quarry'], ['/the-quarry', '/about']] as const) {
+    await to(path);
+    await publish(page, async () => {
+      await dialog.getByRole('heading', { name: 'Move this page on Test site?' }).waitFor(); assert.match(await dialog.getByRole('listitem').textContent(), new RegExp(`${from} moves to ${path}$`)); if (path !== '/about') await shot(page, 'moves');
+      await dialog.getByRole('button', { name: 'Publish the move' }).click();
+    });
+    assert.deepEqual([(await quarry.visit(from)).status, (await quarry.visit(path)).status], [404, 200]); assert.match((await quarry.visit('/')).text, new RegExp(`<a href="${path}">`));
+  }
+  assert.deepEqual(problems, []);
+});
+
 test('a page is taken off the site: first the menu that goes to it, then a question, and then it is gone', { timeout: 120_000 }, async () => {
   const page = owner, dialog = page.getByRole('dialog'), items = field(page, 'Items');
   await nav(page, 'Pages').click(); await row(page, 'Find us').click(); await heading(page, 'Find us');
@@ -190,8 +203,8 @@ test('a page is taken off the site: first the menu that goes to it, then a quest
 
 test('the release before brings the page, the menu and the rest back, and the drafts stay', { timeout: 120_000 }, async () => {
   const page = owner;
-  await nav(page, 'Releases').click(); await heading(page, 'Test site serves t-3', 2);
-  await button(page, 'Bring back t-2').click(); await button(page, 'Make a fixed copy for approval').click();
+  await nav(page, 'Releases').click(); await heading(page, 'Test site serves t-5', 2);
+  await button(page, 'Bring back t-4').click(); await button(page, 'Make a fixed copy for approval').click();
   await heading(page, 'Waiting for approval', 2); await button(page, 'Approve this copy for Test site').click(); await button(page, 'Publish to Test site').click(); await heading(page, 'Published and checked', 2);
   assert.match((await quarry.visit('/find-us')).text, /Down the lane, past the old crusher\./); assert.match((await quarry.visit('/')).text, /<a href="\/find-us">Find us<\/a>/);
   await nav(page, 'Pages').click(); await row(page, 'Find us').waitFor(); assert.deepEqual(await rows(page, 'Off the site'), ['Find us | Off the site | Words']);

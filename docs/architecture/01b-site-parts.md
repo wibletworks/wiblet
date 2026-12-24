@@ -120,7 +120,7 @@ Content gets an optional `parts`, with the body of each such entry. Left out whe
 | A new page goes without its title or template | Stops, and names what is missing |
 | A menu links to a page that isn’t on the site and isn’t in the copy | Stops, and names it |
 | Two pages would have one address | Stops, and names both |
-| A page goes away or moves | Asks first, and names each address that stops answering |
+| A page goes away or moves | Asks first, and names each address that stops answering, with the new one if it moves |
 | A page’s draft has a value that its template doesn’t show | Doesn’t list it |
 | The colour changes | Lists every page whose output differs |
 | An earlier release comes back | Brings its own pages, menus and settings |
