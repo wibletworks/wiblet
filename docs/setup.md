@@ -57,6 +57,16 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 | `… is here already, from other files than these` | The project has changed since. It can’t be updated yet |
 | `This installation already has a site` | That one stays |
 
+## Try it with two people
+
+`pnpm wiblet add-colleague` makes **Kit Example, an invented second person**, for trying two-person editing on one computer. It isn’t an invitation, and there is no screen for people yet.
+
+1. Create at least one exhibition, then run the command.
+2. It prints where Kit’s sign-in details are. Only your account can read that file, and the password is never printed.
+3. Sign in as Kit in another browser, or a private window: one browser has one person at a time. Open the same exhibition in both. A change one saves appears in the other within a few seconds.
+
+Kit can edit every exhibition there is now, use every artist and picture, and create exhibitions, but doesn’t own the site or see **This installation**. Run it again to include newer exhibitions. That also gives back any access you took away. An exhibition Kit creates is Kit’s alone: the owner can’t open it, and there is no way to share one yet.
+
 ## What is kept, and who can read it
 
 `.wiblet-local/installation/state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start, only your account can read the file, Git ignores it, and nothing prints them. The ID is in the database too. Wiblet stops if the two disagree, or if a database it has set up before is empty. A first start that was interrupted carries on when you repeat it.

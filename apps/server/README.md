@@ -14,6 +14,8 @@ pnpm local           # then open http://127.0.0.1:4320/workbench/
 
 The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
 
+`pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
+
 Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
 
 A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
@@ -294,7 +296,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `test/project.test.ts` copies the gallery project, breaks it in one way at a time and reads what the commands say. It needs neither Docker nor a network.
 
-`test/claim.test.ts`, `test/inventory.test.ts` and `test/import.test.ts` each start from a new, empty database.
+`test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
 

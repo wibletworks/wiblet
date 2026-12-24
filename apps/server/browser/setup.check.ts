@@ -146,3 +146,17 @@ test('it is all there after a restart', async () => {
   assert.match(await wiblet('import', 'projects/gallery'), /is here already/);
   assert.deepEqual(problems, []);
 });
+
+test('a second person joins from the command and both see one edit', async () => {
+  const said = await wiblet('add-colleague'), file = /Sign-in details: (.+)\n/.exec(said)![1]!, kit = JSON.parse(readFileSync(file, 'utf8'));
+  assert.match(said, /invented second person/); assert.ok(!said.includes(kit.password));
+  const theirs = await visit(1280, 800);
+  await type(theirs, 'Email', kit.email); await type(theirs, 'Password', kit.password);
+  await theirs.getByRole('button', { name: 'Sign in' }).click();
+  await theirs.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click();
+  assert.equal(await theirs.getByRole('link', { name: 'This installation' }).count(), 0, 'only the owner has that screen');
+  await theirs.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
+  await page.frameLocator('iframe').getByText('Upper loft', { exact: true }).waitFor(); // The owner’s page, left open.
+  await theirs.context().close();
+  assert.deepEqual(problems, []);
+});
