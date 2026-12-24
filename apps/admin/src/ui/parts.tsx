@@ -38,7 +38,7 @@ function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: Ref
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); last.current(true); } };
     place();
     addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('pointerdown', outside); addEventListener('blur', away); addEventListener('keydown', key, true);
-    return () => { removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
+    return () => { if (el.isConnected) el.hidePopover(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
   }, [open]);
 }
 
