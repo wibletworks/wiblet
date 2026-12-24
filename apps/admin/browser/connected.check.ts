@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import { assets, served } from '../example/fixture.ts';
 import type { Choice } from '../src/index.ts';
 import { MemoryDrafts } from '../example/memory-drafts.ts';
+import { moved } from './still.ts';
 
 /**
  * TRANSPORT DOUBLE. These checks cover the entry, its requests and what it clears. Sign-in, sessions and storage here are
@@ -100,8 +101,8 @@ after(async () => { await browser?.close(); stop(); });
 
 const blank = Object.fromEntries(Object.keys(served.tides!).map(f => [f, null]));
 /** A server with a list: Tides is e-1 and Banks is e-2. */
-async function arriveAtList() {
-  const at = await arrive();
+async function arriveAtList(viewport = { width: 1440, height: 900 }) {
+  const at = await arrive({ viewport });
   shelf = new Map([['e-1', new MemoryDrafts({ 'e-1': served.tides! })], ['e-2', new MemoryDrafts({ 'e-2': served.banks! })]]);
   await enter(at.page); await at.page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   const row = (name: string) => at.page.locator('.wb-entries').getByRole('link', { name });
@@ -434,6 +435,25 @@ test('the list says when it can’t be read, and an ended session or one that ca
   await context.close();
 });
 
+test('nothing moves at sign-in or in the list when something goes wrong or right', async () => {
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { page, row, context } = await arriveAtList(size);
+    const again = () => page.evaluate(() => { dispatchEvent(new Event('focus')); });
+    listSays = 503;
+    assert.deepEqual(await moved(page, async () => { await again(); await page.getByText(/What you see may be out of date/).waitFor(); }), [], 'a list that can’t be read again');
+    listSays = null;
+    assert.deepEqual(await moved(page, async () => { await page.getByRole('button', { name: 'Try again' }).click(); await page.getByText(/What you see may be out of date/).waitFor({ state: 'detached' }); }), []);
+    await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').waitFor();
+    assert.deepEqual(await moved(page, async () => { await page.getByRole('button', { name: 'Create exhibition' }).click(); await page.getByText('Give it a title first.').waitFor(); }), []);
+    createSays = 503; await page.getByLabel('Title of the new exhibition').fill('Low water');
+    assert.deepEqual(await moved(page, async () => { await page.getByRole('button', { name: 'Create exhibition' }).click(); await page.getByText(/may or may not have been created/).waitFor(); }), []);
+    await row('Tides').waitFor(); await context.close();
+    const { page: front, context: other } = await arrive({ viewport: size }); await door(front);
+    assert.deepEqual(await moved(front, async () => { await enter(front, 'jo@example.test', 'wrong'); await front.getByText('That email and password don’t match an account').waitFor(); }), [], 'a refused sign-in');
+    await other.close();
+  }
+});
+
 test('a list that later answers 404 doesn’t become a server with one draft', async () => {
   const { page, row, go, heading, hash, context } = await arriveAtList();
   await row('Tides').click(); await heading('Tides');
@@ -450,7 +470,7 @@ test('leaving the list while creating can’t start a second one', async () => {
   await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Low water');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   await page.keyboard.press('Escape'); await row('Tides').click(); await heading('Tides'); await go('All exhibitions');
-  await page.getByRole('button', { name: 'Creating…' }).click(); await page.waitForTimeout(300); assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.getByRole('button', { name: 'Creating…' }).click({ force: true }); await page.waitForTimeout(300); assert.equal(await page.getByRole('dialog').count(), 0);
   assert.deepEqual(creates.map(c => c.title), ['Low water']);
   release();
   await row('Low water').waitFor();

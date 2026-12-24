@@ -48,7 +48,7 @@ function useChange({ link, onRead }: Asking, onDone: (said: Extract<Changed, { s
     else if (said.status === 'mismatch') setProblem('That wasn’t accepted. Try again.');
   };
   const saidId = useId(), clear = () => { setIssues({}); setProblem(''); };
-  const said = <Said id={saidId}>{open ? <>The server didn’t give a clear answer, so this may or may not have been done. Trying again can’t do it twice.{' '}
+  const said = <Said id={saidId}>{open ? <>No clear answer came back, so this may or may not have been done. Trying again can’t do it twice.{' '}
     <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void send(open.change)}><Words of={['Try again', 'Trying again…']} show={busy ? 1 : 0} /></button></> : problem || Object.values(issues).join(' ')}</Said>;
   /** For an input: marks it, and points at the words, where this part of the change was refused. */
   const wrong = (part: string) => issues[part] ? { 'aria-invalid': true, about: saidId } : {};

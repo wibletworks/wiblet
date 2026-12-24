@@ -144,9 +144,9 @@ function LetIn({ access, link, entries, schema, titled, read, onClose, onIssued 
     if (mine !== turn.current) return; // They left. The list shows it if it was made.
     setBusy(false);
     if (said.status === 'issued') return onIssued({ ...said, client, draftId, fields });
-    setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. Check the name: one line, with a letter or a number.'
-      : said.status === 'denied' ? `That was refused, and nothing was made. You may have lost something you ticked. Choose the ${one} again.`
-        : `The server didn’t give a clear answer, so ${client} may have been let in. If it is in the list, end it: its token can’t be shown again. Then try once more.`);
+    setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.'
+      : said.status === 'denied' ? `That was refused, and nothing was made. Choose the ${one} again to see what you can lend.`
+        : `No clear answer came back, so ${client} may have been let in. If it is in the list, end it. Then try again.`);
     void read();
   };
   return <Dialog title="Let an agent in" busy={busy} onClose={onClose}>
@@ -160,10 +160,10 @@ function LetIn({ access, link, entries, schema, titled, read, onClose, onIssued 
           : may === 'denied' || !may.fields.length ? <p role="alert">There is nothing in this {one} that you can lend now.</p> : <>
             <fieldset><legend>It may change</legend>{may.fields.map(f => <label key={f.id} className="wb-tick"><input type="checkbox" checked={picked.fields.includes(f.id)}
               onChange={() => setPicked(p => ({ ...p, fields: toggled(p.fields, f.id) }))} />{f.label}</label>)}</fieldset>
-            {may.fields.filter(f => may.choices[f.id] && picked.fields.includes(f.id)).map(f => <fieldset key={f.id}><legend>For {f.label} it may choose</legend>
+            {may.fields.filter(f => may.choices[f.id]).map(f => <fieldset key={f.id} disabled={!picked.fields.includes(f.id)}><legend>For {f.label} it may choose</legend>
               {may.choices[f.id]!.map(c => <label key={c.value} className="wb-tick"><input type="checkbox" checked={!!picked.links[f.id]?.includes(c.value)}
                 onChange={() => setPicked(p => ({ ...p, links: { ...p.links, [f.id]: toggled(p.links[f.id], c.value) } }))} />{c.label}</label>)}
-              {!picked.links[f.id]?.length && <p>With none ticked, it can only clear {f.label}.</p>}</fieldset>)}</>)}</div>
+              <p>With none ticked, it can only clear {f.label}.</p></fieldset>)}</>)}</div>
       <Said>{problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>

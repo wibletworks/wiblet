@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { moved } from './still.ts';
 
 /**
  * TRANSPORT DOUBLE. These checks cover what the agents screen asks, says and forgets. Its server is a stand-in in this file, so
@@ -133,7 +134,7 @@ test('without a clear answer it says so, sends nothing again, and shows no token
     posts = []; agents = []; says = { 'POST /api/agents': how };
     const { page, form, token, now, fill, make, text, close } = await open();
     await fill(); await make();
-    await form.getByText('The server didn’t give a clear answer, so Label writer may have been let in.').waitFor();
+    await form.getByText('No clear answer came back, so Label writer may have been let in.').waitFor();
     await page.waitForTimeout(300);
     // When a connection drops, Chromium may send the same request again by itself. It is never a new one.
     assert.equal(new Set(posts.map(p => p.body.operationId)).size, 1); if (typeof how === 'number') assert.equal(posts.length, 1);
@@ -225,6 +226,27 @@ test('someone who isn’t an owner sees only what they lent, and an ended sessio
   await close();
   who = jo; const next = await open(); who = null; await next.page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await next.page.getByRole('heading', { name: 'Connection expired' }).waitFor(); await next.close();
+});
+
+test('nothing on the screen or in its windows moves by itself', async () => {
+  const { page, now, sure, form, token, ask, make, close } = await open();
+  await now.getByText('Example agent').waitFor();
+  assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await now.getByText('What you see may be out of date.').waitFor(); }), []);
+  says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await ask(); await form.waitFor();
+  assert.deepEqual(await moved(page, make), [], 'a form sent too soon');
+  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').waitFor(); }), [], 'what can be lent arrives in its own room');
+  assert.equal(await form.getByLabel('Sam Ray').isDisabled(), true);
+  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Artist').check(); await form.getByLabel('Sam Ray').check(); }), []);
+  await form.getByLabel('Name of the agent').fill('Label writer'); says = { 'POST /api/agents': 503 };
+  assert.deepEqual(await moved(page, async () => { await make(); await form.getByText(/may have been let in/).waitFor(); }), []);
+  says = {}; await make(); await token.waitFor();
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+  assert.deepEqual(await moved(page, async () => { await token.getByRole('button', { name: 'Copy token' }).click(); await token.getByText(/copy it yourself/).waitFor(); }), []);
+  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
+  says = { '/api/agents/a-1/end': 503 }; await now.getByRole('button', { name: 'End Example agent' }).click();
+  assert.deepEqual(await moved(page, async () => { await sure.getByRole('button', { name: 'End it' }).click(); await page.getByText(/may still be able to save/).waitFor(); }), []);
+  await close();
 });
 
 test('when the browser won’t copy, the token is selected instead', async () => {
