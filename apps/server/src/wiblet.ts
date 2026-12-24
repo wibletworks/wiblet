@@ -15,6 +15,7 @@ import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
 import { a, lower } from '../../admin/connected/words.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
+import { planned, updateSite } from './update.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
@@ -83,6 +84,14 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
       : `${p.name} is imported: ${counted(p.schema.fields.length, 'field')}, ${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}.`
         + `\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
+  } },
+  update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
+    const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project;
+    if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
+      : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);
+    if (said.status === 'moved') console.log('That code isn’t for what this would do now. The project or the site has changed since, or it was mistyped. Nothing was changed.\n');
+    console.log(`What this would do to ${name}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} update ${at} ${said.mark}`);
+    if (said.status === 'moved') process.exitCode = 1;
   } },
   'add-colleague': { needs: [0, 0], how: 'add-colleague', async run() {
     const { dir, state } = await ready(), admin = adminPool(state.database);

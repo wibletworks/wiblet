@@ -11,7 +11,8 @@ import { Stop } from './installation.ts';
 export interface Problem { file: string; line?: number | undefined; column?: number | undefined; source?: string | undefined; says: string; fix: string }
 export class Broken extends Stop {
   problems: Problem[];
-  constructor(problems: Problem[]) { super(problems.map(told).join('\n\n')); this.problems = problems; }
+  /** `also` is one more thing to know, after them. */
+  constructor(problems: Problem[], also?: string) { super([...problems.map(told), ...(also ? [also] : [])].join('\n\n')); this.problems = problems; }
 }
 const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.trim()}` : ''}\n  To fix it: ${p.fix}`;
 
