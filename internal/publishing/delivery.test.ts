@@ -87,16 +87,26 @@ async function writer(root: string, step: Step, signal: 'SIGKILL' | 'SIGSTOP') {
   return child;
 }
 
-for (const [step, live] of [['staged', 'A'], ['recorded', 'A'], ['switched', 'B']] as const) test(`a writer killed when it has ${step} leaves ${live} live, and the next one can go on`, async () => {
+for (const [step, live] of [['staged', 'A'], ['recorded', 'A'], ['checked', 'A'], ['switched', 'B']] as const) test(`a writer killed when it has ${step} leaves ${live} live, and the next one can go on`, async () => {
   const root = place(), [a, c] = [bundle('A'), bundle('C')], site = writeDelivery(root);
   await site.activate(a, next(a, -1), fine);
   await once(await writer(root, step, 'SIGKILL'), 'exit');
   assert.equal(await words(root), `<p>${live}</p>`);
+  assert.equal(await site.busy(), false, 'the dead have no turn');
   const now = (await site.live())!.generation;
   assert.equal(now, live === 'B' ? 1 : 0);
   if (live === 'B') await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched, 'something approved against A can’t replace B');
   await site.activate(c, next(c, now), fine);
   assert.equal(await words(root), '<p>C</p>');
+});
+
+test('a damaged lock is named, and nobody goes past it', async () => {
+  const root = place(), a = bundle('A'), site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  writeFileSync(join(root, 'writer.lock'), '');
+  await assert.rejects(site.activate(a, next(a, 0), fine), (e: Error) => e instanceof Unreadable && /writer\.lock is damaged/.test(e.message));
+  await assert.rejects(site.busy(), Unreadable);
+  assert.equal(await words(root), '<p>A</p>');
 });
 
 test('a paused writer keeps its turn, so nobody can go past it and be overwritten', async () => {
@@ -105,6 +115,7 @@ test('a paused writer keeps its turn, so nobody can go past it and be overwritte
   const paused = await writer(root, 'recorded', 'SIGSTOP');
   await new Promise(r => setTimeout(r, 200));
   await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched);
+  assert.equal(await site.busy(), true);
   const gone = once(paused, 'exit');
   paused.kill('SIGCONT'); await gone;
   assert.equal(await words(root), '<p>B</p>');

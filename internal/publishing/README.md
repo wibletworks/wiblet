@@ -26,7 +26,7 @@ await site.live();     // the record now live, or null if nothing ever was
 await site.since(4);   // every later switch, oldest first
 ```
 
-**A switch, in order.** Take the lock. Refuse unless the live generation is `expected`. Write each file and read it back. Write the record. Run the caller’s last check. Replace the pointer. Files, record, pointer and their folders are each flushed to disk before the next step.
+**A switch, in order.** Take the lock. Refuse unless the live generation is `expected`. Write each file and read it back. Write the record and the new pointer beside the old one. Run the caller’s last check. Rename the new pointer into place. Files, record, pointer and their folders are each flushed to disk before the next step.
 
 - **The generation rises on every switch,** also when the same release goes live again. An approval given before that no longer fits.
 - **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
@@ -39,9 +39,10 @@ await site.since(4);   // every later switch, oldest first
 | It says | Do this |
 | --- | --- |
 | `another writer has this destination` | Another server is using this folder. Stop it. If it hangs, end that process, and its lock no longer counts |
+| `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
-**Checked** with real processes: one killed after staging, after writing the record and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+**Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
 
 ## The page design
 
@@ -100,7 +101,7 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **Editing a draft or owning the site includes none of these.** An external agent has none, whatever rows name it.
 - **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed the draft value since it last matched what was served, and the person behind an agent. Without it, an owner of the site may approve their own work.
 - **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve. All of this is asked again just before the switch.
-- **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it.
+- **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
 
 `waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
@@ -113,7 +114,7 @@ Ask `operation(id)`. Don’t send a new request.
 | --- | --- |
 | `applied` | It happened, once. A newer release may have replaced it since |
 | `not-applied` | It didn’t, and now it never can, even if the first request is still on its way |
-| `unknown` | Someone still has the turn, or the folder can’t be read. Ask again later |
+| `unknown` | Someone still has the turn or the folder’s lock, or the folder can’t be read. Ask again later |
 
 A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
 

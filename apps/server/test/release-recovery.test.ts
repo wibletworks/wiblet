@@ -20,11 +20,11 @@ const kit = () => w.as('kit');
 /** A new date for Tides, approved and ready to publish. */
 let day = 10;
 async function approved(): Promise<{ c: Candidate; date: string; words: RegExp }> {
-  const date = `2027-02-${++day}`;
+  const at = new Date(Date.UTC(2027, 1, ++day)), date = at.toISOString().slice(0, 10);
   await w.edit('jo', 'tides', { opens: date });
   const c = await w.frozen([w.change('tides', 'opens', date)]);
   assert.deepEqual(await kit().approve(w.intent(c)), { status: 'applied' });
-  return { c: await w.copy(c.id), date, words: new RegExp(`${day} February`) };
+  return { c: await w.copy(c.id), date, words: new RegExp(`>${at.getUTCDate()} ${at.getUTCMonth() === 1 ? 'February' : 'March'}`) };
 }
 const page = async () => (await w.visit('/exhibitions/tides')).text;
 const history = async () => (await w.admin.query('SELECT generation::int, operation FROM releases.activations ORDER BY generation')).rows;
@@ -91,6 +91,27 @@ test('asking while the publish is still under way waits, or says it isn’t know
   await revoked; await w.allow('kit', ['approve']);
   assert.match(await page(), words);
   assert.deepEqual(await kit().operation(i.operationId), { status: 'applied', candidateId: c.id });
+});
+
+test('if the database lets go just after the last check, nobody is told it can’t happen while it still may', async () => {
+  const { c, words } = await approved(), i = w.intent(c), was = await page();
+  let go = () => {}; const held = new Promise<void>(ok => { go = ok; });
+  let there = () => {}; const reached = new Promise<void>(ok => { there = ok; });
+  const publishing = w.as('kit', w.stopping(async s => { if (s === 'checked') { there(); await held; } })).activate(i).catch(() => 'no answer');
+  await reached;
+  await w.admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND usename = 'wiblet_drafts' AND state = 'idle in transaction'");
+  assert.deepEqual(await kit().operation(i.operationId), { status: 'unknown' });
+  assert.equal(await page(), was);
+  go();
+  assert.equal(await publishing, 'no answer');
+  assert.match(await page(), words);
+  assert.deepEqual(await kit().operation(i.operationId), { status: 'applied', candidateId: c.id });
+  // Even a wrong record of that request can't keep the destination from being read or used.
+  const next = await approved(), n = w.intent(next.c);
+  await crash(n, 'switched');
+  await w.admin.query("INSERT INTO releases.operations (site, actor, id, request, outcome) VALUES ($1, 'kit', $2, '', 'refused')", [SITE, n.operationId]);
+  assert.deepEqual(await kit().operation(n.operationId), { status: 'applied', candidateId: next.c.id });
+  assert.equal((await w.copy(next.c.id)).serving!.generation, await w.generation());
 });
 
 test('two people publishing at once: one lands, and the other is told', async () => {

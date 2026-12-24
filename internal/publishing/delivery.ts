@@ -86,11 +86,16 @@ export function readDelivery(root: string) {
       if (!HASH.test(hash)) throw new Unreadable('a file name is damaged');
       return exact(join(root, 'files', hash), hash);
     },
+    /** Whether a writer that still runs has the lock. If not, a switch that had passed its last check is over: read `live()` after this. */
+    async busy(): Promise<boolean> {
+      const held = await holder(join(root, 'writer.lock'));
+      return !!held && await began(held.pid) === held.began;
+    },
   };
 }
 
 /** Where a test may stop a switch. */
-export type Step = 'staged' | 'recorded' | 'switched';
+export type Step = 'staged' | 'recorded' | 'checked' | 'switched';
 export interface Next extends Omit<Activation, 'format' | 'generation' | 'releaseId' | 'previous'> {
   /** The generation the approval was given against. */
   expected: number;
@@ -122,8 +127,10 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
         await durable(join(root, 'records', name), text);
         await at('recorded');
 
-        await last();
-        await durable(join(root, 'pointer.json'), JSON.stringify({ record: name, sha256: sha256(text) } satisfies Link));
+        // The new pointer is on disk first, so only its renaming comes after the last check.
+        const put = await ready(join(root, 'pointer.json'), JSON.stringify({ record: name, sha256: sha256(text) } satisfies Link));
+        try { await last(); await at('checked'); } catch (error) { await put.drop(); throw error; }
+        await put.place();
         await at('switched');
         return record;
       } finally { await unlock(); }
@@ -151,13 +158,19 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
 }
 
 /** Whole and on disk, or not there. A reader sees the old file or the new one. */
-async function durable(file: string, data: string | Buffer): Promise<void> {
+const durable = async (file: string, data: string | Buffer) => (await ready(file, data)).place();
+async function ready(file: string, data: string | Buffer): Promise<{ place(): Promise<void>; drop(): Promise<void> }> {
   const fresh = `${file}.${randomUUID()}.new`;
   const handle = await fs.open(fresh, 'wx', 0o644);
   try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
-  await fs.rename(fresh, file);
-  const dir = await fs.open(dirname(file), constants.O_RDONLY);
-  try { await dir.sync(); } finally { await dir.close(); }
+  return {
+    async place() {
+      await fs.rename(fresh, file);
+      const dir = await fs.open(dirname(file), constants.O_RDONLY);
+      try { await dir.sync(); } finally { await dir.close(); }
+    },
+    drop: () => fs.unlink(fresh),
+  };
 }
 
 const run = promisify(execFile);
@@ -167,22 +180,28 @@ async function began(pid: number): Promise<string | null> {
     .then(({ stdout }) => /^\s*([^\sZ])\S*\s+(.+?)\s*$/.exec(stdout)?.[2] ?? null, error => { if (error.code === 1) return null; throw error; }); // Z has ended and only waits to be cleared away.
 }
 
+/** Who has the lock, or null. */
+async function holder(file: string): Promise<{ pid: number; began: string } | null> {
+  const text = await fs.readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+  if (text === null) return null;
+  try { const { pid, began } = JSON.parse(text); if (Number.isInteger(pid) && typeof began === 'string') return { pid, began }; } catch { /* Said below. */ }
+  throw new Unreadable('writer.lock is damaged');
+}
 /**
  * A paused writer still holds this, so it can’t wake and overwrite someone who went on without it. Only a writer that no
  * longer runs loses it. Two processes taking over from the same dead one at once are kept apart by the caller’s own lock.
  */
 async function lock(file: string): Promise<() => Promise<void>> {
   const mine = JSON.stringify({ pid: process.pid, began: await began(process.pid), id: randomUUID() });
-  const fresh = `${file}.${randomUUID()}.new`;
-  await fs.writeFile(fresh, mine, { flag: 'wx', mode: 0o644 });
+  const fresh = `${file}.${randomUUID()}.new`, handle = await fs.open(fresh, 'wx', 0o644);
+  try { await handle.writeFile(mine); await handle.sync(); } finally { await handle.close(); }
   try {
     for (let tries = 0; ; tries++) {
       try { await fs.link(fresh, file); break; } // Never there without its contents.
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || tries > 1) throw new NotSwitched('another writer has this destination'); }
-      const theirs = await fs.readFile(file, 'utf8').catch(() => null);
-      if (theirs === null) continue;
-      const { pid, began: since } = JSON.parse(theirs);
-      if (await began(pid) === since) throw new NotSwitched('another writer has this destination');
+      const theirs = await holder(file);
+      if (!theirs) continue;
+      if (await began(theirs.pid) === theirs.began) throw new NotSwitched('another writer has this destination');
       await fs.unlink(file);
     }
   } finally { await fs.unlink(fresh); }
