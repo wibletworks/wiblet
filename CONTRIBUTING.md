@@ -52,6 +52,8 @@ Main requires a PR, resolved discussions and a passing **Documentation per commi
 
 Verify on GitHub before claiming enforcement: inspect effective rules on main and the matching PR run for the current head. In a disposable branch, a code-only commit must fail even after a later docs commit. An independently documented change must pass. If a check is missing, inspect the event, target, runner permissions and exact SHA; do not bypass it.
 
+[Checks](.github/workflows/checks.yml) also runs on pull requests: types, storage, admin, server and browser suites on Linux, and the [documented Docker path](docs/setup.md) from a plain build on x86-64 and ARM runners. It uses free runners for this public repository, holds no secret and deploys nothing. It is not a required check. A run on a loaded machine can fail on time alone: read the failure before repeating it, and never repeat one to hide it. [`.github/prepare.sh`](.github/prepare.sh) installs its tools on the runner only.
+
 **Independent review is a working rule, not a GitHub approval gate.** Have a different contributor or agent review the current diff, read the guides and record evidence against the exact head. Recheck changes after a push. Routine work can merge after peer review and required checks without waiting for the owner. Escalate product decisions, significant architecture changes and releases to the owner.
 
 **Trust boundary.** A PR can edit its own workflow. A green job alone cannot establish that the policy ran unchanged. For workflow, checker or contributor-rule changes, inspect the actual diff and independently run the range check with a known-good checker from outside the proposed tree. Reject skipped or substituted checks. Ownership hints are advisory only.
