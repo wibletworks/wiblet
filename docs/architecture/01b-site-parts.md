@@ -1,6 +1,6 @@
 # 01b · Pages, menus and site settings
 
-Design, 24/12/2026. **All of it is built, but for the project’s own fonts and fixed pictures.** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
+Design, 24/12/2026. **All of it is built.** The owner asked for it before G2. Extends [01a](01a-collections.md), [04 · Site design](04-site-design.md) and [06 · Frontends](06-rendering.md), which stay in force.
 
 **An owner opens Pages and sees the whole site.** They correct About, add a page from a design the site offers, put it in the menu, change the phone number once, and send it all for approval like any other change.
 

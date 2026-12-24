@@ -8,6 +8,14 @@ pnpm wiblet check projects/quarry-steps
 
 [`content/`](content/content.json) holds three invented exhibitions as a file that [brings content into a site](../../docs/import.md). It isn’t part of the project: `import` and `update` never read it.
 
+## A font and a mark of its own
+
+[`brand/`](brand) has the letters of the gallery’s name and its mark. [`site.ts`](template/site.ts) imports both, and [the other example](../gallery/README.md#pictures-and-fonts) says what can be imported and what becomes of it.
+
+- **[`letters.woff`](brand/letters.woff)** was drawn for this example: capitals, digits and a few marks, made of blocks. [`letters.mjs`](brand/letters.mjs) has the drawing and writes the file again. A letter it doesn’t have comes from the site’s other font.
+- **[`mark.svg`](brand/mark.svg)** is beside the name and in the browser’s tab.
+- **[`files.d.ts`](template/files.d.ts)** tells an editor what such an import is. Wiblet doesn’t read it.
+
 ## Pages, a menu and settings
 
 `parts` in [`wiblet.json`](wiblet.json) says what of the site itself is kept in Wiblet. [Pages, menus and site settings](../../docs/architecture/01b-site-parts.md#in-the-project) has the whole shape and every type of field.

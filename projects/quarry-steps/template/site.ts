@@ -1,4 +1,7 @@
 import type { Body, Occurrence, Page, Records, Rendered, Request, Site } from './contract.ts';
+// The site's own files. Each import is an address: the file itself while someone edits, and one on the site for visitors.
+import letters from '../brand/letters.woff';
+import mark from '../brand/mark.svg';
 
 const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const pathOf = (id: string) => `/exhibitions/${id}`;
@@ -59,8 +62,8 @@ export function render({ path, records, purpose, look, site, page }: Request): R
   const links = site.menus.main?.map(l => `<li><a href="${text(l.href)}"${l.here ? ' aria-current="page"' : ''}>${text(l.label)}</a></li>`).join('');
   const menu = links === undefined ? '' : part('ul', 'menu', 'menu_main', { menu_items: links }, 'menu_items', '<li>Nothing in the menu yet</li>', String);
   const contact = detail('span', 'place', 'No address yet') + detail('span', 'phone', 'No phone number yet') + detail('span', 'email', 'No email address yet');
-  return { html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${text(title)}</title><style>${style}${settings(site.design)}</style></head>`
-    + `<body><header><a href="/">${detail('span', 'gallery', 'No name yet') || 'Quarry Steps'}</a>${menu && `<nav aria-label="Main">${menu}</nav>`}</header><main>${main}</main>`
+  return { html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${text(title)}</title><link rel="icon" href="${mark}"><style>${style}${settings(site.design)}</style></head>`
+    + `<body><header><a href="/"><img src="${mark}" alt="">${detail('span', 'gallery', 'No name yet') || 'Quarry Steps'}</a>${menu && `<nav aria-label="Main">${menu}</nav>`}</header><main>${main}</main>`
     + `<footer>${contact && `<p>${contact}</p>`}Quarry Steps is invented. So is everyone in it.</footer></body></html>`, occurrences };
 }
 
@@ -71,8 +74,8 @@ const settings = ({ accent, paper, letters }: Body) => {
   return chosen && `:root{${chosen}}`;
 };
 
-const style = `:root{--accent:#1d2526;--paper:#eef0ec;--letters:Georgia,serif}*{box-sizing:border-box}body{margin:0;font:18px/1.6 var(--letters);color:#1d2526;background:var(--paper)}a{color:inherit}header,main,footer{max-width:820px;margin:0 auto;padding:20px 5vw}
-header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;border-bottom:3px solid var(--accent)}header>a{font-weight:700;color:var(--accent)}nav ul{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0}nav [aria-current]{color:var(--accent);font-weight:700}
+const style = `@font-face{font-family:"Quarry Steps";src:url("${letters}");font-display:swap}:root{--accent:#1d2526;--paper:#eef0ec;--letters:Georgia,serif}*{box-sizing:border-box}body{margin:0;font:18px/1.6 var(--letters);color:#1d2526;background:var(--paper)}a{color:inherit}header,main,footer{max-width:820px;margin:0 auto;padding:20px 5vw}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;border-bottom:3px solid var(--accent)}header>a{display:inline-flex;align-items:center;gap:12px;font:27px/1.1 "Quarry Steps",var(--letters);color:var(--accent)}header>a img{width:32px;height:32px}nav ul{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0}nav [aria-current]{color:var(--accent);font-weight:700}
 footer{border-top:1px solid #1d2526;font-size:15px}footer span{margin-right:20px}h1{font-size:clamp(32px,5vw,54px);line-height:1.08;margin:.4em 0;overflow-wrap:anywhere}h2{margin:0;font-size:26px;color:var(--accent);overflow-wrap:anywhere}
 p{margin:.2em 0}.by{font-size:22px;font-style:italic}.lead{font-size:22px}.hours{margin:1em 0;padding-left:16px;border-left:3px solid var(--accent)}.words{margin-top:1em;white-space:pre-wrap}.cover{overflow:hidden;aspect-ratio:3/2;background:#cdd2cc}.cover img{display:block;width:100%;height:100%;object-fit:cover}
 ul{list-style:none;margin:32px 0;padding:0;display:grid;gap:28px}`;

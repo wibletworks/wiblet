@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Home, type HomeProps } from '../connected/home.tsx';
-import * as quarry from '../../../projects/quarry-steps/template/site.ts';
+import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 // Before any answer of the server’s own requests, which effects make and markup doesn’t.

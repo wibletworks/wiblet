@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { forgetRecent, needsOf, opened, recentOf } from '../connected/home.ts';
 import { everything, type Template } from '../connected/site-preview.ts';
-import * as quarry from '../../../projects/quarry-steps/template/site.ts';
+import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const { collections, content } = exampleSite('quarry-steps'), place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may: ['prepare', 'approve', 'publish'] as ('prepare' | 'approve' | 'publish')[] };
