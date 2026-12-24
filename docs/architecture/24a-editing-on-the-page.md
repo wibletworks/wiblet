@@ -51,7 +51,7 @@ A mark still says **which** field an area is. Comparing the words only answers w
 - **Escape keeps.** Everything saves as you type, so an Escape that threw words away would take back something already stored. The side fields work the same way.
 - **Browse** never starts typing. Neither does the page a destination serves, a fixed copy, or a field that is locked. Changing to Browse finishes.
 - **Spell check** is the browser’s, in the page’s language. **Input methods** compose in place, and nothing else touches that text until the character is finished.
-- **The outline and its label** are drawn over the page and take no room. The label says what you are in, such as **Title**, and, when other pages print it too, **Title, also on 2 other pages**.
+- **The outline and its label** are drawn over the page and take no room. The label goes beside the area, over it or under it, wherever it covers no words. With lines close on every side it covers as little of them as it can. The label says what you are in, such as **Title**, and, when other pages print it too, **Title, also on 2 other pages**.
 
 ## Keeping three things in step
 
