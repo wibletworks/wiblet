@@ -384,10 +384,11 @@ export function check(p: Project): { problems: Problem[]; pages: string[] } {
   try { alone('/not-found', String(draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, p.kept), '/not-found', p.fixtures, 'public').html)); } catch { /* A plain page takes its place. */ }
   // A field that a template lists and never draws would be asked for, and would show nowhere.
   if (parts && !problems.length && !pageProblems.size) {
-    const all = tried(parts, p.kept, sample, true), html = (kept: Records, id: string) => { const path = all[id]![PAGE.path] as string; return attempt(`${path} could not be drawn with one field empty`, () => draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, kept), path, p.fixtures, 'public').html); };
-    for (const t of parts.pages?.templates ?? []) for (const f of t.fields) {
-      const id = Object.keys(all).find(id => all[id]![PAGE.template] === t.id)!;
-      if (all[id]![f] !== null && html(all, id) === html({ ...all, [id]: { ...all[id], [f]: null } }, id)) problems.push({ file, says: `The template ${t.id} doesn’t show ${f}, which wiblet.json says it does.`, fix: 'draw it from page.values, or take it out of the template’s "fields".' });
+    const all = tried(parts, {}, sample, true), html = (id: string, change: Records[string]) => { const path = all[id]![PAGE.path] as string; return attempt(`${path} could not be drawn with one field changed`, () => draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, { ...all, [id]: { ...all[id], ...change } }), path, p.fixtures, 'public').html); };
+    for (const t of parts.pages?.templates ?? []) for (const id of t.fields) {
+      // The first option can well be what the page is without one, so one of them has to make a difference.
+      const page = `page-from-${t.id}`, f = parts.pages!.fields.find(f => f.id === id)!, values = f.type === 'option' ? f.of.map(o => o.value) : [all[page]![id]], empty = html(page, { [id]: null });
+      if (values.some(v => v !== null) && values.every(v => html(page, { [id]: v }) === empty)) problems.push({ file, says: `The template ${t.id} doesn’t show ${id}, which wiblet.json says it does.`, fix: 'draw it from page.values, or take it out of the template’s "fields".' });
     }
   }
   for (const [says, { paths, fix, on }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${on && ` That is${on}.`}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });
