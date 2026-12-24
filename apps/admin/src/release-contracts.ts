@@ -83,6 +83,34 @@ export interface Activation {
   check: { state: 'not-checked' | 'matched' | 'failed'; at?: string; pages: PageCheck[] };
 }
 
+/** Something wrong with the pages of a copy, compared with the release it starts from. */
+export interface Finding {
+  /** `hidden`: a page asks search engines to stay away. `file`: a picture or file is missing. `link`: a link inside the site leads to no page. */
+  kind: 'hidden' | 'file' | 'link';
+  /** `there`: the release has it too. `fixed`: only the release has it. */
+  state: 'new' | 'there' | 'fixed';
+  /** The copy can’t go out with it. It is among `blockers` too, in the same words. */
+  stops?: true;
+  /** What is missing, for `file` and `link`. */
+  address?: string;
+  /** The first pages that have it, and on how many it is. */
+  pages: PageLink[];
+  on: number;
+  message: string;
+}
+
+/** What a check that the destination asks for has said about a copy. */
+export interface Report {
+  check: string;
+  /** The version of the check that counts now. */
+  version: string;
+  /** `unstable`: it failed and passed on this same copy. Only `passed` lets the copy go out. The words for anything else are among `blockers` too. */
+  state: 'missing' | 'failed' | 'unstable' | 'passed';
+  message: string;
+  /** Every report by the runner there is now, newest first. One for older rules or by an older version of the check doesn’t count. */
+  said: { passed: boolean; version: string; at: string; counts: boolean; found: { path: string; what: string }[] }[];
+}
+
 /** A fixed copy. Its content never changes; the server adds what has happened to it since. */
 export interface Candidate {
   id: string;
@@ -115,6 +143,10 @@ export interface Candidate {
   approvalEnded?: string;
   /** Unresolved now, on included fields or what they depend on. */
   blockers: Blocker[];
+  /** What is wrong with its pages, what stops it first. Left out by a server that doesn’t look. */
+  findings?: Finding[];
+  /** Left out when its destination asks for none. */
+  reports?: Report[];
   activation: Activation | null;
   /** Read from the destination itself, never from a record of the last publish. Null when it can’t be read. */
   serving: Serving | null;

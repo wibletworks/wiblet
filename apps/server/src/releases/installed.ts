@@ -9,6 +9,7 @@ import { copyNames } from '../../../../internal/publishing/copies.ts';
 import { tidy } from './copies.ts';
 import { templateDesign, type Built } from './design.ts';
 import type { Publishing } from './gateway.ts';
+import { addRunner, endRunner } from './reports.ts';
 import { addDestination, letRead, takeParts } from './setup.ts';
 import { allow, isStage, letterOf, mend, setAddress, setTerms, STAGES, TERMS, termsOf, type Right, type StageId, type Terms } from './stages.ts';
 
@@ -96,19 +97,34 @@ async function stageHere(admin: Pool, id: string): Promise<{ site: string; label
   return { site, label: STAGES[id].label };
 }
 /** `wiblet stage`. One setting of one stage. */
-/** `front` adds one address to the ones there are. */
-export async function setStage(s: DatabaseSettings, folders: Folders, id: string, { front, ...change }: Partial<Terms> & { front?: string }, reach: Reach = {}): Promise<{ label: string; changed: boolean; ajar: Ajar }> {
+/** `front` adds one address to the ones there are, and `need` one check, or another version of it. */
+export async function setStage(s: DatabaseSettings, folders: Folders, id: string, { front, need, ...change }: Partial<Terms> & { front?: string; need?: { [check: string]: string } }, reach: Reach = {}): Promise<{ label: string; changed: boolean; ajar: Ajar }> {
   const admin = adminPool(s);
   try {
     const { site, label } = await stageHere(admin, id);
     if ((change.after !== undefined || change.together !== undefined) && id !== 'production') throw new Stop(`Only Production can ${change.after !== undefined ? 'come after another stage' : 'be approved together with another stage'}. Nothing was changed.`);
+    if ((need || change.needs !== undefined) && id !== 'production') throw new Stop('Only Production can wait for a report. Nothing was changed.');
+    if (need && !Object.entries(need).every(([check, version]) => /^[a-z][a-z0-9-]{0,40}$/.test(check) && /^[\w.-]{1,40}$/.test(version))) throw new Stop('Give the name of a check, like phone-controls, and its version, like 1. Nothing was changed.');
     const changed = await setTerms(admin, site, id, folderOf(folders, id), was => {
+      if (need) return { needs: { ...was.needs, ...need } };
       if (front === undefined) return change;
       if (was.access === 'private') throw new Stop(`${label} is private, so nothing may stand in front of it and keep its pages. Nothing was changed.`);
       return { fronts: [...new Set([...was.fronts ?? [], front])].sort() };
     });
     const { open, elsewhere } = await ajar(admin, site, reach), its = (l: string) => l === label;
     return { label, changed, ajar: { open: open.filter(its), elsewhere: elsewhere.filter(its) } };
+  } finally { await admin.end(); }
+}
+/** `wiblet runner`. A program that may report on copies that wait for the check it is named for. Gives its token, once, or null when it was removed. */
+export async function setRunner(s: DatabaseSettings, name: string, remove = false): Promise<string | null> {
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Stop('Name it after its check, in small letters, digits and hyphens, like phone-controls. Nothing was changed.');
+  const admin = adminPool(s);
+  try {
+    const { id: site } = await siteIn(admin);
+    if (remove) { if (await endRunner(admin, site, name)) return null; throw new Stop(`There is no runner called ${name}. Nothing was changed.`); }
+    const token = await addRunner(admin, site, name);
+    if (!token) throw new Stop(`There is a runner called ${name} already, and its token isn’t kept here. For a new one, remove it first. What it said then stops counting. Nothing was changed.`);
+    return token;
   } finally { await admin.end(); }
 }
 /** `wiblet allow`. What one person may do on one stage, in place of what they could. */

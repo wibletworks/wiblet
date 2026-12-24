@@ -16,6 +16,7 @@ import { peopleOf, readLink, useLink } from './people.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
+import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
 
 export interface ServerSettings {
@@ -60,6 +61,7 @@ export async function serve(settings: ServerSettings) {
   const { tool = 'pnpm wiblet' } = settings;
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
+  const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
   const server = createServer((req, res) => {
@@ -101,6 +103,15 @@ export async function serve(settings: ServerSettings) {
       const said = path === '/api/agent/schema' ? await agent.readSchema(sent) : await agent.setField(sent);
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
+    }
+    const running = req.method === 'POST' && /^\/api\/runner\/([a-z]+)$/.exec(path)?.[1];
+    if (running) {
+      // For the operator’s own program, as for an agent. What it may do has nothing to do with drafts, people or publishing.
+      if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
+      const site = await siteNow(), all = site ? await publishing() : undefined;
+      if (!site || !all) throw new Refused(401, 'invalid-proof');
+      const { status, answer } = await askRunner(pool, site, [all].flat(), req.headers.authorization, running, async () => { jsonOnly(req); return parse(await body(req)); });
+      return reply(answer, status);
     }
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
@@ -302,7 +313,7 @@ export async function serve(settings: ServerSettings) {
     if (!site) throw new Refused(404, 'no-site');
     return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
-      people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
+      people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
 
   server.requestTimeout = 15_000;

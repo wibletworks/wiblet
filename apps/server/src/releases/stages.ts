@@ -12,6 +12,8 @@ export interface Terms {
   after?: StageId | null;
   /** False if a copy for it can’t be approved in one act with one for the stage before it. Left out when it can. */
   together?: false | null;
+  /** Reports that must have passed before a copy goes out: the version that counts now, by check. Left out when there are none. */
+  needs?: { [check: string]: string } | null;
   /** Other addresses that have to give the same release, as one of a cache in front of it. Asked only while it is open. Left out when there are none. */
   fronts?: string[] | null;
 }

@@ -44,7 +44,7 @@ All in the `releases` schema, added beside what is there. Each is append-only li
 | --- | --- |
 | `terms` | The terms of a stage from one version of its rules on: `access`, `search`, `after`, `together`, `needs`, `fronts` |
 | `previews` | A copy shown for a limited time: which, who opened it, when it ends. Only the end can be moved, and only earlier |
-| `runners` | A program that may report on copies: its name and the hash of its token |
+| `runners` | A program that may report on copies: its name, which is the one check it answers for, and the hash of its token. Only its end can be set |
 | `evidence` | One report on one copy, by one version of one check |
 | `pairs` | Two copies that were approved in one act |
 
@@ -200,23 +200,25 @@ Follows [32](32-quality.md#a-correction-not-a-suite-to-manage). A copy lists wha
 | Finding | Consequence |
 | --- | --- |
 | A page that search engines may list now would ask them to stay away, on a stage where `search` is on | Stops the copy. Nobody can wave it through |
-| A page asks for a picture the copy doesn’t have | Stops the copy |
+| A page asks for a picture or file the copy doesn’t have | Stops the copy, unless the stage serves pages with that gap already. An old one doesn’t hold up an unrelated correction, and the first release of an empty stage is only told |
 | A link leads to no page | Said, not stopped. An old one doesn’t hold up an unrelated correction |
 | A required report hasn’t come | Holds the copy. The words are that it is missing, not that the site is wrong |
 | A required report failed | Holds the copy, and says what and where |
 | It failed and later passed on the same copy | **Unstable**. Holds the copy, and both stay on record |
 
-**One optional runner:** a program that opens each changed page at 390 px and reports a control that is cut off. It brings its own browser, so a bare installation needs none. The operator adds it with a token of its own, which lets it read the copies that wait for its report and answer for them, and nothing else. A report names the copy’s digest, the terms and the version of the check, so a copy made after a live correction starts without one.
+“Now” is the release the copy starts from, which is the same thing for every copy that can still go out. Search counts only on an open stage: nobody can list a private one. [What counts exactly](../../internal/publishing/README.md#what-is-wrong-with-its-pages).
+
+**[One optional runner](../../tools/phone-controls/README.md):** a program that opens each changed page at 390 px and reports a control that is cut off. It brings its own browser, so a bare installation needs none. The operator adds it with a token of its own, which lets it read the copies that wait for its report and answer for them, and nothing else. A report names the copy’s digest, the terms and the version of the check, so a copy made after a live correction starts without one. A copy it has failed still waits for it, so it can be looked at again. Once it has passed, the pages are closed to it. If its runner is removed, a report stops counting. [What it may ask](../../internal/publishing/README.md#reports-by-a-program-of-your-own).
 
 ## In the terminal
 
 | Command | Does |
 | --- | --- |
 | `wiblet stages [solo\|team]` | Adds the stages that are missing. Repeating it changes nothing that is there, unless the word differs or a port does |
-| `wiblet stage <stage> <setting>` | One term at a time: `open` or `private`, `after-test` or `any-time`, `together` or `apart`, `search` or `no-search`, `needs <check>` or `needs-nothing`, `front <address>` or `no-fronts` |
+| `wiblet stage <stage> <setting>` | One term at a time: `open` or `private`, `after-test` or `any-time`, `together` or `apart`, `search` or `no-search`, `needs <check> <version>` or `needs-nothing`, `front <address>` or `no-fronts` |
 | `wiblet allow <email> <stage> <rights>` | `prepare`, `approve`, `publish` or `nothing`. Replaces what they had there |
 | `wiblet site copies` | Shows whole copies for a limited time. `wiblet site all` does so beside the stages |
-| `wiblet runner <name>` | Makes a runner’s token |
+| `wiblet runner <name> [remove]` | Makes a runner’s token, or ends it |
 
 `wiblet publishing` is for a site without stages, and says so on one that has them. With Docker the extra sites are in a Compose profile, `stages`, each with a volume of its own, so no stage can read another’s.
 
@@ -278,13 +280,13 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `needs`, which comes with its own piece
+1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages)
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
 3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time). No screen has it yet
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
-7. Findings and reports
+7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) hasn’t been run with a browser yet. No screen lists either
 8. The screens
 9. [Evidence](../evidence/) and timings against the budgets
 

@@ -242,6 +242,8 @@ docker compose up -d
 | Have Test site and Production approved separately, also when both would get the same pages | `wiblet stage production apart`, or `together` |
 | Also check another address that gives Production’s pages, such as a cache in front of it. It has to answer on this computer, and Wiblet has to run with Node | `wiblet stage production front http://127.0.0.1:4400`, or `no-fronts` |
 | Let Production take only pages that Test serves at that moment and that were checked there | `wiblet stage production after-test`, or `any-time`. It holds up urgent corrections too |
+| Let Production take only copies that a check of your own has passed | `wiblet stage production needs phone-controls 1`, which is the check and the version that counts, or `needs-nothing`. A copy then waits until a program you run has reported on it, such as [the one for phones](../tools/phone-controls/README.md). Without that program nothing can go out there, urgent corrections included |
+| Make the token of such a program, or end it | `wiblet runner phone-controls`, or `wiblet runner phone-controls remove`. It is shown once. Whoever has it can read copies that wait for this check |
 | Say what one person may do on one stage, in place of what they could | `wiblet allow kit@example.test production approve`. Give `prepare`, `approve` and `publish`, as many as you want, or `nothing`. It lasts until an owner gives them another job, which counts on all three |
 | Use other ports | Set `DEV_PORT`, `SITE_PORT`, `PRODUCTION_PORT` and, for whole copies, `COPIES_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
 
@@ -270,6 +272,8 @@ The review in Wiblet shows the pages that change. This shows all of the copy as 
 | **This page can’t be shown just now**, on every page of a stage | Its folder has lost or damaged the file that says who may look. Run `wiblet stage <stage> private`, or `open`, whichever it was |
 | `DEV_PORT isn’t a port`, or `… have to differ` | Use a number from 1 to 65535, and another one for each |
 | `Nobody takes part in …` | Adding the stages was cut short, or every right there was taken away. Run `wiblet stages solo` or `team`, or give rights with `wiblet allow` |
+| `The report “…” is missing`, on every copy | The program that reports isn’t running, has another version than the stage needs, or its token was removed. Start it, or run `wiblet stage production needs-nothing` |
+| `There is a runner called … already` | Its token can’t be shown again. Remove the runner and make a new one. Copies then wait for a new report |
 | `This site has stages`, from `wiblet publishing` | Use `wiblet stages`, `stage` and `allow`. They cover the test site too |
 | **This site is private. Open it from Wiblet.**, in the browser | Use the `/open/` link in the first table, in the browser you signed in with |
 | `There is no copy here that you can open` | You take no part in its stage, or something in it isn’t yours to see. Or there are no stages, or Wiblet runs in Docker, which shows no whole copies yet |
