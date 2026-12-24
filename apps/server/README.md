@@ -208,7 +208,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has two journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has three journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
@@ -229,9 +229,24 @@ In the second, two people with their own sign-ins choose different artists for o
 
 **What a browser already knows is not a disclosure.** In step 1 the refused ID stays in that tab's storage and in the page's markup, because it is the person's own unsaved choice. It isn't shown, and the server never repeats it. For the rest, the check reads every answer the server gives that person, in both their browsers. No answer to anything asked after artists are withdrawn has their ID or name. An artist this person was never given is in no answer at all, even while the draft names it.
 
-It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds four exhibitions there, one of which nobody can open, and a person and two artists. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+In the third, two people choose covers for one exhibition by keyboard, each at their own Workbench, and the server process is killed during a save. Requests and answers are only noted, never changed. The kills are real, and at a known point:
 
-It does not cover power loss, other browsers, screen readers, or whether someone new understands the screen.
+- **Before the commit.** The save waits for a lock in PostgreSQL. The server is paused, PostgreSQL finishes the save and waits to be told to commit, and the server is killed. The database rolls back.
+- **After the commit, before the answer.** The server is started with a few extra lines that kill its own process as it begins to answer a save. They are in the check, not in the server.
+
+| What happens | What is stored | What the person sees |
+| --- | --- | --- |
+| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Two values, choose one**, with the keyboard on the two values |
+| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved to draft** |
+| Killed after the commit, page left open | One edit. The repeat gets that edit's revision and adds nothing | The same |
+| Killed before the commit, page closed, and the other person chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
+| Killed after the commit, page closed, and the other person replaces it | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover |
+
+Each repeat has the same operation ID, base revision and body, and stops at the first answer. The page's status is watched for every change, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+
+It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds five exhibitions there, one of which nobody can open, two people and two artists. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+
+It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
 
 ## Not done
 

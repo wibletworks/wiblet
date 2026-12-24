@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { adminPool, identityPool } from '../src/database.ts';
 import { SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
-import { fixtureLogin, localState } from '../src/local.ts';
+import { compose, fixtureLogin, localState } from '../src/local.ts';
 
 // No doubles: the documented commands, the real server, Better Auth, PostgreSQL and the Workbench.
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -24,8 +24,8 @@ const env = { ...process.env, WIBLET_LOCAL_COPY: '1' };
 const said: string[] = [];
 let server: ChildProcess | undefined, browser: any;
 
-async function start(port: string): Promise<string> {
-  server = spawn('node', [command, 'start'], { cwd: root, env: { ...env, PORT: port } });
+async function start(port: string, ...options: string[]): Promise<string> {
+  server = spawn('node', [...options, command, 'start'], { cwd: root, env: { ...env, PORT: port } });
   let now = ''; // From this process only, so an earlier address never counts as this start.
   server.stderr!.on('data', d => said.push(String(d)));
   return new Promise((ok, no) => {
@@ -34,12 +34,12 @@ async function start(port: string): Promise<string> {
   });
 }
 async function stop() {
-  if (!server || server.exitCode !== null) return;
+  if (!server || server.exitCode !== null || server.signalCode !== null) return;
   const closed = once(server, 'close');
-  server.kill('SIGINT');
+  server.kill('SIGINT'); server.kill('SIGCONT'); // A failed check may have left it paused.
   await closed;
 }
-after(async () => { await browser?.close(); await stop(); });
+after(async () => { await browser?.close(); await stop(); compose(await localState(join(root, '.wiblet-local/journey/')), 'stop', 'db'); }); // A server that was killed didn’t stop it.
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 
 const local = async (what: string) => said.push((await promisify(execFile)('node', [command, what], { cwd: root, env })).stdout);
@@ -50,10 +50,17 @@ async function begin(): Promise<string> {
   await stop();
   await local('fixture'); await local('allow-create'); await local('add-choices'); await local('make-owner');
   const url = await start('0');
-  await asOwner("DELETE FROM link_grants WHERE id LIKE 'journey-%'", []); // An artist an interrupted run may have lent.
+  // What earlier runs lent, so each starts with one person who may use the example's own.
+  await asOwner(`DELETE FROM link_grants WHERE id LIKE 'journey-%' OR actor IN (SELECT id FROM identity."user" WHERE email LIKE 'kit-%@example.test')`, []);
   browser ??= await chromium.launch();
   return url;
 }
+/** Someone new, with a real account and no access yet. */
+const newColleague = async (stamp: number) => {
+  const kit = { name: 'Kit Example', email: `kit-${stamp}@example.test`, password: randomBytes(24).toString('base64url') };
+  const state = await localState(dir), accounts = identityPool(state.database);
+  try { return { ...kit, id: await addPerson(accounts, state.secret, kit) }; } finally { await accounts.end(); }
+};
 /** Playwright’s own message about a failed `fill` quotes what was typed. */
 const signIn = async (p: any, who: { email: string; password: string }) => { await p.getByLabel('Email').fill(who.email); await p.getByLabel('Password').fill(who.password).catch(() => { throw new Error('the password could not be typed'); }); await p.getByRole('button', { name: 'Sign in' }).click(); };
 
@@ -256,8 +263,7 @@ test('create two exhibitions, edit both through an outage, start again and find 
 
 test('an artist withdrawn during a conflict is refused or hidden, and the work goes on', { timeout: 150_000 }, async () => {
   const url = await begin(), jo = fixtureLogin(dir), stamp = Date.now(), title = `Slack water ${stamp}`;
-  const kit = { name: 'Kit Example', email: `kit-${stamp}@example.test`, password: randomBytes(24).toString('base64url') };
-  const state = await localState(dir), accounts = identityPool(state.database), kitId = await addPerson(accounts, state.secret, kit); await accounts.end();
+  const kit = await newColleague(stamp), kitId = kit.id;
   const joId = (await asOwner('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
   // Kit may use them all: nobody can replace an artist they can’t see. Jo is lent Mia later, and is never given Noor.
   const alex = { id: 'alex-lee', name: 'Alex Lee' }, sam = { id: 'sam-ray', name: 'Sam Ray' }, mia = { id: `journey-mia-${stamp}`, name: `Mia Cole ${stamp}` }, never = { id: `journey-noor-${stamp}`, name: `Noor Vale ${stamp}` };
@@ -395,5 +401,166 @@ test('an artist withdrawn during a conflict is refused or hidden, and the work g
   await lend(joId, sam.id); await fresh.getByRole('link', { name: title }).first().click();
   await fresh.frameLocator('iframe').getByText(sam.name, { exact: true }).first().waitFor();
   none(since(0), never); // The server never told Jo, in either browser, of one Jo was never given.
+  assert.deepEqual(problems, []); assert.ok(![jo.password, kit.password].some(p => said.join('').includes(p)));
+});
+
+/** Loaded into the server on trial, and asleep until SIGUSR2. Then the process dies as it is about to answer a save, which it has committed. */
+const DIES = `--import=data:text/javascript,${encodeURIComponent(`import { ServerResponse } from 'node:http';
+const { writeHead } = ServerResponse.prototype; let armed = false;
+process.on('SIGUSR2', () => { armed = true; console.log('armed'); });
+ServerResponse.prototype.writeHead = function (...all) {
+  if (armed && this.req.method === 'POST' && this.req.url.endsWith('/draft')) process.kill(process.pid, 'SIGKILL');
+  return writeHead.apply(this, all);
+};`)}`;
+
+test('two people choose covers at once, and a save cut off by a crash is stored once or not at all, and said so', { timeout: 240_000 }, async () => {
+  await begin(); await stop(); const url = await start('0', DIES);
+  const jo = fixtureLogin(dir), stamp = Date.now(), title = `Neap tide ${stamp}`, kit = await newColleague(stamp);
+  const joId: string = (await asOwner('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
+  // What to type in the list for each, and what it is called.
+  const lines = { id: 'tide-lines', name: 'tide-lines.svg' }, red = { id: 'tide-lines-red', name: 'tide-lines-red.svg' }, river = { id: 'river-banks', name: 'river-banks.svg' };
+  await asOwner("INSERT INTO link_grants SELECT $1, 'asset', id, $2 FROM unnest($3::text[]) id", [SITE, kit.id, [lines.id, red.id, river.id]]);
+
+  const problems: string[] = [];
+  /** A person at the real Workbench. Nothing sent or answered is changed on the way, only noted. */
+  const arrive = async (who: { email: string; password: string }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage();
+    const sent: { at: number; request: any; answer?: { at: number; said: any } }[] = [], statuses: { at: number; text: string }[] = [];
+    await context.exposeBinding('noteStatus', (_: unknown, text: string) => { statuses.push({ at: performance.now(), text }); });
+    await context.addInitScript(() => { // Every status there is, however briefly.
+      const w = globalThis as any; if (w.top !== w) return; let last = '';
+      new w.MutationObserver(() => { const text = w.document.querySelector('.wb-status')?.textContent ?? ''; if (text !== last) { last = text; if (text) w.noteStatus(text); } }).observe(w.document, { subtree: true, childList: true, characterData: true });
+    });
+    const saving = new Map<unknown, (typeof sent)[number]>();
+    page.on('request', (q: any) => { if (q.method() === 'POST' && q.url().endsWith('/draft')) { const s = { at: performance.now(), request: JSON.parse(q.postData()) }; sent.push(s); saving.set(q, s); } });
+    page.on('response', (r: any) => { const s = saving.get(r.request()), at = performance.now(); if (s) void r.json().then((said: any) => { s.answer = { at, said }; }, () => {}); });
+    page.setDefaultTimeout(20_000); page.on('pageerror', (e: Error) => problems.push(e.message)); page.on('dialog', (d: any) => d.accept().catch(() => {}));
+    await page.goto(url); await signIn(page, who); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+    const list = page.locator('[data-field=cover] select');
+    return {
+      page, sent, statuses, list, both: page.getByRole('group', { name: 'Two values for Cover image' }), says: (text: string) => page.locator('.wb-status').getByText(text).first().waitFor(),
+      /** By keyboard, as someone searches a list. Gives the moment it was chosen. */
+      async choose(cover: { id: string; name: string }) { await list.locator('option', { hasText: cover.name }).waitFor({ state: 'attached' }); await list.focus(); const at = performance.now(); await page.keyboard.type(cover.name); assert.equal(await list.inputValue(), cover.id); return at; },
+      async shows(cover: { id: string }) {
+        for (const until = Date.now() + 20_000; ; await delay(100)) { if (await list.count() && await list.inputValue() === cover.id) break; assert.ok(Date.now() < until, `${cover.id} never came`); }
+        await page.locator('.wb-status').getByText('Saved to draft').first().waitFor(); await page.frameLocator('iframe').locator('img').first().waitFor();
+        return page.frameLocator('iframe').locator('img').first().getAttribute('src');
+      },
+    };
+  };
+  const a = await arrive(jo), b = await arrive(kit);
+  await a.page.getByLabel('Title of the new exhibition').fill(title); await a.page.getByRole('button', { name: 'Create exhibition' }).click();
+  await a.page.locator('.wb-bar h1').getByText(title, { exact: true }).waitFor();
+  const id: string = new URL(a.page.url()).hash.split('/').at(-1)!, address = `${url}#/exhibitions/${id}`;
+  await a.choose(lines); await a.shows(lines);
+  await asOwner(`INSERT INTO draft_grants SELECT $1, $2, $3, action, field FROM unnest('{read,save}'::text[]) action, unnest('{title,opens,closes,artist,cover,summary}'::text[]) field`, [SITE, id, kit.id]);
+  await b.page.goto(address); await b.page.reload(); await b.shows(lines);
+
+  /** Every edit PostgreSQL holds for this exhibition, oldest first. */
+  const edits = async (): Promise<{ actor: string; operation: string; cover: any; revision: number }[]> =>
+    (await asOwner("SELECT e.actor, e.operation, e.body -> 'cover' AS cover, e.revision::int AS revision FROM edits e JOIN site_drafts d ON d.draft = e.draft WHERE d.site = $1 AND d.name = $2 ORDER BY e.revision", [SITE, id])).rows;
+  /** Runs `during` while no save of this draft can go on. Saves queue in the order they came. */
+  const admin = adminPool((await localState(dir)).database);
+  const saves = async (state: string) => (await admin.query(`SELECT pid FROM pg_stat_activity WHERE usename = 'wiblet_drafts' AND query LIKE '%save_draft%' AND ${state}`)).rows.map(r => r.pid as number);
+  const until = async (what: string, done: () => Promise<boolean> | boolean, ms = 20_000) => { for (const end = Date.now() + ms; !await done(); await delay(20)) assert.ok(Date.now() < end, `never: ${what}`); };
+  const waiting = "wait_event_type = 'Lock'";
+  const whileLocked = async (during: (release: () => Promise<unknown>) => Promise<void>) => {
+    const holder = await admin.connect();
+    try {
+      await holder.query('BEGIN'); await holder.query('SELECT FROM drafts WHERE id = (SELECT draft FROM site_drafts WHERE site = $1 AND name = $2) FOR UPDATE', [SITE, id]);
+      await during(() => holder.query('COMMIT'));
+    } finally { await holder.query('ROLLBACK'); holder.release(); }
+  };
+  const gone = async () => { const { signalCode } = server!; if (!signalCode) await once(server!, 'close'); assert.equal(server!.signalCode, 'SIGKILL'); };
+  /** The server dies after PostgreSQL has done the save and before it is told to commit it. */
+  const dieBeforeCommit = async (choose: () => Promise<number>) => {
+    let at = 0;
+    await whileLocked(async release => {
+      at = await choose(); await until('a save waiting', async () => (await saves(waiting)).length === 1);
+      const [pid] = await saves(waiting);
+      server!.kill('SIGSTOP'); await release();
+      await until('the save done but not committed', async () => (await saves("state = 'idle in transaction' AND backend_xid IS NOT NULL")).includes(pid!), 3000);
+      server!.kill('SIGKILL'); await gone();
+      await until('that transaction over', async () => !(await saves('true')).includes(pid!));
+    });
+    return at;
+  };
+  /** The server dies after PostgreSQL has committed the save and before anyone is told. */
+  const dieBeforeAnswer = async (choose: () => Promise<number>) => {
+    const from = said.length; server!.kill('SIGUSR2'); await until('armed', () => said.slice(from).join('').includes('armed'));
+    const at = await choose(); await gone(); return at;
+  };
+  const again = async () => assert.equal(await start(new URL(url).port, DIES), url);
+  /** From a choice on, one request was made, repeated exactly until answered, and nothing said saved before that answer. */
+  const oneRequest = async (who: typeof a, since: number, answer: string) => {
+    await until('an answer', () => who.sent.some(s => s.at > since && s.answer));
+    const tries = who.sent.filter(s => s.at > since), answered = tries.find(s => s.answer)!;
+    assert.ok(tries.length > 1, 'it was sent again'); for (const s of tries) assert.deepEqual(s.request, tries[0]!.request, 'the same operation, base and body');
+    assert.equal(answered, tries.at(-1), 'and not after an answer'); assert.equal(answered.answer!.said.status, answer);
+    const words = who.statuses.filter(s => s.at > since && s.at < answered.answer!.at).map(s => s.text);
+    assert.ok(words.length); assert.doesNotMatch(words.join(' | '), /Saved to draft/, 'nothing said saved before the answer');
+    if (answer === 'saved') await until('it says so after', () => who.statuses.some(s => s.at > answered.answer!.at && /Saved to draft/.test(s.text)));
+    return { operation: tries[0]!.request.operationId as string, cover: tries[0]!.request.body.cover, said: answered.answer!.said, words: words.join(' | ') };
+  };
+  /** What each person sees is what is stored. */
+  const agree = async (cover: { id: string }) => { const [mine, theirs] = [await a.shows(cover), await b.shows(cover)]; assert.equal(mine, theirs); assert.equal((await edits()).at(-1)!.cover.asset, cover.id); };
+  const settle = async (tabs: number) => { assert.equal(await a.both.evaluate((e: any) => e === e.ownerDocument.activeElement || e.contains(e.ownerDocument.activeElement)), true, 'the keyboard is on the two values'); for (let i = 0; i < tabs; i++) await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.both.waitFor({ state: 'detached' }); };
+
+  // 1. Both choose at once. Kit’s is stored first. Jo is shown both, and nothing replaces Kit’s until Jo says so.
+  let had = await edits(), at = 0;
+  await whileLocked(async release => {
+    await b.choose(river); await until('Kit’s save waiting', async () => (await saves(waiting)).length === 1);
+    at = await a.choose(red); await until('both waiting', async () => (await saves(waiting)).length === 2);
+    await release();
+  });
+  await a.both.waitFor(); await a.says('Two values, choose one'); await b.says('Saved to draft');
+  let now = await edits();
+  assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, river.id]]);
+  const told = await a.both.ariaSnapshot(); assert.match(told, /river-banks\.svg/); assert.match(told, /tide-lines-red\.svg/);
+  assert.doesNotMatch(a.statuses.filter(s => s.at > at).map(s => s.text).join(' | '), /Saved to draft/); await shot(a.page, 'connected-covers-conflict');
+  await settle(1); await agree(red);
+  now = await edits(); assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, river.id], [joId, red.id]]);
+  const [first, second, ...more] = a.sent.filter(s => s.at > at);
+  assert.deepEqual([first!.answer!.said, second!.answer!.said, more], [{ status: 'stale' }, { status: 'saved', revision: now.at(-1)!.revision }, []]);
+  assert.notEqual(first!.request.operationId, second!.request.operationId, 'a new decision is a new operation');
+
+  // 2. Cut off before the commit, with the page left open. Nothing was stored, and the same request stores it once.
+  had = now; at = await dieBeforeCommit(() => a.choose(lines));
+  await a.says('No answer from the server'); assert.deepEqual(await edits(), had, 'nothing was stored');
+  assert.match(await a.page.locator('.wb-strip[role=alert]').innerText(), /may or may not have arrived.*kept in this tab/s); assert.equal(await a.list.inputValue(), lines.id);
+  await shot(a.page, 'connected-cover-unanswered');
+  await again(); let one = await oneRequest(a, at, 'saved'); await agree(lines);
+  now = await edits(); assert.deepEqual(now, [...had, { actor: joId, operation: one.operation, cover: one.cover, revision: one.said.revision }]); assert.match(one.words, /No answer/);
+
+  // 3. Cut off after the commit. It is stored already, the page doesn’t claim to know, and asking again adds nothing.
+  at = await dieBeforeAnswer(() => a.choose(river)); had = now; now = await edits();
+  assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[joId, river.id]], 'it was stored');
+  await a.says('No answer from the server'); await shot(a.page, 'connected-cover-stored-unanswered'); await again(); one = await oneRequest(a, at, 'saved'); await agree(river);
+  assert.deepEqual([one.operation, one.said.revision], [now.at(-1)!.operation, now.at(-1)!.revision], 'the receipt is for that edit'); assert.match(one.words, /No answer/);
+  assert.deepEqual(await edits(), now, 'and there is no second one');
+
+  // 4. Cut off before the commit, and the page is closed. Kit chooses before Jo opens it again: Jo’s wasn’t stored and isn’t lost, and Kit’s isn’t replaced.
+  at = await dieBeforeCommit(() => a.choose(red)); await a.says('No answer from the server'); await a.page.goto('about:blank');
+  assert.deepEqual(await edits(), now); await again(); await b.shows(river); await b.choose(lines); await b.shows(lines);
+  await a.page.goto(address); await a.both.waitFor(); await a.says('Two values, choose one');
+  one = await oneRequest(a, at, 'stale'); had = now; now = await edits();
+  assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[kit.id, lines.id]]);
+  assert.match(await a.both.ariaSnapshot(), /tide-lines-red\.svg/, 'Jo’s own choice came back'); await a.both.focus(); await settle(2); await agree(lines);
+  assert.equal(a.sent.filter(s => s.at > at && s.answer).length, 1, 'keeping Kit’s sends nothing'); assert.deepEqual(await edits(), now);
+
+  // 5. Cut off after the commit, and the page is closed. Kit sees Jo’s and replaces it. Opened again, Jo’s old request gets its receipt and changes nothing.
+  at = await dieBeforeAnswer(() => a.choose(red)); await a.says('No answer from the server'); await a.page.goto('about:blank');
+  await again(); await b.shows(red); await b.choose(river); await b.shows(river); had = now; now = await edits();
+  assert.deepEqual(now.slice(had.length).map(e => [e.actor, e.cover.asset]), [[joId, red.id], [kit.id, river.id]]);
+  await a.page.goto(address); one = await oneRequest(a, at, 'saved'); await agree(river);
+  assert.deepEqual([one.operation, one.said.revision], [now.at(-2)!.operation, now.at(-2)!.revision]);
+  assert.equal(await a.both.count(), 0); assert.deepEqual(await edits(), now, 'Kit’s later choice stands, and nothing was added');
+
+  // 6. The server and PostgreSQL restart. Nothing is kept in Jo’s tab any more, and a new browser shows the same.
+  assert.ok(!(await a.page.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes(id)); await admin.end();
+  await stop(); await again(); await a.page.reload(); await agree(river);
+  const fresh = await arrive(jo); await fresh.page.goto(address); assert.equal(await fresh.shows(river), await b.shows(river));
+  assert.deepEqual(await edits(), now); assert.equal(fresh.sent.length, 0, 'looking saves nothing');
+  assert.equal(new Set(now.map(e => e.operation)).size, now.length); assert.deepEqual(now.map(e => e.revision), now.map((_, i) => i + 1));
   assert.deepEqual(problems, []); assert.ok(![jo.password, kit.password].some(p => said.join('').includes(p)));
 });
