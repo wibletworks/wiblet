@@ -3,7 +3,7 @@ import type { RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
-import { allPartners, include, missingNames, ownWork, partners, ready } from '../selection.ts';
+import { allPartners, chosen, include, missingNames, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
 import { entryName, valueName } from '../release-status.ts';
 import { showValue } from '../values.ts';
@@ -24,6 +24,8 @@ export interface ReviewChangesProps {
   onFrozen(candidateId: string): void;
   /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
   recovery?: RecoveryStore;
+  /** Where the ticks and the note wait while the person is on another screen. Keep it in memory, and end it with their session: it holds values from the draft. */
+  memory?: { load(): Chosen | null; store(chosen: Chosen | null): void } | undefined;
   newId?: () => string;
 }
 
@@ -60,12 +62,15 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const begun = useRef(false);
   const now = useRef({ picks, typing, unticked });
   now.current = { picks, typing, unticked };
-  const [note, setNote] = useState('');
+  /** What was chosen on an earlier visit, until the first list says what still applies. */
+  const [earlier] = useState(() => p.memory?.load() ?? null), waitingChoice = useRef(earlier);
+  const outs = useRef<string[]>(earlier?.outs ?? []), sent = useRef(false);
+  const [note, setNote] = useState(earlier?.note ?? '');
   /** Entries someone opened or closed. The others open by themselves once something in them needs a look, and stay open. */
   const [opened, setOpened] = useState<{ [recordId: string]: boolean }>({});
   const asking = useRef(new Set<string>());
   /** The design someone chose to include. A still newer one isn’t covered by that. */
-  const [design, setDesign] = useState<string | null>(p.initialDesign ?? null);
+  const [design, setDesign] = useState<string | null>(p.initialDesign ?? earlier?.design ?? null);
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState<string | null>(null);
   const noteId = useId(), problemsId = useId(), designId = useId();
@@ -88,7 +93,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (next === null) refusedAt.current = asked.current;
     const theirs = latest && pressed.current;
     if (latest) { pressed.current = false; setTrying(0); setWaiting(false); }
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTrouble(t => t?.quoted ? NOT_MADE : t); }
     if (!next) {
       return setStale(was => {
         // Getting no answer doesn’t give access back. Only a list does.
@@ -106,7 +111,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
       // Only the first list ticks anything. Values may have changed while access was gone, and what was seen isn’t kept to compare.
       const first = !begun.current;
       begun.current = true;
-      if (first && !initial.current) return setPicks(ownWork({ comparison: next, unsettled: unsettled.current }, recordId));
+      const given = { comparison: next, unsettled: unsettled.current }, kept = first && waitingChoice.current;
+      if (kept) {
+        waitingChoice.current = null;
+        const again = recall(given, kept, initial.current ? {} : ownWork(given, recordId));
+        setUnticked(again.untick);
+        return setPicks(again.picks);
+      }
+      if (first && !initial.current) return setPicks(ownWork(given, recordId));
       return setPicks(Object.fromEntries((first ? initial.current! : []).flatMap(i => {
         const d = next.differences.find(x => keyOf(x) === keyOf(i));
         return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
@@ -117,6 +129,14 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (carried.untick.length) setUnticked(u => [...u.filter(d => !carried.untick.some(x => keyOf(x) === keyOf(d))), ...carried.untick]);
   }, [gateway, recordId, destinationId]);
   useEffect(() => { void compare(); }, [compare, p.draftRevision]);
+  // What someone chose waits for them when they go and look at something else. Without access, only their own words do.
+  const shut = stale?.why === 'no-access';
+  useEffect(() => {
+    if (sent.current || !p.memory) return;
+    if (comparison && picks) p.memory.store({ ...chosen(comparison, picks, outs.current), note, design });
+    else if (shut) p.memory.store({ picks: {}, outs: [], note, design: null });
+  }, [comparison, picks, note, design, shut]);
+  const frozen = (candidateId: string) => { sent.current = true; p.memory?.store(null); p.onFrozen(candidateId); };
   const compareAgain = () => { pressed.current = true; setTrying(n => n + 1); void compare(); };
   const refused = stale?.why === 'no-access' && 'You can’t compare with this destination.';
   const why = trying ? [refused, 'Comparing again…', trying > 1 && `Asked ${trying} times.`].filter(Boolean).join(' ') : stale && [
@@ -147,7 +167,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     const r = await gateway.operation(operationId).catch(() => null);
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
-    if (r?.status === 'applied') { forget(); return p.onFrozen(r.candidateId); }
+    if (r?.status === 'applied') { forget(); return frozen(r.candidateId); }
     if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return void compare(); }
     setLost(operationId);
   };
@@ -177,9 +197,10 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const setAll = (rows: Difference[], on: boolean) => {
     const keys = new Set(rows.map(keyOf));
     setTrouble(null); setUnticked(u => u.filter(d => !keys.has(keyOf(d))));
+    outs.current = [...outs.current.filter(k => !keys.has(k)), ...(on ? [] : keys)];
     setPicks(was => on ? include(given, was!, rows) : Object.fromEntries(Object.entries(was!).filter(([k]) => !keys.has(k))));
   };
-  const set = (key: string, pick: Pick | null) => { setTrouble(null); setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
+  const set = (key: string, pick: Pick | null) => { setTrouble(null); outs.current = [...outs.current.filter(k => k !== key), ...(pick ? [] : [key])]; setUnticked(u => u.filter(d => keyOf(d) !== key)); setPicks(was => { const { [key]: _, ...rest } = was!; return pick ? { ...rest, [key]: pick } : rest; }); };
   const cannotSend = busy || waiting || !!stale || unfinished || problems.length > 0;
   const freeze = async () => {
     const request: FreezeRequest = { operationId: (p.newId ?? (() => crypto.randomUUID()))(), destinationId, expectedGeneration: comparison.serving.generation, changes, note, ...(redesign ? { design: design! } : {}) };
@@ -191,7 +212,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     setBusy(false);
     if (!r) return settle(request.operationId);
     forget();
-    if (r.status === 'frozen') return p.onFrozen(r.candidateId);
+    if (r.status === 'frozen') return frozen(r.candidateId);
     if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
     else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
     void compare(); // Either way what is shown may be old, or no longer theirs to see.

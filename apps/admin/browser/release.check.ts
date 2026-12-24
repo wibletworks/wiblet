@@ -1165,6 +1165,40 @@ test('someone finds their own changes ticked, and a colleague’s left out by na
   await close();
 });
 
+test('ticks and the note are there after a look at the draft, and a correction made meanwhile goes too', async () => {
+  const { page, close } = await open();
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'opens', value: '2027-02-12' });
+  await example('example/edit', { actor: 'Jo', draftId: 'tides', fieldId: 'title', value: 'Tides and banks' });
+  await toReview(page);
+  const box = (name: string) => page.getByRole('checkbox', { name, exact: true }), note = page.getByLabel(/Note for the reviewer/);
+  await box('Title').uncheck(); await box('Description').check(); await note.fill('Before Friday, please.');
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await opens(page).fill('13 feb'); await page.keyboard.press('Enter'); await says(page, /Saved to draft/);
+  await toReview(page);
+  assert.deepEqual([await box('Opens').isChecked(), await box('Title').isChecked(), await box('Description').isChecked(), await note.inputValue()], [true, false, true, 'Before Friday, please.']);
+  await page.locator('.wb-changes').getByText('Sat 13 Feb 2027').waitFor();
+
+  // Someone else’s change to something ticked is said, and has to be ticked again.
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'summary', value: 'Forty drawings.' });
+  await toReview(page);
+  await page.getByRole('status').getByText(/changed in the draft after you ticked them.*Tides: Description/).waitFor();
+  assert.deepEqual([await box('Opens').isChecked(), await box('Description').isChecked()], [true, false]);
+
+  // Just one field means just that one, whatever was ticked there before.
+  await page.getByRole('link', { name: 'Back to the draft' }).click(); await opens(page).click();
+  await button(page, 'Review just this change').click(); await unfold(page); await box('Description').check();
+  await page.getByRole('link', { name: 'Back to the draft' }).click(); await opens(page).click();
+  await button(page, 'Review just this change').click(); await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
+  // Sending that leaves the wider review as it was. Once that is sent too, there is nothing left to come back to.
+  await toReview(page);
+  assert.equal(await note.inputValue(), 'Before Friday, please.');
+  await button(page, 'Send 1 change for approval').click(); await status(page, 'Waiting for approval');
+  await toReview(page);
+  assert.equal(await note.inputValue(), '');
+  await close();
+});
+
 test('an entry opens by itself when something in it needs a decision, and stays open once it has one', async () => {
   const { page, close } = await open();
   await example('example/edit', { actor: 'Ana', draftId: 'tides', fieldId: 'opens', value: '2027-02-19' });

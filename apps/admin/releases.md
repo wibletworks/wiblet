@@ -10,7 +10,7 @@ The screens for sending changes out, approving them and going back. They work th
 
 **[Use Wiblet](../../docs/user-guide.md) has the steps** for [sending](../../docs/user-guide.md#send-a-change-for-approval), [approving and publishing](../../docs/user-guide.md#approve-and-publish) and [going back](../../docs/user-guide.md#go-back-to-an-earlier-release), and the rights each needs. This page has what they rely on.
 
-Leaving **Review changes** before sending drops its ticks and the note, without a warning.
+**Ticks and the note wait** when someone leaves **Review changes** to look at something else. They are kept in the page’s memory for each entry, end with the session, a reload or sending, and are never written to the browser’s store, because they hold values from the draft. Coming back, `recall` puts a tick back if the draft still has the value they saw, or if only they have changed it since. A colleague’s newer value has to be ticked again, and the screen says so. A tick they took off stays off. If access to the comparison ends, only the note is kept. **Review just this change** always starts with just that field.
 
 ## One row for each entry
 

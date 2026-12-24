@@ -167,7 +167,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, 'Send 1 change for approval').click(); await headline(jo, 'Waiting for approval');
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold(); await ticks('Description').check(); await look(jo);
   await nav(jo, 'Tides').click(); await opened(jo, 'Tides'); await jo.getByRole('link', { name: 'Review changes' }).click(); await unfold();
-  assert.equal(await ticks('Description').isChecked(), false, 'leaving drops the tick'); await ticks('Description').check(); // A second copy, which the first will overtake.
+  assert.equal(await ticks('Description').isChecked(), true, 'the tick waited'); // A second copy, which the first will overtake.
   assert.equal(await ticks('Opens').isChecked(), true, 'Jo’s own change was ticked for them');
   await button(jo, 'Send 2 changes for approval').click(); await headline(jo, 'Waiting for approval');
 

@@ -63,7 +63,7 @@ You need the right to prepare a release. Wait for **Saved to draft** first.
 1. In the field you changed, choose **Review just this change**. For several fields, choose **Review changes** at the top.
 2. Each exhibition has one row, which says how many of its changes go out and which stay behind. What you changed yourself in this exhibition is ticked already, and what a colleague worked on isn’t. Tick the row to include everything in it. To choose one by one, open **Show changes**. If you came from a field, only that one is ticked.
 3. If it says **This includes work by** someone, ask if they’ve finished. Take the tick off what isn’t ready. Everything under **Staying in the draft** stays behind.
-4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you leave this screen first, your ticks and note go.
+4. Add a note for the reviewer if it helps, then choose **Send 1 change for approval**. The number is how many you ticked. If you go and look at something else first, your ticks and note wait for you. They go when you reload or sign out.
 
 This makes a fixed copy. Nothing is published yet. The reviewer finds it under **Releases of Test site**, so you don’t have to send an address. They can’t see a copy of an exhibition that only you can open. Ask whoever runs the site before you send a new one.
 

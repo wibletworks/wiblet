@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { DraftLine, DraftSession, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Addresses in this area. Null for one that belongs to the rest of the Workbench. */
@@ -87,6 +87,16 @@ export interface ReleaseAreaProps {
   frame(content: React.ReactNode, status: React.ReactNode): React.ReactNode;
 }
 
+/** What someone chose on each review and hasn’t sent. It ends with their connection, and is never written anywhere. */
+const reviews = new WeakMap<Line, Map<string, Chosen>>();
+function memoryOf(line: Line, recordId: string, fieldId: string | undefined) {
+  const all = reviews.get(line) ?? new Map<string, Chosen>(), key = `${recordId}/${fieldId ?? ''}`;
+  reviews.set(line, all);
+  return { load: () => all.get(key) ?? null, store: (c: Chosen | null) => { if (c) all.set(key, c); else all.delete(key); } };
+}
+/** “Just this change” means just that, also after an earlier look at it with more ticked. */
+export const justThis = (line: Line, recordId: string, fieldId: string) => memoryOf(line, recordId, fieldId).store(null);
+
 /** What an outdated copy hands to the next comparison. */
 type Again = { current: { changes: Change[]; design: string | undefined } | null };
 const go = (hash: string) => { location.hash = hash; };
@@ -109,6 +119,7 @@ function Reviewing({ again, recordId, fieldId, releases, line, place, schema, ad
   const served = useServed(releases, recordId, true);
   const recovery = useMemo(() => line.keep('review'), [line]);
   const [from] = useState(() => { const was = again.current; again.current = null; return was ?? { changes: fieldId ? [{ recordId, fieldId }] : undefined, design: undefined }; });
+  const memory = useMemo(() => { const m = memoryOf(line, recordId, fieldId); if (from.changes && !fieldId) m.store(null); return m; }, []); // Starting a copy again brings its own choices.
   const { gateway, changed } = useWatch(releases, recordId, place.id);
   useEffect(() => {
     void session.open();
@@ -119,7 +130,7 @@ function Reviewing({ again, recordId, fieldId, releases, line, place, schema, ad
   }, [session]);
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
-    : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
+    : <ReviewChanges recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
       back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={toCopy} />, <DraftLine state={state} served={served} />);
 }
 

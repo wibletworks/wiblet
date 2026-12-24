@@ -103,7 +103,6 @@ The commits before `Use one invented Kit…` quote the results of the moment the
 ## Not covered
 
 - **Found in review and not fixed yet.** Nothing wrong goes out in any of them:
-  - Leaving **Review changes** drops its ticks and the note without a warning.
   - **Start again** drops a deliberately different date if the draft’s own date has gone out meanwhile. It is still on the old copy.
   - One failed read of the test site switches the editor’s preview from it to the draft, labelled as the draft.
   - On a phone, opening **Menu** straight after a reload of a release screen can close it once.
