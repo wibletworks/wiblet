@@ -142,8 +142,10 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   const screens = entries ? given : [];
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false);
-  /** Outlives the form, so leaving the list and coming back can’t send a second request. */
-  const [creating, setCreating] = useState(false);
+  /** The title being asked for, or ''. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
+  const [creating, setCreating] = useState('');
+  /** Titles that had no clear answer, each with the operation ID to ask again with. */
+  const [unclear, setUnclear] = useState<ReadonlyMap<string, string>>(new Map());
   const readList = useCallback(async () => {
     const turn = ++asked.current;
     try {
@@ -213,7 +215,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
         {unread && <p role="alert">Can’t read the list of exhibitions.{entries ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void readList()}>Try again</button></p>}
         {entries === undefined ? !unread && <p role="status">Reading the list…</p> : <>
           {listed.length ? <ul>{listed.map(e => <li key={e.id}><a href={addressOf(e.id)}>{titled(e.id, e.title)}<span>{e.id}</span></a></li>)}</ul> : <p>There are no exhibitions yet.</p>}
-          {entries && <Create link={link} busy={creating} onBusy={setCreating} onUnsure={() => void readList()} onCreated={entry => {
+          {entries && <Create link={link} busy={creating} onBusy={setCreating} unclear={unclear} onUnclear={setUnclear} onUnsure={() => void readList()} onCreated={entry => {
             asked.current++; // A list asked for before this may not have it.
             setEntries(was => [...(was ?? []).filter(e => e.id !== entry.id), entry]);
             location.hash = addressOf(entry.id);
@@ -234,30 +236,42 @@ function Leaving({ state, schema, name, onStay, onLeave }: { state: SessionState
     <button type="button" className="wb-button" onClick={onLeave}>{state.kept ? 'Leave anyway' : 'Leave and lose it'}</button></div>;
 }
 
-function Create({ link, busy, onBusy, onCreated, onUnsure }: { link: Connection; busy: boolean; onBusy(busy: boolean): void; onCreated(entry: Entry): void; onUnsure(): void }) {
+interface Creating {
+  link: Connection;
+  busy: string; onBusy(title: string): void;
+  unclear: ReadonlyMap<string, string>; onUnclear(change: (was: ReadonlyMap<string, string>) => ReadonlyMap<string, string>): void;
+  onCreated(entry: Entry): void; onUnsure(): void;
+}
+function Create({ link, busy, onBusy, unclear, onUnclear, onCreated, onUnsure }: Creating) {
   const [problem, setProblem] = useState('');
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const create = async (title: string) => {
     if (busy) return;
-    const title = String(new FormData(e.currentTarget).get('title')).trim();
-    if (!title) return setProblem('Give it a title first. You can change it later.');
-    onBusy(true); setProblem('');
-    const said = await link.create(title, crypto.randomUUID()).catch(() => null); // Null when the session ended, which has its own screen.
-    onBusy(false);
+    const before = unclear.get(title), operationId = before ?? crypto.randomUUID();
+    onBusy(title); setProblem('');
+    const said = await link.create(title, operationId).catch(() => null); // Null when the session ended, which has its own screen.
+    onBusy('');
     if (!said) return;
+    // Being denied a repeat says nothing about the first try.
+    const open = said.status === 'unknown' || (said.status === 'denied' && before !== undefined);
+    onUnclear(was => { const now = new Map(was); if (open) now.set(title, operationId); else now.delete(title); return now; });
     if (!here.current) return onUnsure(); // They have moved on, so don’t take them anywhere.
     if (said.status === 'created') return onCreated(said.entry);
-    setProblem(said.status === 'refused' ? 'That title wasn’t accepted. Change it and try again.'
-      : said.status === 'denied' ? 'You don’t have permission to create an exhibition.'
-        : `The server didn’t give a clear answer, so “${title}” may or may not have been created. Check the list before you try again.`);
-    if (said.status === 'unknown') onUnsure();
+    if (said.status === 'unknown') return onUnsure();
+    setProblem(said.status === 'refused' ? 'That title wasn’t accepted. Change it and try again.' : 'You don’t have permission to create an exhibition.');
   };
-  return <form className="wb-create" onSubmit={e => void submit(e)}><h2>New exhibition</h2>
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const title = String(new FormData(e.currentTarget).get('title')).trim();
+    if (title) void create(title); else if (!busy) setProblem('Give it a title first. You can change it later.');
+  };
+  return <form className="wb-create" onSubmit={submit}><h2>New exhibition</h2>
     <label>Title of the new exhibition<input name="title" autoComplete="off" /></label>
-    <button className="wb-button" data-main aria-disabled={busy}>{busy ? 'Creating…' : 'Create exhibition'}</button>
-    <p role="alert">{problem}</p></form>;
+    <button className="wb-button" data-main aria-disabled={!!busy}>{busy ? 'Creating…' : 'Create exhibition'}</button>
+    <p role="alert">{problem}</p>
+    {[...unclear.keys()].map(title => <p key={title} role="alert">The server didn’t give a clear answer, so “{title}” may or may not have been created. Trying again can’t make a second one.{' '}
+      <button type="button" className="wb-button" aria-disabled={!!busy} onClick={() => void create(title)}>{busy === title ? 'Trying again…' : 'Try again'}</button></p>)}</form>;
 }
 
 export function start(entrance: Entrance): void {
