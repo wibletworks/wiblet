@@ -43,6 +43,8 @@ await site.since(4);   // every later switch, oldest first
 | `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
+[Receipts](../../apps/intake/README.md#the-folder) are kept in a folder of their own, with the same care. [`receipts.ts`](receipts.ts) and [`receipts.sql`](receipts.sql) are theirs, and nothing about a release depends on them.
+
 **Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `/proc` or `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
 
 ### Who may look

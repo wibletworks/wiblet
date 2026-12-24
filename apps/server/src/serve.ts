@@ -9,6 +9,7 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
@@ -35,6 +36,8 @@ export interface ServerSettings {
   tool?: string;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
   publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
+  /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
+  intake?: Intake;
 }
 
 const LIMIT = 200_000;
@@ -271,11 +274,14 @@ export async function serve(settings: ServerSettings) {
   identity = betterAuthIdentity(accounts, origin, settings.secret);
   // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
   if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
+  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake);
   return {
     origin, workbench: Boolean(workbench),
     async stop() {
+      const fetched = intake?.stop();
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
+      await fetched;
       await Promise.all([accounts.end(), pool.end()]);
     },
   };
