@@ -64,6 +64,15 @@ It asks, as for any field, when:
 
 The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
 
+### Undoing a saved change
+
+`undo` in the state names each field whose value the person changed and saved here, outside `merges`, with what undoing would put back. `undo(field)` writes that value as a **new** edit, checked twice:
+
+- **Here.** If the draft no longer holds what the person wrote, nothing is written. The older value and the newer one are put to them as a choice, marked `undo` so that the words can say why.
+- **On the server.** The save names the revision it was made on. A change this page hadn’t heard of makes it `stale`, and the same choice follows.
+
+What was changed in one visit to a field is undone together, back to before the visit, so a title saved in stages doesn’t go back half a word. Call `leave(field)` when the keyboard leaves it. Nothing is offered while the field is unsaved, half typed, waiting for an answer or a choice, or can’t be changed. It is dropped for good if the field is locked or hidden, and when the session closes: it isn’t kept on the device. An undo isn’t offered to be undone. `test/draft-undo.test.ts` holds this.
+
 ### Following access
 
 `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
@@ -160,6 +169,7 @@ Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` chan
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
 | **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
+| **Undo my change** under a field | Your last visit to this field changed it, and that is saved. The value it puts back is beside the button. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you get **Two values, choose one**, with theirs in the draft until you choose. The offer goes when you reload or leave the exhibition |
 | **Not saved** | The server refused a value | Read the reason beside the field and change it |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
 | **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
@@ -302,7 +312,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 
 **Someone else** stands for a name, because the local server doesn’t say who changed a field. Both messages are read out politely. While you are in the box, the same message isn’t repeated, however much the other person types, and nothing is said about it while you are in another field. The one exception is your own unsaved words being joined, which is said wherever you are. Nothing arrives while an input method is composing a character.
 
-[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It hasn’t been tried with a real server yet.
+[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It also undoes a date by keyboard, alone and after that colleague changed it. It hasn’t been tried with a real server yet.
 
 ### How the screens are checked
 

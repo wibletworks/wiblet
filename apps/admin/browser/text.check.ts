@@ -131,3 +131,41 @@ test('words wait until a character being composed is finished', async () => {
   await page.waitForFunction(() => (document.querySelector('[data-field=summary] textarea') as HTMLTextAreaElement).value.startsWith('New'));
   assert.equal(await reads(), 'New work. Pencil on card. Forty sheets. 日本|'); await saved(); await close();
 });
+
+for (const known of [true, false]) test(`undoing a date after a colleague changed it, ${known ? 'seen here already' : 'not heard of yet'}, keeps theirs and asks, by keyboard`, async () => {
+  const { page, kit, errors, close } = await open();
+  const opens = page.getByRole('textbox', { name: 'Opens', exact: true }), undo = page.getByRole('button', { name: 'Undo my change' });
+  const dates = () => page.evaluate(() => (window as any).drafts.edits.get('tides').map((e: any) => [e.actor, e.body.opens]));
+  const saved = (day: string) => page.waitForFunction((day: string) => (window as any).drafts.current('tides').body.opens === day, day);
+  const reach = async (name: string) => { for (let i = 0; i < 20; i++) { if (await page.evaluate(() => (document.activeElement as HTMLElement).innerText?.replace(/\s+/g, ' ')) === name) return; await page.keyboard.press('Tab'); } assert.fail(`${name} was never reached`); };
+  await opens.focus(); await page.keyboard.type('12 feb'); await page.keyboard.press('Enter'); await saved('2027-02-12');
+  await page.getByText('Puts back Fri 5 Feb 2027.').waitFor();
+  // First with nobody else there.
+  await reach('Undo my change'); await page.keyboard.press('Enter'); await saved('2027-02-05');
+  assert.equal(await opens.evaluate((e: Element) => e === document.activeElement), true, 'the keyboard is back in the field'); assert.equal(await undo.count(), 0);
+  await page.keyboard.type('13 feb'); await page.keyboard.press('Enter'); await saved('2027-02-13'); await undo.waitFor();
+  await kit('opens', '2027-02-19', known);
+  if (known) await page.getByText('Kit has changed this since. You’ll see both values first.').waitFor();
+  await reach('Undo my change'); await page.keyboard.press('Enter');
+  const both = page.getByRole('group', { name: 'Two values for Opens' }); await both.waitFor();
+  assert.equal(await both.evaluate((e: Element) => e === document.activeElement), true);
+  await both.getByText('Kit changed this after you, so nothing was undone. The draft has Kit’s value until you choose.').waitFor();
+  assert.match(await page.locator('.wb-strip[role=alert]').innerText(), /Two values, choose one/);
+  await shot(page, `undo-asks-${known ? 'known' : 'new'}`);
+  assert.deepEqual((await dates()).at(-1), ['Kit', '2027-02-19']);
+  await reach('Fri 19 Feb 2027 Keep Kit’s, already in the draft'); await page.keyboard.press('Enter');
+  await opens.waitFor(); assert.equal(await opens.inputValue(), 'Fri 19 Feb 2027'); assert.equal(await opens.evaluate((e: Element) => e === document.activeElement), true);
+  assert.deepEqual((await dates()).slice(-2), [['Jo', '2027-02-13'], ['Kit', '2027-02-19']]); assert.equal(await undo.count(), 0);
+  assert.deepEqual(errors, []); await close();
+});
+
+test('a title typed in stages goes back whole, and a description never offers it', async () => {
+  const { page, about, saved, close } = await open();
+  const title = page.getByRole('textbox', { name: 'Title', exact: true }), stored = (t: string) => page.waitForFunction((t: string) => (window as any).drafts.current('tides').body.title === t, t);
+  await title.focus(); await page.keyboard.press('End'); await page.keyboard.type(' and'); await stored('Tides and'); await page.keyboard.type(' banks'); await stored('Tides and banks');
+  await page.getByText('Puts back Tides.').waitFor(); await page.getByRole('button', { name: 'Undo my change' }).click(); await stored('Tides');
+  assert.equal(await title.inputValue(), 'Tides');
+  await caretAfter(about, 'Pencil'); await page.keyboard.type(' and ink'); await saved();
+  await page.getByText('Where Description stands').waitFor({ state: 'attached' }); assert.equal(await page.getByRole('button', { name: 'Undo my change' }).count(), 0);
+  await close();
+});

@@ -79,6 +79,8 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   const list = conflict ? undefined : p.lists[field.id];
   // A refusal already says it isn’t available.
   const about = list && !(state.issues[field.id] && list.phase === 'ready') && choiceNote(list, namedBy(field, value), locked);
+  // In the field, not in the detail below: two dates share that, so the keyboard would reach the second date first.
+  const undo = p.current === field.id && field.type !== 'long-text' ? state.undo[field.id] : undefined, undoId = useId();
   const unsureId = useId(), listId = useId(), missing = list?.phase === 'reading' || list?.phase === 'failed' ? 'Can’t show it now' : 'Not available';
   const [discarded, setDiscarded] = useState(0);
   // A lock or a second value can land while someone is in the field, or go again. If that takes their control away, stay in this field.
@@ -89,7 +91,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
   }, [access, !conflict]);
   const watch = {
     onFocus: () => { inside.current = true; p.onCurrent(field.id); },
-    onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target && !(e.target as HTMLSelectElement).disabled && e.target.isConnected) inside.current = false; },
+    onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target && !(e.target as HTMLSelectElement).disabled && e.target.isConnected) { inside.current = false; if (!root.current?.contains(e.relatedTarget)) session.leave(field.id); } },
   };
   if (access === 'none') return (
     <section ref={root} className="wb-cell" hidden={hidden} data-field={field.id} data-type={field.type} aria-labelledby={labelId} {...watch}>
@@ -108,7 +110,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       aria-labelledby={labelId} {...watch}>
       <header><span id={labelId}>{field.label}</span>{mark && <span className="wb-mark" data-stop={conflict || state.issues[field.id] ? '' : undefined}>{mark}</span>}</header>
       {conflict
-        ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} phase={p.lists[field.id]?.phase} kept={state.kept} onRead={() => p.onReadList(field.id)} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
+        ? <Choice field={field} mine={conflict.mine} theirs={conflict.theirs} by={conflict.by} undo={!!conflict.undo} phase={p.lists[field.id]?.phase} kept={state.kept} onRead={() => p.onReadList(field.id)} onKeep={k => { session.resolve(field.id, k); p.onReturn(field.id); }} />
         : field.type === 'date' ? (
           <DateField key={discarded} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
             readOnly={locked} onCommit={set} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} />
@@ -129,6 +131,8 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       <p className="wb-note" id={noteId} {...(locked ? { tabIndex: -1, 'data-lock': '' } : {})}>{note ?? (locked ? 'You can read this but not change it.' : field.help ?? '')}</p>
       {unsure && <p className="wb-note" id={unsureId}>{newer ? 'The server hasn’t said whether your last save reached the draft. What is here now isn’t sent yet.' : 'The server hasn’t said whether this reached the draft.'}</p>}
       {about && <p className="wb-note"><span id={listId}>{about.text}</span>{about.retry && <> <button type="button" className="wb-plain" onClick={() => void p.onReadList(field.id)}>Try again</button></>}</p>}
+      {undo && <p className="wb-note"><button type="button" className="wb-plain" aria-describedby={undoId} onClick={() => { session.undo(field.id); p.onReturn(field.id); }}>Undo my change</button> <span id={undoId}>{undo.changed ? `${undo.by ?? 'Someone else'} has changed this since. You’ll see both values first.`
+        : undo.was === undefined || undo.was === null || undo.was === '' ? 'Makes this empty again.' : `Puts back ${showValue(field, undo.was)}.`}</span></p>}
     </section>
   );
 }
@@ -140,7 +144,7 @@ function otherEnd(schema: RecordSchema, field: Field, body: Body): { other?: str
   return isDate(v) ? { other: v } : {};
 }
 
-function Choice({ field, mine, theirs, by, phase, kept, onRead, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; phase: ChoiceList['phase'] | undefined; kept: boolean; onRead(): Promise<void>; onKeep(k: 'mine' | 'theirs'): void }) {
+function Choice({ field, mine, theirs, by, undo, phase, kept, onRead, onKeep }: { field: Field; mine: Json | undefined; theirs: Json | undefined; by: string | undefined; undo: boolean; phase: ChoiceList['phase'] | undefined; kept: boolean; onRead(): Promise<void>; onKeep(k: 'mine' | 'theirs'): void }) {
   const name = by ?? 'Someone else', aboutId = useId(), whyId = useId();
   const why = comparisonNote(field, { mine, theirs, by, phase, kept }), unnamed = !!why?.unnamed, retry = !!why?.retry;
   // The draft can move on while someone compares. Say so, or they could replace a value they never heard.
@@ -159,9 +163,9 @@ function Choice({ field, mine, theirs, by, phase, kept, onRead, onKeep }: { fiel
   // The group takes focus, not a button: a key meant for the control it replaced must not choose.
   return (
     <div ref={group} className="wb-choice" role="group" tabIndex={-1} data-focus="" aria-label={`Two values for ${field.label}`} aria-describedby={why ? `${aboutId} ${whyId}` : aboutId}>
-      <p id={aboutId}>You and {by ?? 'someone else'} both changed this. The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
+      <p id={aboutId}>{undo ? `${name} changed this after you, so nothing was undone.` : `You and ${by ?? 'someone else'} both changed this.`} The draft has {by ? `${by}’s` : 'their'} value until you choose.</p>
       {why && <p id={whyId}>{why.text}</p>}
-      <button type="button" aria-describedby={why ? whyId : undefined} onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>Use yours</span></button>
+      <button type="button" aria-describedby={why ? whyId : undefined} onClick={() => onKeep('mine')}><strong>{showValue(field, mine)}</strong><span>{undo ? 'Put back what was there before your change' : 'Use yours'}</span></button>
       <button type="button" aria-describedby={why ? whyId : undefined} onClick={() => onKeep('theirs')}><strong>{showValue(field, theirs)}</strong><span>Keep {by ? `${name}’s` : 'theirs'}, already in the draft</span></button>
       {retry && <button type="button" aria-disabled={news === 'asking'} onFocus={() => { onRetry.current = true; }} onBlur={e => { if (e.target.isConnected) onRetry.current = false; }} onClick={() => void again()}>Try again</button>}
       <p role="status">{said}</p>
