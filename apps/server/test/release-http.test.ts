@@ -9,7 +9,7 @@ const freeze = { operationId: 'o', destinationId: 'test', expectedGeneration: 0,
 
 test('each address asks its one question with exactly what was sent', async () => {
   for (const [name, input, method, args] of [
-    ['destinations', {}, 'destinations', []], ['approve', intent, 'approve', [intent]], ['activate', intent, 'activate', [intent]], ['freeze', freeze, 'freeze', [freeze]],
+    ['destinations', {}, 'destinations', []], ['approve', intent, 'approve', [intent]], ['approve', { ...intent, also: intent }, 'approve', [{ ...intent, also: intent }]], ['activate', intent, 'activate', [intent]], ['freeze', freeze, 'freeze', [freeze]],
     ['compare', { recordId: 'tides', destinationId: 'test' }, 'compare', [{ recordId: 'tides', destinationId: 'test' }]], ['compare', { destinationId: 'test' }, 'compare', [{ destinationId: 'test' }]],
     ['candidate', { candidateId: 'c-1' }, 'candidate', ['c-1']], ['page', { candidateId: 'c-1', side: 'after', path: '/' }, 'page', ['c-1', 'after', '/']], ['history', { destinationId: 'test' }, 'releases', ['test']],
   ] as const) {
@@ -22,7 +22,7 @@ test('each address asks its one question with exactly what was sent', async () =
 test('anything else is refused before it reaches the releases', async () => {
   asked.length = 0;
   for (const [name, input] of [
-    ['approve', { ...intent, actor: 'kit' }], ['approve', { ...intent, expectedGeneration: '0' }], ['approve', { ...intent, digest: undefined }], ['approve', null], ['approve', [intent]],
+    ['approve', { ...intent, actor: 'kit' }], ['approve', { ...intent, expectedGeneration: '0' }], ['approve', { ...intent, digest: undefined }], ['approve', null], ['approve', [intent]], ['approve', { ...intent, also: null }], ['approve', { ...intent, also: { ...intent, actor: 'kit' } }], ['approve', { ...intent, also: { ...intent, also: intent } }], ['activate', { ...intent, also: intent }],
     ['freeze', { ...freeze, site: 'other' }], ['freeze', { ...freeze, changes: [{ recordId: 'tides', fieldId: 'opens' }] }], ['freeze', { ...freeze, changes: [{ ...freeze.changes[0], by: 'ana' }] }], ['freeze', { ...freeze, note: 'a\0b' }],
     ['freeze', { ...freeze, changes: [{ ...freeze.changes[0], value: { alt: '\0' } }] }],
     ['compare', { recordId: null, destinationId: 'test' }], ['compare', { recordId: '', destinationId: 'test' }], ['compare', { recordId: 'tides' }], ['compare', { destinationId: 'test', all: true }],

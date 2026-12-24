@@ -10,6 +10,8 @@ export interface Terms {
   search: boolean;
   /** A stage that has to serve the same pages first, and to have been checked. Left out when there is none. */
   after?: StageId | null;
+  /** False if a copy for it can’t be approved in one act with one for the stage before it. Left out when it can. */
+  together?: false | null;
 }
 /** A test site from before there were stages has no terms. It goes on as it was. */
 export const BEFORE: Terms = { access: 'open', search: false };
@@ -21,6 +23,8 @@ export const STAGES = {
   production: { label: 'Production', letter: 'p', terms: { access: 'open', search: true } },
 } as const satisfies { [id: string]: { label: string; letter: string; terms: Terms } };
 export type StageId = keyof typeof STAGES;
+/** The stage that one approval can cover together with this one. */
+export const WITH: { [stage: string]: StageId | undefined } = { production: 'test' };
 export const isStage = (id: string): id is StageId => Object.hasOwn(STAGES, id);
 export const letterOf = (id: string) => isStage(id) ? STAGES[id].letter : 't';
 

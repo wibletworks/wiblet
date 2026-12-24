@@ -30,11 +30,11 @@ export function lineage(switches: Switch[], twins: [string, string][] = []) {
   return {
     /** Every switch in it, a twin’s too. */
     ancestors: (n: string): Switch[] => { const all = line(n); return switches.filter(x => x.generation > 0 && all.has(as(nodeOf(x)))); },
-    /** The nearest that both descend from. More than one if each side has brought from the other. Undefined stands for the shared start. */
+    /** The nearest that both descend from. More than one if each side has brought from the other. Undefined stands for the shared start. Of two that count as one, the one on `b`’s stage, or else on `a`’s. */
     nearest(a: string, b: string): (Switch | undefined)[] {
       const [mine, theirs] = [line(a), line(b)], both = [...mine].filter(n => theirs.has(n));
       const older = new Set(both.flatMap(n => [...line(n)].filter(x => x !== n)));
-      return both.filter(n => !older.has(n)).map(n => n === START ? undefined : known.get(n));
+      return both.filter(n => !older.has(n)).map(n => n === START ? undefined : [b, a].map(x => switches.find(y => y.stage === known.get(x)?.stage && y.generation > 0 && as(nodeOf(y)) === n)).find(Boolean) ?? known.get(n));
     },
   };
 }

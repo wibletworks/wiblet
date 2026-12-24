@@ -55,7 +55,7 @@ All in the `releases` schema, added beside what is there. Each is append-only li
 | `access` | `private`, `open` | private | private | open |
 | `search` | Whether pages may be listed by a search engine | no | no | yes |
 | `after` | A stage where the same pages must have been served and checked first | – | – | off, or `test` |
-| `together` | Whether it may be approved in one act with the stage before it | – | – | yes |
+| `together` | Whether it may be approved in one act with the stage before it. Kept only when it says no | – | – | yes |
 | `needs` | Reports that must have passed, each with the version of the check that counts now | – | – | none |
 | `fronts` | Other addresses that must give the same release | – | – | none |
 
@@ -71,7 +71,7 @@ It takes `prepare` on the target, a part in the source, and seeing everything on
 
 ### What both sides had in common
 
-Each release has the one before it on its stage as a parent. One made by bringing has the release it came from as a second. The common base is the nearest release that both sides descend from. Generation 0 is empty on every stage, so it counts as one shared start. The design it was drawn with counts as none, because stages begin at different times: on a first bring the source’s design goes. Two releases [approved in one act](#two-approvals-in-one-act) count as one once both are live. Otherwise a value that went to both, and was then put back on Test, would look as if only Production had changed.
+Each release has the one before it on its stage as a parent. One made by bringing has the release it came from as a second. The common base is the nearest release that both sides descend from. Generation 0 is empty on every stage, so it counts as one shared start. The design it was drawn with counts as none, because stages begin at different times: on a first bring the source’s design goes. Two releases [approved in one act](#two-approvals-in-one-act) count as one once both are live, if that was the last such act for each. Otherwise a value that went to both, and was then put back on Test, would look as if only Production had changed.
 
 If there are several nearest ones, they must agree on a value for it to count as the base. Where they don’t, that value needs a choice.
 
@@ -126,11 +126,11 @@ If `t-4` said 18 May, the date would need a choice. If the correction lands afte
 
 `approve` takes either one intent or two. Both are recorded, or neither.
 
-- Both copies must have the same bundle, so the person has seen exactly what goes to each. If Test and Production would end up with different pages, they are reviewed separately.
-- Production’s terms must say `together`, and must not say `after` for that stage, because then Test has to be seen first.
+- Both copies must have the same bundle, so the person has seen exactly what goes to each. If Test and Production would end up with different pages, they are reviewed separately. What the first copy’s screen says of the second is only what could differ: its start and note, how many values change, another page design, whether it goes back a release, and what would go.
+- Production’s terms must not say `apart`, and must not say `after` for that stage, because then Test has to be seen first.
 - The person must be allowed to approve both, by each stage’s own rules.
 - Both stages’ turns are taken, always in the order of their IDs.
-- Each names its own target, start, terms and operation ID. Publishing is still one act for each stage, and each asks everything again.
+- The one act is `approve` with a second intent in `also`. Each names its own target, start, terms and operation ID. Publishing is still one act for each stage, and each asks everything again.
 - Publishing on Test doesn’t touch Production’s approval. Production moving, a change of its terms or address, or the approver losing that right ends it.
 
 ## Who may look
@@ -275,9 +275,9 @@ The gate’s stop conditions are in [the roadmap](../roadmap.md#g2g5--earn-the-n
 
 Each is merged by itself after an independent review, and leaves `main` usable.
 
-1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `together`, `needs` and `fronts`, which come with their own piece
+1. Three stages, their terms, private access and the commands. **There:** [what each does](../../internal/publishing/README.md#several-stages), except `needs` and `fronts`, which come with their own piece
 2. Bringing work across, and `after`. **There:** [how to ask for it](../../internal/publishing/README.md#from-one-stage-to-another). No screen has it yet
-3. Two approvals in one act, and rights by stage
+3. Two approvals in one act, and rights by stage. **There:** [how to ask for it](../../internal/publishing/README.md#two-stages-one-approval)
 4. Late pages, cold reads, races and interruptions
 5. Copies for a limited time
 6. Receipts

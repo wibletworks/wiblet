@@ -24,9 +24,9 @@ test('what two releases have in common is the nearest one that both come from', 
 
 test('two copies approved in one act count as one once both are live', () => {
   const h = history('t-0', 't-1', 'p-0', 'p-1');
-  assert.deepEqual(nearest(h, 't-1', 'p-1', [['t 1', 'p 1']]), ['t-1']);
+  assert.deepEqual(nearest(h, 't-1', 'p-1', [['t 1', 'p 1']]), ['p-1']);
   assert.deepEqual(nearest(h, 't-1', 'p-1', [['t 1', 'p 2']]), ['start'], 'not before');
-  assert.deepEqual(nearest([...h, ...history('t-2', 'p-2')], 't-2', 'p-2', [['t 1', 'p 1']]), ['t-1']);
+  assert.deepEqual(nearest([...h, ...history('t-2', 'p-2')], 't-2', 'p-2', [['t 1', 'p 1']]), ['p-1']);
 });
 
 const links: Links = { target: (f, v) => f === 'cover' ? (v as { asset?: string } | null)?.asset ?? null : f === 'artist' ? v as string || null : null, name: id => id.startsWith('artist') ? 'name' : null };

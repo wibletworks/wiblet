@@ -110,6 +110,8 @@ export interface Candidate {
   serving: Serving | null;
   /** True, or the reason to show. The server checks again when the action arrives. */
   may: { approve: true | string; publish: true | string };
+  /** A copy for another destination with the very same pages, which this person could approve in the same act. Beside the pages, everything that would be different there. */
+  together?: { id: string; digest: string; destination: Destination; base: Serving; policyVersion: string; changes: number; note: string; design?: { before: string; after: string }; restores?: { releaseId: string; part: RestorePart }; removes?: PageLink[]; drops?: string[] };
 }
 
 /** Which side goes into a copy that is brought from one destination to another. The source is where it comes from. */
@@ -201,6 +203,9 @@ export interface Intent {
   policyVersion: string;
 }
 
+/** `also`: a copy for another destination, as `Candidate.together` gave it. Both are approved, or neither. */
+export interface ApproveRequest extends Intent { also?: Intent }
+
 export type FreezeResult = { status: 'frozen'; candidateId: string } | Refusal;
 export type ActResult = { status: 'applied' } | Refusal;
 export type Refusal =
@@ -218,7 +223,7 @@ export interface ReleaseGateway {
   compare(request: { recordId?: string; destinationId: string }): Promise<Comparison | null>;
   freeze(request: FreezeRequest): Promise<FreezeResult>;
   candidate(candidateId: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }>;
-  approve(intent: Intent): Promise<ActResult>;
+  approve(request: ApproveRequest): Promise<ActResult>;
   activate(intent: Intent): Promise<ActResult>;
   /** Reads the published pages back and records the result against this activation. */
   check(request: { candidateId: string; generation: number }): Promise<void>;

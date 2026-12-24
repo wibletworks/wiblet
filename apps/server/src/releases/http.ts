@@ -16,7 +16,7 @@ const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value
 const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
 const side = (v: unknown) => v === 'source' || v === 'target';
 const choice = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'take') && id(v.recordId) && (v.fieldId === null || id(v.fieldId)) && side(v.take);
-const intent = (v: Input) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion') && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
+const intent = (v: Input, ...more: string[]) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion', ...more) && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
 
 /** Each address, the only shape it takes, and what it asks. A field nobody expects is refused, so a request can’t name a person or a right. */
 const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: any) => Promise<unknown>] } = {
@@ -27,8 +27,8 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   between: [v => only(v, 'from', 'to', 'choices', 'design') && id(v.from) && id(v.to) && (v.choices === undefined || list(v.choices, choice)) && (v.design === undefined || side(v.design)), (p, v) => p.between(v)],
   bring: [v => only(v, 'operationId', 'from', 'releaseId', 'to', 'expectedGeneration', 'choices', 'design', 'drops', 'removes', 'note') && [v.operationId, v.from, v.releaseId, v.to].every(id) && count(v.expectedGeneration) && list(v.choices, choice) && (v.design === undefined || side(v.design)) && list(v.drops, id) && list(v.removes, id) && text(v.note, 5000), (p, v) => p.bring(v)],
   candidate: [v => only(v, 'candidateId') && id(v.candidateId), (p, v) => p.candidate(v.candidateId)],
-  approve: [intent, (p, v) => p.approve(v)],
-  activate: [intent, (p, v) => p.activate(v)],
+  approve: [v => intent(v, 'also') && (v.also === undefined || plain(v.also) && intent(v.also)), (p, v) => p.approve(v)],
+  activate: [v => intent(v), (p, v) => p.activate(v)],
   check: [v => only(v, 'candidateId', 'generation') && id(v.candidateId) && count(v.generation), async (p, v) => { await p.check(v); return {}; }],
   operation: [v => only(v, 'operationId') && id(v.operationId), (p, v) => p.operation(v.operationId)],
   history: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ releases: await p.releases(v.destinationId) })],
