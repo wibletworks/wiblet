@@ -262,6 +262,7 @@ Since then it also connects an agent with the settings on the **Agents** screen,
 On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
+- **It also updates the site** while a page is open: a new label and template arrive without a reload, and what was typed stays. By hand, an installation made with an earlier copy of Wiblet took the newer one and then an update, on Linux. An update killed half-way there changed nothing.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
 - **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

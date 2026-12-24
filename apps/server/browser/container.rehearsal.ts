@@ -189,6 +189,7 @@ test('an agent connects from this computer with the settings on the screen, and 
 
 test('a newer version of the project keeps what is there, and an open page takes it up', { timeout: 200_000 }, async () => {
   const page = browser.contexts()[0].pages()[0], visit = async (path: string) => (await fetch(main.site + path)).text();
+  await page.setViewportSize({ width: 1280, height: 900 }); // On a phone the fields wait behind a button.
   await page.goto(`${main.url}#/exhibitions`);
   await page.getByRole('main').getByRole('link', { name: /Salt paper/ }).click();
   await page.getByRole('textbox', { name: 'Room', exact: true }).fill('Upper loft');
