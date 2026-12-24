@@ -1,0 +1,26 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/page-writing']
+permissions:
+  contents: read
+concurrency: { group: trial-page-writing, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: writing, run: 'mkdir -p /tmp/shots; cd apps/admin; WIBLET_SHOTS=/tmp/shots node --import tsx --test browser/writing.check.ts || code=1; node ../../walk/say.mts /tmp/shots; exit ${code:-0}' }
+          - { name: admin, run: 'pnpm --filter @wiblet-internal/admin test:browser' }
+          - { name: guides, run: 'node tools/docs-site/start.mts --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser' }
+          - { name: journeys, run: 'pnpm test:journey' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - run: ${{ matrix.run }}
+        shell: bash
