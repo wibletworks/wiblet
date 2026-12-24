@@ -82,7 +82,7 @@ test('signing in gives a private cookie and nothing a script could reuse', async
   const r = await signIn(login);
   assert.equal(r.status, 200);
   assert.equal(r.headers['set-cookie'].length, 1);
-  assert.match(r.headers['set-cookie'][0], /^wiblet\.session_token=[^;]+;.*HttpOnly.*SameSite=Strict/i);
+  assert.match(r.headers['set-cookie'][0], /^wiblet-[0-9a-f]{8}\.session_token=[^;]+;.*HttpOnly.*SameSite=Strict/i);
   const token = decodeURIComponent(r.headers['set-cookie'][0].split(/[=;]/)[1]).split('.')[0]!;
   const cookie = r.headers['set-cookie'][0].split(';')[0];
   const who = await http('GET', '/api/auth/get-session', { cookie });
@@ -114,7 +114,7 @@ test('only the three sign-in routes exist, and nobody can create an account', as
 
 test('without a session there is no draft and no save', async () => {
   const good = await cookieFor(login);
-  for (const cookie of [undefined, 'wiblet.session_token=made.up', good.slice(0, -6) + 'AAAAAA', `better-auth.session_token=${good.split('=')[1]}`]) {
+  for (const cookie of [undefined, `${good.split('=')[0]}=made.up`, good.slice(0, -6) + 'AAAAAA', `better-auth.session_token=${good.split('=')[1]}`]) {
     for (const r of [await read(cookie), await save(cookie, 'x', 0, blank)]) assert.deepEqual([r.status, r.json], [401, { error: 'signed-out' }]);
   }
   assert.equal((await edits()).length, 0);
@@ -217,7 +217,7 @@ test('signing out ends the session for good, even against a save in progress', {
     assert.deepEqual((await saving).json, { status: 'saved', revision: revision + 1 });
     const left = await leaving;
     assert.equal(left.status, 200);
-    assert.match(left.headers['set-cookie'].join(), /wiblet\.session_token=;.*Max-Age=0/i);
+    assert.match(left.headers['set-cookie'].join(), /wiblet-[0-9a-f]{8}\.session_token=;.*Max-Age=0/i);
     assert.equal((await read(cookie)).status, 401, 'a kept copy of the cookie is useless');
     assert.equal((await save(cookie, 'after', revision + 1, body)).status, 401);
 

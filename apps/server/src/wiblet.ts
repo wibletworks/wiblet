@@ -1,12 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COLLEAGUE, colleagueLogin, compose, freePort, projectName, startDatabase } from './checkout.ts';
+import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool, forServing, identityPool } from './database.ts';
 import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
-import { establish, freshInstallation, keepInstallation, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
+import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
@@ -18,7 +18,7 @@ import { serveSite } from '../../site/src/serve.ts';
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
 
-const PORT = Number(process.env.PORT ?? 4320), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
+const PORT = Number(process.env.PORT ?? PORTS.installation), PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4321), SITE_PORT = Number(process.env.SITE_PORT ?? 4322);
 /** In the container this is the volume with the private files. Its ports are fixed, and published as the ones above. */
 const CONTAINED = process.env.WIBLET_PRIVATE;
 const TOOL = CONTAINED ? 'docker compose exec wiblet wiblet' : 'pnpm wiblet';
@@ -57,7 +57,7 @@ const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose 
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, installation: nameOf(state), publishing: installedPublishing(folders(dir), process.env.WIBLET_SITE_REACH) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -67,8 +67,10 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   claim: { needs: [0, 0], how: 'claim', async run() {
     const { state } = await ready();
-    const code = await newClaimCode(state.database);
-    console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`);
+    const code = await newClaimCode(state.database, `Installation ${nameOf(state)}`);
+    console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`
+      // The container can’t see what this computer’s port leads to, so a person has to compare.
+      + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
     const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);

@@ -13,7 +13,7 @@ pnpm local:site    # leave running
 pnpm local         # in another terminal
 ```
 
-1. Open `http://127.0.0.1:4320/workbench/` in two browser profiles. Sign in to one with `.wiblet-local/fixture-login.json` (Jo) and the other with `.wiblet-local/colleague-login.json` (Kit). They don’t see the passwords.
+1. Open `http://127.0.0.1:4340/workbench/` in two browser profiles. Sign in to one with `.wiblet-local/fixture-login.json` (Jo) and the other with `.wiblet-local/colleague-login.json` (Kit). They don’t see the passwords.
 2. Open `http://127.0.0.1:4321/exhibitions` in a third window, called **the public site**.
 3. Have [the user guide](../../user-guide.md) open for them to use whenever they like.
 4. Ask if you may take notes, and record the screen if they agree. Use no real names in the notes. Keep recordings out of Git.

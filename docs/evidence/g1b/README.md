@@ -1,6 +1,6 @@
 # G1B · What has been shown, and what hasn’t
 
-Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it. It passes [together with G1A](#together-with-g1a) on the joined work. Everything here ran on one Linux computer with synthetic data.
+Each part of [G1B](../../roadmap.md#g1b--review-publication-and-recovery), with the check that shows it. **G1B isn’t accepted yet:** nobody new to Wiblet has tried it. It passes [together with G1A](#together-with-g1a) on the joined work. Everything here ran on one Linux computer with synthetic data. The owner has also [published from an installation on a Mac](../g1a/README.md#the-owners-run-on-a-mac), once.
 
 | Mark | Means |
 | --- | --- |

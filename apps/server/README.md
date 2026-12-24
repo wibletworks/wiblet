@@ -9,10 +9,10 @@ You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image nam
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm local:fixture   # once: an invented person and one empty exhibition
-pnpm local           # then open http://127.0.0.1:4320/workbench/
+pnpm local           # then open http://127.0.0.1:4340/workbench/
 ```
 
-The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
+The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. It has a port of its own, so it can run beside [an installation](../../docs/setup.md), which has 4320. Until 24 December 2026 both had 4320. On a Mac with OrbStack, a container started second said it was healthy while the browser still reached the example. Set `PORT` to use another port.
 
 `pnpm local:add-colleague` adds a second invented person, Kit, who can edit every exhibition there is now and create more. In a collection that the owner made, Kit gets what its two choices give someone who isn’t an owner. Their sign-in is in `.wiblet-local/colleague-login.json`, kept the same way. With no exhibition yet, it says there is none to edit. Run it again to include newer exhibitions. An installation has [the same command](../../docs/setup.md#try-it-with-two-people).
 
@@ -147,7 +147,7 @@ Only an installation answers these. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/setup` | `{claimed: true}`, or `{claimed: false, command}` with what the operator types to get a code. Anyone here may ask |
+| `GET /api/setup` | `{claimed: true, installation}`, or `{claimed: false, command, installation}` with what the operator types to get a code. `installation` is the first eight characters of its ID, for [telling two apart](../../docs/setup.md#if-another-page-answers). Nothing is allowed because of it. Anyone here may ask |
 | `POST /api/claim` with `{code, name, email, password}` | `201` with `{status: "claimed"}`. Then sign in as usual |
 | `GET /api/installation` | `{owner, site, collections, plugins, tool}` for someone signed in. `site` is `null` or `{id, name, digest}`, and `tool` is what the operator types before a command. The site’s fields are at [`/api/schema`](#collections-and-their-entries), for each person their own. `collections`, with how many `entries` each has, and `plugins` are left out for anyone but the owner |
 
@@ -169,7 +169,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 - **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
 - **The operator can end every session one person has,** in all their browsers, with `pnpm wiblet end-sessions <email>` or, in Docker, `docker compose exec wiblet wiblet end-sessions <email>`. A save already under way finishes first, and is stored. The next request from any of those sessions gets `401`, so an open Workbench asks for sign-in and clears work it hadn’t saved. Repeating it changes nothing. If something holds a session for more than 8 seconds, none is ended and it says so.
 - **It doesn’t suspend anyone.** With the password they can sign in again at once, and agents they let in go on. [End those](#issue-list-and-end) separately. It works on an installation; the local example has no such command.
-- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
+- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Each copy of Wiblet has a name of its own for it, so that one browser can be signed in to two: a browser ignores the port when it sends a cookie. For the same reason other programs you run on `127.0.0.1` can receive it.
 - **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP. Claiming makes the first person, once.
 - **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the [record of who did what](#who-did-what), or create a draft, except through the functions that check the right to. Only the local commands and the set-up at each start use the administrator's password. What answers requests is given the other two. This limits what a mistake in a query can do, not what someone who runs code in the server can: it is the same program, and can read the private file.
 

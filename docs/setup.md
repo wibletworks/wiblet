@@ -2,7 +2,7 @@
 
 **A private prototype for [G1A](roadmap.md), for one computer and invented content.** It publishes only to a test site on the same computer. It has no hosting, HTTPS, backup or upgrade path. Don’t put real content or a password you use elsewhere in it.
 
-An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database.
+An installation starts empty: no people, site, content or plugins. You claim it with a code that only someone at this computer can get. To see invented content without any of this, use the [local example](../apps/server/README.md#run-it) instead. The two never share a database, and have addresses of their own.
 
 ## Start it with Docker
 
@@ -34,7 +34,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
-If `up` says **port is already allocated**, another program has 4320, or 4322, where the test site is. If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
+If `up` says **port is already allocated** or **address already in use**, another program has 4320, or 4322, where the test site is. Docker on a Mac may say nothing: see [If another page answers](#if-another-page-answers). If it says **service "prepare" didn’t complete successfully**, read `docker compose logs prepare`.
 
 ## Start it with Node
 
@@ -49,7 +49,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ## Claim it
 
-1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`.
+1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
 3. Choose **Claim it**. You are signed in as the owner, on **This installation**.
 
@@ -57,12 +57,33 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 | It says | Do this |
 | --- | --- |
-| **That code isn’t right, or it has ended** | Check it. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
+| **Sign in to Wiblet**, and an email and password, though you haven’t claimed it | [Another Wiblet has this address](#if-another-page-answers) |
+| **That code isn’t right, or it has ended** | Check it, and that the page and the command name the same installation. A code lasts 15 minutes, works once and ends after five wrong tries. Running the command again replaces it |
 | **This installation has an owner now** | Someone claimed it. If that’s you, sign in. Claiming never opens again |
 | **The server didn’t give a clear answer** | Try again. If the first try worked, you are asked to sign in |
-| `This installation has an owner already` | The same, from the command |
+| `Installation … has an owner already` | The same, from the command. Its name is on the sign-in page too |
 | `This installation’s database is missing or empty` | Its Docker volume has gone. Put it back. Wiblet won’t start an empty one in its place |
 | `This database belongs to another installation` | The private files and the volume are from different copies. Bring back the pair |
+
+### If another page answers
+
+Two copies of Wiblet can run on one computer, and one port leads to only one of them. Each says which it is. `wiblet claim` ends with **installation 3f9a2c1d**, or whatever yours is called, and the page to claim it or sign in has the same name. The [local example](../apps/server/README.md#run-it) says that it is the example.
+
+Docker can’t tell you this. `docker compose ps` says **healthy** when Wiblet answers inside its container, and nothing in there can see where your computer’s port leads. Ask from the computer itself, in a terminal:
+
+```sh
+curl http://127.0.0.1:4320/api/setup
+```
+
+| It answers | Do this |
+| --- | --- |
+| `"installation":"3f9a2c1d"`, with the name `wiblet claim` gave | This is the right one. Reload the page |
+| Something else, such as another name or `{"error":"not-found"}` | Another program has the port. The example, or a Wiblet started with Node, stops with Ctrl+C in its own terminal. Then ask again. Or leave it running and [use another port](#start-it-with-docker) |
+| Nothing: `Couldn’t connect to server` or `Connection refused` | Your computer’s port leads nowhere, even if Docker says **healthy**. This also happens after you stop the other program. Run `docker compose up -d --force-recreate --no-deps wiblet`. With Node, run `pnpm wiblet start` again |
+
+If you chose another port, use it here too: `curl http://127.0.0.1:4400/api/setup`, and `PORT=4400` before `docker compose up`.
+
+Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
 **There is no password reset.** If you lose the password of an installation with nothing in it you need, delete it and start again: `docker compose down --volumes`, or, with Node, the volume and `.wiblet-local/installation/` together.
 
@@ -140,7 +161,7 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 ## What is kept, and who can read it
 
-`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start and never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree.
+`state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start. The passwords and the secret are never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree. Its first eight characters are [the installation’s name](#if-another-page-answers), which anyone on this computer can see. Knowing it opens nothing.
 
 - **With Node** it is in `.wiblet-local/installation/`. Only your account can read it, and Git ignores it.
 - **With Docker** it is on the `private` volume, readable by the container’s own user. PostgreSQL reads its password from a file on its own volume. Anyone who can use Docker on this computer can read both.
@@ -181,5 +202,6 @@ prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a v
 On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
-- **Not tried:** Docker Desktop, a Mac, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
+- **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
+- **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
 - **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.

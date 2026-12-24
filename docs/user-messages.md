@@ -53,6 +53,8 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | **Description in Tides isn’t saved**, or **may not be saved** | You chose something else while a change was unsaved. You are still in Tides. **May not be** means it was sent and the server hasn’t answered. It stays that way while the page asks again | **Stay here** to deal with it, or **Leave anyway** |
 | **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
 | **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
+| **This is installation …, which has an owner**, under the sign-in form | Which copy of Wiblet this is. A computer can have several | Nothing. If you were given a code to claim one, [it isn’t this one](setup.md#if-another-page-answers) |
+| **This is the local example, with invented people and content. It can’t be claimed.** | You are at [the example](../apps/server/README.md#run-it), not an installation | Sign in as its invented person. For an installation, go to its own address |
 | **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
 | **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
 | **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
