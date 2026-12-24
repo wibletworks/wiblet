@@ -8,6 +8,10 @@ Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md
 - A requirement is not an implemented feature. Write down unknowns and test failures. Use only synthetic data in examples.
 - Don’t copy private brand sources or customer plans here. Get explicit approval before publication or release.
 
+## Current handover
+
+Read [Resume G1A](docs/g1a-handoff.md) before taking work. G1 scope is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first.
+
 ## Mandatory for every driver
 
 - Commit each independent outcome as soon as it passes its checks. Include the affected tests and real documentation in that commit. Use the `Docs:` and `Checks:` trailers in CONTRIBUTING.md. Missing docs block completion, even for internal work.

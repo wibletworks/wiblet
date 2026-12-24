@@ -208,7 +208,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has three journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has four journeys, including the shared-device sign-out check below. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
@@ -246,9 +246,9 @@ In the third, two people choose covers for one exhibition by keyboard, each at t
 
 Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
 
-Two things this showed are not right yet, and belong to the admin. While a save is unanswered, the field's **Draft** row still calls the old cover the **stored value**, although the new one may be stored. And two competing covers are shown by file name, without their pictures or the other person's name, which the server doesn't send.
+The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
-It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Each run adds five exhibitions there, one of which nobody can open, two people and two artists. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
 

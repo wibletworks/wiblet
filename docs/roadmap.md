@@ -1,5 +1,7 @@
 # Wiblet · Delivery plan
 
+[Current G1A checkpoint and next steps](g1a-handoff.md) · implementation paused; the gates below remain requirements.
+
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
 Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
