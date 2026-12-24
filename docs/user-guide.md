@@ -191,6 +191,24 @@ Choose the person. You can’t change your own access, or that of whoever claime
 
 **Other access** is beside someone who has it from a command, or from before this screen was there. They keep what they have, but exhibitions that others add don’t reach them. Give them a job, and they do.
 
+## Settings
+
+For owners of a site. Choose **Settings**, then **General**. People, agents, and collections and fields have places of their own in the same list.
+
+- **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
+- **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which. With [three stages](setup.md#three-stages), each has its address and its own rule here. The link to a private one lets you in.
+- **Sign someone out everywhere** has the command that ends someone’s sessions.
+- **Who signed in and out** lists the newest first.
+
+**Who may approve a change** has two choices. Choose one, read what it does, and choose **Change who approves**:
+
+| Choice | Means |
+| --- | --- |
+| **The owner alone** | An owner may approve what they worked on too |
+| **Someone who didn’t work on the change** | Nobody approves their own work, owners included |
+
+What was approved and isn’t published yet needs approval again. What visitors see stays as it is. You can choose the second one only when somebody else may approve, so make someone a Reviewer or an Owner first.
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.

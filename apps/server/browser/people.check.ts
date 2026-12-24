@@ -9,6 +9,7 @@ import { addColleague } from '../src/colleague.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
+import { installedPublishing, openPublishing, openStages } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
 
@@ -18,12 +19,12 @@ const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const file = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
-const work = mkdtempSync(join(tmpdir(), 'wiblet-people-'));
+const work = mkdtempSync(join(tmpdir(), 'wiblet-people-')), folders = { delivery: join(work, 'delivery'), builds: join(work, 'designs') };
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }, bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic words for bo' }, kit = colleagueLogin(work);
 let here: Installation, on: Running, browser: any, owner: any, phone: any;
 const problems: string[] = [], asked: string[] = [];
 before(async () => {
-  here = await bare(); on = await run(here, file('apps/admin/connected/installed.tsx'));
+  here = await bare(); on = await run(here, file('apps/admin/connected/installed.tsx'), { publishing: installedPublishing(folders) });
   assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(here.database), ...ada } })).status, 201);
   await importSite(here.database, file('projects/gallery'));
   await addColleague(here.database, here.secret, 'ninefold-yard', kit);
@@ -130,5 +131,32 @@ test('changing a job, a new way in and taking access away work by keyboard, and 
 
   const small = await visit('#/people', 390); await enter(small, ada); await heading(small, 'People'); await row(small, 'Kit Example').getByText('Reviewer', { exact: true }).waitFor(); await fits(small, 'People'); await shot(small, 'people-phone');
   await row(small, 'Kit Example').getByRole('link').click(); await heading(small, 'Kit Example'); await fits(small, 'one person'); await shot(small, 'person-phone');
-  await small.context().close(); assert.deepEqual(problems, []);
+  await small.context().close();
+});
+
+test('General says where the site goes and who approves, and an owner can change that', async () => {
+  await setting(owner, 'General');
+  for (const words of ['This installation', 'Publishing', 'Sign someone out everywhere', 'Who signed in and out']) await heading(owner, words, 2);
+  await owner.getByText('Nothing can be published yet.', { exact: false }).waitFor();
+  await openPublishing(here.database, folders, 'http://127.0.0.1:9', 'solo', () => { throw new Error('nobody else takes part here'); });
+  await owner.evaluate("void dispatchEvent(new Event('focus'))");
+  const who = (page: any) => page.getByRole('combobox', { name: 'Who may approve a change' }), chosen = (page: any) => who(page).evaluate((s: any) => s.selectedOptions[0].text);
+  await owner.getByText('Beside you, Kit Example may approve now.', { exact: true }).waitFor(); assert.equal(await chosen(owner), 'The owner alone'); await shot(owner, 'general');
+  await who(owner).selectOption({ label: 'Someone who didn’t work on the change' }); await owner.getByRole('dialog', { name: 'Let nobody approve their own work?' }).getByText('Approvals that haven’t been published yet end', { exact: false }).waitFor(); await shot(owner, 'general-approve');
+  await press(owner, 'Cancel'); assert.equal(await chosen(owner), 'The owner alone');
+  await who(owner).selectOption({ label: 'Someone who didn’t work on the change' }); assert.deepEqual(await moved(owner, async () => { await press(owner, 'Change who approves'); await done(owner, 'Saved. From now on someone who didn’t work on a change approves it.'); }), []);
+  const small = await visit('#/installation', 390); await enter(small, ada); await heading(small, 'General'); await who(small).waitFor(); assert.equal(await chosen(small), 'Someone who didn’t work on the change');
+  await fits(small, 'General'); await shot(small, 'general-phone');
+  await setting(owner, 'People'); await owner.getByRole('listitem').filter({ hasText: 'Ada Example chose who approves changes: someone who didn’t work on the change' }).waitFor();
+  // The site’s own list has the count now, and it has room for it.
+  await nav(owner, 'Back to the site').click(); await owner.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Changes ?\d+$/ }).click(); await heading(owner, 'Changes'); assert.equal(await owner.evaluate('location.hash'), '#/changes');
+  // Each stage has its own place and its own rule, and a private one is opened through Wiblet.
+  await openStages(here.database, folders, { dev: 'http://127.0.0.1:7', test: 'http://127.0.0.1:9', production: 'http://127.0.0.1:8' }, undefined, () => { throw new Error('nobody is made up here'); });
+  await setting(owner, 'General');
+  for (const stage of ['Development', 'Test site', 'Production']) await owner.getByRole('combobox', { name: `Who may approve on ${stage}`, exact: true }).waitFor();
+  assert.deepEqual(await owner.getByRole('link', { name: /^http/ }).evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/open/dev', '/open/test', 'http://127.0.0.1:8']); await shot(owner, 'general-stages');
+  await owner.getByRole('combobox', { name: 'Who may approve on Production' }).selectOption({ label: 'The owner alone' }); await owner.getByRole('dialog', { name: 'Let the owner approve alone on Production?' }).waitFor(); await press(owner, 'Change who approves'); await done(owner, 'Saved. From now on the owner can approve alone on Production.');
+  await small.reload(); await heading(small, 'General'); await small.getByRole('combobox', { name: 'Who may approve on Production' }).waitFor(); await fits(small, 'General with stages'); await shot(small, 'general-stages-phone');
+  await setting(owner, 'People'); await owner.getByRole('listitem').filter({ hasText: 'Ada Example chose who approves changes on Production: the owner alone' }).waitFor();
+  assert.deepEqual(problems, []);
 });

@@ -51,9 +51,9 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
 2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
-3. Choose **Claim it**. You are signed in as the owner, on **This installation**, the first of the settings.
+3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
 
-**This installation** lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only an owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
+**This installation**, there, lists what is in it: the site, how many exhibitions, and the plugins. In a new one each says there is none. Under that is what to do next, and who signed in and out. The screen reads this from the server when you open it or return to the window, and every few seconds. Only an owner sees it. Nothing can install a plugin yet, so that list stays empty. If a later look gets no answer, what it last read stays, and a notice at the foot says that it may be out of date.
 
 | It says | Do this |
 | --- | --- |

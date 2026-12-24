@@ -94,10 +94,14 @@ RETURNS TABLE (name text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_t
   SELECT u.name FROM releases.grants g JOIN identity."user" u ON u.id = g.actor WHERE g.site = place AND g.destination = dest AND g.action = 'approve' AND g.actor <> them
     AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()) AND EXISTS (SELECT FROM identity.account a WHERE a."userId" = u.id) ORDER BY lower(u.name);
 $fn$;
+CREATE OR REPLACE FUNCTION installation.is_private(place text, dest text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT (SELECT t.body ->> 'access' FROM releases.terms t WHERE t.site = place AND t.destination = dest ORDER BY t.version DESC LIMIT 1) IS NOT DISTINCT FROM 'private';
+$fn$;
 -- Whether someone may know that a destination is there. A private stage tells nobody without a part in it.
 CREATE OR REPLACE FUNCTION installation.knows_of(place text, dest text, them text)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT (SELECT t.body ->> 'access' FROM releases.terms t WHERE t.site = place AND t.destination = dest ORDER BY t.version DESC LIMIT 1) IS DISTINCT FROM 'private'
+  SELECT NOT installation.is_private(place, dest)
     OR EXISTS (SELECT FROM releases.grants g WHERE g.site = place AND g.destination = dest AND g.actor = them AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()));
 $fn$;
 -- One change, for an owner. See change_people, and call that.
@@ -290,6 +294,8 @@ $fn$;
 CREATE OR REPLACE FUNCTION installation.read_access_events(place text, who text, before bigint)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_build_object('more', count(*) > 50, 'events', coalesce(json_agg(json_strip_nulls(json_build_object('id', n.id, 'at', installation.told(n.at), 'what', n.what, 'jobs', n.jobs, 'was', n.was, 'independent', n.request -> 'independent',
+      -- Only where there are several.
+      'stage', (SELECT d.label FROM releases.destinations d WHERE d.site = place AND d.id = n.request ->> 'destination' AND installation.knows_of(place, d.id, who) AND EXISTS (SELECT FROM releases.destinations o WHERE o.site = place AND o.id <> d.id)),
       'by', (SELECT u.name FROM identity."user" u WHERE u.id = n.actor), 'about', coalesce((SELECT u.name FROM identity."user" u WHERE u.id = n.about), n.named))) ORDER BY n.id DESC) FILTER (WHERE n.n <= 50), '[]'))
   FROM (SELECT e.*, row_number() OVER (ORDER BY e.id DESC) AS n FROM drafts.access_events e WHERE e.site = place AND (before IS NULL OR e.id < before) ORDER BY e.id DESC LIMIT 51) n
   HAVING EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
@@ -298,13 +304,13 @@ $fn$;
 -- Where this site is published and who may approve there, for an owner. Null for anyone else.
 CREATE OR REPLACE FUNCTION installation.read_settings(place text, who text)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT json_build_object('destinations', (SELECT coalesce(json_agg(json_build_object('id', d.id, 'label', d.label, 'url', d.url, 'version', p.version, 'independent', p.independent,
+  SELECT json_build_object('destinations', (SELECT coalesce(json_agg(json_build_object('id', d.id, 'label', d.label, 'url', d.url, 'private', installation.is_private(place, d.id), 'version', p.version, 'independent', p.independent,
       'others', (SELECT coalesce(json_agg(x.name), '[]') FROM installation.others_who_approve(place, d.id, who) x)) ORDER BY array_position('{dev,test,production}', d.id), d.id), '[]')
     FROM releases.destinations d CROSS JOIN LATERAL (SELECT r.version, r.independent FROM releases.policies r WHERE r.site = d.site AND r.destination = d.id ORDER BY r.version DESC LIMIT 1) p WHERE d.site = place AND installation.knows_of(place, d.id, who)))
   WHERE EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
 $fn$;
 
-REVOKE ALL ON FUNCTION installation.people_turn, installation.claimed_by, installation.has_access, installation.knows_of, installation.set_jobs, installation.decide_people, installation.change_people, installation.open_invitation,
+REVOKE ALL ON FUNCTION installation.people_turn, installation.claimed_by, installation.has_access, installation.is_private, installation.knows_of, installation.set_jobs, installation.decide_people, installation.change_people, installation.open_invitation,
   installation.read_invitation, installation.finish_invitation, installation.read_people, installation.read_access_events, installation.others_who_approve, installation.read_settings FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION installation.change_people, installation.read_people, installation.read_access_events, installation.read_settings TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.read_invitation, installation.finish_invitation TO wiblet_identity;

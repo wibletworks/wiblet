@@ -41,7 +41,8 @@ const ELSEWHERE: { [words: string]: string } = {
   'No name yet': 'apps/server/test/collections.test.ts',
   'Sign out everywhere else': 'apps/server/browser/sessions.check.ts',
   // An installation has these, and the local copy this walks through doesn’t.
-  ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access']
+  ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
+    'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
     .map(words => [words, 'apps/server/browser/people.check.ts'])),
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */

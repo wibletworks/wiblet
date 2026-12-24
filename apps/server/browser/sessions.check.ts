@@ -67,7 +67,7 @@ test('a creation whose answer is lost is found by trying again, and there is one
 test('ending someone’s sessions closes the Workbench they have open, and the owner reads that it did', { timeout: 60_000 }, async () => {
   await addColleague(state.database, state.secret, 'ninefold-yard', kit);
   const theirs = await enter(kit);
-  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'This installation').count(), 0, 'only an owner has the rest'); await nav(theirs, 'Back to the site').click();
+  await nav(theirs, 'Settings').click(); await theirs.getByRole('heading', { name: 'Your account', level: 1 }).waitFor(); assert.equal(await nav(theirs, 'General').count(), 0, 'only an owner has the rest'); await nav(theirs, 'Back to the site').click();
   await theirs.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).click();
   await theirs.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   assert.deepEqual(await endSessions(state.database, kit.email), { name: 'Kit Example', ended: 1 });
@@ -75,7 +75,7 @@ test('ending someone’s sessions closes the Workbench they have open, and the o
   assert.doesNotMatch(await theirs.evaluate('document.documentElement.innerText + JSON.stringify({ ...sessionStorage, ...localStorage })'), /Salt paper/);
   await theirs.context().close();
 
-  await nav(owner, 'Settings').click(); await nav(owner, 'This installation').click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
+  await nav(owner, 'Settings').click(); await nav(owner, 'General').click(); await owner.getByText('Kit Example had a session ended for them').waitFor();
   assert.deepEqual(await told(owner), ['Kit Example had a session ended for them', 'Kit Example signed in', 'Ada Example signed in']);
   await shot(owner, 'sign-ins');
 });
@@ -84,7 +84,7 @@ test('older ones come when asked for, and it fits a phone', async () => {
   const id = (await on.admin.query('SELECT id FROM identity."user" WHERE email = $1', [kit.email])).rows[0].id;
   await on.admin.query("INSERT INTO sign_ins (actor, what) SELECT $1, 'signed-out' FROM generate_series(1, 130)", [id]);
   phone = await enter(ada, 390);
-  await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'Settings').click(); await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'This installation').click();
+  await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'Settings').click(); await phone.getByRole('button', { name: 'Menu' }).click(); await nav(phone, 'General').click();
   const more = phone.getByRole('button', { name: 'Show older' }); await more.waitFor();
   assert.equal((await told(phone)).length, 100);
   await more.click(); await phone.getByText('Kit Example had a session ended for them').waitFor();

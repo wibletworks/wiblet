@@ -1,4 +1,4 @@
-/* What the shared pieces in ../src/ui/parts.tsx don’t have, for People and Your account. Colours by name, from ../src/ui/admin.css. */
+/* What the shared pieces in ../src/ui/parts.tsx don’t have, for People, Your account and General. Colours by name, from ../src/ui/admin.css. */
 
 /* The foot of the list of places */
 .wb-side nav:has(>.wb-last){display:flex;flex-direction:column}.wb-last{margin-top:auto}
@@ -17,6 +17,7 @@
 /* The end of a dialog that is longer than a small window: what went wrong and the buttons stay in sight. */
 .wb-stay{position:sticky;bottom:-24px;display:grid;gap:12px;margin-bottom:-24px;padding-bottom:24px;border-top:1px solid var(--rule);background:var(--raise)}.wb-dialog:has(.wb-stay){scroll-padding-bottom:112px}
 .wb-control>input[type=checkbox]{display:block}.wb-control:has(>input[type=checkbox]){flex:none;align-self:center}
+.wb-command{padding:12px 16px;color:var(--ink-2)}.wb-command pre{margin-top:8px}
 .wb-column>.wb-group>h2{margin-top:8px}
 .wb-once{display:flex;gap:8px;margin-top:16px}.wb-once input{flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid var(--edge);border-radius:var(--round);background:var(--sheet);font:400 12px var(--mono)}.wb-dialog>.wb-once+.wb-said{margin-top:8px}.wb-once .wb-button{min-height:34px}
 
