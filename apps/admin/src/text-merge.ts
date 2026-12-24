@@ -7,8 +7,9 @@ const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
 /** Written without spaces between words, so each character stands alone. */
 const ALONE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-/** Between two digits, as in 1.5, 1,200, 10:30, 3/10 and 10–12. Changing both halves would make a number nobody wrote. */
-const IN_NUMBER = /(?<=\p{Nd})[.,:/–-](?=\p{Nd})/yu;
+const DIGIT = /^\p{Nd}/u;
+/** Between two digits, as in 1.5, 1,200, 10 000, 10:30, 3/10 and 10–12. Changing both halves would make a number nobody wrote. */
+const IN_NUMBER = /(?<=\p{Nd})[.,:/'’\u066B\u066C\u2010-\u2013\u2212-](?=\p{Nd})|(?<=(?<!\p{Nd})\p{Nd}{1,3})[ \u00A0\u2009\u202F](?=\p{Nd}{3}(?!\p{Nd}))/yu;
 
 /** Whole words and numbers, and every other character by itself. What a reader sees as one character is never split. */
 function pieces(text: string): string[] {
@@ -16,7 +17,7 @@ function pieces(text: string): string[] {
   let word = false;
   for (const { segment, index } of graphemes.segment(text)) {
     IN_NUMBER.lastIndex = index;
-    const letter = (WORD.test(segment) && !ALONE.test(segment)) || IN_NUMBER.test(text);
+    const letter = DIGIT.test(segment) || (WORD.test(segment) && !ALONE.test(segment)) || IN_NUMBER.test(text);
     if (letter && word) all[all.length - 1] += segment; else all.push(segment);
     word = letter;
   }
@@ -105,7 +106,8 @@ function merge(a: string[], m: string[], t: string[]): string | null {
     ...grouped(ts, a, t).map(c => ({ ...c, who: 0, text: t.slice(c.from, c.to) })),
     ...grouped(ms, a, m).map(c => ({ ...c, who: 1, text: m.slice(c.from, c.to) })),
   ].sort((x, y) => x.at - y.at || x.end - y.end || x.who - y.who);
-  let out = '', done = 0, last: (typeof all)[number] | undefined;
+  const out: string[] = [];
+  let done = 0, last: (typeof all)[number] | undefined;
   for (const c of all) {
     let { text } = c, joined = false;
     if (last && last.who !== c.who) {
@@ -116,11 +118,14 @@ function merge(a: string[], m: string[], t: string[]): string | null {
         if (short.every((p, i) => p === long[i])) { text = text === long ? text.slice(short.length) : []; joined = true; }
       }
     }
-    out += a.slice(done, c.at).join('');
-    if (!joined && last && last.who !== c.who && last.end === c.at && spaced(out, text[0])) out += ' ';
-    out += text.join(''); done = c.end; last = c;
+    out.push(...a.slice(done, c.at));
+    if (!joined && last && last.who !== c.who && last.end === c.at && spaced(out.at(-1) ?? '', text[0])) out.push(' ');
+    out.push(...text); done = c.end; last = c;
   }
-  return out + a.slice(done).join('');
+  out.push(...a.slice(done));
+  // One took the space and the other the mark between two words: together they would run into one nobody wrote.
+  const text = out.join('');
+  return pieces(text).length === out.length ? text : null;
 }
 
 /** Where a place in one text is in the next. `after` puts it past words that arrived exactly there. */

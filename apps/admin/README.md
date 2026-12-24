@@ -108,7 +108,7 @@ What was changed in one visit to a field is undone together, back to before the 
 | Changed or removed the same words differently, or added words inside something the other removed | `null`. Ask the person |
 | Texts over 50,000 characters, or over 1,000 changed words and marks between two of them | `null`. Ask the person |
 
-- **It compares whole words.** Two different changes inside one word ask. A number is one word with the marks inside it, as in 1.5, 10:30 and 3/10. Other marks and spaces stand alone, and so does each character in writing without spaces, such as Japanese or Thai. What a reader sees as one character, such as an emoji or an accented letter, is never cut.
+- **It compares whole words.** Two different changes inside one word ask. A number is one word with the marks inside it, as in 1.5, 10 000, 10:30 and 3/10. If one person takes the space and the other the mark between two words, it asks, because the words would run together. Other marks and spaces stand alone, and so does each character in writing without spaces, such as Japanese or Thai. What a reader sees as one character, such as an emoji or an accented letter, is never cut.
 - **A rewritten sentence counts as one change.** It still shares spaces and small words with the old one, and someone else’s word isn’t put between them.
 - **It can’t judge meaning.** Two edits in different places can still contradict each other. Both are kept, for a person to read.
 - **`base` must be the text both edits began from.** With an older one, words already in both would look new twice. [Saving a draft](#saving-a-draft) says how that is known.

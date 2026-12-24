@@ -26,8 +26,8 @@ cases([
   ['words added inside something removed ask', 'One. Two old words. Three.', 'One. Two very old words. Three.', 'One. Three.', null],
   ['overlapping removals ask', 'a b c d e', 'a d e', 'a b e', null],
   ['a rewritten sentence isn’t filled with someone else’s word', 'Forty drawings of one shore.', 'Clay taken out of three rivers.', 'Forty drawings of just one shore.', null],
-  ['one number changed two ways asks', 'It cost 1.5 pounds.', 'It cost 1.6 pounds.', 'It cost 2.5 pounds.', null],
-  ['so do one time, one price and one date', 'At 10:30, 1,200 people, 3/10.', 'At 10:45, 1,250 people, 3/11.', 'At 11:30, 2,200 people, 4/10.', null],
+  ['a space between two numbers is no part of them', 'Rooms 3 and 4 5.', 'Rooms 6 and 4 5.', 'Rooms 3 and 4 7.', 'Rooms 6 and 4 7.'],
+  ['two that would run together ask', 'Rooms 3; 4.', 'Rooms 3 4.', 'Rooms 3;4.', null],
   ['a full stop after a number is no part of it', 'Room 5. Up.', 'Room 6. Up.', 'Room 5. Go up.', 'Room 6. Go up.'],
   ['removing everything is a change to all of it', 'One. Two.', '', 'One. Two. Three.', ' Three.'],
   ['an emoji made of several parts stays whole', '👩‍👩‍👧 here', '👩‍👩‍👦 here', '👩‍👩‍👧 here now', '👩‍👩‍👦 here now'],
@@ -36,6 +36,11 @@ cases([
   ['characters stand alone where words have no spaces', '海の線', '海の青い線', '大きな海の線', '大きな海の青い線'],
   ['line endings a text box changes aren’t an edit', 'One.\r\nTwo.', 'One.\nTwo. Mine.', 'Now one.\r\nTwo.', 'Now one.\nTwo. Mine.'],
 ]);
+
+for (const [base, mine, theirs] of [['1.5', '1.6', '2.5'], ['1,200', '1,250', '2,200'], ['10 000', '11 000', '10 500'], ['10\u00A0000', '11\u00A0000', '10\u00A0500'], ['1’000', '2’000', '1’500'], ['10:30', '10:45', '11:30'],
+  ['3/10', '3/11', '4/10'], ['10–12', '11–12', '10–13'], ['10\u201112', '11\u201112', '10\u201113'], ['\u0661\u066B\u0665', '\u0662\u066B\u0665', '\u0661\u066B\u0666'], ['๑๒', '๓๒', '๑๔']] as const) {
+  test(`${base} changed to ${mine} and to ${theirs} asks`, () => assert.equal(mergeText(`It was ${base} then.`, `It was ${mine} then.`, `It was ${theirs} then.`), null));
+}
 
 test('whoever merges, edits in different places give the same text, and no word is lost, doubled or cut', () => {
   let seed = 7;
