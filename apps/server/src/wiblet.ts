@@ -10,6 +10,7 @@ import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
 import { serve } from './serve.ts';
+import { endSessions } from './sessions.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
 interface Here { dir: string; state: Installation; stopDatabase(): void }
@@ -73,6 +74,11 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
     console.log(`Kit Example, an invented second person, can create exhibitions and edit ${n === 1 ? 'the one' : `all ${n}`} there ${n === 1 ? 'is' : 'are'} now.\n${CONTAINED ? `Sign-in details: docker compose exec wiblet cat ${join(dir, COLLEAGUE)}` : `Sign-in details: ${join(dir, COLLEAGUE)}`}`);
+  } },
+  'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
+    const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);
+    console.log(ended ? `Ended ${ended === 1 ? 'the one live session' : `all ${ended} live sessions`} of ${name}. An open Workbench stops at its next request. They can sign in again.`
+      : `${name} has no live session. Nothing was changed.`);
   } },
   prepare: { needs: [0, 0], how: 'prepare, which only docker compose up runs', async run() {
     if (!CONTAINED || !process.env.WIBLET_DATABASE) throw new Stop('Only docker compose up runs this.');
