@@ -87,3 +87,12 @@ test('a caution waits until the person has left the field, and goes at once', ()
   const waits = { ...caution, waits: true as const }; assert.deepEqual(settleNotes({ cover: help }, { cover: waits }, 'cover'), { cover: waits }, 'the server’s part isn’t about what they are doing');
   assert.deepEqual(settleNotes({}, { opens: stop }, 'opens'), { opens: stop }, 'what wasn’t accepted can’t wait');
 });
+
+test('a menu that isn’t finished says so without what it is kept as, and the host can say what it knows of a value', () => {
+  const menu = { id: 'menu_items', label: 'Items', type: 'menu' } as const, kept = state({ phase: 'waiting', unsaved: ['menu_items'], body: { ...body, menu_items: [] }, saved: { ...body, menu_items: [] }, typed: { menu_items: '[{"label":"","entry":""}]' } });
+  assert.deepEqual(fieldNote(menu, kept, schema, undefined), { tone: 'stop', text: 'Not saved. One of its items isn’t finished, so the draft keeps the last menu that was right.' });
+  assert.equal(fieldNote(menu, kept, schema, undefined, { inside: true }), null);
+  const said = { tone: 'caution', text: 'Text on it is hard to read.' };
+  assert.deepEqual(fieldNote(field('title'), state(), schema, undefined, { warn: said.text }), said);
+  assert.notDeepEqual(fieldNote(field('title'), state({ readOnly: ['title'] }), schema, undefined, { warn: said.text }), said, 'not to someone who can’t put it right');
+});

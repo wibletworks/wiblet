@@ -133,6 +133,16 @@ What was changed in one visit to a field is undone together, back to before the 
 
 [`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
 
+## An address, a menu, a colour and a choice of the design
+
+These four types of field exist for [a site’s pages, menus and settings](../../docs/architecture/01b-site-parts.md#in-the-project). [`src/ui/SiteValue.tsx`](src/ui/SiteValue.tsx) has their controls, and [`src/pages.ts`](src/pages.ts) their rules without any screen.
+
+- **What someone types is tidied, not refused:** `Find us` becomes `/find-us`, and `1D2526` becomes `#1d2526`. What can’t be right is a `stop` in the one sign beside the field, told through `onWrong` as for a date. It is kept with `hold`, so it counts as unsaved and is never sent.
+- **A menu is saved whole.** While one item has no words or leads nowhere, all of it is held, and the draft keeps the last menu that was right. Each item has a sign of its own, in a place that is always kept. **Up**, **Down** and **Remove** keep the keyboard in the list, and each move is read out.
+- **`FieldToolsContext`** gives the controls what they need to know of the rest of the site: what a menu can lead to, what the field’s sign should say about a value that is allowed, and what to do instead of clearing an address. It can also replace the control of one field. Without it, each control still works.
+
+`test/pages.test.ts` holds the rules, and `test/field-note.test.ts` what the sign says.
+
 ## Framing one use of a picture
 
 A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
