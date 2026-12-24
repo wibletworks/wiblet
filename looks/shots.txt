@@ -1,1 +1,1 @@
-parts-ticks,parts-ticks-at-390px,parts-ticks-in-Ink,parts-ticks-at-320px,list,list-phone,agents-phone
+list,list-phone,list-ink,editor,editor-phone,editor-ink,structure,structure-phone,structure-ink,installation,installation-phone,agents,agents-phone,agents-ink,releases,releases-phone,claim,claim-phone,field,field-phone,sheet,sheet-phone,review,review-phone,review-ink,copy,copy-phone
