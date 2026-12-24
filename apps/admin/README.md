@@ -127,11 +127,7 @@ What was changed in one visit to a field is undone together, back to before the 
 
 A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
 
-**In the editor**, choose the picture on the page or in the fields. Under **Framing here**:
-
-1. **Zoom** goes from 100% to 400%. Start with it.
-2. **Horizontal** and **Vertical** choose the point to look at, from the left and from the top.
-3. **Reset framing** gives the page’s own framing back. It changes nothing else.
+**In the editor**, this is under **Framing here**. [Frame the cover](../../docs/user-guide.md#frame-the-cover) has the steps. **Zoom** goes from 100% to 400% and comes first, because of the frame’s shape (below). **Horizontal** and **Vertical** are the point to look at, from the left and from the top. **Reset framing** changes nothing else.
 
 The small picture and the page follow at once, and the draft is saved half a second after the last movement, like typing. Every control is an ordinary slider, so the arrow keys, Page Up, Page Down, Home and End work, and Escape goes back to the page. Someone who may only read the cover sees the numbers and can’t move them. Choosing another picture starts without framing, because the numbers belong to the picture they were made for. Choose the first one again before leaving the exhibition, and its description and framing come back.
 
@@ -188,32 +184,24 @@ pnpm --filter @wiblet-internal/admin example
 
 Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). The second, one port higher, is the isolated test site: finished pages only, with no access to drafts or the admin. It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin. They change who you are, disconnect it, lose a reply, have Ana change the same date or keep an old page on the test site.
 
-**Correct a date**
+**[Use Wiblet](../../docs/user-guide.md) has the steps** for changing a draft, sending it, approving, publishing and going back. Change them there, with the screen. To try them here, correct the date of **Tides**: type `12 feb` in **Opens**. What the steps rely on:
 
-1. Choose **Tides**. In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
-2. Click the date on the page, or Tab to it and press Enter. **Opens** takes focus.
-3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar. The text is selected again after Enter or Escape, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
-4. Wait for **Saved to draft** in the status line. The detail under the date shows the draft beside what Test site serves now. Visitors still get 5 February.
-5. Press Escape to return to the same place on the page.
+- **Room.** In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
+- **A date** shows its full day below while you type. Enter uses it, and Escape puts the old text back. The text is selected again after either, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
+- **Beside the draft,** the detail under a field shows what Test site serves now. Visitors still get 5 February.
+- **Page** and **Sheet** are two views of the same draft. **P** never fires while you type. **Browse** changes nothing. **Showing** switches the page between the draft and what a destination serves.
 
-**Page** and **Sheet** are two views of the same draft. **P** or **Hide fields** hides the fields, and never fires while you type. **Browse** makes a click follow links instead of choosing fields; it changes nothing. **Showing** switches the page between the draft and what a destination serves.
+What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the full list. Change it with the words on the screen, and the few rows of it at the end of the user guide.
 
-What each message means and what to do is in [the list of messages](../../docs/user-messages.md#editing). It is the one place for that: change it with the words on the screen.
+**Releasing only that date.** In the example Jo edits, and Kit (**Be Kit** in the bar at the top) reviews and publishes. The site asks for someone who didn’t work on the change. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
 
-**Release only that date**
-
-You need the date saved first, a reviewer, and a publisher. In the example Jo edits and Kit does both other jobs; the site asks for someone who didn’t work on the change.
-
-1. Under the date choose **Review just this change**. **Opens** is ticked. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
-2. To send a date the draft doesn’t have, choose **Send a different date, and keep the draft’s**. The draft isn’t changed. If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays.
-3. Choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in.
-4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Your approval covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends. Visitors still get the old date.
-5. Choose **Publish to Test site**. It switches, reads the pages back, and says **Published and checked** only if they match.
-6. **Open Test site** shows what a visitor gets. **Back to the draft** returns to the unfinished work.
+- **A tick covers the value you saw.** If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays, and doesn’t change the draft.
+- **An approval** covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends.
+- **Publishing** switches, reads the pages back, and says **Published and checked** only if they match.
 
 [Every message on these screens](../../docs/user-messages.md#sending-and-publishing) is in the same list.
 
-To undo a release, [go back to an earlier one](releases.md#go-back-to-an-earlier-release), or correct the field and send that for review.
+To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-to-an-earlier-release), or correct the field and send that for review.
 
 ## The connected workbench
 
@@ -282,12 +270,13 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 ### Use it
 
-1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
-2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
-3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
-4. Write in **Description** while someone else does too. Their words join yours when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
-5. If you may take part in publishing, **Review changes** and **Releases of Test site** appear. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer), then follow [the release screens](releases.md).
-6. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+[Use Wiblet](../../docs/user-guide.md) has the steps, from signing in to signing out. [`browser/guide.check.ts`](../server/README.md#test-it) follows them on the real server. What they rely on:
+
+- **A server with only one draft** opens it straight away, and there is nothing to create.
+- **A switch waits for unsaved work** and then happens by itself. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
+- **Someone else’s words** join yours in **Description** when their save lands and your page next reads the draft, within a few seconds. Your caret stays by the same words. See [writing a description together](#writing-a-description-together).
+- **Releases of Test site** appears for anyone who may take part in publishing, and **Review changes** only for someone who may prepare a release. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer) first.
+- **Signing out** removes what isn’t saved, so it asks first.
 
 [The messages here](../../docs/user-messages.md#the-list-and-signing-in) are in the list for editors.
 
@@ -312,13 +301,14 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Let an agent in
 
-[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. In the workbench choose **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. It is at **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
 
-1. Give the agent a name, choose the exhibition and tick the fields. For **Artist**, tick which ones it may choose. Only what you can change now is offered, and never a picture, because an agent sets one plain value.
-2. Choose how long, from an hour to 30 days, then **Make its token**.
-3. **Copy token** and put it in a file as shown, then **Copy settings** for your MCP client. The token isn’t in the settings. **It is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again.
-4. **End** asks you to confirm. Its token stops working for good.
-5. **Who did what** lists changes and refusals in one exhibition, newest first. **Show older** gives 100 more.
+[Let a program change a draft](../../docs/user-guide.md#let-a-program-change-a-draft) has the steps. What they rely on:
+
+- **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
+- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. It isn’t in the settings.
+- **End** asks you to confirm. Its token stops working for good.
+- **Who did what** covers one exhibition, newest first. **Show older** gives 100 more.
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.
 
