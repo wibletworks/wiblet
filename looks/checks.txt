@@ -1,1 +1,1 @@
-browser/parts.check.ts
+browser/parts.check.ts browser/connected.check.ts
