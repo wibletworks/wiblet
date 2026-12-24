@@ -63,6 +63,8 @@ function bridge(session: string, standIn: string) {
   /** The one text being typed. Its element stays put until that is over. */
   let writing: { n: number; e: HTMLElement; occurrence: string; part: string | null; field: string; drawn: string; text: string; composing: boolean; ghost: string; before: Map<string, string | null> } | null = null;
   let begins = 0;
+  /** Where the keyboard should be once it is here. */
+  let wanted: { at: number; go(): void } | null = null;
   const send = (m: object) => parent.postMessage({ session, generation, ...m }, '*');
   const areas = (d: Document) => [...d.querySelectorAll<HTMLElement>('[data-wb-occurrence]')], all = () => areas(document);
   const tag = document.createElement('div');
@@ -272,9 +274,12 @@ function bridge(session: string, standIn: string) {
       selection = m; paint();
       const first = chosen()[0];
       if (m.reveal) first?.scrollIntoView({ block: 'center' });
-      if (m.focus) { place(first, m.part)?.focus({ preventScroll: true }); if (!first) document.body.focus(); }
+      // The keyboard comes to this window by itself, a little before or after this. If the person has gone on to a field since, it doesn’t, and mustn’t be fetched back.
+      if (m.focus) { wanted = { at: performance.now(), go: () => { place(chosen()[0], m.part)?.focus({ preventScroll: true }); if (!chosen()[0]) document.body.focus(); } }; come(); }
     }
   };
+  const come = () => { if (wanted && document.hasFocus()) { if (performance.now() - wanted.at < 500) wanted.go(); wanted = null; } };
+  addEventListener('focus', come);
   const pick = (target: EventTarget | null, point: { x: number; y: number } | null) => {
     finish(false);
     const chose = at(target);
