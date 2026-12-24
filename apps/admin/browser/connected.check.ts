@@ -855,6 +855,17 @@ test('leaving an exhibition while a save has no answer doesn’t say it isn’t 
   await context.close();
 });
 
+test('asking again about a save with no answer doesn’t turn the leaving warning into “Saving…”', async () => {
+  const { page, go, context } = await unanswered(1440, true), strip = page.locator('.wb-strip[role=alert]');
+  let release!: () => void, repeating!: () => void;
+  const held = new Promise<void>(r => { release = r; }), repeat = new Promise<void>(r => { repeating = r; });
+  await page.route('**/e-1/draft', async (r: any) => { if (r.request().method() === 'POST') { repeating(); await held; } await r.abort().catch(() => {}); });
+  await go('Banks'); await strip.getByText('Cover image in Tides may not be saved.').waitFor();
+  await repeat; await page.locator('.wb-status').getByText('Saving to draft').waitFor();
+  await strip.getByText('Cover image in Tides may not be saved.').waitFor(); assert.equal(await strip.getByText(/Saving Tides/).count(), 0);
+  release(); await context.close();
+});
+
 test('an exhibition opened during an outage comes back with its lists, with nothing to press', async () => {
   const { page, row, heading, cell, artistCell, draws, named, context } = await arriveWithChoices();
   shelf!.get('e-1')!.offline = true; choicesSay = 503;

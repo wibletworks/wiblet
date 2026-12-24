@@ -208,7 +208,8 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
 function Leaving({ state, name, onStay, onLeave }: { state: SessionState; name: string; onStay(): void; onLeave(): void }) {
   const fields = state.unsaved.map(f => schema.fields.find(x => x.id === f)?.label ?? f).join(', ');
   const unsure = state.unsaved.some(f => Object.hasOwn(state.unsure, f));
-  const saving = ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
+  // Asking again about a save with no answer is also ‘saving’. It mustn’t sound like news, or move the buttons, each time.
+  const saving = !unsure && ['waiting', 'saving'].includes(state.phase) && !Object.keys(state.typed).length;
   return <div className="wb-strip" role="alert"><p>{saving ? <strong>Saving {name} before you leave it…</strong> : <><strong>{fields} in {name} {unsure ? 'may not be' : state.unsaved.length > 1 ? 'aren’t' : 'isn’t'} saved.</strong> {state.kept
     ? 'If you leave, your change is kept in this tab and comes back when you open it again. Closing the tab or signing out loses it.' : 'This browser can’t keep a copy, so leaving loses your change.'}</>}</p>
     <button type="button" className="wb-button" onClick={onStay}>Stay here</button>
