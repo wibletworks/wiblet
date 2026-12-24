@@ -151,7 +151,7 @@ The database trusts this server to say who is acting. The limited draft login ca
 
 ## Letting an external agent in
 
-An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. An owner does that under [**Agents**](../admin/README.md#let-an-agent-in) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
+An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. An owner does that under [**Agents**](../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
 
 ### Issue, list and end
 
@@ -358,7 +358,7 @@ pnpm test:server
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey # also runs setup.check.ts, below
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser). `journey.check.ts` has four journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser) and `guide.check.ts`, which follows [the user guide](../../docs/user-guide.md) in its own copy. Every word that guide prints in bold must have been on a screen on the way, or be named there with the check that shows it. So change a label and the guide together. `journey.check.ts` has four journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**. The warning says the description **may not be saved**, because the save was sent and got no answer.
