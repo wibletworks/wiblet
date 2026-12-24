@@ -372,7 +372,7 @@ test('a right that ends while an update waits ends for what is new too', async (
 });
 
 test('what people wrote can’t steer the operator’s terminal', async () => {
-  await save(owner, slow, { title: `$& \u009b2J\u202e${'long '.repeat(40)}` });
+  await save(owner, slow, { title: `\u0007 $& \u009b2J\u202e${'long '.repeat(40)}` });
   const { text } = shown(await update(version({ template: t => t.replace('mind the last one', 'mind the first one').replace('No description yet', 'No words yet').replace('class="words"', 'class="words more"') })));
   assert.doesNotMatch(text.replaceAll('\n', ''), /[\p{C}\p{Zl}\p{Zp}]/u);
   assert.match(text, /\/exhibitions\/<\$& 2J long long [a-z ]+…>/);
@@ -405,7 +405,7 @@ test('someone’s save just before the lock counts: it does nothing, and shows a
   try {
     await holder.query('BEGIN'); await holder.query('SELECT FROM installation.installation FOR UPDATE');
     const doing = update(next, first.mark);
-    for (;;) { if ((await on.admin.query("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted")).rows[0].n) break; await new Promise(ok => setTimeout(ok, 20)); }
+    for (let i = 0; i < 250; i++) { if ((await on.admin.query("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted")).rows[0].n) break; await new Promise(ok => setTimeout(ok, 20)); }
     await save(owner, slow, { closes: '2028-01-01' });
     await holder.query('COMMIT');
     const again = shown(await doing);
@@ -416,9 +416,10 @@ test('someone’s save just before the lock counts: it does nothing, and shows a
 
 test('a field that is only ready for now keeps out of the way of the others', async () => {
   const smith = { id: 'smith', label: 'Smith', type: 'choice' }, forge = (t: string) => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'smith') ? part('p', 'smith', id, body, 'smith', 'No smith yet', named('smith')) : ''}${dates('page', id, body)}");
-  await bring(version({ manifest: m => { m.records = { smith: [{ id: 'wren', label: 'Wren Example' }] }; m.schema.fields.push({ ...smith, records: 'smith' }); }, fixtures: f => each(f, body => { body.smith = 'wren'; }), template: forge }));
   const waits = (label: string, more?: Manifest) => version({ manifest: m => { m.schema.ready.push({ ...smith, label, sample: 'Someone' }); if (more) m.schema.fields.push(more); }, fixtures: f => { if (more) each(f, body => { body[more.id] = 'x'; }); }, template: forge });
-  await assert.rejects(update(waits('Made by', { id: 'maker', label: 'Made by', type: 'text' })), /Two fields would be called Made by: a new one, and smith, which stays in the form/);
+  // First only ready for it, then in the form with a list of the same name, and back.
+  await bring(waits('Smith')); await bring(version({ manifest: m => { m.records = { smith: [{ id: 'wren', label: 'Wren Example' }] }; m.schema.fields.push({ ...smith, records: 'smith' }); }, fixtures: f => each(f, body => { body.smith = 'wren'; }), template: forge }));
+  await assert.rejects(update(waits('Made by', { id: 'maker', label: 'Made by', type: 'text' })), /Two fields would be called Made by: maker, and smith, which stays in the form/);
   assert.match(await bring(waits('Made by')), /Smith is now called Made by\./);
   await save(owner, slow, { smith: 'wren' });
   await assert.rejects(update(version({ manifest: m => { m.records = { patron: [{ id: 'a', label: 'A' }] }; m.schema.fields.push({ id: 'giver', label: 'Giver', type: 'choice', records: 'patron' }); }, fixtures: f => each(f, body => { body.giver = 'a'; }) })), /The list patron has the ID of a field that an earlier version was ready for/);

@@ -121,7 +121,7 @@ export function planUpdate(now: Now, given: Project): Plan {
   if (theirs.length) fields.push(`Kept as ${theirs.length === 1 ? 'it is' : 'they are'}: ${few(theirs.map(f => f.label), 10)}, which an owner added.`);
   for (const f of theirs) if (schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`The project would have a field called ${f.label}, and an owner added one with that name.`, 'give it another label, or have the owner rename theirs under Structure first.');
 
-  for (const f of p.schema.fields.slice(given.schema.fields.length)) if (given.schema.fields.some(x => x.label.toLowerCase() === f.label.toLowerCase())) no(`Two fields would be called ${f.label}: a new one, and ${f.id}, which stays in the form because the pages are still ready for it.`, `give one of them another label, or take ${f.id} out of "ready".`);
+  for (const f of p.schema.fields.slice(given.schema.fields.length)) for (const other of given.schema.fields) if (other.label.toLowerCase() === f.label.toLowerCase()) no(`Two fields would be called ${f.label}: ${other.id}, and ${f.id}, which stays in the form because the pages are still ready for it.`, `give one of them another label, or take ${f.id} out of "ready".`);
 
   // ---- What the design is ready for ----
   const ready: string[] = [];
@@ -144,7 +144,7 @@ export function planUpdate(now: Now, given: Project): Plan {
   for (const c of now.others) if ([schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
   const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), kinds = new Set(now.targets.map(t => t.kind));
   for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (kind !== 'asset' && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
-    else if (kind !== 'asset' && !kinds.has(kind) && now.past[kind] && !now.known[kind]) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
+    else if (kind !== 'asset' && !kinds.has(kind) && now.past[kind] && !now.known[kind] && !schema.fields.some(f => f.id === kind)) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
   for (const t of p.targets) {
     const was = now.targets.find(x => x.kind === t.kind && x.id === t.id), what = t.kind === 'asset' ? `The picture ${t.id}` : `${t.id}, in ${t.kind},`;
     if (!was) continue;
