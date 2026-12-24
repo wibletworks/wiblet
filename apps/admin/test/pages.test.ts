@@ -7,8 +7,8 @@ test('an address comes from the title, and what someone types is made into one',
   assert.equal(addressFor('How to find us'), '/how-to-find-us'); assert.equal(addressFor(' Café & bar’s hours! '), '/cafe-bars-hours'); assert.equal(addressFor('展覧'), '');
   assert.equal(addressFor(`${'long '.repeat(40)}`).length <= 81, true);
   for (const [typed, meant] of [['find us', '/find-us'], ['/Find us/', '/find-us'], ['visit//story', '/visit/story'], ['/', '/'], ['  ', ''], ['/a_b', '/a_b'], ['!!', '!!'], ['https://shop.example/a', 'https://shop.example/a']]) assert.equal(tidyAddress(typed!), meant);
-  for (const good of ['/', '/visit', '/visit/our-story_2']) assert.ok(isAddress(good), good);
-  for (const bad of ['', 'visit', '/visit/', '//x', '/vis it', '/über']) assert.ok(!isAddress(bad), bad);
+  for (const good of ['/', '/visit', '/visit/our-story_2', '/-x']) assert.ok(isAddress(good), good);
+  for (const bad of ['', 'visit', '/visit/', '//x', '/vis it', '/über', '/-', '/-/x']) assert.ok(!isAddress(bad), bad);
 });
 
 test('switching says what stays on the page, what waits in the draft and what is still empty', () => {

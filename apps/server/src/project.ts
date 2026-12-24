@@ -168,6 +168,7 @@ export async function load(at: string): Promise<Project> {
       const { id, label, type, sample } = r as { id: string; label: string; type: unknown; sample: unknown };
       only(r, ['id', 'label', 'type', 'sample'], `The ready field ${id}`);
       if (taken.has(id)) wrong(`${id} is a field already, or is in "ready" twice.`, 'give it an ID of its own. A site has a field once it is in "fields", so don’t list it as ready too.', id);
+      else if (m.parts !== undefined && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
       else if (id === 'asset' || id === itself || !/^[a-z]/.test(itself) && id === 'entry' || plain(m.records) && Object.hasOwn(m.records, id)) wrong(`A ready field can’t have the ID ${id}.`, 'choose another. A list in "records", the collection itself and pictures have IDs of their own, and each is used once on a site.', id);
       taken.add(id);
       if (type !== 'text' && type !== 'long-text' && type !== 'date' && type !== 'choice') wrong(`The ready field ${id} has no type an owner can add.`, 'use text, long-text, date or choice.', id);

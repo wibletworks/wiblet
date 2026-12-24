@@ -106,8 +106,8 @@ test('each new type takes its own values and nothing else', async () => {
   await made('types');
   const set = (name: string, f: string, value: any) => save('types', name, 'ada', crypto.randomUUID(), { [f]: value });
   const page = (value: any) => set('about', 'page_path', value), items = (...value: any[]) => set('menu_main', 'menu_items', value);
-  for (const ok of [null, '/a', '/find-us/by_train/2', '/about']) assert.equal((await page(ok)).status, 'saved', String(ok));
-  for (const no of ['', 'about', '/a/', '//a', '/a b', '/é', '/a?b', 7, ['/a'], `/${'a'.repeat(200)}`]) assert.deepEqual(await page(no), issue('page_path', 'This has to be an address on this site, such as /about.'), String(no));
+  for (const ok of [null, '/a', '/find-us/by_train/2', '/-a', '/about']) assert.equal((await page(ok)).status, 'saved', String(ok));
+  for (const no of ['', 'about', '/a/', '//a', '/a b', '/é', '/a?b', '/-', '/-/release', 7, ['/a'], `/${'a'.repeat(200)}`]) assert.deepEqual(await page(no), issue('page_path', 'This has to be an address on this site, such as /about.'), String(no));
   for (const no of ['gone', '', 1]) assert.deepEqual(await set('about', 'page_template', no), issue('page_template', 'This isn’t one of the choices. Choose another.'));
   assert.equal((await set('about', 'page_template', 'front')).status, 'saved'); assert.equal((await set('site_design', 'corners', null)).status, 'saved');
   assert.deepEqual(await set('site_design', 'corners', 'front'), issue('corners', 'This isn’t one of the choices. Choose another.')); // another field’s

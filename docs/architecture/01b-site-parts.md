@@ -59,7 +59,7 @@ Four new types of field, each with one rule in the database like the others:
 
 | Type | Holds |
 | --- | --- |
-| `address` | Null, or a path such as `/about`, in letters, digits, `-`, `_` and `/`. Only for a page’s own address |
+| `address` | Null, or a path such as `/about`, in letters, digits, `-`, `_` and `/`. Not one that begins with `/-/`, which is the server’s own. Only for a page’s own address |
 | `option` | Null, or one of the values the project lists for that field. A page’s template is one |
 | `colour` | Null, or `#` and six hexadecimal digits |
 | `menu` | At most 50 items, each with a label and either an entry of this site or an address: `https:`, `http:`, `mailto:`, `tel:`, or a path that starts with `/` |

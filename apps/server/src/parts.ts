@@ -13,7 +13,7 @@ export interface Reader {
 }
 /** Wiblet’s own fields and collections. A project with parts can’t use these IDs, and no owner’s field ever gets one. */
 export const RESERVED: string[] = [...Object.values(PAGE), ...Object.values(MENU), 'site_pages', 'site_menus', DETAILS, DESIGN];
-const PLAIN = /^[a-z][a-z0-9-]{0,62}$/, ADDRESS = /^\/([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*)?$/;
+const PLAIN = /^[a-z][a-z0-9-]{0,62}$/, ADDRESS = /^\/(?!-(\/|$))([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*)?$/;
 /** Where a menu’s link may go. drafts.fits has the same rule. */
 const HREF = /^((https?:\/\/[^\s/?#]|mailto:[^\s]|tel:[0-9+])[^\s<>"\\]*|\/([^\s<>"\\/][^\s<>"\\]*)?)$/i;
 
@@ -57,7 +57,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
       only(s, ['id', 'path', 'title', 'template', 'values'], `The page ${s.id}`);
       if (known.has(s.id)) wrong(`Two pages have the ID ${s.id}.`, 'give each its own.', s.id);
       known.add(s.id);
-      if (typeof s.path !== 'string' || !ADDRESS.test(s.path) || s.path.length > 200) { wrong(`The page ${s.id} has no address.`, 'set "path" to / or to something like /about, with letters, digits, _, - and /.', s.id); continue; }
+      if (typeof s.path !== 'string' || !ADDRESS.test(s.path) || s.path.length > 200) { wrong(`The page ${s.id} has no address.`, 'set "path" to / or to something like /about, with letters, digits, _, - and /. What begins with /-/ is kept for Wiblet.', s.id); continue; }
       if (paths.has(s.path)) wrong(`${paths.get(s.path)} and ${s.id} have the same address, ${s.path}.`, 'give each its own.', s.id);
       paths.set(s.path, s.id);
       const t = templates.find(x => x.id === s.template);
@@ -81,7 +81,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
         if (i.entry !== undefined) {
           if (!parts.pages?.start.some(p => p.id === i.entry)) wrong(`The menu ${m.id} goes to ${String(i.entry)}, which isn’t a page in "start".`, `use one of ${parts.pages?.start.map(p => p.id).join(', ') || 'them once there are any'}. Nothing else is there yet when a site is imported.`, at);
           else items.push({ label: i.label, entry: i.entry as string });
-        } else if (typeof i.href !== 'string' || !HREF.test(i.href)) wrong(`The menu ${m.id} goes to ${String(i.href)}, which isn’t an address a link can have.`, 'start it with https://, http://, mailto:, tel: or /.', at);
+        } else if (typeof i.href !== 'string' || !HREF.test(i.href) || i.href.length > 1000) wrong(`The menu ${m.id} goes to ${String(i.href).slice(0, 100)}, which isn’t an address a link can have.`, 'start it with https://, http://, mailto:, tel: or /, and keep it to 1000 characters.', at);
         else items.push({ label: i.label, href: i.href });
       }
       if (items.length > 50) wrong(`The menu ${m.id} has more than 50 items.`, 'take some out.', m.id);

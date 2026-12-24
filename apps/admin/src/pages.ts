@@ -2,7 +2,7 @@ import type { Body, Field, Json, MenuItem, PageTemplate } from './contracts.ts';
 import { PAGE } from './site.ts';
 
 /** What the database takes as a page’s address. It decides; this only says so sooner. */
-export const isAddress = (text: string) => /^\/([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*)?$/.test(text) && text.length <= 200;
+export const isAddress = (text: string) => /^\/(?!-(\/|$))([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*)?$/.test(text) && text.length <= 200;
 /** What someone most likely meant: `find us` and `/Find us/` are `/find-us`. Something else, such as an address elsewhere, stays as it was typed. */
 export function tidyAddress(text: string): string {
   const typed = text.trim(), parts = typed.split('/').map(plainWord).filter(Boolean);
