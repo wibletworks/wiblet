@@ -13,6 +13,7 @@ export async function endSessions(s: DatabaseSettings, email: string): Promise<{
     const client = await admin.connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query("SELECT set_config('wiblet.ending', 'operator', true)"); // For the record of it, in activity.sql.
       const { rowCount } = await client.query('DELETE FROM identity.session WHERE "userId" = $1 AND "expiresAt" > clock_timestamp()', [person.id]);
       if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('ending the sessions did not commit');
       return { name: person.name, ended: rowCount! };

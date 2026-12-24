@@ -29,3 +29,10 @@ export const activityOf = (host: Host, person: string, site: string) => async (d
   const said = await host.transact(value => value("SELECT read_activity($1, $2, $3, nullif($4, ''))", [site, draftId, person, before ?? '']));
   return said ? { status: 'ok', ...JSON.parse(said) } : null;
 };
+
+/** Who signed in, signed out or had a session ended, newest first, for the owner. Without a site this is an installation, whose owner is who claimed it. Null for anyone else. */
+export async function signInsOf(host: Host, person: string, site: string | undefined, before: string | null): Promise<object | null> {
+  const said = await host.transact(value => site ? value("SELECT read_sign_ins($1, $2, nullif($3, '')::bigint)", [site, person, before ?? ''])
+    : value("SELECT installation.read_sign_ins($1, nullif($2, '')::bigint)", [person, before ?? '']));
+  return said ? { status: 'ok', ...JSON.parse(said) } : null;
+}

@@ -1,4 +1,4 @@
--- What people and agents did to one exhibition, for an owner of its site. Setup runs this after
+-- What people and agents did to one exhibition, and who signed in, for an owner of the site. Setup runs this after
 -- internal/persistence/draft.sql and the identity tables, as one transaction. Safe to repeat.
 SELECT set_config('lock_timeout', '8s', true); -- The trigger waits for saves under way, as draft setup does.
 SELECT pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
@@ -153,6 +153,47 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once TO wiblet_drafts;
+-- When a person's session began, and when one ended before its time. Never which session, or anything that proves it.
+CREATE TABLE IF NOT EXISTS drafts.sign_ins (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL CHECK (actor <> ''),
+  what text NOT NULL CHECK (what IN ('signed-in', 'signed-out', 'ended', 'removed'))
+);
+CREATE OR REPLACE TRIGGER keep_activity BEFORE UPDATE OR DELETE OR TRUNCATE ON drafts.sign_ins
+  FOR EACH STATEMENT EXECUTE FUNCTION drafts.keep_activity();
+-- In the session's own transaction, so neither happens without the other. The accounts login ends a live session
+-- only when its person signs out. src/sessions.ts says when the operator does. Anything else was done to the table by hand.
+CREATE OR REPLACE FUNCTION drafts.record_session() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (NEW."userId", 'signed-in');
+  ELSIF OLD."expiresAt" > clock_timestamp() AND (TG_OP = 'DELETE' OR NEW."expiresAt" <= clock_timestamp()) THEN
+    INSERT INTO drafts.sign_ins (actor, what) VALUES (OLD."userId", CASE WHEN session_user = 'wiblet_identity' THEN 'signed-out'
+      WHEN current_setting('wiblet.ending', true) = 'operator' THEN 'ended' ELSE 'removed' END);
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION drafts.record_session FROM PUBLIC;
+CREATE OR REPLACE TRIGGER record_session AFTER INSERT OR UPDATE OF "expiresAt" OR DELETE ON identity.session
+  FOR EACH ROW EXECUTE FUNCTION drafts.record_session();
+-- Everyone's, the newest 100 or the 100 before one. It asks nothing about who is reading, so no login may call it.
+CREATE OR REPLACE FUNCTION drafts.sign_in_page(before bigint)
+RETURNS json LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_build_object('more', count(*) > 100, 'signIns', coalesce(json_agg(json_build_object(
+      'id', n.id, 'at', to_char(n.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'what', n.what,
+      'person', json_strip_nulls(json_build_object('id', n.actor, 'name', (SELECT u.name FROM identity."user" u WHERE u.id = n.actor)))
+    ) ORDER BY n.id DESC) FILTER (WHERE n.n <= 100), '[]'))
+  FROM (SELECT s.*, row_number() OVER (ORDER BY s.id DESC) AS n FROM drafts.sign_ins s WHERE before IS NULL OR s.id < before ORDER BY s.id DESC LIMIT 101) n;
+$fn$;
+-- Null unless this person owns the site. An installation, which can be without one, asks its own function instead.
+CREATE OR REPLACE FUNCTION drafts.read_sign_ins(place text, who text, before bigint)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) THEN drafts.sign_in_page(before) END;
+$fn$;
+
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
 GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;

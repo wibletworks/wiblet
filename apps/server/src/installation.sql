@@ -105,12 +105,17 @@ CREATE OR REPLACE FUNCTION installation.site()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT id FROM installation.sites;
 $fn$;
+-- Who signed in and out, for the owner. Null for anyone else.
+CREATE OR REPLACE FUNCTION installation.read_sign_ins(who text, before bigint)
+RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN EXISTS (SELECT FROM installation.installation i WHERE i.owner = who) THEN drafts.sign_in_page(before) END;
+$fn$;
 -- The site's own code. Asked for by its digest, so an open page never mixes two.
 CREATE OR REPLACE FUNCTION installation.template(sum text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT template FROM installation.sites WHERE digest = sum;
 $fn$;
-REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template FROM PUBLIC;
+REVOKE ALL ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.inventory, installation.site, installation.template TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;
