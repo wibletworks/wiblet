@@ -2,14 +2,19 @@
 
 Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md](CONTRIBUTING.md) before the first edit. Start with `git status` and inspect any nested instructions. Preserve other writers’ changes.
 
-- Current work is G0. Don’t scaffold an application, select a licence, deploy infrastructure or connect services as a side effect of writing plans.
+- G1 is authorised: G1A editing and recovery, and G1B reviewed publication and recovery to an isolated local test site with synthetic data. G0 evidence is still outstanding. See docs/roadmap.md for limits. No real deployment, licence selection or external integrations.
 - Keep templates in site code, platform behaviour neutral and plugin APIs public. External agents use the same permission checks as people. No embedded AI assistant or page builder.
 - Follow [G0 decisions](docs/decisions/direction.md). Default to shared drafts with separate stage bindings; allow for optional independent histories. Never substitute the latest draft for an approved candidate.
 - A requirement is not an implemented feature. Write down unknowns and test failures. Use only synthetic data in examples.
 - Don’t copy private brand sources or customer plans here. Get explicit approval before publication or release.
 
+## Current handover
+
+Read [Resume G1A](docs/g1a-handoff.md) before taking work. G1 scope is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first.
+
 ## Mandatory for every driver
 
 - Commit each independent outcome as soon as it passes its checks. Include the affected tests and real documentation in that commit. Use the `Docs:` and `Checks:` trailers in CONTRIBUTING.md. Missing docs block completion, even for internal work.
+- Keep G1 work and its evidence in T3 Code threads. Native subagents and independent reviewers belong to the thread that starts them and follow the same rules. No standalone agent CLIs and no recursive delegation. Assign one writer per file.
 - Give every delegated worker these rules and the owning guide. If instructions are not loaded automatically, supply them explicitly. No agent inherits publication authority.
 - For handover, provide branch, base, head, scope, guide paths, verification, open risks and next safe action. The next driver checks Git rather than relying on chat.

@@ -1,0 +1,126 @@
+/** Boundaries the host supplies. Components never talk to a server, storage or clock directly. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+/** Field values keyed by stable field ID, never by label. */
+export type Body = { [fieldId: string]: Json };
+
+export interface Draft {
+  draftId: string;
+  revision: number;
+  /** Only fields this person may read. A missing key is withheld or has no value yet; the server doesn’t say which. `null` and `''` are values. */
+  body: Body;
+  /**
+   * Keys of `body` this person may not save now, in no particular order. `[]` means all of `body` may be saved.
+   * Left out, the server didn’t say, which is not the same as `[]`. It can change while `revision` stays the same.
+   */
+  readOnly?: string[];
+  /** Who last changed a field, where the server knows and the reader may see it. */
+  changedBy?: { [fieldId: string]: { name: string; at?: string } };
+}
+
+export interface SaveRequest {
+  draftId: string;
+  /** Unique to one intent. A retry repeats the whole request unchanged. */
+  operationId: string;
+  baseRevision: number;
+  /** The complete next value, not a patch. */
+  body: Body;
+}
+
+export type SaveResult =
+  /** Durably stored. For a retry this is the original revision, even if the draft has moved on. */
+  | { status: 'saved'; revision: number }
+  /** The draft moved on from `baseRevision`. Nothing was written. */
+  | { status: 'stale' }
+  /** `operationId` already carries a different intent. Nothing was written. */
+  | { status: 'mismatch' }
+  /** Reasons safe for this person to read. One that isn’t text, or is about a field the save didn’t carry, is not shown. */
+  | { status: 'invalid'; issues?: { [fieldId: string]: string } }
+  | { status: 'missing' }
+  | { status: 'denied' };
+
+export type ReadResult = { status: 'ok'; draft: Draft } | { status: 'missing' } | { status: 'denied' };
+
+/**
+ * The actor comes from the authenticated session, not from these arguments.
+ * A rejected promise means the outcome is unknown, never that the save failed.
+ */
+export interface DraftGateway {
+  read(draftId: string): Promise<ReadResult>;
+  save(request: SaveRequest): Promise<SaveResult>;
+}
+
+/** Unsent work kept on this device. Scope it to one person and one site, and clear it at sign-out. */
+export interface RecoveryStore {
+  load(draftId: string): string | null;
+  store(draftId: string, value: string): void;
+  clear(draftId: string): void;
+}
+
+/** Something a field may point at. `value` is its stable ID, and what the draft stores. */
+export interface Choice {
+  value: string;
+  label: string;
+  /** A picture of it, as a `data:image/` URL: the preview frame may not fetch anything. */
+  src?: string;
+}
+export type ChoicesResult =
+  /** Everything this person may point the field at in this draft. The server never says what else exists. */
+  | { status: 'ok'; choices: Choice[] }
+  | { status: 'denied' }
+  /** This server has no list for this field, so it doesn’t check what is chosen. */
+  | { status: 'unlisted' };
+/** One draft’s lists. A rejected promise means we don’t know. Being listed is advice: the server decides again on every save. */
+export interface ChoicesGateway { read(fieldId: string): Promise<ChoicesResult> }
+
+interface FieldBase { id: string; label: string; help?: string }
+export type Field =
+  | (FieldBase & { type: 'text'; display?: 'title' })
+  | (FieldBase & { type: 'long-text' })
+  | (FieldBase & { type: 'date'; notBefore?: string })
+  | (FieldBase & { type: 'choice'; options: { value: string; label: string }[] })
+  /** Value is `{ asset, alt }`. The placement owns its alt text; the asset is shared. */
+  | (FieldBase & { type: 'image'; options: (Choice & { src: string })[] });
+
+export interface RecordSchema {
+  /** What one of these is called, such as “Exhibition”. */
+  label: string;
+  titleField: string;
+  fields: Field[];
+}
+
+/**
+ * One rendered appearance of one or more fields. Text and position never identify a field.
+ * `id` is used once on the page and stays the same from one drawing to the next, so build it from the slot and record, not a position.
+ * `fieldIds` are this record’s fields that the area may open. List only what the person may see and edit.
+ */
+export interface Occurrence { id: string; fieldIds: string[] }
+export interface RenderedPage {
+  /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`.
+   * A mark that isn’t in `occurrences`, or a part whose field isn’t in its area’s `fieldIds`, is removed before drawing and can’t be chosen. */
+  html: string;
+  occurrences: Occurrence[];
+}
+export interface PageLink { path: string; label: string }
+/** A key missing from a draft’s `body` is withheld or has no value yet. Don’t render it as empty, and don’t fill it from anywhere else. */
+export type PreviewSource = { kind: 'draft'; body: Body } | { kind: 'served'; destinationId: string }
+  /** A fixed copy, or the release it was built on. */
+  | { kind: 'candidate'; candidateId: string; side: 'before' | 'after' };
+
+export interface PreviewAdapter {
+  /** Pages this record can appear on. The first is its own page. Empty when it has none. */
+  pages(recordId: string): PageLink[];
+  render(request: { recordId: string; path: string; source: PreviewSource }): Promise<RenderedPage>;
+  /** Pages that actually show this field in the given draft. */
+  showing(request: { recordId: string; fieldId: string; body: Body }): Promise<PageLink[]>;
+}
+
+/** What one destination serves now, read from the destination rather than from the draft. */
+export interface Served {
+  destination: { id: string; label: string; url: string };
+  releaseId: string;
+  activatedAt: string;
+  /** Whether the served pages were read back and matched the approved copy. */
+  check: 'matched' | 'failed' | 'unknown';
+  body: Body;
+}
+export interface PublishedGateway { served(recordId: string): Promise<Served[]> }

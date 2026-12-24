@@ -9,7 +9,7 @@ An open-source publishing platform in development for teams that design their ow
 
 Developers own the templates. Editors choose a template and work together on the content. The team previews a specific version, then publishes exactly what it reviewed. A new edit can’t silently slip into an approved release.
 
-**Status: planning · G0.** There’s no application to install yet. We’re building our own core with reusable libraries. See the [G0 decisions](docs/decisions/direction.md). The [licensing direction](docs/architecture/33-licensing.md) is provisional. No licence has been applied.
+**G1A · paused development checkpoint.** [Resume G1A](docs/g1a-handoff.md) for the failing journey, test results and next tasks. [Run the local Workbench](apps/server/README.md) with synthetic data. This is not a production installation. We’re building our own core with reusable libraries. See the [G0 decisions](docs/decisions/direction.md). The [licensing direction](docs/architecture/33-licensing.md) is provisional. No licence has been applied.
 
 ## Start here
 

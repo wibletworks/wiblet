@@ -1,0 +1,17 @@
+{
+  "name": "wiblet-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "local": "node apps/server/src/local.ts start",
+    "local:fixture": "node apps/server/src/local.ts fixture",
+    "local:allow-create": "node apps/server/src/local.ts allow-create",
+    "local:add-choices": "node apps/server/src/local.ts add-choices",
+    "local:make-owner": "node apps/server/src/local.ts make-owner",
+    "test": "node --test internal/persistence/*.test.ts",
+    "test:server": "node --test --test-concurrency=1 apps/server/test/*.test.ts",
+    "test:journey": "node --test apps/server/browser/*.check.ts",
+    "typecheck": "apps/server/node_modules/.bin/tsc -p apps/server"
+  }
+}

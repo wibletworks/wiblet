@@ -1,0 +1,267 @@
+# Local server
+
+Signs a person in, serves the Workbench and saves exhibition drafts to PostgreSQL. It is a private prototype for [G1](../../docs/roadmap.md) on one computer, with synthetic data. It is not an installation, and the libraries below are not adopted for production.
+
+## Run it
+
+You need Node 24, pnpm 12.30.1 and Docker Compose, with the PostgreSQL image named in [`compose.yaml`](compose.yaml) already loaded. From the repository root:
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm local:fixture   # once: an invented person and one empty exhibition
+pnpm local           # then open http://127.0.0.1:4320/workbench/
+```
+
+The email address and password are in `.wiblet-local/fixture-login.json`. They were generated on this computer, only your account can read the file, Git ignores it, and they are never printed. Set `PORT` to use another port.
+
+Stop with Ctrl+C. That also stops the database and keeps its contents, so a draft is still there next time. `pnpm local` never creates people or content. Repeating `pnpm local:fixture` changes nothing that exists: it does not restore access you removed.
+
+A copy made before exhibitions could be created needs `pnpm local:allow-create` once. It lets the same synthetic person create them, and also gives that right back if you removed it.
+
+A copy made before a site had an owner needs `pnpm local:make-owner` once. It makes the same person the owner of the example site, also if you removed that. A new copy's fixture already does.
+
+A copy made before pictures and artists were checked needs `pnpm local:add-choices` once. It adds the example's pictures and artists under the IDs they already had, and lets the same person use them all, again if you removed that. Stop `pnpm local` first. If it says `a draft already holds a value in this field that links to nothing`, nothing changed: start the server, choose a listed cover and artist in each exhibition, and run it again. Until then, that copy answers `404` for choices and stores any cover or artist it is sent.
+
+`.wiblet-local/state.json` holds the database passwords, the session secret and the name of this copy's Compose project. Losing it means losing access to that database volume, because a new copy starts with a new project. Stop the old one with `docker compose ls -a` and `docker compose -p <project> stop`.
+
+| It says | Do this |
+| --- | --- |
+| `Command failed: docker compose …` | Docker is not running, the image is not loaded, or another program has the database port saved in `state.json`. Nothing pulls the image for you. |
+| `That person already exists with another password` | `fixture-login.json` was lost or changed. Put it back. There is no reset. |
+| `The database may still be running` | Stop it yourself, as above. |
+| `listen EADDRINUSE …` | Another program has the port. Set `PORT`. |
+| `This checkout has no connected Workbench yet` | `apps/admin/connected/main.tsx` is missing. The API still works. |
+
+## What it answers
+
+Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/auth/sign-in/email` with `{email, password}` | `200` and a cookie, `401` if either is wrong, `429` after three tries in ten seconds from one address. Every browser on this computer shares one |
+| `GET /api/auth/get-session` | `{session, user}`, or `null` when signed out |
+| `POST /api/auth/sign-out` | `200` once the session is gone |
+| `GET /api/exhibitions` | `{entries: [{id, title}]}`, the ones this person may open |
+| `POST /api/exhibitions` with `{title}` | `201` and `{id, title}`. `403` without the right to create, `422` if the title is not allowed |
+| `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
+| `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
+| `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
+| `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
+
+```json
+{ "status": "ok", "draft": { "draftId": "tides", "revision": 0,
+  "body": { "opens": null, "title": null, "closes": null, "artist": null, "cover": null, "summary": null }, "readOnly": [] } }
+```
+
+### Exhibitions
+
+```json
+{ "entries": [ { "id": "0b1f6a52-6c1e-4c53-9d0f-2f0c5a6f7e11", "title": "Low water" }, { "id": "tides", "title": "" } ] }
+```
+
+- **The ID is the exhibition.** The database chooses it for each new one, and it never changes. Titles can change and can repeat.
+- **An empty title** means there is none yet, or this person may not see it. The reply does not say which.
+- **An exhibition this person may not open** is not listed. Neither is a draft made another way whose name is not 1 to 100 letters, digits, `_` or `-`, because it has no address here. Reading or saving it is `denied`, exactly like one that does not exist.
+- **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
+- **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed. After `403`, `400` or `422` nothing was created.
+- **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
+- **Do not repeat a creation that got no answer.** The request has no operation ID, so a second try can make a second exhibition. Read the list first.
+
+### Choosing a cover and an artist
+
+`GET /api/exhibitions/tides/choices/cover` lists what this person may use there now. `/choices/artist` is the same without `src`:
+
+```json
+{ "status": "ok", "choices": [ { "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,..." } ] }
+```
+
+- **Each choice** has the shape of that field's `options` in the admin, so the list can replace them. `[]` means they may use nothing. The order is by label. Pictures are `data:` URLs, so the preview needs no other request.
+- **Save a cover in the draft** as `"cover": { "asset": "tide-lines", "alt": "Two dark lines above a blue sea." }`, or `null` for none. `asset` is the `value`. Each exhibition has its own description, even of the same picture.
+- **Save an artist** as the `value` alone: `"artist": "alex-lee"`. Exhibitions can share one. Editing an exhibition gives no way to change an artist's name.
+- **A picture or artist they may not use** makes the whole save `{ "status": "invalid", "issues": { "cover": "This isn’t available to you. Choose another." } }`, whether it is hidden, on another site or not there at all. Any other shape, such as an extra `src`, is `invalid` without `issues`.
+- **If access to the current one ends,** the read leaves that field out, as for any [withheld field](../../internal/persistence/README.md#linking-an-image-or-a-record). Don't send it, and don't show it as empty. Other fields still save.
+- **One refused choice stops the whole save,** including text sent with it. Offer only what this list holds.
+- **The list can be out of date** as soon as it arrives. If a choice is given back, the Workbench shows it once the person returns to the window or opens the exhibition again. After a refused save, read the draft and the choices again.
+
+Draft and choice results are always `200`, including `denied`. See [what each means](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor). Other statuses are about the request:
+
+| Status | Meaning | The client should |
+| --- | --- | --- |
+| `401` `signed-out` | The session ended or never existed | Clear the screen and ask for sign-in |
+| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a body not sent as JSON, or an unknown path | Nothing. The Workbench never sends these. |
+| `403` | Wrong host name or another site's page, except `denied` when creating | Nothing. This is not a person's request. |
+| `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
+
+An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
+
+## How access is decided
+
+- **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.
+- **Being signed in grants nothing.** Every read, save and list asks the [field grants](../../internal/persistence/README.md#who-may-read-and-save), so removing one takes effect on an open session. Creating takes a [separate right](../../internal/persistence/README.md#letting-someone-create-drafts), and so does [each picture and artist](../../internal/persistence/README.md#linking-an-image-or-a-record).
+- **A session is checked twice:** when the request arrives, and again inside the save's own transaction. Signing out waits for a save already under way. A save that arrives later finds no session and writes nothing.
+- **Sessions last 12 hours** from sign-in and live in the database. No copy is cached. The cookie is `HttpOnly` and `SameSite=Strict`, and replies leave its token out. It is not `Secure`, because this is plain HTTP on your own computer. Cookies ignore port numbers, so other programs you run on `127.0.0.1` can receive it.
+- **Only the three sign-in routes above exist.** There is no sign-up, password reset or account change over HTTP.
+- **Two limited database logins.** One owns accounts. The other reads drafts and grants and adds edits, and can only ask whether a session still exists. Neither can change a grant or a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent), read the record of what agents did, or create a draft, except through the functions that check the right to. Only the local commands use the administrator's password.
+
+The database trusts this server to say who is acting. The limited draft login can still read a whole draft, or create one for someone who has that right, if server code asks for it directly. All code must go through `draftGateway` and `exhibitions` with the signed-in actor, or `agentDrafts` for an agent. `draftsHost` checks nobody, so only `sessionHost` and `agentDrafts` may use it.
+
+## Letting an external agent in
+
+An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. There is no screen for this yet, and no adapter in this checkout uses it. This is a private prototype: use only synthetic data and tokens.
+
+### Issue, list and end
+
+These three are for signed-in people and use their cookie. The two `POST`s must come from this server's own page, like any other change here.
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
+| `GET /api/agents` | `{agents: [{id, client, yours, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
+| `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
+
+```json
+{ "client": "Example agent", "draftId": "tides", "fields": ["title", "artist"], "links": { "artist": ["sam-ray"] }, "hours": 24 }
+```
+
+- **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
+- **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
+- **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
+- **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
+- **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.
+
+### Set a field
+
+```http
+POST /api/agent/draft/set-field
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "draftId": "tides", "operationId": "edit-85", "baseRevision": 4, "field": "title", "value": "Low water" }
+```
+
+| Status | Meaning | An adapter should |
+| --- | --- | --- |
+| `200` | The answer in the next table | Act on its `status` |
+| `401` `invalid-proof` | No token, a wrong one or one that has ended. The answer doesn't say which | Stop, and ask for a new token. On a repeat, the first attempt may still have been stored: say that too |
+| Anything else, a redirect, or no answer | Unknown | Say so. Keep the operation ID, and repeat exactly the same request |
+
+- **An adapter must** use the fixed numeric address `http://127.0.0.1:<port>`, follow no redirect, send no cookie, and have no database access. Keep the token out of URLs, logs and command arguments, which other programs can read.
+- **A web page can't call this.** A request with an `Origin` or `Sec-Fetch-Site` header is `403`, even from the Workbench. Cookies are ignored.
+- **The token opens nothing else.** An agent can't read, list, create, issue, approve or publish over HTTP.
+
+### What `setField` answers
+
+The server passes the call on to `src/agents.ts`:
+
+```ts
+const drafts = agentDrafts(pool, agent, site); // both from the server's own proof, never from the call
+await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Low water' });
+// { status: 'saved', revision: 5 }
+```
+
+`pool` is `draftsPool`, the running server's limited login. `agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent). There are also `read` and `choices`, which have no address yet. Every call asks again what the agent and its sponsor may do now, so ending either one's access works on an agent that is already connected, even when its save was waiting.
+
+| `status` | An adapter should |
+| --- | --- |
+| `saved` with `revision` | Report the draft was saved. Nothing is published |
+| `denied` | Say so and stop. It covers no right, ended access, and a draft or field that isn't there. If it answers a repeat, the first attempt may still have been stored: say that too |
+| `stale` | Get the new revision, then decide again. An agent can't read it over HTTP yet, so ask the person. Never resend by itself with a newer revision |
+| `mismatch` | Say the operation ID was already used for something else |
+| `invalid`, sometimes with `issues` | Correct the value. `issues` names the field |
+| `missing` | Correct the draft ID. No draft could have that one |
+
+- **The caller chooses the operation ID** before the first try, one for each intended change.
+- **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The address answers `503` for both and prints only the error's kind, because the error itself can quote the draft.
+- **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
+- **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does. Suspending people is [not built](#not-done). When it is, it must end what they lent.
+- **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.
+- **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
+
+Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
+
+**Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
+
+## Libraries
+
+Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install script, which `--ignore-scripts` skips and it does not need. `pnpm audit --prod` reported nothing known.
+
+| Library | Licence | Why, and how to replace it |
+| --- | --- | --- |
+| `better-auth` 1.7.31 | MIT | Password hashing, sessions and rate limits. Only `src/identity.ts` knows it. A replacement provides `Identity`, and the database function `identity.hold_session(session, actor)`. Telemetry is off and no outside provider is configured. |
+| `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. |
+| `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts. |
+| `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
+
+Better Auth also prints whole database errors by default, which can include private values. `onAPIError.throw` stops that. Its sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep both.
+
+## Test it
+
+```sh
+pnpm typecheck
+pnpm test:server
+```
+
+`test:server` sends real HTTP to a real server and database. It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey
+```
+
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. It has four journeys, including the shared-device sign-out check below. In the first, one person works alone:
+
+1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
+2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**.
+3. It starts both again and presses nothing. The open exhibition, both its lists and its page come back by themselves. Each exhibition is as it was stored, and the kept change doesn't appear in the other one. Reopening the first one brings the kept change back and saves it once, and a reload shows the same.
+4. It stops both again with an exhibition open. Both lists say they may be out of date, then recover the same way.
+5. A cover taken away after it was offered is refused beside its field. Words typed after that are sent with it and refused too, and nothing is stored. Choosing the old cover saves them.
+6. Access to the cover in use ends. Its ID and description leave the answer, the screen, the page and the browser's storage, and other words still save. Given back, it is as it was.
+7. Access to **Closes** ends in the same way. The page says **Not shown to you** in its place, and **Opens** and the description still save. Given back, the date is as it was.
+8. A new browser at phone width shows each exhibition's own page and cover.
+9. An exhibition nobody gave this person and one that never existed give the same screen and the same answer, and neither is listed.
+10. It signs out, which leaves no draft in that browser and doesn't end the other browser's session.
+
+In the second, two people with their own sign-ins choose different artists for one exhibition. The first person's page is loaded again while their lists can't be read, so nothing can name either artist. Only three things are arranged in the browser: the lists that can't be read, when each competing save arrives, and agreeing to leave the page. Every answer comes from the real server and PostgreSQL.
+
+1. **Refused.** The first person's own choice is withdrawn, and they choose it by keyboard before anything can say so. The save is refused, nothing is stored and it is never called saved. Opened again, it is still unsaved and still refused. Given back, **Try again** saves it.
+2. **Hidden.** At 390 pixels wide, both artists are withdrawn. Their names and IDs leave the screen, the page's markup, the preview and the tab's storage. Nothing is sent, and the other person's choice stays in the draft. Other words still save beside it.
+3. **Opened again** after the server and PostgreSQL restart, in the same browser and in a new one, the artist is still hidden and its list is `denied`. Given back, it is as it was left.
+
+**What a browser already knows is not a disclosure.** In step 1 the refused ID stays in that tab's storage and in the page's markup, because it is the person's own unsaved choice. It isn't shown, and the server never repeats it. For the rest, the check reads every answer the server gives that person, in both their browsers. No answer to anything asked after artists are withdrawn has their ID or name. An artist this person was never given is in no answer at all, even while the draft names it.
+
+In the third, two people choose covers for one exhibition by keyboard, each at their own Workbench, and the server process is killed during a save. Requests and answers are only noted, never changed. The kills are real, and at a known point:
+
+- **Before the commit.** The save waits for a lock in PostgreSQL. The server is paused, PostgreSQL finishes the save and waits to be told to commit, and the server is killed. The database rolls back.
+- **After the commit, before the answer.** The server is started with a few extra lines that kill its own process as it begins to answer a save. They are in the check, not in the server.
+
+| What happens | What is stored | What the person sees |
+| --- | --- | --- |
+| Both choose at once | The first to arrive. The other choice only after its owner settles it, as a new operation | **Two values, choose one**, with the keyboard on the two values |
+| Killed before the commit, page left open | Nothing. Then one edit, when the page repeats the request by itself | **No answer from the server**, then **Saved to draft** |
+| Killed after the commit, page left open | One edit. The repeat gets that edit's revision and adds nothing | The same |
+| Killed before the commit, the person leaves the page, and the other one chooses | Only the other person's | Opened again, both values. Keeping theirs sends nothing |
+| Killed after the commit, the person leaves the page, and the other one replaces the cover | Both edits, in order. The repeat adds nothing | Opened again, the other person's cover. **Nothing says that theirs was stored first and then replaced** |
+
+**Leaving means going to another address in the same tab and coming back.** Unsent work is kept in the tab, so closing the tab loses it, and this check doesn't cover that. After a kill following the commit, the edit is stored even then.
+
+Each repeat has the same operation ID, base revision and body, and stops at the first answer. The status at the foot of the page is watched throughout, and never says **Saved to draft** before that answer. At the end the server and PostgreSQL restart, and both people and a new browser see the same cover.
+
+The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
+
+It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
+
+It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
+
+## Not done
+
+- **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, first-owner setup, an audit record of what people do, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
+- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
+- **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
+- **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, crops, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
+- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
+- **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
+- **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.
+
+## Shared-device sign-out check (work in progress)
+
+The browser journey tries cancelling and confirming sign-out after an artist is withdrawn. The next person in that tab must receive neither the previous edit nor its recovery copy. Signing back in must not replay the refused choice. This is a test target, not verified behaviour: the checkpoint run failed the two-exhibition outage case and timed out before completing the suite.

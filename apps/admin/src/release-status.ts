@@ -1,0 +1,66 @@
+import type { PageLink } from './contracts.ts';
+import type { Activation, PageCheck } from './release-contracts.ts';
+import type { ReleaseState } from './release-session.ts';
+
+export interface ReleaseStatus { tone: 'ok' | 'busy' | 'stop'; short: string; detail: string }
+
+const unknown = (what: 'approve' | 'publish') => `Don’t know if it was ${what === 'publish' ? 'published' : 'approved'}`;
+
+/**
+ * Sorts what reading the pages back found. `confirmed` needs more than the server’s own `matched`: at least one page was read,
+ * every one matched, and every page this copy changes is among them. Otherwise a contradiction would read as success.
+ */
+export function readBack({ state, pages }: Activation['check'], changed: PageLink[]) {
+  const paths = (result: PageCheck['result']) => pages.filter(p => p.result === result).map(p => p.path);
+  const matched = paths('matched'), wrong = paths('different'), silent = paths('unreachable');
+  const missing = [...new Set([...changed, ...pages].map(p => p.path))].filter(p => ![...matched, ...wrong, ...silent].includes(p));
+  return { wrong, silent, missing, nothing: state === 'matched' && !pages.length && !changed.length, confirmed: state === 'matched' && matched.length > 0 && !wrong.length && !silent.length && !missing.length };
+}
+
+/** One line on the check. A page that didn’t answer isn’t known to be wrong, and one nobody read isn’t known to be right. */
+export function describeCheck(check: Activation['check'], changed: PageLink[]): string {
+  if (check.state === 'not-checked') return 'Not yet';
+  const { wrong, silent, nothing, confirmed } = readBack(check, changed);
+  if (nothing) return 'No page to check';
+  if (confirmed) return 'Every page matches this copy';
+  return wrong.length ? 'Not everything matches' : silent.length ? 'Not every page answered' : check.state === 'matched' ? 'Not every page was checked' : 'The check failed';
+}
+
+/** Words for a fixed copy. Success is claimed only when the published pages were read back and matched. */
+export function describeRelease(s: ReleaseState): ReleaseStatus {
+  const c = s.candidate;
+  const lost = s.uncertain && `The reply was lost, so your ${s.uncertain.what === 'publish' ? 'publish' : 'approval'} may or may not have happened.`;
+  if (!c) {
+    if (lost && (s.phase === 'loading' || s.phase === 'unavailable')) return { tone: 'stop', short: unknown(s.uncertain!.what), detail: s.phase === 'loading' ? `${lost} Opening the copy to find out.` : `${lost} We can’t open the copy to find out. Look again before you do anything else.` };
+    const d = {
+      loading: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
+      unavailable: { tone: 'stop' as const, short: 'Can’t open this copy', detail: 'The server didn’t answer, so we can’t tell what has happened to it.' },
+      missing: { tone: 'stop' as const, short: 'Copy not found', detail: 'Check the address, or go back to the changes.' },
+      denied: { tone: 'stop' as const, short: 'No access', detail: 'You can’t see this copy now. Ask a site administrator.' },
+      ready: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
+    }[s.phase];
+    return lost ? { ...d, detail: `${d.detail} ${lost}` } : d;
+  }
+  const place = c.destination.label, now = c.serving;
+  if (s.uncertain) return { tone: 'stop', short: unknown(s.uncertain.what), detail: `${lost} We’ll look it up and won’t send it again.${s.uncertain.what === 'publish' ? ` Until then, treat ${place} as possibly changed.` : ''}` };
+  if (s.doing === 'publish') return { tone: 'busy', short: `Publishing to ${place}`, detail: '' };
+  if (s.doing === 'approve') return { tone: 'busy', short: 'Recording the approval', detail: '' };
+  if (!s.fresh) return { tone: 'stop', short: 'This may be out of date', detail: 'The server didn’t answer the last time we looked. Look again before you decide anything.' };
+  if (!now) return { tone: 'stop', short: `Can’t read ${place}`, detail: 'We can’t tell what it serves now, so nothing can be approved or published.' };
+  const a = c.activation;
+  if (a && now.generation !== a.generation) return { tone: 'busy', short: 'Replaced by a later release', detail: `This was published as ${a.releaseId}. ${place} now serves ${now.releaseId}. Nothing needs doing here.` };
+  if (a) {
+    if (s.doing === 'check') return { tone: 'busy', short: 'Published, checking the pages', detail: `${place} serves ${a.releaseId}.` };
+    const { wrong, silent, missing, nothing, confirmed } = readBack(a.check, c.pages);
+    if (nothing) return { tone: 'busy', short: 'Published, with no page to check', detail: `${place} serves ${a.releaseId}. This copy changes no page, so nothing was read back.` };
+    if (confirmed) return { tone: 'ok', short: 'Published and checked', detail: `${place} serves ${a.releaseId}, and its pages match this copy.` };
+    if (a.check.state === 'not-checked') return { tone: 'busy', short: 'Published, not checked yet', detail: `${place} serves ${a.releaseId}. Its pages haven’t been read back.` };
+    const found = [wrong.length && `${wrong.join(' and ')} ${wrong.length === 1 ? 'isn’t' : 'aren’t'} what was approved.`, silent.length && `${silent.join(' and ')} didn’t answer, so we can’t tell what visitors get there.`, a.check.state === 'matched' && missing.length && `${missing.join(' and ')} ${missing.length === 1 ? 'wasn’t' : 'weren’t'} confirmed.`].filter(Boolean).join(' ');
+    return { tone: 'stop', short: wrong.length ? 'Published, but a page doesn’t match' : silent.length ? 'Published, but a page didn’t answer' : a.check.state === 'matched' ? 'Published, but not fully checked' : 'Published, but the check failed',
+      detail: `${place} serves ${a.releaseId}. ${found || (a.check.pages.length ? 'The check didn’t say which page.' : 'No page was read back.')} The switch did happen. Publishing again won’t help; check again in a moment.` };
+  }
+  if (now.generation !== c.base.generation) return { tone: 'stop', short: 'Out of date', detail: `${place} has moved from ${c.base.releaseId} to ${now.releaseId} since this copy was made. Publishing it could undo that. Make a new copy and have it approved.` };
+  if (c.blockers.length) return { tone: 'stop', short: 'Blocked', detail: c.blockers.map(b => b.message).join(' ') };
+  if (!c.approval) return { tone: 'busy', short: 'Waiting for approval', detail: c.approvalEnded ? `${c.approvalEnded} It needs approving again.` : `${place} still serves ${now.releaseId}.` };
+  return { tone: 'busy', short: 'Approved, not published', detail: `${place} still serves ${now.releaseId}.` };
+}

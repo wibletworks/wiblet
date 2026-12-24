@@ -1,10 +1,19 @@
 # Wiblet · Delivery plan
 
+[Current G1A checkpoint and next steps](g1a-handoff.md) · implementation paused; the gates below remain requirements.
+
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
 Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
 
-**G0 remains open.** The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
+**All of G1 is authorised for local implementation, 23/12/2026. G0 evidence remains open.** The owner approved G1A, then G1B, to overlap with discovery. This supersedes the sequencing below, not the acceptance criteria.
+
+- **Destination:** G1B publishes only to an isolated local test site with synthetic data. “Live” in a G1 check means what that test site serves. No production, hosting or external service.
+- **Limit:** review working software after one working day of foundation work across G1. No additional spend. Stop at that limit, or sooner for data loss, draft leakage, safety, scope or cost.
+- **Missing evidence** blocks acceptance of the affected work, including the open G0 records and every check that needs an unfamiliar person. Automated checks do not stand in for them.
+- **Working arrangement:** implementation, native subagents, review and evidence stay in T3 Code threads. See [AGENTS.md](../AGENTS.md).
+
+The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
 
 See the [technical architecture draft](architecture.md) and [failure tests](architecture.md#8-what-to-prove-next). G1 must cover the activation crash, incompatible template and stale schema writes; G3 must cover plugin authority and recovery. These checks supplement the existing gate criteria.
 
@@ -12,7 +21,7 @@ See the [technical architecture draft](architecture.md) and [failure tests](arch
 
 Proposed limit: two working days for the assessment and a review before any extension. Use existing authorised resources only. A prototype or technical experiment needs an agreed development scope first.
 
-| Decision record | Evidence required before G1 |
+| Decision record | Evidence required before accepting affected work |
 |---|---|
 | Build, extend or adopt | Compare a maintained headless CMS plus custom front end, reusable components and a custom core against the same gallery task. Record licences, upgrade burden, effort, operating costs and gaps. Prefer adoption where public extensions satisfy the commitments. Only build the missing parts. |
 | Content and stages | Draw ownership of two exhibitions sharing an artist. Model an urgent live correction while a newer draft exists. Exercise shared history first and specify reconciliation before enabling independent histories. |

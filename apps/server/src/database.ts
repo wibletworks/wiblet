@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs';
+import { Pool, type PoolConfig } from 'pg';
+import type { Host, Value } from '../../../internal/persistence/gateway.ts';
+import { createIdentityTables, type Session } from './identity.ts';
+
+export interface DatabaseSettings {
+  port: number;
+  database: string;
+  adminPassword: string;
+  identityPassword: string;
+  draftsPassword: string;
+}
+
+function pool(s: DatabaseSettings, user: string, password: string, schema: string, more: PoolConfig = {}): Pool {
+  const made = new Pool({
+    host: '127.0.0.1', port: s.port, database: s.database, user, password, max: 5, connectionTimeoutMillis: 3000,
+    options: `-c search_path=${schema} -c statement_timeout=8s -c idle_in_transaction_session_timeout=8s`, ...more,
+  });
+  made.on('error', () => {}); // An idle connection ended, as in a database restart. The next request opens another.
+  return made;
+}
+/** Setup and tests only. The running server never holds this. */
+export const adminPool = (s: DatabaseSettings) => pool(s, 'postgres', s.adminPassword, 'drafts');
+export const identityPool = (s: DatabaseSettings) => pool(s, 'wiblet_identity', s.identityPassword, 'identity');
+// Every value as PostgreSQL's own text, which is what the gateway expects.
+export const draftsPool = (s: DatabaseSettings) => pool(s, 'wiblet_drafts', s.draftsPassword, 'drafts',
+  { types: { getTypeParser: () => (value: unknown) => value } as unknown as NonNullable<PoolConfig['types']> });
+
+export class SignedOut extends Error {}
+
+/** One transaction per call, for as long as this session exists. */
+export const sessionHost = (drafts: Pool, session: Session): Host => draftsHost(drafts, async value => {
+  // Signing out waits for this transaction. A save that arrives after it finds no session.
+  if (await value('SELECT identity.hold_session($1, $2)', [session.id, session.actor]) !== 't') throw new SignedOut();
+});
+
+/** One transaction per call. `admit` runs first in each and throws to refuse it. */
+export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>): Host {
+  return {
+    async transact(run) {
+      const client = await drafts.connect();
+      let broken: Error | undefined;
+      const ended = (error: Error) => { broken = error; };
+      client.on('error', ended); // PostgreSQL may end a stuck transaction between statements.
+      try {
+        await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+        const value = async (statement: string, values: string[]) => (await client.query({ text: statement, values, rowMode: 'array' })).rows[0]?.[0] as string | undefined;
+        await admit(value);
+        const result = await run(value);
+        // COMMIT on a failed transaction succeeds and answers ROLLBACK.
+        if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the transaction did not commit');
+        return result;
+      } catch (error) {
+        broken ??= error as Error;
+        throw error;
+      } finally {
+        client.off('error', ended);
+        client.release(broken ?? false); // Closing the connection rolls back whatever was open.
+      }
+    },
+  };
+}
+
+const draftSql = readFileSync(new URL('../../../internal/persistence/draft.sql', import.meta.url), 'utf8');
+
+/** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
+export async function setUp(s: DatabaseSettings, secret: string): Promise<void> {
+  const admin = adminPool(s), identity = identityPool(s);
+  try {
+    for (const [role, password] of [['wiblet_identity', s.identityPassword], ['wiblet_drafts', s.draftsPassword]] as const) {
+      if (!/^[\w-]{20,}$/.test(password)) throw new Error('database passwords must be long and plain');
+      if (!(await admin.query('SELECT FROM pg_roles WHERE rolname = $1', [role])).rowCount) await admin.query(`CREATE ROLE ${role}`);
+      await admin.query(`ALTER ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${password}'`);
+    }
+    await admin.query('CREATE SCHEMA IF NOT EXISTS drafts; CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION wiblet_identity');
+    await admin.query(draftSql);
+    await createIdentityTables(identity, secret);
+    // The draft role learns only whether one session still exists. It cannot read accounts or tokens.
+    await identity.query(`
+      CREATE OR REPLACE FUNCTION identity.hold_session(held text, who text) RETURNS boolean
+      LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+        SELECT EXISTS (SELECT FROM (SELECT FROM identity.session
+          WHERE id = held AND "userId" = who AND "expiresAt" > clock_timestamp() FOR SHARE) s)
+      $fn$;
+      REVOKE ALL ON FUNCTION identity.hold_session FROM PUBLIC;
+      GRANT USAGE ON SCHEMA identity TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION identity.hold_session TO wiblet_drafts`);
+    // Enough to read and append edits. It cannot change grants or delegations, or rewrite history, and
+    // creates drafts only through the function that checks who may.
+    // UPDATE (id) is what PostgreSQL asks for to lock a draft.
+    await admin.query(`
+      GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
+      GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
+      GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
+      GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
+  } finally { await Promise.all([admin.end(), identity.end()]); }
+}

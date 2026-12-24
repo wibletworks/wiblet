@@ -1,0 +1,345 @@
+# Admin
+
+React and TypeScript components for Wiblet’s admin, in development for [G1](../../docs/roadmap.md). Private to this workspace. Nothing here is a published package or a deployed screen. The behaviour comes from [Admin and preview editing](../../docs/architecture/24-admin.md).
+
+## Run the checks
+
+From the repository root with Node 24 and pnpm 12.30.1. The install is offline; prepare the pnpm store first if it is empty (see [the storage note](../../internal/persistence/README.md)).
+
+```sh
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm --filter @wiblet-internal/admin test
+```
+
+`tsx` and `esbuild` remove types without checking them. TypeScript and the React type packages are not in the prepared offline store, so **there is no typecheck yet**. `tsconfig.json` records the intended strict settings.
+
+## Dates
+
+[`src/dates.ts`](src/dates.ts) handles calendar dates as `YYYY-MM-DD`, with no time or time zone. `parseDate` accepts what people type (`12 feb`, `12/2/27`, `Fri 12 Feb 2027`) and never guesses past a contradiction: `31 feb` and a weekday that doesn’t match both return a reason to show beside the field. Without a year it picks the one nearest the date being corrected, so `28 dec` typed over 3 January goes back a year. Numeric order is a site choice (`dmy` by default). Month and weekday names are English only for now.
+
+## Saving a draft
+
+[`src/draft-session.ts`](src/draft-session.ts) owns one draft’s unsent work and has no React or browser dependency. The host supplies a `DraftGateway` and, optionally, a `RecoveryStore`. See [`src/contracts.ts`](src/contracts.ts). The gateway follows the [storage contract](../../internal/persistence/README.md): a complete JSON value, a base revision and an operation ID.
+
+| Server says | What the session does | Phase |
+| --- | --- | --- |
+| Nothing yet | Collects edits for half a second | `waiting` |
+| `saved` | Takes that revision as the new base. Edits made meanwhile stay unsaved and go next | `saved` or `waiting` |
+| No answer | Repeats the **same** operation, base and value, with growing pauses, until it learns the outcome. Nothing newer is sent first | `unconfirmed` |
+| `stale` or `mismatch` | Reads the draft and compares field by field. If only one side changed a field, takes it. If both did, keeps both values and asks | `waiting` or `conflict` |
+| `invalid` | Keeps the value on screen with the server’s reason. Waits for an edit or an explicit retry | `rejected` |
+| `denied`, still readable or no answer to the read that follows | Stops sending. Keeps the unsent value so it can be copied. Only `retry()` sends it, after reading access again, as a new operation. Closing and reopening doesn’t | `held` if some fields can still be changed, otherwise `read-only` |
+| `denied`, not readable | Clears the draft from the screen and the device, and ignores any reply still on its way | `denied` |
+| `missing` | Stops sending. Keeps the unsent value on screen and on the device so it can be copied | `missing` |
+| No answer to the first read | Shows nothing, and accepts no edits. `refresh()` asks again without changing the screen until there is an answer. `retry()` asks at once and says so | `unavailable` |
+
+**The integration must:**
+
+- Take the actor from the signed-in session, never from the request.
+- Reject the promise when the outcome is unknown, including after a timeout. A rejected promise never means “not saved”.
+- Return the original revision for an exact retry, even when the draft has moved on.
+- Call `refresh()` when another edit is announced, or on focus and at an interval.
+- Scope the recovery store to one site and one person. Call `forget()` at sign-out, which removes the kept copy, and `close()` when leaving the screen, which keeps it.
+- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent.
+- Never call `saved` the stored value while `unsure` names that field. `saved` is only the last value confirmed. `unsure` holds what a save with no answer may have stored, and the two outcomes can’t be told apart until the server answers or the draft is read. It stays while the save is repeated and after reopening. `unsaved` includes those fields, even one changed back to its old value.
+- Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
+
+A field waiting for a choice is sent with the stored value, so other fields can keep saving. The other person’s value stays in the draft until someone chooses, including after closing and reopening. `kept: false` means the device holds no copy of the unsent work, so warn before leaving. Rich text is compared as a whole field here; merging inside a paragraph is separate G1A work and not implemented.
+
+**Known gap:** if a save lands but its reply is lost, and write access ends before the retry, the session can’t tell that the stored value is its own. It may offer that value as someone else’s. Nothing is overwritten.
+
+The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a synthetic in-memory version of that contract. They do not prove the PostgreSQL integration.
+
+**Following access.** `refresh()` applies the newest read even when the revision is the same. `accessOf(state, field)` gives the answer for one field:
+
+| In the read | `accessOf` | What the session does |
+| --- | --- | --- |
+| In `body`, not in `readOnly` | `edit` | Takes edits. `null` and `''` are values |
+| In `body` and in `readOnly` | `read` | Takes no edits and sends the stored value back. An unsent edit stays to copy, and `discard()` drops it. Other fields keep saving |
+| Not in `body` | `none` | Never sends it. If it was visible before, its value and any unsent edit go from the screen and the device, and `withdrawn` names the field if there was one |
+| No `readOnly` at all | `read` for every field | The server didn’t say, so nothing can be changed |
+
+- An unsent edit in a field that opens again waits in `held` until `retry()`. It may be long out of date. Once nothing is unsent, `held` ends and the next edit saves by itself.
+- **Save again** covers only what had been refused when it was pressed. If something is refused after that, the work waits for another press.
+- A read overtaken by a later answer is ignored. Two reads out at once may disagree: the later may take access away, but gives it back only if a read asked for since says so too.
+- If one of two such reads both hides a field and shows another, the hiding applies at once. The other field waits for the next read.
+- A failed read changes nothing, except after a refused save. Then what we knew was wrong, so every field locks until a read succeeds.
+- An outstanding operation that names a field now hidden isn’t repeated, because the server refuses it either way and the kept copy holds that field’s text.
+- Every read is checked for hidden fields, even while a save is out. If that save names a field now hidden, the session stops waiting for it and any unsent work goes to `held`. The save may have arrived; the draft shows what was kept. Anything else in the read waits for the save’s reply.
+- Show `withdrawn` and `uncleared`. `RecordEditor` shows both.
+- **The release service must hide the same fields.** `compare` and a fixed copy come from there, not from this session, and the stand-in for it doesn’t hide any yet.
+
+**What a read says about access.** `body` holds only fields this person may read, and `readOnly` names those they may not save. The server work is on `build/g1a-race`, and this follows it as of `2c3bab4`. `limits` on the stand-in hides or locks fields for one person, and it checks a save in the same order as that server: hidden names, receipt, revision, then locked changes. `test/memory-drafts.test.ts` holds those cases. Access can change while the revision stays the same.
+
+## Wording draft state
+
+[`src/status.ts`](src/status.ts) turns session state into words, so the status line, warnings and field detail agree. Only an acknowledged draft is “Saved to draft”. No draft state may mention visitors or call anything live. A test holds both rules for every phase, so extend it when adding one.
+
+## Previewing the site
+
+The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. The comments on `Occurrence` and `RenderedPage` there state the rules for whoever writes an adapter. Never identify a field by its text or position. Give an occurrence an ID that stays the same from one drawing to the next, such as the slot and the record, and is used once on the page. A position in the ID changes when something above comes or goes, and keyboard focus on the page is then lost. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.
+
+**By keyboard**, Tab moves through the page’s areas and Enter opens the field. Where an area has parts for two or more fields, each part is a stop of its own, in the order the page prints them, so Closes can be chosen as directly as Opens. Escape in the field, or **Done** on a phone, goes back to that same part. When the page is drawn again, focus follows the field.
+
+**The fields never depend on the page.** If nothing is marked on a page, whatever the adapter listed for it, the editor says **Nothing on this page can be chosen. Use the fields instead.** If the page can’t be drawn, it says so and the fields still save. On a narrow screen, **Show fields** opens them in both cases. A record with no page opens in its fields.
+
+`browser/mapping.check.ts` proves it on a page whose template changes while the editor is open: the range is printed the other way round, the chosen end stays marked, and each end still opens and saves its own field. It draws the real editor on a page of its own, [`browser/mapping-page.tsx`](browser/mapping-page.tsx), with synthetic drafts in memory. It also reads every page of the test site over plain HTTP and finds no marks, field IDs or scripts.
+
+**The integration must:**
+
+- Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
+- Use the renderer that serves visitors, and leave the marks out of public output. The preview must otherwise be the same HTML.
+- Return only occurrences the person may see and edit. The frame removes any other mark before drawing, so another record’s area is plain page content: no outline, no keyboard stop. A part naming a field that isn’t in its area’s list is removed too, and pressing it opens the area. The admin checks every choice against the list again.
+- Render a draft from the body it is given, and a served page from the destination’s own release.
+
+[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
+
+The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
+
+## Edit an exhibition: the local example
+
+```sh
+pnpm --filter @wiblet-internal/admin example
+```
+
+Open the first printed address, `http://127.0.0.1:4310/` by default (`PORT` changes it). The second, one port higher, is the isolated test site: finished pages only, with no access to drafts or the admin. It listens on this computer only and needs no network, account or database. The gallery, its people and its artists are invented. Drafts live in the example’s memory and reset when it stops. The controls in the bar at the top are not part of the admin. They change who you are, disconnect it, lose a reply, have Ana change the same date or keep an old page on the test site.
+
+**Correct a date**
+
+1. Choose **Tides**. In a wide window the page opens with its fields beside it. With less room, including on a phone, the page comes first and the fields open when you choose something.
+2. Click the date on the page, or Tab to it and press Enter. **Opens** takes focus.
+3. Type `12 feb`. The full date and weekday appear below. Press Enter to use it, Escape to put the old text back, or the down arrow for a calendar. The text is selected again after Enter or Escape, but only while you are still in that box, so moving straight on to **Closes** never sends its date to **Opens**.
+4. Wait for **Saved to draft** in the status line. The detail under the date shows the draft beside what Test site serves now. Visitors still get 5 February.
+5. Press Escape to return to the same place on the page.
+
+**Page** and **Sheet** are two views of the same draft. **P** or **Hide fields** hides the fields, and never fires while you type. **Browse** makes a click follow links instead of choosing fields; it changes nothing. **Showing** switches the page between the draft and what a destination serves.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
+| **Not saved yet** | Changed on this screen only. A half-typed or impossible date counts, and is kept in this tab if you leave | Finish or correct the date. Otherwise wait a moment |
+| **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
+| **Not confirmed** on a field | That save changed this field, and the server hasn’t said whether it reached the draft. Under the field, **Draft** shows the value **last confirmed**, and the newer one **may be in the draft**. If you have changed it again since, that is **Last save**, and **On this screen** is **not sent yet** | Nothing. It settles when the server answers, and **Draft** then shows what is stored. What you see on this screen is kept |
+| **Two values, choose one** | You and someone else changed the same field, which is named. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. By keyboard, if you were in that field you are now on the two values: Tab to one and press Enter. Nothing is chosen before that, and P doesn’t hide the fields while you are there. Focus then returns to the field. If theirs changes again while you compare, that is announced under the two values, and a value that arrives after you choose asks again instead of being replaced. Other fields keep saving |
+| **Not saved** | The server refused a value | Read the reason beside the field and change it |
+| **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
+| **Locked** on a field | You can read it but not change it. If you had an unsent edit, it says so and shows both values | Copy what you need, or **Discard my change** |
+| **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
+| **You can no longer see …** | Your access to that field ended, so your unsaved change to it was removed from this screen | Choose **OK**. Nothing in the draft changed |
+| **Not saved**, with **Save again** | Your access changed, so nothing is sent until you choose | Check your changes, then **Save again** |
+| **Not all saved** | You edited something you can no longer change. Your other fields keep saving | As for **Locked**. **Check again** if your access is restored |
+| **No access** | You can’t open this draft now. Its text has been removed from this tab | Ask a site administrator |
+
+**Release only that date**
+
+You need the date saved first, a reviewer, and a publisher. In the example Jo edits and Kit does both other jobs; the site asks for someone who didn’t work on the change.
+
+1. Under the date choose **Review just this change**. **Opens** is ticked. Tom’s cover and Ana’s description are listed under **Staying in the draft**.
+2. To send a date the draft doesn’t have, choose **Send a different date, and keep the draft’s**. The draft isn’t changed. If someone changes the draft after you tick a field, its tick comes off and the screen says so. A different date you chose stays.
+3. Choose **Send 1 change for approval**. This makes a fixed copy. Nothing is published, and later edits don’t get in.
+4. As Kit (**Be Kit** in the example bar), compare the pages with **t-1** and **This copy**, then choose **Approve this copy for Test site**. Your approval covers this copy, this destination and the review rules named under **Exact copy**. If any of them changes, it ends. Visitors still get the old date.
+5. Choose **Publish to Test site**. It switches, reads the pages back, and says **Published and checked** only if they match.
+6. **Open Test site** shows what a visitor gets. **Back to the draft** returns to the unfinished work.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
+| **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release. The new copy needs its own approval |
+| **Couldn’t compare with what is served now** | The server didn’t answer. If a list is showing it may be out of date, so nothing can be sent | **Compare again**, or **Try again** if there is no list yet. It says **Comparing again…**, then how many tries in a row got no answer. While one is out, **Asked … times** counts every press. Afterwards an overtaken try isn’t counted, because its answer was ignored. Your ticks and note stay |
+| **You can’t compare with this destination** | You no longer have access. The list is removed. This stays until a new list arrives: a try that gets no answer says so, but doesn’t undo it | Ask a site administrator, then **Try again**. Your note stays. Every tick and any different date you chose is cleared, because values may have changed meanwhile. Look again and tick what should go. If a copy was refused, the reason goes too, because it can quote the draft. **The copy wasn’t made** stays |
+| **These changed in the draft after you ticked them** | Someone changed those fields, so their ticks came off. Each is named until you tick it again. After access is lost and restored, only those that still differ are named | Look at the new value and tick what should go |
+| **… has nothing to send** | You came here to send that field, but the draft now has the value already served | Nothing, unless you expected a different value. The notice goes, and the field is listed without a tick, if it differs again |
+| **A copy was being made when access ended** | You had already chosen **Send**. Losing access doesn’t take that back, and the answer hasn’t come | Wait. If a copy was made its address opens, and says **No access** if you can’t see it. If the reply is lost, **Find out** appears |
+| **Reading the list again before anything else is sent…** | The draft changed, a request was refused, or a lookup showed no copy was made. The list may be old | Wait. **Send** works again when the list has been read. If it takes too long, **Compare again** |
+| **Comparing with what is served now…** | The first list hasn’t arrived | Wait, or **Try again** if it takes too long |
+| **You don’t have permission to prepare a release** | You can’t send now. The list is read again at once, and goes if you can’t see it any more | Ask a site administrator. Your ticks and note stay while you can still see the list |
+| **The copy wasn’t made** | No copy exists and that request can’t make one later. Either we looked it up after a lost reply, or it was refused and your access ended before you could be shown why | Send again when you’re ready. If it is refused again, you’ll see the reason |
+| **The copy may or may not have been made** | The reply was lost | **Find out**. It opens the copy if there is one. If you leave or reload, it looks again when you come back, even if the comparison can’t be read. Losing and regaining access doesn’t close the question, and nothing else can be sent until it is answered |
+| **Don’t know if it was published** | The reply was lost | **Find out**. It looks the action up and never sends it again. If the copy itself can’t be opened, choose **Look again** first |
+| **The copy wasn’t published** | It stopped before the switch. Visitors get what they had | Publish again when you’re ready |
+| **No access** (on a copy) | You can’t see this copy now. If a reply was lost, that question is still open and is shown with it | Ask a site administrator, then **Look again**. It only reads: it opens the copy if you may see it, and then looks up the lost reply |
+| **Published, but a page doesn’t match** | The switch happened, but a page still differs from what was approved | **Check again** later. Publishing again won’t help |
+| **Published, but a page didn’t answer** | The switch happened, but a page couldn’t be read back, so nobody knows whether it matches | **Check again**. Publishing again won’t help |
+| **Published, but not fully checked** | The switch happened, but not every page this copy changes was read back | **Check again**. Publishing again won’t help |
+| **Published, with no page to check** | The switch happened, and this copy changes no page | Nothing. No further check is offered, because it couldn’t find out more |
+| **Published, not checked yet** | The switch happened, but reading the pages back didn’t finish | **Check the pages**. Publishing again isn’t offered |
+| **Replaced by a later release** | This went out and something newer has replaced it | Nothing |
+
+There is no restore yet. To undo a release, correct the field and send that for review.
+
+## The connected workbench
+
+[`connected/`](connected) is the admin on a real server: sign in, open the draft, save it, see the page. For local synthetic data only.
+
+### What the server provides
+
+[`connected/connection.ts`](connected/connection.ts) makes every request, all to its own origin with the session cookie. No request names a person or a site.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/auth/get-session` | `{ user: { id, name, email } }`, or `null` when nobody is signed in |
+| `POST /api/auth/sign-in/email` `{ email, password }` | 2xx and a cookie. 400, 401 or 422 reads as a wrong email or password, 429 as too many tries |
+| `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
+| `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
+| `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
+| `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Once any read has had a list, even one overtaken by a later read, it counts as a failed read |
+| `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
+| `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
+
+- **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
+- **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. While one is out, this tab won’t send another. An operation ID in that request would remove this.
+- **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
+- Any other status, no answer in 8 seconds, or a body that isn’t one of those shapes is an unknown outcome. A save is then repeated unchanged, never reported as failed or saved.
+- `draftId` in a save is the one the server gave in its last read. If a read names a different draft, the answer is refused.
+- Each read and save also asks who is signed in, because another tab can change the cookie. If it is someone else, this tab closes. A save checks first and a read checks after. The cookie could still change between the check and the save, so the server’s record of who saved is the one that counts. Allow for these requests in any rate limit.
+
+Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition>:<draft>:`, so clearing one exhibition leaves the others. It survives a reload while signed in. Signing out, an ended session, or someone else signing in removes it. A draft that is reopening by itself when that happens stays shut, however late the answer, and its kept work isn’t sent. Closing it or switching away stops it too, but its unsent work stays for next time. Two things hold this, and both are needed: the connection refuses every answer once it has ended, and a closed `DraftSession` ignores what it asked for.
+
+### What a field may choose from
+
+`GET /api/exhibitions/<id>/choices/<field ID>` lists what this person may use for `cover` or `artist`. [The server’s guide](../server/README.md#choosing-a-cover-and-an-artist) owns the rules; it is in checkouts that have `apps/server`. This side matches its version at `e0dc3e9`. The types here are `Choice`, `ChoicesResult` and `ChoicesGateway` in [`src/contracts.ts`](src/contracts.ts).
+
+```json
+{ "status": "ok", "choices": [{ "value": "tide-lines", "label": "tide-lines.svg", "src": "data:image/svg+xml,…" }] }
+{ "status": "denied" }
+```
+
+- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt }`. There is no other request: choosing is an ordinary save.
+- **The list is advice.** The server decides on every save. If something can’t be used, it answers `{ "status": "invalid", "issues": { "cover": "…" } }` and stores nothing from that save. The field shows the reason, and everything typed is kept and sent with the next choice. The session drops a reason that is blank or isn’t text, so the field keeps its own help, and one that is about a field that save didn’t carry, because that would tell of something this person can’t see. The refusal itself still counts, and the screen still says the server refused. The refused retry of a save that may already be stored is `denied` instead: then nothing is sent until **Save again**.
+- **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
+- **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
+- **404 means the server has no list for that field**, so it doesn’t check what is chosen. The field then offers the built-in examples and says so. Once a field has had an answer, a 404 for it is a failed read instead. In a local copy older than its lists, `pnpm local:add-choices` adds them. A server with a single draft isn’t asked.
+
+[`src/choice-lists.ts`](src/choice-lists.ts) keeps one draft’s lists and stops when you switch. It reads them on opening, on returning to the window, after a refused save, every few seconds after a failed read, and once for each value a list doesn’t have, because a colleague may have chosen something newer. **It never changes the draft.** What was chosen stays until the person picks something else. Where a list hasn’t been read, the screen says it can’t show the choice, not that the choice is gone.
+
+### Serve it
+
+Bundle [`connected/main.tsx`](connected/main.tsx), which mounts into `#root` and imports its own styles. From `apps/admin`:
+
+```sh
+pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --target=es2022 \
+  --define:process.env.NODE_ENV='"production"' --outdir=<somewhere ignored by Git>
+```
+
+Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
+
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+
+### Use it
+
+1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
+2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
+3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
+4. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **That email and password don’t match an account** | The server refused them | Check both. There is no password reset yet |
+| **… may or may not have been created** | The server gave no clear answer. The list has been read again | Look for it in the list. Create it again only if it isn’t there |
+| **That title wasn’t accepted**, or **You don’t have permission to create an exhibition** | Nothing was created | Change the title, or ask a site administrator |
+| **Refused** beside **Cover image** or **Artist**, or **What was chosen here isn’t available to you** | You chose an image or artist that was removed, or that you may no longer use. The server doesn’t say which. The draft still has what it had, and your other unsaved changes are kept | Choose another. Everything is then saved together. If **Save again** is offered, press it |
+| **Not available to you** under **Cover image** or **Artist** | You can’t see what the draft has there, or it has no value. It is kept, and your other fields still save | Ask a site administrator if you need it |
+| **You can’t choose from this list** | The server offers you nothing for this field. The draft keeps what it has | Ask a site administrator |
+| **Can’t read what you can choose here**, or **This list may be out of date** | The server didn’t answer | **Try again** |
+| **… these are built-in examples** | This server has no list for this field | Nothing to do. Your choice is saved but not checked |
+| **Can’t show either of these**, or **one of these**, under two values | The list that names them can’t be read, or doesn’t have them. If it also says **Nothing here tells yours and Kit’s apart**, the two buttons differ only in whose value they keep. Two images with the same name and no description say that too | You don’t have to choose now: it says where each value is kept. **Try again** asks for the names, and says if there is still no answer once nothing is left to wait for. Any answer, asked for or not, clears that. The page also asks by itself every few seconds, and announces the names when they come |
+| **Can’t read the list of exhibitions** | The server didn’t answer | **Try again** |
+| **Description in Tides isn’t saved** | You chose something else while a change was unsaved. You are still in Tides | **Stay here** to deal with it, or **Leave anyway** |
+| **No access**, after opening an exhibition | You can’t open anything at that address. The server doesn’t say whether an exhibition is there | Check the address, or choose another from the left. Ask a site administrator if you expected to have access |
+| **Your session has ended** | The server no longer recognises this browser. If unsaved changes were removed, it says so | Sign in again |
+| **Someone else has signed in to this browser** | Another tab changed who is signed in. This tab stopped sending as soon as it noticed | Use one browser profile for each person |
+| **Can’t reach Wiblet** | We don’t know if you’re signed in | **Try again** |
+| **You may still be signed in** | The server didn’t confirm that you signed out. The draft and anything unsaved are already gone from this browser | **Try signing out again** before leaving the computer |
+
+`browser/connected.check.ts` runs these steps in Chromium against **a stand-in server inside that file**. For two competing covers it presses the keys, follows focus and reads the names, roles and live text Chromium offers a screen reader. `test/draft-session.test.ts` covers the moments a browser can’t place exactly: a newer cover arriving after the choice, before its save is sent and while that save is out. **None of this is a screen-reader test.** The G1 check still needs a person to do it with one: hear the conflict, compare the covers, settle it, and say which is in the draft. Then again with the lists unavailable and no descriptions: say what they can and can’t tell, and find a way on without losing their choice. It covers a server with a list and one with a single draft. It also holds the answer that would reopen a draft after an outage until the person has signed out, lost the session or opened another exhibition: nothing of the draft comes back and nothing is sent. It loses a cover save before it is stored and after, at 1440px and 390px, and requires the same words, marks and table for both until the server answers. It proves the screen and its requests. It does not prove Better Auth, the real server, PostgreSQL or a restart.
+
+**Losing access to an artist during a conflict** is checked at 1440px and 390px, settling the conflict with the keyboard only. Two people choose different artists, the page is loaded again while the lists can’t be read, and then:
+
+- **Both artists are withdrawn.** Their names and IDs leave the page, the preview and the tab’s storage. Nothing is sent, and the draft keeps the colleague’s choice.
+- **Only yours is withdrawn, and you choose it before anything can say so.** The save is refused and never called saved, and the draft keeps the colleague’s choice. The withdrawn name isn’t shown. When the list comes back you can choose another artist. Until you do, the refused ID stays in the page’s markup as the value of your own unsaved choice, though not as text anyone can read or hear.
+
+Here the stand-in withdraws an artist by dropping it from a list in memory, and makes the lists unavailable by answering 503. That doesn’t show that the real server withdraws access, hides the name in every reply or refuses the save. The [connected journey](../server/README.md#test-it) checks that with artists, against PostgreSQL. The phone width is a resized desktop window, not a phone. How the names come back by keyboard is checked with covers only. Both fields use the same comparison component.
+
+### Check it against the real server
+
+In a checkout that also has `apps/server`, from the repository root:
+
+```sh
+pnpm local:fixture   # once: an invented person and an empty exhibition
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright \
+  pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/real-server.ts
+```
+
+It starts that checkout’s server and private database, signs in, creates an exhibition if the server has a list and otherwise uses the one there, fills it in, and stops both with an edit still on screen. After a restart the edit settles in the same tab, and a second sign-in reopens the draft and its page. Then it signs out. If the server has lists, it also gives two exhibitions different covers and artists, switches between them, and chooses a cover the server doesn’t list. For that one step the browser is shown an out-of-date list; the refusal is the server’s own. **It writes to that checkout’s synthetic content**, adding up to three exhibitions each run if there is a list, and stops the server and database at the end. `test:browser` doesn’t run it. Stop `pnpm local` first, because both use the same database. `PORT` changes its port (4329), and `WIBLET_CHECKOUT` names another checkout to use.
+
+It fails without the fixture instead of creating one. If sign-in says there were too many tries, wait ten seconds and run it again.
+
+## Using the components
+
+`src/index.ts` exports `Shell`, `DraftLine`, `RecordEditor`, `ReviewChanges`, `ReleaseScreen`, `DraftSession` and `ReleaseSession`. [`example/app.tsx`](example/app.tsx) is the reference wiring. An address it doesn’t know shows the list of exhibitions. The host creates one `DraftSession` per open draft and keeps it outside the editor, so changing views can’t lose work. Pass `choices`, a `ChoiceLists`, when the server decides what a field may point at; without it the schema’s own options are offered. Give `RecordEditor` a `key` of the record ID, so nothing on screen carries over from the last record. It passes a `RecordSchema`, a `PreviewAdapter` and what each destination serves. `ReviewChanges` takes the `ReleaseGateway` directly; `ReleaseScreen` follows a `ReleaseSession`, created once per copy. A new fixed copy gets its own address so a reviewer can be sent to it. There is no list of copies yet. `ReviewChanges` assumes every changed record shares the schema it is given, and knows about unsent work only for the record being reviewed. Pass `served={undefined}` while a destination is being read and `served={null}` when it can’t be; the editor says so instead of assuming nothing changed. With several destinations, the first is the one fields are compared with and put back to. `DraftLine` counts differences itself, and only while both sides are on screen. An image’s description belongs to that image: choosing another starts an empty one with a reminder, and going back brings the first one back while the editor stays open. One typed before any image is chosen goes with the first. A date field’s `notBefore` names another field. An earlier date gets a warning that uses that field’s label, and the draft still saves. A record with no page gets the sheet alone.
+
+Components hold no sample data, site names or gallery rules. They use system fonts in place of the brand’s, whose files are private. Import `src/ui/admin.css` once.
+
+Layout follows the room, not the device. From 1000px of work area, fields sit beside the desktop page. Below that the page switches to its phone layout beside them. At 700px or less, tapping a part brings up only that group and the page shrinks above it, so the chosen part stays visible. **Show fields** brings up every field, and they all stay there while you move between them. An open calendar follows its field when the sheet scrolls or the window changes size. Links in the bar above the page are at least 24px high, so they can be hit by touch.
+
+**Keyboard focus on the review screen.** An answer may be slow, may fail, or may arrive because the list refreshed by itself. The rules hold for all three:
+
+| Control | While waiting, or if it fails | When it goes away |
+| --- | --- | --- |
+| **Compare again** | Keeps focus | The **Send for approval** section, or **Try again** if access has ended |
+| **Try again** | Keeps focus | The heading **Choose what goes in** |
+| **Find out** | Keeps focus | The **Send for approval** section, or the loading message if there is still no list. If a copy was made, the copy opens instead |
+| **Send … for approval** | Keeps focus, also when refused | The **Send for approval** section, where **Find out** appears if the reply was lost |
+| **Send a different date**, **Use the draft’s date**, **Leave …** | Nothing to wait for | The date field that opened, or the row’s tick box |
+
+On a copy, **Look again** keeps focus until the copy opens. Then focus moves to the heading that says its state, unless the person has moved on.
+
+**A repeated answer is always new text.** The message sits in a live region, which announces only changes, so the same words twice would be silence. Each press shows **Comparing again…** and then a new count. Pressed again before an answer, it says how many times you have asked. A refresh nobody pressed for adds nothing, and a different answer starts again. Checked as changes to the region in Chromium, not with a screen reader.
+
+Someone who has moved to another control, or clicked elsewhere, stays where they are. If anything else they were using goes, focus moves to **Choose what goes in**, or to the message that replaced the list. `ReviewChanges.tsx` moves focus only when the control that has it is removed, never because a request ended. Mark a new control with `data-keep` if another can take its place, and `data-to="sending"` if it leads to the sending section. While one works or can’t be used, set `aria-disabled` and ignore the press: `disabled` drops focus in Chromium.
+
+## Check it in a browser
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-internal/admin test:browser
+```
+
+Playwright isn’t a workspace dependency yet, so point at an existing install with its Chromium (tested with 1.66.1). Set `WIBLET_SHOTS` to an existing folder to keep pictures. A click inside the page reaches the editor as a message, so wait for its effect: a check that counted straight away failed about once in 40 runs. The checks start their own example on free ports. For releases they read the test site over plain HTTP and compare it with what was approved, including the draft work that must not be there. They also cover keyboard and touch correction, reordered dates, conflicts, lost replies, reload while disconnected, access loss, frame isolation, 200% zoom, 390px and 320px, and dark appearance.
+
+**Not shown by these checks:** other browsers, real phones, screen readers, or whether someone new understands the screen. The [G1 roadmap](../../docs/roadmap.md) requires the last two.
+
+## Releasing a reviewed change
+
+[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. It is a frontend proposal: no server implements it yet. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
+
+A copy starts from **what the destination serves now** plus explicit values. It never starts from the draft minus some fields, so a correction can be 12 February while the draft keeps 19 February. Freezing, approving, publishing and checking are four separate acts.
+
+**The integration must:**
+
+- Work out `pages` from rendered output, and `leftOut` from the draft at the moment of freezing. Never include a change nobody chose.
+- Refuse an intent whose digest, destination, generation or policy version no longer matches, or that has an unresolved blocker, at the moment it takes effect. The admin’s own checks only decide what to offer.
+- Answer `compare` from one release: `serving`, `differences` and the whole live `records` must belong together. The review screen reads nothing else about the live site, so a failed status read elsewhere can’t take it down.
+- Read `serving` from the destination. A record of the last publish isn’t evidence.
+- Answer `operation(id)` with `applied`, `not-applied` or `unknown`. `not-applied` is a promise: an action with that ID can’t take effect later, even if the request is still travelling. If that can’t be promised, answer `unknown`.
+- List in `activation.check.pages` every page in the candidate’s `pages`, with exactly the same `path`, and any others it read. `matched` with a page missing is shown as not fully checked. Return an empty list only when the copy changes no page. The types can’t express this.
+- Return blocker text and reasons that are safe for this reader.
+
+[`src/compose.ts`](src/compose.ts) builds the request. It stops a field with unsent work, two values or an unresolved question, and leaves unrelated ones alone. It checks a date range against what will be served, using the comparison’s own `records`, not against the draft. If the destination was corrected after a draft value was written, it asks which one goes out. The answer counts for that correction only; a newer one asks again. A tick covers the value the person saw: `carry` takes it off when the draft’s value changes or the difference disappears, and the screen names each one until it is ticked again. A field someone came here to send, but which no longer differs, is named too. A date chosen with **Send a different date** stays, unless access ends: then nothing is ticked until the person does it. These checks save a round trip; the server must repeat them. [`src/release-status.ts`](src/release-status.ts) words each state and claims success only when the published pages matched. It doesn’t take `check.state: 'matched'` on trust: the check’s own `pages` must include every page in the candidate’s `pages`, and all of them must match. A contradiction, a gap or an unexpected empty list is worded as unconfirmed. A page that didn’t answer is called that, not wrong, in both the headline and the **Checked** line.
+
+**Reads can overlap**, because **Look again** can be pressed more than once and every action ends with a read. The example’s timer refreshes the draft, not the copy. `ReleaseSession` ignores a read once a later one has answered, so a slow one can’t bring back a copy, or an approval button, after access has ended. A read that failed is not an answer: an earlier denial that arrives after it still closes the copy, and one that came before it stays **No access**. A copy, or **Copy not found**, asked for before a denial but arriving after it isn’t shown; it is read once more. If an action is refused and the copy can no longer be read, it says only that the action didn’t happen: the server’s reason can quote the copy.
+
+On the review screen a denial counts even if a later comparison is still out, and removes the list. A list asked for before that denial isn’t shown when it arrives: the screen asks once more, because only a question asked after the denial can show that access is back. Any other overtaken answer is ignored. There is no time limit on a comparison. **Try again** or **Compare again** is offered the whole time one is out, and the person decides when it has taken too long. **Compare again** sits below **Send** while the list is being read, so **Send** doesn’t move when a list arrives. If the comparison fails, the out-of-date alert appears above and does move it; **Send** is off until that is resolved. Each press only reads. It never repeats a request for a copy, and **Send** stays off until the latest comparison answers.
+
+**When a reply is lost** the session never sends the action again. It asks about the operation ID, and while the answer is unknown it offers nothing else. The ID is kept in the `RecoveryStore` you pass, and is read before the copy, so a reload that can’t reach the server still says the outcome is unknown. The example uses `sessionStorage`, which lasts for one tab: closing that tab, or opening the copy in another, forgets the question. There the server’s generation check is the only protection against a second publish. The browser itself is less careful: Chromium repeats a POST when a reused connection drops, so the server must act at most once for an operation ID. `ReviewChanges` does the same for a copy being made: give it a `RecoveryStore` of its own, and coming back asks about the earlier request before offering to send another. Losing access doesn’t cancel a request already sent. If a copy was made, its address opens when the reply arrives, and the server decides again whether this person may see it. After `not-applied`, a person may choose to publish again as a new action. An old error reopened after a newer release offers no retry and no restore. A publish is followed by one check, whether its reply arrived or was looked up. A failed check offers only another check, because the switch already happened. A finished check of a copy that changes no page offers nothing.
+
+[`example/memory-releases.ts`](example/memory-releases.ts) imitates the service in memory with a single live pointer. It shows the admin copes with these answers. It does not prove atomic activation, durable receipts or serving while management is stopped.
+
+**Still missing for G1B.** The [roadmap](../../docs/roadmap.md) and the [admin plan](../../docs/architecture/24-admin.md) also ask for the following. None is shown here:
+
+- failures from a changed template or schema, and comparison of page metadata and media files;
+- restoring an earlier release, and a build-only rollback;
+- comparing whole pages before a copy exists. While something is blocked, **Review changes** still compares the values, but the pages can be compared only once a copy is made;
+- the draft’s own saved state on the copy’s screen, which shows only the copy, its approval, the switch and the check;
+- a new person using it, and how long a correction takes.
+
+**Keeping the guards honest.** `browser/release.check.ts` holds the reply to a copy request, ends access, and counts requests. A refusal and a lookup that finds no copy each have their own check that the old list can’t be sent, because they reach that guard separately. `test/release-session.test.ts` counts what the admin sends, because the stand-in would refuse a second publish anyway and hide a missing guard. [`test/memory-releases.test.ts`](test/memory-releases.test.ts) checks that the stand-in refuses what a server must: another digest, destination, generation or policy, a missing approval or right, a reused operation ID, and a late arrival after `not-applied`. A real service should pass the same cases.

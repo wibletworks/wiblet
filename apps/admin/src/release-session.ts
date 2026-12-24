@@ -1,0 +1,146 @@
+import type { RecoveryStore } from './contracts.ts';
+import { readBack } from './release-status.ts';
+import type { ActResult, Candidate, Intent, ReleaseGateway } from './release-contracts.ts';
+
+type What = 'approve' | 'publish';
+export interface ReleaseState {
+  phase: 'loading' | 'unavailable' | 'missing' | 'denied' | 'ready';
+  candidate: Candidate | null;
+  /** False when the last read failed, so what is shown may be out of date and nothing is offered. */
+  fresh: boolean;
+  doing: What | 'check' | 'settle' | null;
+  /** An action was sent and its outcome isn’t known. Nothing else is offered until it is. */
+  uncertain: { what: What; operationId: string } | null;
+  /** Why the last action didn’t happen. */
+  refusal: string | null;
+}
+export interface ReleaseCan { approve: boolean; publish: boolean; check: boolean; rebuild: boolean }
+
+export interface ReleaseSessionOptions {
+  candidateId: string;
+  gateway: ReleaseGateway;
+  /** Remembers an action whose reply never came, so a reload can ask about it. */
+  recovery?: RecoveryStore;
+  newId?: () => string;
+}
+
+/** Follows one fixed copy. It sends an action once; if the reply is lost it asks what happened instead of repeating it. */
+export class ReleaseSession {
+  readonly #o: ReleaseSessionOptions;
+  readonly #listeners = new Set<() => void>();
+  #state: ReleaseState = { phase: 'loading', candidate: null, fresh: false, doing: null, uncertain: null, refusal: null };
+  #closed = false;
+  #asked = 0;
+  #answered = 0;
+  /** The latest read already out when access was last refused. */
+  #refusedAt = 0;
+
+  constructor(options: ReleaseSessionOptions) { this.#o = options; }
+
+  get = () => this.#state;
+  subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
+  close(): void { this.#closed = true; }
+
+  async open(): Promise<void> {
+    // Before anything can fail: a person must never be told nothing happened while this is open.
+    const kept = this.#kept();
+    if (kept) this.#set({ uncertain: kept });
+    await this.refresh();
+    if (this.#state.phase === 'ready') await this.settle();
+  }
+
+  async refresh(): Promise<void> {
+    const turn = ++this.#asked;
+    const r = await this.#o.gateway.candidate(this.#o.candidateId).catch(() => null);
+    if (turn < this.#answered) return; // A later read has answered. An older one could bring back what has since been taken away.
+    // Asked before access was refused, so it says what was true for them then. Ask afresh.
+    if (r && r.status !== 'denied' && turn <= this.#refusedAt) return this.refresh();
+    if (r?.status === 'denied') this.#refusedAt = this.#asked;
+    if (r) this.#answered = turn; // No answer settles nothing, so an earlier denial must still count.
+    // Getting no answer doesn’t give access back, so a denial stands.
+    if (!r) this.#set({ fresh: false, phase: this.#state.candidate ? 'ready' : this.#state.phase === 'denied' ? 'denied' : 'unavailable' });
+    else if (r.status === 'ok') this.#set({ phase: 'ready', candidate: r.candidate, fresh: true });
+    else this.#set({ phase: r.status, candidate: null, fresh: false, refusal: null });
+  }
+
+  /** What may be offered now. The server decides again when the action arrives. */
+  can(): ReleaseCan {
+    const { candidate: c, fresh, doing, uncertain } = this.#state;
+    if (!c || !fresh || doing || uncertain || !c.serving) return { approve: false, publish: false, check: false, rebuild: false };
+    const onBase = c.serving.generation === c.base.generation;
+    const open = onBase && !c.activation && !c.blockers.length;
+    return {
+      approve: open && !c.approval && c.may.approve === true,
+      publish: open && !!c.approval && c.may.publish === true,
+      // Once a check has finished with no page to read, another can’t find out more.
+      check: !!c.activation && c.serving.generation === c.activation.generation && !readBack(c.activation.check, c.pages).nothing,
+      rebuild: !onBase && !c.activation,
+    };
+  }
+
+  async approve(): Promise<void> { if (this.can().approve) await this.#act('approve'); }
+
+  async publish(): Promise<void> { if (this.can().publish) await this.#act('publish'); }
+  async #firstCheck(): Promise<void> { if (this.#state.candidate?.activation?.check.state === 'not-checked') await this.check(); }
+
+  /** Reads the published pages back. Changes nothing visitors get. */
+  async check(): Promise<void> {
+    if (!this.can().check) return;
+    const { id, activation } = this.#state.candidate!;
+    this.#set({ doing: 'check', refusal: null });
+    const done = await this.#o.gateway.check({ candidateId: id, generation: activation!.generation }).then(() => true, () => false);
+    await this.refresh();
+    this.#set({ doing: null, refusal: done ? null : 'The check didn’t finish. The copy is still published; only the check needs doing again.' });
+  }
+
+  /** Finds out what happened to an action whose reply was lost. */
+  async settle(): Promise<void> {
+    const { uncertain, doing } = this.#state;
+    if (!uncertain || doing) return;
+    this.#set({ doing: 'settle' });
+    const r = await this.#o.gateway.operation(uncertain.operationId).catch(() => null);
+    if (!r || r.status === 'unknown') return this.#set({ doing: null });
+    this.#forget();
+    await this.refresh();
+    this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
+    await this.#firstCheck();
+  }
+
+  async #act(what: What): Promise<void> {
+    const c = this.#state.candidate!;
+    const intent: Intent = {
+      operationId: (this.#o.newId ?? (() => crypto.randomUUID()))(), candidateId: c.id, digest: c.digest,
+      destinationId: c.destination.id, expectedGeneration: c.base.generation, policyVersion: c.policyVersion,
+    };
+    const uncertain = { what, operationId: intent.operationId };
+    try { this.#o.recovery?.store(this.#o.candidateId, JSON.stringify(uncertain)); } catch { /* The server still has the operation. */ }
+    this.#set({ doing: what, refusal: null });
+    const { gateway } = this.#o;
+    const r: ActResult | null = await (what === 'approve' ? gateway.approve(intent) : gateway.activate(intent)).catch(() => null);
+    if (!r) {
+      this.#set({ doing: null, uncertain });
+      return this.settle();
+    }
+    this.#forget();
+    await this.refresh();
+    this.#set({ doing: null, refusal: r.status === 'applied' ? null : r.status === 'changed' ? (this.#state.candidate ? r.message : this.#undone(what)) : 'You don’t have permission to do that now.' });
+    if (r.status === 'applied') await this.#firstCheck();
+  }
+
+  /** Says it didn’t happen without the server’s reason, which can quote a copy this person may no longer see. */
+  #undone(what: What): string {
+    return what === 'publish' ? `The copy wasn’t published. ${this.#state.candidate?.destination.label ?? 'The destination'} was left as it was.` : 'The approval wasn’t recorded.';
+  }
+  #forget(): void { try { this.#o.recovery?.clear(this.#o.candidateId); } catch { /* Asking about it again is harmless. */ } }
+  #kept(): ReleaseState['uncertain'] {
+    try {
+      const k = JSON.parse(this.#o.recovery?.load(this.#o.candidateId) || 'null') as ReleaseState['uncertain'];
+      return k && typeof k.operationId === 'string' && (k.what === 'approve' || k.what === 'publish') ? k : null;
+    } catch { return null; }
+  }
+  #set(next: Partial<ReleaseState>): void {
+    if (this.#closed) return;
+    this.#state = { ...this.#state, ...next };
+    for (const l of [...this.#listeners]) l();
+  }
+}

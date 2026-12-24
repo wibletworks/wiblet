@@ -1,0 +1,101 @@
+# MCP adapter
+
+Lets an external agent set one field of one draft through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
+
+An owner of the site issues a token for one agent and one draft. The [server guide](../../README.md) says how. Use the same integrated checkout for both components. See the [G1A handover](../../../../docs/g1a-handoff.md). The server decides who is calling and what they may do. This program only carries the call.
+
+## Connect it
+
+1. Start the Wiblet server on the same computer, and have an owner issue a token.
+2. Put the token alone in a file that only your account can read. Paste it in, then press Enter and Ctrl+D, so it isn't in a command:
+
+   ```sh
+   (umask 077 && cat > ~/wiblet-agent-token)
+   ```
+
+3. Give your MCP client the program, the server's port and the path of that file:
+
+   ```json
+   { "mcpServers": { "wiblet": {
+     "command": "node", "args": ["/path/to/wiblet/apps/server/src/mcp/stdio.ts"],
+     "env": { "WIBLET_AGENT_PORT": "4320", "WIBLET_AGENT_TOKEN_FILE": "/home/you/wiblet-agent-token" }
+   } } }
+   ```
+
+The file is read once, at the start. After a new token, replace the file's contents and restart the client. Ending the agent on the server works at once, without a restart.
+
+If a setting is missing or wrong, the tool is still listed but every call answers `authority-unavailable`. Standard error has one line, `Not connected:` and what to fix. It never quotes a setting.
+
+- **The token goes to `http://127.0.0.1:<port>` and nowhere else.** No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
+- **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
+- **Whatever program has that port receives the token.** Check the port. If another program had it, end that agent and issue another token.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `handler.ts` | `mcpHandler(setField?)` answers one line of the protocol. `setField` is a trusted function that sends one edit. Without it, every call is refused |
+| `transport.ts` | `httpSetField` sends one edit to the server. `readToken` reads the private file |
+| `stdio.ts` | The program. It connects the two if both settings are right |
+
+## The tool
+
+`core_entry_set_field_v1` takes exactly these five arguments, all required:
+
+```json
+{ "draftId": "tides", "operationId": "edit-85", "baseRevision": 4, "field": "title", "value": "Low water" }
+```
+
+`value` is a string, number, boolean or `null`. With an argument missing or any other, such as `actor`, `site` or a permission, the answer is `invalid-arguments` and nothing is sent. The adapter has no say in who is calling or what they may do.
+
+**The adapter never reads or merges a draft.** The server's `setField` changes the one field and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
+
+Each answer has a sentence for the agent in `content`, and `status` and `operationId` in `structuredContent`:
+
+| `status` | Meaning |
+| --- | --- |
+| `saved` with `revision` | The draft was saved. Nothing is published |
+| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing` | The server's own answers |
+| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
+| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
+| `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
+
+All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+
+It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A message ends only at a newline, so `stdio.ts` doesn't use `node:readline`, which also splits at two characters that JSON allows inside a string. A call sent as a notification is ignored, because its outcome could not be reported.
+
+## Test it
+
+```sh
+node --test apps/server/test/mcp/*.test.ts
+```
+
+It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
+
+**`server.test.ts` runs the real program against the real server and PostgreSQL,** with a token an invented owner issues. It checks:
+
+- a save as the agent that leaves every other field alone, and the same call repeated after someone else's edit
+- refusal of an old revision, another field, a draft that exists but wasn't lent, an artist that wasn't lent, and an identity in the arguments
+- an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
+- a database outage, then the same call saved once.
+
+It needs what the server's own tests need: installed packages, Docker and the PostgreSQL image. It uses their Compose project in `.wiblet-local/test/`, a new database each run, and stops the database at the end. Run one at a time per checkout.
+
+This branch began before the server let agents in. Until the two are together, these tests are skipped here, and the output says so. To run them, name a separate copy that has that server, with its packages installed:
+
+```sh
+WIBLET_SERVER_CHECKOUT=/absolute/path/to/copy node --test apps/server/test/mcp/server.test.ts
+```
+
+They passed that way on 24/12/2026 against an export of `53b17fa`.
+
+## Not done
+
+- **Reading.** The server has no address for an agent to read a draft, so the person has to tell it the revision, and again after `stale`.
+- **Joining the server's tests.** `pnpm test:server` doesn't look in `test/mcp/`. Add that folder to the script in the root `package.json` when the branches come together.
+- **A real MCP client.** The tests speak the protocol themselves. No published client or its validator has been tried.
+- **Windows.** The private file check needs Unix permissions.
+
+## Protocol switch regression
+
+The transport test sends an HTTP 101 response with real CRLF line endings. A protocol switch is not a save receipt: treat the outcome as unknown, not as permission to submit a fresh operation.

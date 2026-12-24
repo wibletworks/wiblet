@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Served } from '../contracts.ts';
+import type { SessionState } from '../draft-session.ts';
+import { same } from '../json.ts';
+import { describeDraft } from '../status.ts';
+import { Dot } from './FieldSheet.tsx';
+
+export interface NavItem { label: string; href: string; count?: number; current?: boolean }
+export interface ShellProps {
+  site: { name: string; address: string };
+  sections: { label: string; items: NavItem[] }[];
+  /** `role` is the second line under the name. */
+  person: { name: string; role: string };
+  /** Below the person, such as a way to sign out. */
+  account?: React.ReactNode;
+  status: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export function Shell({ site, sections, person, account, status, children }: ShellProps) {
+  const [menu, setMenu] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const side = useRef<HTMLElement>(null);
+  useEffect(() => { if (menu) side.current?.querySelector<HTMLElement>('a,button')?.focus(); }, [menu]);
+  return (
+    <div className="wb-app" data-menu={menu ? '' : undefined}>
+      <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
+      <button ref={button} type="button" className="wb-button wb-menu" aria-expanded={menu} aria-controls="wb-side" onClick={() => setMenu(m => !m)}>Menu</button>
+      <aside id="wb-side" ref={side} className="wb-side" onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
+        onClick={e => { if ((e.target as Element).closest('a')) setMenu(false); }}>
+        <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
+        <nav aria-label="Admin">{sections.map(s => (
+          <div key={s.label}><h2>{s.label}</h2><ul>{s.items.map(i => (
+            <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul></div>))}
+        </nav>
+        <div className="wb-person"><p>{person.name}<span>{person.role}</span></p>{account}</div>
+      </aside>
+      <main id="wb-main" tabIndex={-1}>{children}</main>
+      <footer className="wb-status">{status}</footer>
+    </div>
+  );
+}
+
+/** `served` is undefined while it is being read and null when it can’t be. */
+export function DraftLine({ state, served }: { state: SessionState; served: Served[] | null | undefined }) {
+  const d = describeDraft(state);
+  const now = served?.[0]?.body;
+  // Without a draft on screen there is nothing to compare, and zero or “all” would both be untrue. A field left out isn’t known to differ.
+  const known = now && Object.keys(state.body).length > 0;
+  const notServed = known ? Object.keys(state.body).filter(f => !same(state.body[f], now[f])).length : 0;
+  return <>
+    <span role="status"><Dot tone={d.tone === 'ok' ? 'draft' : d.tone} /><b>Draft</b> {d.short}{state.phase === 'saved' ? `, r${state.revision}` : ''}</span>
+    {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {served?.[0]?.destination.label}</span>}
+    <i />
+    {served ? served.map(s => <span key={s.destination.id}><Dot tone={s.check === 'matched' ? 'ok' : 'stop'} /><b>{s.destination.label}</b> serves {s.releaseId}
+      <span className="wb-wide">{s.check === 'matched' ? ', checked' : s.check === 'failed' ? ', check failed' : ', not checked'}</span></span>)
+      : served === undefined ? <span>Reading what is served</span> : <span><Dot tone="stop" />Can’t read what is served</span>}
+  </>;
+}

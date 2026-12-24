@@ -1,0 +1,115 @@
+import type { Body, Json, PageLink } from './contracts.ts';
+
+export interface Destination { id: string; label: string; url: string }
+/** `generation` rises on every switch, including a return to an earlier release. */
+export interface Serving { releaseId: string; generation: number }
+
+export interface Difference {
+  recordId: string;
+  recordTitle: string;
+  fieldId: string;
+  live: Json;
+  draft: Json;
+  changedBy?: string;
+  /** What is served was corrected after this draft value was written. Including the field needs a choice between the two. */
+  corrected?: { releaseId: string };
+}
+
+/** Something unresolved that stops a change going out. `message` must be safe for this reader to see. */
+export interface Blocker { id: string; recordId: string; fieldId: string; message: string }
+
+export interface Comparison {
+  destination: Destination;
+  serving: Serving;
+  differences: Difference[];
+  blockers: Blocker[];
+  /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
+  records: { [recordId: string]: Body };
+}
+
+/** What to change about the release being served now. The value is explicit, so it may differ from the draft. */
+export interface Change { recordId: string; fieldId: string; value: Json }
+
+export interface FreezeRequest {
+  operationId: string;
+  destinationId: string;
+  expectedGeneration: number;
+  changes: Change[];
+  note: string;
+}
+
+export interface PageCheck { path: string; result: 'matched' | 'different' | 'unreachable' }
+export interface Activation {
+  operationId: string;
+  releaseId: string;
+  generation: number;
+  by: string;
+  at: string;
+  /** Separate from the switch: a failed check doesn’t mean the switch failed. */
+  check: { state: 'not-checked' | 'matched' | 'failed'; at?: string; pages: PageCheck[] };
+}
+
+/** A fixed copy. Its content never changes; the server adds what has happened to it since. */
+export interface Candidate {
+  id: string;
+  digest: string;
+  destination: Destination;
+  /** The release it was built on. */
+  base: Serving;
+  preparedBy: string;
+  preparedAt: string;
+  note: string;
+  included: { recordId: string; recordTitle: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
+  /** Draft changes that are not in this copy, as they stood when it was made. */
+  leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];
+  /** Every page whose output differs from the base, worked out from the rendered pages. */
+  pages: PageLink[];
+  policyVersion: string;
+  /** Null when there is none or when it no longer counts; then `approvalEnded` says why. */
+  approval: { by: string; at: string } | null;
+  approvalEnded?: string;
+  /** Unresolved now, on included fields or what they depend on. */
+  blockers: Blocker[];
+  activation: Activation | null;
+  /** Read from the destination itself, never from a record of the last publish. Null when it can’t be read. */
+  serving: Serving | null;
+  /** True, or the reason to show. The server checks again when the action arrives. */
+  may: { approve: true | string; publish: true | string };
+}
+
+/** Names exactly what the person saw. The server refuses if any part is no longer true. */
+export interface Intent {
+  operationId: string;
+  candidateId: string;
+  digest: string;
+  destinationId: string;
+  expectedGeneration: number;
+  policyVersion: string;
+}
+
+export type FreezeResult = { status: 'frozen'; candidateId: string } | Refusal;
+export type ActResult = { status: 'applied' } | Refusal;
+export type Refusal =
+  /** The destination, policy, approval or blockers changed since the person looked. Nothing was done. */
+  | { status: 'changed'; message: string }
+  | { status: 'denied' };
+
+/**
+ * A rejected promise means the outcome is unknown. The admin then asks `operation`; it never sends the action again.
+ * A browser may: Chromium repeats a POST whose reused connection dropped. The same `operationId` must therefore act at most once.
+ * The actor comes from the authenticated session, not from these arguments.
+ */
+export interface ReleaseGateway {
+  compare(request: { recordId: string; destinationId: string }): Promise<Comparison | null>;
+  freeze(request: FreezeRequest): Promise<FreezeResult>;
+  candidate(candidateId: string): Promise<{ status: 'ok'; candidate: Candidate } | { status: 'missing' } | { status: 'denied' }>;
+  approve(intent: Intent): Promise<ActResult>;
+  activate(intent: Intent): Promise<ActResult>;
+  /** Reads the published pages back and records the result against this activation. */
+  check(request: { candidateId: string; generation: number }): Promise<void>;
+  /**
+   * `not-applied` is final: the server must make sure that ID can no longer take effect, even if the request is still travelling.
+   * `unknown` means ask again later.
+   */
+  operation(operationId: string): Promise<{ status: 'applied'; candidateId: string } | { status: 'not-applied' } | { status: 'unknown' }>;
+}

@@ -59,6 +59,18 @@ Allow multiple roles, team assignments and later custom presets. A grant pairs e
 
 On Connect agent show the actual client, installation, requested actions, data exposed, destinations, sponsor and expiry. Give each connection a name, last use, revoke control and separate consent for broader permissions. A standing agent registration is a ceiling; assigned work uses narrower task credentials. Suggest, Propose and Edit never grant release rights. A sponsor losing access reduces delegated access immediately. No automatic scope growth on reconnection. Agent capability belongs to the authenticated connection, not a claim in a prompt. Do not hand automation human session cookies; a server cannot reliably recognise an agent using borrowed human credentials.
 
+**Decided by the owner, 24/12/2026, for G1:**
+
+- Better Auth signs people in. Wiblet alone decides what an agent may do.
+- Only a site owner issues an agent's token. Each one is random, belongs to one delegation, can be revoked and is shown once. Only its hash is stored.
+- A token lasts 24 hours unless the owner chooses otherwise, and never more than 30 days.
+- An owner or the delegator can end it at any time.
+- An agent never has more than both its own grants and what the delegator may do now.
+- Successful and refused writes are recorded, without what was written.
+- Approval and publication stay with people throughout G1.
+
+This covers a private prototype with synthetic data. The server now does all of this for one field of one draft at a time. There is no Connect agent screen and no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
+
 Human approval and human publication are the default. After G1 allow owners to delegate either or both independently through a separate release connection. Preserve the [release checks](08-publishing.md). Example: allow a named agent to activate a human-approved documentation release, but refuse if the same candidate changes site navigation or a shared shell. An agent may not inherit a solo owner’s self-approval. Apply contributor tests to the entire delegation chain. A service account cannot become an agent approver by requesting a different client type.
 
 CI and plugin jobs use distinct identities per workload and environment. Prefer short-lived credentials, narrowly scoped rotation and explicit expiry. Separate production from test. Never put a management credential in shipped page JavaScript. A disabled plugin loses its active capabilities; preserve audit records and reconcile unfinished external effects.
