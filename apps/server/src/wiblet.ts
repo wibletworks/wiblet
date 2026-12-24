@@ -13,6 +13,8 @@ import { build, sound } from './project.ts';
 import { DESTINATION, installedPublishing, openPublishing, type Folders } from './releases/installed.ts';
 import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
+import { a, lower } from '../../admin/connected/words.ts';
+import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
 /** One installation, which starts with nothing in it. `local.ts` is the example with invented people and content. */
@@ -51,6 +53,9 @@ async function ready(): Promise<Here> {
   return found;
 }
 
+/** What the site calls one of its entries, and several, inside a sentence. */
+const called = ({ label, plural = `${label}s` }: Pick<RecordSchema, 'label' | 'plural'>) => ({ one: lower(label), several: lower(plural), a: a(label) });
+const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
 const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
 
 /** Each takes the words after its name, exactly as many as `needs` allows. */
@@ -74,28 +79,29 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
     const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);
+    const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
-      : `${p.name} is imported: ${p.schema.fields.length} fields, ${p.targets.filter(t => t.kind !== 'asset').length} records to choose from and ${p.targets.filter(t => t.kind === 'asset').length} pictures.`
-        + `\nThe owner can create its first exhibition at http://127.0.0.1:${PORT}/workbench/. Fixtures aren’t imported.`);
+      : `${p.name} is imported: ${counted(p.schema.fields.length, 'field')}, ${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}.`
+        + `\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
   } },
   'add-colleague': { needs: [0, 0], how: 'add-colleague', async run() {
     const { dir, state } = await ready(), admin = adminPool(state.database);
-    let site: string | undefined;
-    try { site = (await admin.query('SELECT id FROM installation.sites')).rows[0]?.id; } finally { await admin.end(); }
+    let site: { id: string; schema: RecordSchema } | undefined;
+    try { site = (await admin.query('SELECT id, schema FROM installation.sites')).rows[0]; } finally { await admin.end(); }
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
-    const n = await addColleague(state.database, state.secret, site, colleagueLogin(dir));
+    const n = await addColleague(state.database, state.secret, site.id, colleagueLogin(dir));
     const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
-    console.log(`Kit Example, an invented second person, can create exhibitions. ${now}.\n${signIn(dir)}`);
+    console.log(`Kit Example, an invented second person, can create ${called(site.schema).several}. ${now}.\n${signIn(dir)}`);
   } },
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    await openPublishing(state.database, folders(dir), url, mode, async () => {
+    const { a: any, several } = called(await openPublishing(state.database, folders(dir), url, mode, async () => {
       const accounts = identityPool(state.database);
       try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
-    });
+    }));
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
-      + (CONTAINED ? `It is at ${url}/, with no exhibition until one is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no exhibition until one is published.`));
+      + (CONTAINED ? `It is at ${url}/, with no ${several} until ${any} is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no ${several} until ${any} is published.`));
   } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
   site: { needs: [0, 0], how: 'site', async run() {
