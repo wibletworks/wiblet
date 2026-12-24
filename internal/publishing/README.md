@@ -103,6 +103,8 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it.
 - **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
 
+`waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
+
 ### When an answer is lost
 
 Ask `operation(id)`. Don’t send a new request.
@@ -132,7 +134,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. **The local server doesn’t route these yet.**
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. **The local server doesn’t route these yet.**
 
 ### Try it on this computer
 

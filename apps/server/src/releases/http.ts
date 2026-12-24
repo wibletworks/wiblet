@@ -28,6 +28,7 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   check: [v => only(v, 'candidateId', 'generation') && id(v.candidateId) && count(v.generation), async (p, v) => { await p.check(v); return {}; }],
   operation: [v => only(v, 'operationId') && id(v.operationId), (p, v) => p.operation(v.operationId)],
   history: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ releases: await p.releases(v.destinationId) })],
+  waiting: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ copies: await p.waiting(v.destinationId) })],
   served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
   page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
   'served-page': [v => only(v, 'path') && id(v.path), async (p, v) => ({ html: await p.servedPage(v.path) })],
