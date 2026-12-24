@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Occurrence, PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import type { DraftSession } from '../draft-session.ts';
+import { choiceOn, ownAreas, toFrame } from '../preview-areas.ts';
 import { PageWriting, longOf, textsOf, type Texts } from '../page-writing.ts';
 import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type Box, type ToFrame } from '../preview-bridge.ts';
 import { Above } from './Above.tsx';
@@ -34,6 +35,8 @@ export interface PreviewFrameProps {
   onTyped?(fieldId: string): void;
   /** An undo on the page was refused, because the text may hold someone else’s words. */
   onRefuse?(fieldId: string): void;
+  /** Someone chose an area that belongs to another entry. Nothing is marked, typed or opened for it here. */
+  onOther?(o: NonNullable<Occurrence['other']>): void;
   onBrowse(href: string): void;
   onKey(key: 'Escape' | 'p'): void;
 }
@@ -50,7 +53,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const loads = useRef(0);
   const asked = useRef(0);
   const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[] }>({ generation: 0, key: '', occurrences: [] });
-  /** What was listed on each drawing of the draft that the frame may still have, by generation. */
+  /** The entry’s own areas on each drawing of the draft that the frame may still have, by generation. Nothing is typed in another entry’s. */
   const pages = useRef(new Map<number, Occurrence[]>());
   /** Whether the frame may think it is in Edit. */
   const edits = useRef(true);
@@ -116,9 +119,10 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (m.type === 'drawn') return setMarked({ key: shown.current.key, ids: m.occurrences });
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
       if (m.type === 'place') return setBox(m.box);
-      const o = shown.current.occurrences.find(x => x.id === m.occurrence);
-      if (o) setBox(m.box);
-      if (o) latest.current.onPoint({ fieldIds: o.fieldIds, part: m.part && o.fieldIds.includes(m.part) ? m.part : null });
+      const to = choiceOn(shown.current.occurrences, m.occurrence, m.part);
+      if (!to) return;
+      if ('other' in to) return latest.current.onOther?.(to.other);
+      setBox(m.box); latest.current.onPoint(to);
     };
     addEventListener('message', hear);
     // Going to anything else here ends what is being typed there. The frame can’t tell that from another window coming to the front.
@@ -144,9 +148,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
       shown.current = { generation, key, occurrences: r.occurrences };
-      if (source.kind === 'draft') pages.current.set(generation, r.occurrences);
+      if (source.kind === 'draft') pages.current.set(generation, ownAreas(r.occurrences));
       if (way !== null) tried.current = about;
-      send({ type: 'render', generation, page: key, html: r.html, texts: now, long, ...(way === undefined ? {} : { trial: way }), names: Object.fromEntries(r.occurrences.map(o => [o.id, Object.fromEntries(o.fieldIds.map(f => [f, latest.current.nameFields([f])]))])) });
+      send({ type: 'render', generation, page: key, html: r.html, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
@@ -178,7 +182,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const follow = !!p.above;
   const matching = useCallback(() => {
     if (!pointing) return [];
-    const { occurrences } = shown.current;
+    const occurrences = ownAreas(shown.current.occurrences);
     const exact = occurrences.filter(o => o.fieldIds.length === pointing.fieldIds.length && o.fieldIds.every(f => pointing.fieldIds.includes(f)));
     return exact.length ? exact : occurrences.filter(o => o.fieldIds.includes(pointing.part ?? pointing.fieldIds[0]!));
   }, [pointing]);

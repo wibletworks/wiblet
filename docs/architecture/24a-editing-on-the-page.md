@@ -27,6 +27,7 @@ The page decides, area by area, each time it is drawn:
 | A date, a choice, a linked entry, a picture | Opens [a small panel](#dates-choices-and-pictures) beside it |
 | Text that the template shortens, joins, reformats or cuts off | Goes to the field at the side, as before. The pointer is a hand |
 | Several fields, and the click is on none in particular | Goes to the first of them at the side |
+| Something of another entry, such as the site’s phone number | Changes nothing. A line over the foot of the page says whose it is and offers to open that |
 
 A mark still says **which** field an area is. Comparing the words only answers whether they are printed unchanged, so two fields that happen to say the same can’t be confused. For an empty field there is nothing to compare, so the editor draws the page once more, unseen, with a stand-in word, and looks whether it comes out alone. A long text is tried in the same way with a few lines, to see whether the page puts them in paragraphs, breaks them or runs them together.
 
