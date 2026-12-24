@@ -8,8 +8,8 @@ const HOLDS = { text: 'One line of text', 'long-text': 'Longer text', date: 'A d
 /** The site’s collections and their fields, for an owner. The server decides every change. This only asks. */
 export function StructureScreen({ link, structure, onRead }: { link: Pick<Connection, 'change'>; structure: Structure; onRead(): Promise<unknown> }) {
   const { collections } = structure, main = collections.find(c => c.main), called = (id: string | undefined) => collections.find(c => c.id === id)?.plural;
-  const [done, setDone] = useState(''), [unsure, setUnsure] = useState<{ title: string; reopen(): void }[]>([]);
-  const onUnsure: Asking['onUnsure'] = (title, reopen) => setUnsure(was => [...(reopen ? [{ title, reopen }] : []), ...was.filter(u => u.title !== title)]);
+  const [done, setDone] = useState(''), [unsure, setUnsure] = useState<{ id: string; title: string; reopen(): void }[]>([]);
+  const onUnsure: Asking['onUnsure'] = (id, title, reopen) => setUnsure(was => [...(reopen ? [{ id, title, reopen }] : []), ...was.filter(u => u.id !== id)]);
   const after = async (said: string) => { await onRead(); setDone(said); };
   return <><PageHead title="Structure" actions={<NewCollection {...{ link, main, onRead, after, onUnsure }} />} /><div className="wb-body"><div className="wb-column wb-structure">
     <p>What this site keeps, and the fields of each. A change here is there for everyone within a few seconds. It changes no text or picture, and visitors see nothing new until a release.</p>
@@ -18,11 +18,11 @@ export function StructureScreen({ link, structure, onRead }: { link: Pick<Connec
       <p>{c.owner === 'project' ? 'From the site’s project, which has its pages.' : `Made here. ${c.seenBy === 'owners' ? 'Only owners can see and choose them.' : `Everyone who can see ${main ? a(main.label) : 'the site’s entries'} can choose them.`} ${c.keptBy === 'owners' ? 'Only owners can add and correct them.' : `Everyone who can create ${main ? lower(main.plural) : 'entries'} can add and correct them.`}`}</p>
       <ul className="wb-card">{c.fields.map(f => <li key={f.id}><Field {...{ link, c, f, onRead, after, onUnsure }} holds={f.type === 'choice' && f.target ? `A link to ${lower(called(f.target) ?? 'something else')}` : HOLDS[f.type]} /></li>)}</ul>
     </section>)}
-  </div></div><Notices done={done} onClose={() => setDone('')}>{unsure.map(u => <Notice key={u.title} actions={<button type="button" className="wb-button" onClick={() => { onUnsure(u.title, null); u.reopen(); }}>Open it again</button>}>
+  </div></div><Notices done={done} onClose={() => setDone('')}>{unsure.map(u => <Notice key={u.id} actions={<button type="button" className="wb-button" onClick={u.reopen}>Open it again</button>}>
     No clear answer came back, so “{u.title}” may or may not have been done.</Notice>)}</Notices></>;
 }
 
-type Asking = { link: Pick<Connection, 'change'>; onRead(): Promise<unknown>; /** A window was closed on a change that may have been done. Null once it is open again. */ onUnsure(title: string, reopen: (() => void) | null): void };
+type Asking = { link: Pick<Connection, 'change'>; onRead(): Promise<unknown>; /** A window was closed on a change that may have been done. Null once it is open again. */ onUnsure(id: string, title: string, reopen: (() => void) | null): void };
 type About = Asking & { c: Collection; after(said: string): Promise<void> };
 
 /** One change at a time. After no clear answer the same request can be sent again, and only that one. */
@@ -49,18 +49,21 @@ function useChange({ link, onRead }: Pick<Asking, 'link' | 'onRead'>, onDone: (s
     else if (said.status === 'denied') setProblem('You can’t change this now. Nothing was done.');
     else if (said.status === 'mismatch') setProblem('That wasn’t accepted. Try again.');
   };
+  /** What opens its window. */
+  const opener = useRef<HTMLButtonElement>(null);
   const saidId = useId(), clear = () => { setIssues({}); setProblem(''); };
   const said = <Said id={saidId}>{open ? <>No clear answer came back, so this may or may not have been done. Trying again can’t do it twice.{' '}
     <button type="button" className="wb-link" aria-disabled={busy} onClick={() => void send(open.change)}><Words of={['Try again', 'Trying again…']} show={busy ? 1 : 0} /></button></> : problem || Object.values(issues).join(' ')}</Said>;
   /** For an input: marks it, and points at the words, where this part of the change was refused. */
   const wrong = (part: string) => issues[part] ? { 'aria-invalid': true, about: saidId } : {};
-  return { busy, wrong, send, said, clear, unsure: !!open };
+  return { busy, wrong, send, said, clear, unsure: !!open, id: saidId, opener };
 }
 
 /** One change, asked for in a window of its own. What was typed stays while the screen does, also when the window is closed. */
 function Ask({ title, detail, does, doing, change, onSubmit, onOpen, onUnsure, children }: Pick<Asking, 'onUnsure'> & { title: string; detail?: string; does: string; doing: string; change: ReturnType<typeof useChange>; onSubmit(): void; onOpen(open: boolean): void; children: React.ReactNode }) {
-  const shut = () => { change.clear(); onOpen(false); if (change.unsure) onUnsure(title, () => onOpen(true)); };
-  useEffect(() => onUnsure(title, null), []);
+  // From a notice, which goes as the window opens, the keyboard comes back to the window’s own button.
+  const shut = () => { change.clear(); onOpen(false); if (change.unsure) onUnsure(change.id, title, () => { change.opener.current?.focus(); onOpen(true); }); };
+  useEffect(() => onUnsure(change.id, title, null), []);
   return <Dialog title={title} detail={detail} busy={change.busy} onClose={shut}><form className="wb-create" onSubmit={e => { e.preventDefault(); onSubmit(); }}>{children}
     {change.said}<div className="wb-actions"><button type="button" className="wb-button" aria-disabled={change.busy} onClick={() => { if (!change.busy) shut(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={change.busy}><Words of={[does, doing]} show={change.busy ? 1 : 0} /></button></div></form></Dialog>;
 }
@@ -80,7 +83,7 @@ function Rename({ link, c, f, onRead, after, onUnsure }: About & { f?: Collectio
   const change = useChange({ link, onRead }, async (_, now) => { setOpen(false); setLabel(null); setPlural(null); await after(`${was.label} is now called ${now.label}.`); });
   // A field often has the name of the collection it links to, and most collections have a Name.
   const does = f ? `Rename the field ${f.label} of ${lower(c.plural)}` : `Rename ${c.label}`;
-  return <><button type="button" className="wb-button" data-quiet="" aria-label={does} onClick={() => setOpen(true)}>{f ? 'Rename' : does}</button>
+  return <><button ref={change.opener} type="button" className="wb-button" data-quiet="" aria-label={does} onClick={() => setOpen(true)}>{f ? 'Rename' : does}</button>
     {open && <Ask title={does} detail="Only the name changes. Everything that uses it stays as it is." does="Save the name" doing="Saving…" {...{ change, onUnsure }} onOpen={setOpen} onSubmit={() =>
       void change.send({ make: 'label', collection: c.id, base: c.revision!, label: (label ?? was.label).trim(), ...(f ? { field: f.id } : { plural: (plural ?? c.plural).trim() }) })}>
       <Text label={f ? 'New name' : 'What one is called'} value={label ?? was.label} onChange={e => setLabel(e.currentTarget.value)} {...change.wrong('label')} autoFocus />
@@ -96,7 +99,7 @@ function AddField({ link, c, collections, onRead, after, onUnsure }: About & { c
     setOpen(false); setName(''); setHelp(''); setHolds('text'); setChosen(null); setWho('everyone');
     await after(`${now.label} is now a field of ${lower(c.plural)}.`);
   }), { wrong } = change, does = `Add a field to ${lower(c.plural)}`;
-  return <><button type="button" className="wb-button" onClick={() => setOpen(true)}>{does}</button>
+  return <><button ref={change.opener} type="button" className="wb-button" onClick={() => setOpen(true)}>{does}</button>
     {open && <Ask title={does} detail="What it holds can’t be changed afterwards, and a field can’t be removed yet. Its name can change." does="Add the field" doing="Adding…" {...{ change, onUnsure }} onOpen={setOpen} onSubmit={() =>
       void change.send({ make: 'field', collection: c.id, base: c.revision!, label: name.trim(), ...(help.trim() ? { help: help.trim() } : {}), type, ...(target ? { target } : {}), ...(place ? { ready: place } : {}), shared: who === 'everyone' })}>
       <Text label="Name of the field" value={name} onChange={e => setName(e.currentTarget.value)} {...wrong('label')} autoFocus />
@@ -116,7 +119,7 @@ function NewCollection({ link, main, onRead, after, onUnsure }: Asking & { main:
     setOpen(false); setOne(''); setSeveral(null); setNameLabel('Name'); setSeenBy('everyone'); setKeptBy('creators');
     if (now.make === 'collection') await after(`${now.plural} is on the left now. To use ${lower(now.plural)} elsewhere, add a field that links to them.`);
   }), { wrong } = change;
-  return <><button type="button" className="wb-button" data-main="" onClick={() => setOpen(true)}><Icon name="add" />New collection</button>
+  return <><button ref={change.opener} type="button" className="wb-button" data-main="" onClick={() => setOpen(true)}><Icon name="add" />New collection</button>
     {open && <Ask title="New collection" detail="For something this site has several of, that entries can share. An artist with a name is one example." does="Make the collection" doing="Making it…" {...{ change, onUnsure }} onOpen={setOpen} onSubmit={() =>
       void change.send({ make: 'collection', label: one.trim(), plural: (several ?? (one.trim() && `${one.trim()}s`)).trim(), nameLabel: nameLabel.trim(), seenBy, keptBy: seenBy === 'owners' ? 'owners' : keptBy })}>
       <Text label="What one is called" value={one} onChange={e => setOne(e.currentTarget.value)} {...wrong('label')} hint="Such as Artist" autoFocus />
