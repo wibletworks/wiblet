@@ -388,3 +388,16 @@ test('an owner’s collection has its own list, and its entries are opened like 
   assert.deepEqual([(await w.whole.uses('iris'))!.map(u => u.title), await w.whole.uses('gone')], [['Tides'], null]);
   await assert.rejects(w.whole.uses('odd'));
 });
+
+test('a file goes as it is, any status comes back, and nothing is sent or shown for someone else', async () => {
+  const sent: { path: string; init: RequestInit }[] = [], ended: unknown[] = []; let who: Person = jo, answer = () => Response.json({ error: 'kind', message: 'Not a picture.' }, { status: 422 });
+  const link = connect({ person: jo, storage: storage(), onEnd: why => ended.push(why), send: async (path, init = {}) => { if (path === '/api/auth/get-session') return Response.json({ session: {}, user: who }); sent.push({ path, init }); return answer(); } });
+  const file = new Blob(['x']);
+  assert.deepEqual(await link.exchange('/api/pictures?name=x', { file }), { status: 422, said: { error: 'kind', message: 'Not a picture.' } });
+  const { method, headers, body, credentials } = sent[0]!.init; assert.deepEqual([method, headers, body === file, credentials], ['POST', { 'content-type': 'application/octet-stream' }, true, 'same-origin']);
+  await link.exchange('/api/pictures/a', { json: { base: 0 } }); assert.deepEqual([sent[1]!.init.method, sent[1]!.init.body], ['POST', '{"base":0}']);
+  answer = () => new Response('no', { status: 503 }); assert.deepEqual(await link.exchange('/api/pictures'), { status: 503, said: undefined }); assert.equal(sent[2]!.init.method, undefined);
+  who = { ...jo, id: 'u-kit' };
+  await assert.rejects(link.exchange('/api/pictures', { file })); assert.deepEqual([sent.length, ended], [3, ['changed']]);
+  await assert.rejects(link.exchange('/api/pictures')); assert.equal(sent.length, 3);
+});

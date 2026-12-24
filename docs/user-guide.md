@@ -11,7 +11,7 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
 
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
-- **Content** has each kind of thing you write, such as **Exhibitions**.
+- **Content** has each kind of thing you write, such as **Exhibitions**, and **Pictures**.
 - **Site** has **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
@@ -62,6 +62,30 @@ In the row above the page, change **Desktop** to **Phone**, the two small screen
 Choose the cover on the page. Under **Framing here**, move **Zoom** first, then **Horizontal** and **Vertical** until the page shows the part you want. **Reset framing** goes back to the page’s own.
 
 This changes the picture in this exhibition only. Others that use the same picture keep theirs.
+
+## Pictures
+
+Choose **Pictures** to see every picture you can use on this site. You can add some if you may create exhibitions, or own the site.
+
+### Add some
+
+1. Choose **Add pictures**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
+2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
+3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
+
+You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original. An SVG drawing can’t be added here. Save it as a PNG first.
+
+### Find one
+
+Type part of its name, credit or description in the search box. **No description** shows only those that still need one, and each of them has a sign. **Not used** shows those that no draft you can open has. Others may use them.
+
+### Correct its words
+
+Choose the picture. What is said about it opens beside the others, or from below on a phone. Change it there. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
+
+If a colleague corrected the same words while you were writing, you choose between the two.
+
+**Used in** lists the drafts that have it, as far as you can see. A picture never changes once it is here. A better version is another picture, so add that one and choose it in each draft.
 
 ## Work on it together
 

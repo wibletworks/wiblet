@@ -13,6 +13,8 @@ import { ReleaseArea, justThis, releaseRoute, servedPreview, useChanges, usePlac
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
+import { PICTURES } from './picture-library.tsx';
+import { PicturesScreen } from './pictures.tsx';
 import { StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
 
@@ -194,9 +196,14 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
+  /** For whoever has a field that holds one. */
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd)} place={use => {
+    const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
+    return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
+  }} /> }] : [];
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
   const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : [])];
-  const screens: Screen[] = entries && structure !== undefined ? [...settings,
+  const screens: Screen[] = entries && structure !== undefined ? [...pictures, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [];
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false), hasStructure = useRef(false), mark = useRef<string | null | undefined>(undefined);

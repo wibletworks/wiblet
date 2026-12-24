@@ -327,7 +327,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 | Where | What | `under` |
 | --- | --- | --- |
 | First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
-| **Content** | Each collection by its plural | `content` |
+| **Content** | Each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
 | **Site** | **Releases**, for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
@@ -418,6 +418,27 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Ending an agent takes its button away.** If the keyboard was on it, it moves to the heading, whenever a look at the list first lacks that agent.
 
 `browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
+
+### Pictures
+
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/pictures/<id>`. The ways to see fewer have one too: `#/pictures/~no-description` and `#/pictures/~not-used`, and a picture’s ID can follow either.
+
+| File | Does |
+| --- | --- |
+| [`picture-connection.ts`](connected/picture-connection.ts) | The requests, through the signed-in connection’s `exchange`. Reads at most four pictures at once, and keeps about 60 MB of them while the person is signed in |
+| [`shrink.ts`](connected/shrink.ts) | Makes the file that is sent. `fit` decides size, type and quality, and is tested without a browser. `prepare` draws |
+| [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
+| [`picture-library.tsx`](connected/picture-library.tsx) | What is on screen while the pictures are read, a thumbnail in a box that is there before it is, search, and the dialog that takes files |
+| [`picture-words.ts`](connected/picture-words.ts) | Puts together the words two people wrote about one picture, and says which ones clash |
+
+- **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original.
+- **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
+- **A grid asks for a picture when it is nearly in sight.** The list itself has no pictures in it.
+- **Words are sent with the revision they were read at.** They go when someone leaves a field. After `stale`, words that only one of the two changed are put together and sent again. If both changed the same ones, the person chooses.
+- **Focus** goes to the name of the picture that opened, and back to that picture in the grid when it closes.
+- **Nothing moves the pictures.** One opens beside the grid, or over it from below on a narrow screen, and every thumbnail has the same box. One that no longer fits a filter, because it was just described, stays while it is open.
+
+`test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
 ### Check it against the real server
 
