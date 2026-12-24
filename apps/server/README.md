@@ -51,6 +51,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
+| `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
 | `GET` and `POST /api/draft` | The same as `…/draft` for the first exhibition, `tides` |
 
 ```json
@@ -317,7 +318,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 - **`prepare` runs first at every `up`,** with no network. `src/prepare.ts` makes the private files once, marks the database volume with the installation’s ID, and refuses a pair that doesn’t match. That has to happen before PostgreSQL starts, because its own entrypoint would fill an empty volume.
 - **`docker/database.sh`** goes before PostgreSQL’s entrypoint. A database without `wiblet-ready`, which is written when its setup is complete, is set aside and made again.
-- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` is the example.
+- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` and `src/releases/local.ts` are the example. The publishing code is there because the server loads it, but [nothing sets it up in an installation](../../docs/setup.md#what-was-tried-and-what-wasnt) yet.
 - **`pull_policy: never`** makes Compose build a missing image rather than ask a registry for one with that name. `dns: 127.0.0.1` stops Docker passing unknown names to the computer’s own resolver, which it does even for a network with no way out.
 - **Behind a proxy that re-signs HTTPS,** give the build your certificates in a second Compose file that you don’t commit: `build.args.HTTPS_PROXY`, and a build secret called `ca`. Neither stays in the image.
 
@@ -351,13 +352,13 @@ pnpm typecheck
 pnpm test:server
 ```
 
-`test:server` sends real HTTP to a real server and database, and includes the [MCP adapter's tests](src/mcp/README.md#test-it). It uses its own Compose project and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
+`test:server` sends real HTTP to a real server and database, and includes the [MCP adapter's tests](src/mcp/README.md#test-it) and the [release tests](../../internal/publishing/README.md#set-it-up-and-test-it). It uses its own Compose projects and a new database each run, kept in the volume, with secrets in `.wiblet-local/test/` and `.wiblet-local/test-releases/`. Its files run one after another, because they share that database service. It stops the database when it finishes. Run one check at a time per checkout. It needs Linux, or another system that answers on all of `127.0.0.0/8`.
 
 ```sh
 WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm test:journey # also runs setup.check.ts, below
 ```
 
-`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. `journey.check.ts` has four journeys. In the first, one person works alone:
+`test:journey` runs the fixture, `allow-create`, `add-choices`, `make-owner` and start commands above, and uses the real Workbench in Chromium. Its files run one after another, because they share one local copy. It also runs [the publishing journey](../../internal/publishing/README.md#the-journey-in-a-browser). `journey.check.ts` has four journeys. In the first, one person works alone:
 
 1. It is refused with a wrong password, signs in, creates two exhibitions, and gives each its own words, artist, cover and dates. It types Opens and then Closes at once, by keyboard, without waiting for a save, and the keyboard stays where it was put. The cover's description is typed before the cover is chosen, and stays with it. Leaving one straight after an edit waits for the save.
 2. It stops the server and PostgreSQL, and changes a description that can no longer be saved. Switching is held until it chooses **Stay here**, then **Leave anyway**. The warning says the description **may not be saved**, because the save was sent and got no answer.
@@ -452,9 +453,9 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 ## Not done
 
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of refused sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
-- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
+- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account. Asking who is signed in isn't counted, because every open Workbench asks every few seconds.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
-- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Releases have no server, so nothing here can publish.
+- **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the test site](../site/README.md) on this computer.
 - **A session that ends mid-edit loses unsent work.** After 12 hours the next request gets `401`, and the Workbench clears what this browser kept. There is no warning first. Keeping it for the same person needs a decision about shared computers.
 - **A lost sign-out answer** can leave the browser's cookie in place although the session has ended. The next request gets `401`.

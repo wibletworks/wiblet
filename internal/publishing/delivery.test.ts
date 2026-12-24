@@ -1,0 +1,123 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { canonical, digestOf, NotSwitched, readDelivery, sha256, Unreadable, writeDelivery, type Bundle, type Manifest, type Next, type Step } from './delivery.ts';
+
+const made: string[] = [];
+after(() => { for (const dir of made) rmSync(dir, { recursive: true }); });
+const place = () => { const dir = mkdtempSync(join(tmpdir(), 'wiblet-delivery-')); made.push(dir); return dir; };
+
+function bundle(words: string): Bundle {
+  const page = Buffer.from(`<p>${words}</p>`), picture = Buffer.from('<svg/>'), missing = Buffer.from('<p>Not here</p>');
+  const manifest: Manifest = { format: 1, content: sha256(words), design: sha256('design'), pages: [{ path: '/', label: 'Home', file: sha256(page) }],
+    media: [{ path: '/media/a.svg', type: 'image/svg+xml', file: sha256(picture) }], missing: sha256(missing) };
+  return { digest: digestOf(manifest), manifest, files: new Map([page, picture, missing].map(f => [sha256(f), f])) };
+}
+const next = (b: Bundle, expected: number, more: Partial<Next> = {}): Next => ({ expected, bundle: b.digest, approved: { candidateId: 'c-1', digest: 'd', approval: '1', policy: 'p1' }, operationId: 'op', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z', ...more });
+const fine = async () => {};
+const words = async (root: string) => {
+  const site = readDelivery(root), live = await site.live();
+  return live && (await site.file((await site.manifest(live.bundle)).pages[0]!.file)).toString();
+};
+
+test('nothing is live before the first switch, and each switch is one generation later', async () => {
+  const root = place(), [a, b] = [bundle('A'), bundle('B')], site = writeDelivery(root);
+  assert.equal(await site.live(), null);
+  assert.deepEqual([await site.activate(a, next(a, -1), fine), await site.activate(b, next(b, 0), fine)].map(r => [r.generation, r.releaseId]), [[0, 't-0'], [1, 't-1']]);
+  assert.equal(await words(root), '<p>B</p>');
+  // The same bytes again are still a later switch, so an approval given before it no longer fits.
+  assert.equal((await site.activate(a, next(a, 1), fine)).generation, 2);
+  await assert.rejects(site.activate(b, next(b, 0), fine), NotSwitched);
+  assert.equal(await words(root), '<p>A</p>');
+  assert.deepEqual((await site.since(0)).map(r => r.generation), [1, 2]);
+});
+
+test('a refusal at the last moment leaves what was live, and its record counts for nothing', async () => {
+  const root = place(), [a, b] = [bundle('A'), bundle('B')], site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  await assert.rejects(site.activate(b, next(b, 0), async () => { throw new Error('approval withdrawn'); }), /withdrawn/);
+  assert.equal(await words(root), '<p>A</p>');
+  assert.equal(readdirSync(join(root, 'records')).length, 2, 'the record was written');
+  assert.deepEqual((await site.since(-1)).map(r => r.generation), [0], 'and nothing reaches it');
+  assert.equal((await site.activate(b, next(b, 0, { operationId: 'again' }), fine)).operationId, 'again');
+});
+
+test('a changed or missing file is an error, never an answer', async () => {
+  const root = place(), a = bundle('A'), site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  const file = join(root, 'files', a.manifest.pages[0]!.file);
+  writeFileSync(file, '<p>Changed</p>');
+  await assert.rejects(words(root), Unreadable);
+  await site.activate(a, next(a, 0), fine); // Going live again puts the right bytes back.
+  assert.equal(await words(root), '<p>A</p>');
+  const pointer = readFileSync(join(root, 'pointer.json'), 'utf8');
+  for (const damaged of ['{', '{}', JSON.stringify({ ...JSON.parse(pointer), sha256: '0'.repeat(64) }), JSON.stringify({ record: '../pointer.json', sha256: '0'.repeat(64) })]) {
+    writeFileSync(join(root, 'pointer.json'), damaged);
+    await assert.rejects(site.live(), Unreadable);
+    await assert.rejects(site.activate(a, next(a, 1), fine), Error, 'an unknown state is never written over');
+  }
+  writeFileSync(join(root, 'pointer.json'), pointer);
+  assert.equal(await words(root), '<p>A</p>');
+});
+
+test('a release with a wrong or absent file is never staged as live', async () => {
+  const root = place(), a = bundle('A'), site = writeDelivery(root);
+  for (const files of [new Map(), new Map([...a.files].map(([k]) => [k, Buffer.from('other')]))]) await assert.rejects(site.activate({ ...a, files }, next(a, -1), fine), /incomplete/);
+  await assert.rejects(site.activate({ ...a, digest: bundle('B').digest }, next(a, -1), fine), /digest/);
+  assert.equal(await site.live(), null);
+});
+
+test('the digest does not depend on the order of keys', () => {
+  assert.equal(canonical({ b: 1, a: [{ d: 1, c: 2 }] }), '{"a":[{"c":2,"d":1}],"b":1}');
+});
+
+/** A writer in its own process, which stops itself dead at one step. */
+async function writer(root: string, step: Step, signal: 'SIGKILL' | 'SIGSTOP') {
+  const script = join(root, `${step}.mjs`), b = bundle('B');
+  writeFileSync(script, `import { writeDelivery } from ${JSON.stringify(new URL('./delivery.ts', import.meta.url).href)};
+    const files = new Map(${JSON.stringify([...b.files].map(([k, v]) => [k, v.toString()]))}.map(([k, v]) => [k, Buffer.from(v)]));
+    const site = writeDelivery(${JSON.stringify(root)}, async s => { if (s === '${step}') { process.stdout.write('here'); await new Promise(r => setTimeout(r, 50)); process.kill(process.pid, '${signal}'); await new Promise(r => setTimeout(r, 200)); } });
+    await site.activate({ digest: ${JSON.stringify(b.digest)}, manifest: ${JSON.stringify(b.manifest)}, files }, ${JSON.stringify(next(b, 0))}, async () => {});`);
+  const child = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(child.stdout, 'data');
+  return child;
+}
+
+for (const [step, live] of [['staged', 'A'], ['recorded', 'A'], ['checked', 'A'], ['switched', 'B']] as const) test(`a writer killed when it has ${step} leaves ${live} live, and the next one can go on`, async () => {
+  const root = place(), [a, c] = [bundle('A'), bundle('C')], site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  await once(await writer(root, step, 'SIGKILL'), 'exit');
+  assert.equal(await words(root), `<p>${live}</p>`);
+  assert.equal(await site.busy(), false, 'the dead have no turn');
+  const now = (await site.live())!.generation;
+  assert.equal(now, live === 'B' ? 1 : 0);
+  if (live === 'B') await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched, 'something approved against A can’t replace B');
+  await site.activate(c, next(c, now), fine);
+  assert.equal(await words(root), '<p>C</p>');
+});
+
+test('a damaged lock is named, and nobody goes past it', async () => {
+  const root = place(), a = bundle('A'), site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  writeFileSync(join(root, 'writer.lock'), '');
+  await assert.rejects(site.activate(a, next(a, 0), fine), (e: Error) => e instanceof Unreadable && /writer\.lock is damaged/.test(e.message));
+  await assert.rejects(site.busy(), Unreadable);
+  assert.equal(await words(root), '<p>A</p>');
+});
+
+test('a paused writer keeps its turn, so nobody can go past it and be overwritten', async () => {
+  const root = place(), [a, c] = [bundle('A'), bundle('C')], site = writeDelivery(root);
+  await site.activate(a, next(a, -1), fine);
+  const paused = await writer(root, 'recorded', 'SIGSTOP');
+  await new Promise(r => setTimeout(r, 200));
+  await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched);
+  assert.equal(await site.busy(), true);
+  const gone = once(paused, 'exit');
+  paused.kill('SIGCONT'); await gone;
+  assert.equal(await words(root), '<p>B</p>');
+  await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched);
+});

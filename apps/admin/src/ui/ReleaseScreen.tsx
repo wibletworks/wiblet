@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
-import type { Change } from '../release-contracts.ts';
+import type { Candidate, Change } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
 import { describeCheck, describeRelease } from '../release-status.ts';
 import { showValue } from '../values.ts';
@@ -13,13 +13,19 @@ export interface ReleaseScreenProps {
   preview: PreviewAdapter;
   back: { label: string; href: string };
   /** Take the same changes to a new comparison with what is served now. Nothing carries over but the values. */
-  onRebuild(changes: Change[]): void;
+  /** Starts a new copy with these values, and the page design if it was a new one. Left out for someone who can’t prepare one. */
+  onRebuild?: (changes: Change[], design: string | undefined) => void;
 }
 
 const when = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
 };
+
+const redesigned = (c: Candidate) => !!c.design && c.design.before !== c.design.after;
+/** What this copy does beyond changing values, or nothing. */
+const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? `This brings back ${c.restores.releaseId} as it was.` : `This puts today’s content in the page design of ${c.restores.releaseId}.`
+  : redesigned(c) ? 'This also uses the new page design.' : '';
 
 export function ReleaseScreen({ session, schema, preview, back, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
@@ -56,6 +62,7 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
           {c && <>
             <ol className="wb-steps">
               <li><h3>Fixed copy</h3><p>{c.preparedBy} made this from {c.base.releaseId}, {when(c.preparedAt)}. Later edits to the draft don’t get in.</p>
+                {what(c) && <p>{what(c)}</p>}
                 <ul className="wb-plainlist">{c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId); return <li key={`${i.recordId}.${i.fieldId}`}>{i.recordTitle}, {label(i.fieldId)}: {f?.type === 'long-text' || !f ? 'rewritten' : <>{showValue(f, i.before)} → <b>{showValue(f, i.after)}</b></>}</li>; })}</ul>
                 {c.leftOut.length > 0 && <p>{c.leftOut.length === 1 ? '1 other draft change is' : `${c.leftOut.length} other draft changes are`} left out.</p>}{c.note && <blockquote>{c.note}</blockquote>}</li>
               <li><h3>Approval</h3>{c.approval
@@ -64,9 +71,9 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
                   {(can.approve || doing === 'approve') && <button type="button" className="wb-button" data-main="" disabled={!!doing} onClick={() => void session.approve()}>{doing === 'approve' ? 'Approving…' : `Approve this copy for ${place}`}</button>}</>}
               </li>
               <li><h3>Publish to {place}</h3>{!a
-                ? <><p>{moved ? 'A new copy is needed first.' : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
+                ? <><p>{moved ? `A new copy is needed first.${c.restores ? ' Make it again from the history.' : !onRebuild ? ' Someone who prepares releases can make one.' : c.included.length ? '' : ' Open an exhibition, choose Review changes and tick the new page design.'}` : !c.approval ? 'This needs approval first.' : c.may.publish === true ? `${place} changes as soon as you publish. Nothing else does.` : c.may.publish}</p>
                   {(can.publish || doing === 'publish') && <button type="button" className="wb-button" data-main="" disabled={!!doing} onClick={() => void session.publish()}>{doing === 'publish' ? 'Publishing…' : `Publish to ${place}`}</button>}
-                  {can.rebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })))}>Start again from {c.serving!.releaseId}</button>}</>
+                  {can.rebuild && onRebuild && <button type="button" className="wb-button" data-main="" onClick={() => onRebuild(c.included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, value: i.after })), redesigned(c) ? c.design!.after : undefined)}>Start again from {c.serving!.releaseId}</button>}</>
                 : <><dl className="wb-facts"><div><dt>Switched</dt><dd>{a.by} published {a.releaseId}, {when(a.at)}</dd></div>
                     <div><dt>Checked</dt><dd>{[describeCheck(a.check, c.pages), a.check.at && when(a.check.at)].filter(Boolean).join(', ')}</dd></div></dl>
                   {a.check.pages.length > 0 && <ul className="wb-checked">{a.check.pages.map(x => <li key={x.path}><Dot tone={x.result === 'matched' ? 'ok' : 'stop'} />{x.result === 'matched' ? 'Matches' : x.result === 'different' ? 'Different' : 'No answer'} <code>{x.path}</code></li>)}</ul>}
@@ -78,11 +85,12 @@ export function ReleaseScreen({ session, schema, preview, back, onRebuild }: Rel
           </>}
         </div>
         {c && <aside className="wb-rail" aria-label="What this copy contains">
-          <section><h2>In this copy</h2><ul>{c.included.map(i => {
+          <section><h2>In this copy</h2>{what(c) && <p>{what(c)}</p>}<ul>{c.included.map(i => {
             const f = schema.fields.find(x => x.id === i.fieldId);
             return <li key={`${i.recordId}.${i.fieldId}`}><strong>{label(i.fieldId)}</strong>, {i.recordTitle}{f && <span>{showValue(f, i.before)} → <b>{showValue(f, i.after)}</b></span>}{i.differsFromDraft && <span>The draft had a different value and keeps it.</span>}</li>;
           })}</ul></section>
           <section><h2>{c.pages.length === 1 ? '1 page changes' : `${c.pages.length} pages change`}</h2><ul>{c.pages.map(l => <li key={l.path}>{l.label} <code>{l.path}</code></li>)}</ul></section>
+          {!!c.removes?.length && <section><h2>{c.removes.length === 1 ? '1 page goes' : `${c.removes.length} pages go`}</h2><ul>{c.removes.map(l => <li key={l.path}>{l.label} <code>{l.path}</code></li>)}</ul><p className="wb-small">Visitors get “Page not found” there.</p></section>}
           <section><h2>Left out</h2>{c.leftOut.length ? <><ul>{c.leftOut.map(l => <li key={`${l.recordId}.${l.fieldId}`}>{l.recordTitle}: {label(l.fieldId)}{l.changedBy && <span>by {l.changedBy}</span>}</li>)}</ul><p className="wb-small">Still in the draft.</p></> : <p>The draft had no other changes.</p>}</section>
           <section><h2>Exact copy</h2><p>Goes to {place}, replacing {c.base.releaseId}. Review rules {c.policyVersion}.</p><details><summary>Fingerprint</summary><code className="wb-digest">{c.digest}</code></details></section>
         </aside>}

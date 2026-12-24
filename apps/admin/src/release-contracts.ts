@@ -1,7 +1,7 @@
 import type { Body, Json, PageLink } from './contracts.ts';
 
 export interface Destination { id: string; label: string; url: string }
-/** `generation` rises on every switch, including a return to an earlier release. */
+/** `generation` rises on every switch, including a return to an earlier release, which gets a new `releaseId` too. Generation 0 is an empty site. */
 export interface Serving { releaseId: string; generation: number }
 
 export interface Difference {
@@ -25,10 +25,18 @@ export interface Comparison {
   blockers: Blocker[];
   /** Each record listed above, whole, as `serving` has it. Read together with the rest, so a range is checked against the same release. */
   records: { [recordId: string]: Body };
+  /** Given when the site’s code has a newer page design than the one `serving` was drawn with. */
+  design?: { live: string; next: string };
 }
 
 /** What to change about the release being served now. The value is explicit, so it may differ from the draft. */
-export interface Change { recordId: string; fieldId: string; value: Json }
+export interface Change {
+  recordId: string;
+  fieldId: string;
+  value: Json;
+  /** The release whose correction this replaces, when `Difference.corrected` named one. Without it the server refuses. */
+  replaces?: string;
+}
 
 export interface FreezeRequest {
   operationId: string;
@@ -36,6 +44,8 @@ export interface FreezeRequest {
   expectedGeneration: number;
   changes: Change[];
   note: string;
+  /** Also draw the pages with this newer design. Left out, the copy keeps the design being served. */
+  design?: string;
 }
 
 export interface PageCheck { path: string; result: 'matched' | 'different' | 'unreachable' }
@@ -64,6 +74,12 @@ export interface Candidate {
   leftOut: { recordId: string; recordTitle: string; fieldId: string; changedBy?: string }[];
   /** Every page whose output differs from the base, worked out from the rendered pages. */
   pages: PageLink[];
+  /** Pages served now that this copy takes away. */
+  removes?: PageLink[];
+  /** The page design before and after. The same unless this copy changes it. */
+  design?: { before: string; after: string };
+  /** Set when this copy brings back an earlier release, whole or only its page design. */
+  restores?: { releaseId: string; part: RestorePart };
   policyVersion: string;
   /** Null when there is none or when it no longer counts; then `approvalEnded` says why. */
   approval: { by: string; at: string } | null;
@@ -112,4 +128,40 @@ export interface ReleaseGateway {
    * `unknown` means ask again later.
    */
   operation(operationId: string): Promise<{ status: 'applied'; candidateId: string } | { status: 'not-applied' } | { status: 'unknown' }>;
+}
+
+/** `all`: that release exactly as it was. `design`: today’s content in that release’s page design. */
+export type RestorePart = 'all' | 'design';
+export interface PastRelease {
+  releaseId: string;
+  generation: number;
+  by: string;
+  at: string;
+  note: string;
+  /** What visitors get now. */
+  current: boolean;
+  /** Its page design isn’t the one served now. */
+  otherDesign: boolean;
+  /** Pages served now that bringing all of it back would take away. */
+  removes: PageLink[];
+}
+export interface RestoreRequest {
+  operationId: string;
+  destinationId: string;
+  expectedGeneration: number;
+  releaseId: string;
+  part: RestorePart;
+  /** Exactly the paths the person agreed to take away. The server refuses if that isn’t what would happen. */
+  removes: string[];
+  note: string;
+}
+/** A copy that could still go out: it was built on what is served now and hasn’t been published. */
+export interface WaitingCopy { candidateId: string; preparedBy: string; preparedAt: string; note: string; changes: number; approved: boolean }
+/** Earlier releases. Restoring makes a fixed copy that needs its own approval. It never touches a draft. */
+export interface ReleaseHistory {
+  /** Newest first. Null when this person has nothing to do with the destination. */
+  releases(destinationId: string): Promise<PastRelease[] | null>;
+  /** Newest first, only copies this person may open. Null as above. */
+  waiting(destinationId: string): Promise<WaitingCopy[] | null>;
+  restore(request: RestoreRequest): Promise<FreezeResult>;
 }

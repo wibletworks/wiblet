@@ -1,0 +1,44 @@
+import type { releases } from './gateway.ts';
+
+type People = ReturnType<typeof releases>;
+type Input = { [key: string]: unknown };
+
+const plain = (v: unknown): v is Input => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** PostgreSQL holds neither NUL nor half a surrogate pair. */
+const text = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max && !/[\0\p{Surrogate}]/u.test(v);
+const id = (v: unknown): v is string => text(v) && v !== '';
+const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+const only = (v: Input, ...keys: string[]) => Object.keys(v).every(k => keys.includes(k));
+/** A field’s value, small and shallow, with nothing in it that can’t be stored. */
+const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'boolean' || Number.isFinite(v) || text(v, 100_000)
+  || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
+const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces));
+const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
+const intent = (v: Input) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion') && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
+
+/** Each address, the only shape it takes, and what it asks. A field nobody expects is refused, so a request can’t name a person or a right. */
+const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: any) => Promise<unknown>] } = {
+  destinations: [v => only(v), p => p.destinations()],
+  compare: [v => only(v, 'recordId', 'destinationId') && id(v.recordId) && id(v.destinationId), (p, v) => p.compare(v)],
+  freeze: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'changes', 'note', 'design') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && list(v.changes, change) && text(v.note, 5000) && (v.design === undefined || id(v.design)), (p, v) => p.freeze(v)],
+  restore: [v => only(v, 'operationId', 'destinationId', 'expectedGeneration', 'releaseId', 'part', 'removes', 'note') && id(v.operationId) && id(v.destinationId) && count(v.expectedGeneration) && id(v.releaseId) && (v.part === 'all' || v.part === 'design') && list(v.removes, id) && text(v.note, 5000), (p, v) => p.restore(v)],
+  candidate: [v => only(v, 'candidateId') && id(v.candidateId), (p, v) => p.candidate(v.candidateId)],
+  approve: [intent, (p, v) => p.approve(v)],
+  activate: [intent, (p, v) => p.activate(v)],
+  check: [v => only(v, 'candidateId', 'generation') && id(v.candidateId) && count(v.generation), async (p, v) => { await p.check(v); return {}; }],
+  operation: [v => only(v, 'operationId') && id(v.operationId), (p, v) => p.operation(v.operationId)],
+  history: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ releases: await p.releases(v.destinationId) })],
+  waiting: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ copies: await p.waiting(v.destinationId) })],
+  served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
+  page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
+  'served-page': [v => only(v, 'path') && id(v.path), async (p, v) => ({ html: await p.servedPage(v.path) })],
+};
+
+export const RELEASES = '/api/release/';
+/** Null: there is no such address. `invalid`: the request could never work. Otherwise the answer, as the admin expects it. */
+export async function askReleases(people: People, path: string, input: unknown): Promise<{ answer: unknown } | 'invalid' | null> {
+  const name = path.slice(RELEASES.length), found = path.startsWith(RELEASES) && Object.hasOwn(ADDRESSES, name) ? ADDRESSES[name] : undefined;
+  if (!found) return null;
+  const [fits, ask] = found;
+  return plain(input) && fits(input) ? { answer: await ask(people, input) } : 'invalid';
+}

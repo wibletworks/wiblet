@@ -23,6 +23,7 @@ test('only what is ticked goes in, with the value shown', () => {
 });
 
 test('nothing ticked is not a release', () => assert.match(messages(run({})), /Choose at least one/));
+test('a new page design is enough by itself', () => assert.deepEqual(compose({ comparison, picks: {}, schema, unsettled: {}, design: true }).problems, []));
 
 test('unsent or conflicting work stops only the field it is on', () => {
   const picks = { 'tides.opens': { value: '2027-02-12' } };
@@ -41,6 +42,7 @@ test('a draft value older than a live correction needs a decision', () => {
   const differences = [{ ...comparison.differences[0]!, live: '2027-02-12', corrected: { releaseId: 't-2' } }];
   assert.match(messages(run({ 'tides.opens': { value: '2027-02-19' } }, { differences })), /Choose which/);
   assert.deepEqual(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences }).problems, []);
+  assert.equal(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences }).changes[0]!.replaces, 't-2', 'the server is told which one');
   const later = [{ ...differences[0]!, live: '2027-02-13', corrected: { releaseId: 't-3' } }];
   assert.match(messages(run({ 'tides.opens': { value: '2027-02-19', decided: 't-2' } }, { differences: later })), /corrected in t-3.*Choose which/, 'a choice about one correction says nothing about the next');
 });

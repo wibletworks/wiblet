@@ -9,6 +9,8 @@ import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings 
 import { exhibitions } from './exhibitions.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { claim, isClaimed } from './installation.ts';
+import { releases, type Publishing } from './releases/gateway.ts';
+import { askReleases, RELEASES } from './releases/http.ts';
 
 export interface ServerSettings {
   port: number;
@@ -26,6 +28,8 @@ export interface ServerSettings {
   publicPort?: number;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
+  /** Left out, nothing can be published from here. */
+  publishing?: Publishing | undefined;
 }
 
 const LIMIT = 200_000;
@@ -165,6 +169,16 @@ export async function serve(settings: ServerSettings) {
       if (!found) throw new Refused(404, 'not-found');
       return send(200, 'text/javascript; charset=utf-8', found);
     }
+    if (req.method === 'POST' && path.startsWith(RELEASES)) {
+      const { people } = await signedIn(req);
+      jsonOnly(req);
+      const input = parse(await body(req));
+      if (!people && path === `${RELEASES}destinations`) return reply([]);
+      const said = people ? await askReleases(people, path, input) : null;
+      if (said === null) throw new Refused(404, 'not-found');
+      if (said === 'invalid') throw new Refused(400, 'invalid');
+      return reply(said.answer);
+    }
     const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
@@ -210,7 +224,8 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site) };
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site),
+      people: settings.publishing && releases(host, session, site, settings.publishing) };
   }
 
   server.requestTimeout = 15_000;

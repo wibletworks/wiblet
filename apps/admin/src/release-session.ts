@@ -44,7 +44,8 @@ export class ReleaseSession {
   async open(): Promise<void> {
     // Before anything can fail: a person must never be told nothing happened while this is open.
     const kept = this.#kept();
-    if (kept) this.#set({ uncertain: kept });
+    // The same question keeps its place, so an answer already on its way still settles it.
+    if (kept && kept.operationId !== this.#state.uncertain?.operationId) this.#set({ uncertain: kept });
     await this.refresh();
     if (this.#state.phase === 'ready') await this.settle();
   }
@@ -74,7 +75,8 @@ export class ReleaseSession {
       publish: open && !!c.approval && c.may.publish === true,
       // Once a check has finished with no page to read, another can’t find out more.
       check: !!c.activation && c.serving.generation === c.activation.generation && !readBack(c.activation.check, c.pages).nothing,
-      rebuild: !onBase && !c.activation,
+      // What a restore brings back isn’t a list of changes to pick from, so it starts again from the history.
+      rebuild: !onBase && !c.activation && !c.restores && c.included.length > 0,
     };
   }
 
@@ -93,15 +95,24 @@ export class ReleaseSession {
     this.#set({ doing: null, refusal: done ? null : 'The check didn’t finish. The copy is still published; only the check needs doing again.' });
   }
 
+  /** Reads the copy again now and then, and asks about a lost reply, without anything on screen moving until there is news. */
+  async look(): Promise<void> {
+    if (this.#state.doing) return;
+    await this.refresh();
+    if (this.#state.phase === 'ready') await this.settle(true);
+  }
+
   /** Finds out what happened to an action whose reply was lost. */
-  async settle(): Promise<void> {
+  async settle(quietly = false): Promise<void> {
     const { uncertain, doing } = this.#state;
     if (!uncertain || doing) return;
-    this.#set({ doing: 'settle' });
+    if (!quietly) this.#set({ doing: 'settle' }); // Someone waits for this answer, so say that it is being asked.
     const r = await this.#o.gateway.operation(uncertain.operationId).catch(() => null);
-    if (!r || r.status === 'unknown') return this.#set({ doing: null });
+    if (this.#state.uncertain !== uncertain) return; // Another question about it was answered first.
+    if (!r || r.status === 'unknown') return quietly ? undefined : this.#set({ doing: null });
     this.#forget();
     await this.refresh();
+    if (this.#state.uncertain !== uncertain) return; // And again: something new may have been sent since.
     this.#set({ doing: null, uncertain: null, refusal: r.status === 'applied' ? null : this.#undone(uncertain.what) });
     await this.#firstCheck();
   }

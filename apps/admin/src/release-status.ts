@@ -36,7 +36,7 @@ export function describeRelease(s: ReleaseState): ReleaseStatus {
       loading: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
       unavailable: { tone: 'stop' as const, short: 'Can’t open this copy', detail: 'The server didn’t answer, so we can’t tell what has happened to it.' },
       missing: { tone: 'stop' as const, short: 'Copy not found', detail: 'Check the address, or go back to the changes.' },
-      denied: { tone: 'stop' as const, short: 'No access', detail: 'You can’t see this copy now. Ask a site administrator.' },
+      denied: { tone: 'stop' as const, short: 'No access', detail: 'You can’t see this copy now, or there is none at this address. Ask a site administrator.' },
       ready: { tone: 'busy' as const, short: 'Opening the copy', detail: '' },
     }[s.phase];
     return lost ? { ...d, detail: `${d.detail} ${lost}` } : d;

@@ -9,6 +9,8 @@ export type Cleared = 'none' | 'cleared' | 'failed';
 export type Ending = 'expired' | 'changed';
 
 const KEPT = 'wiblet:draft:';
+/** Which requests are still unanswered. Only their IDs, so clearing them loses no work. */
+const ASKED = 'wiblet:asked:';
 const WAIT = 8000;
 const web: Send = (path, init) => fetch(path, init);
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -65,7 +67,8 @@ const keptUnder = (storage: Storage, prefix: string) => Array.from({ length: sto
 export function forget(storage: Storage, except?: string): Cleared {
   try {
     const keys = keptUnder(storage, KEPT).filter(k => !(except && k.startsWith(`${KEPT}${except}:`)));
-    for (const k of keys) storage.removeItem(k);
+    const asked = keptUnder(storage, ASKED).filter(k => !(except && k.startsWith(`${ASKED}${except}:`)));
+    for (const k of [...keys, ...asked]) storage.removeItem(k);
     return keys.length ? 'cleared' : 'none';
   } catch { return 'failed'; }
 }
@@ -132,6 +135,10 @@ export interface Connection {
   create(title: string, operationId: string): Promise<Created>;
   /** One entry’s draft, or with null the server’s one draft. The admin calls it `recordId`. */
   open(entry: string | null, recordId: string): { gateway: DraftGateway; recovery: RecoveryStore; choices: ChoicesGateway };
+  /** One other request as this person, such as about a release. Rejects on anything but a 2xx answer, so what it asked for may still have happened. */
+  request(path: string, body: unknown): Promise<unknown>;
+  /** Where this tab keeps the IDs of one kind of request. They go when this person signs out. */
+  keep(name: string): RecoveryStore;
   /** Whether unsent work in any entry is kept in this tab. */
   hasKept(): boolean;
   /** Stop everything, ignore answers still on their way and clear kept work. */
@@ -171,7 +178,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
   };
   const answered = async (path: string, body?: unknown): Promise<unknown> => {
     const { status, said } = await ask(path, body);
-    if (said === undefined) throw new Error(`${path} answered ${status}`);
+    if (said === undefined) throw Object.assign(new Error(`${path} answered ${status}`), { status });
     return said;
   };
 
@@ -209,6 +216,21 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
         if (isEntry(said)) return { status: 'created', entry: { id: said.id, title: said.title } };
         return { status: [400, 409, 422].includes(status) ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { live(); return { status: 'unknown' }; }
+    },
+    async request(path, body) {
+      live();
+      await stillUs(); // Before, so nothing is done in someone else’s name.
+      const said = await answered(path, body);
+      await stillUs(); // After, so an answer meant for someone else is never shown.
+      return said;
+    },
+    keep(name) {
+      const key = (id: string) => `${ASKED}${o.person.id}:${name}:${id}`;
+      return {
+        load: id => stop.signal.aborted ? null : storage.getItem(key(id)),
+        store: (id, value) => { if (!stop.signal.aborted) storage.setItem(key(id), value); },
+        clear: id => { if (!stop.signal.aborted) storage.removeItem(key(id)); },
+      };
     },
     open(entry, recordId) {
       const path = entry === null ? '/api/draft' : `/api/exhibitions/${encodeURIComponent(entry)}/draft`;

@@ -223,7 +223,11 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
+  apps/site: {}
+
   internal/persistence: {}
+
+  internal/publishing: {}
 
 packages:
 

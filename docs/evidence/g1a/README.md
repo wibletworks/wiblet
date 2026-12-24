@@ -1,6 +1,6 @@
 # G1A · What has been shown, and what hasn’t
 
-Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check that shows it. **G1A isn’t accepted yet:** nobody new to Wiblet has tried it, nobody has used it with a screen reader, and it must pass together with G1B. Everything here ran on Linux with invented content.
+Each part of [G1A](../../roadmap.md#g1a--editing-and-recovery), with the check that shows it. **G1A isn’t accepted yet:** nobody new to Wiblet has tried it, and nobody has used it with a screen reader. It passes [together with G1B](../g1b/README.md#together-with-g1a). Everything here ran on Linux with invented content.
 
 | Mark | Means |
 | --- | --- |
@@ -108,5 +108,5 @@ The steps of the three G1A scripts were tried by a program: the editor’s and t
 - **Needed for [G1](../../roadmap.md), and in neither slice yet:** make the linked Artist collection and its relationship in the admin, then read the same schema through MCP. Artists come from the imported project. It needs an owner’s decision about who builds it and when.
 - **An agent can change a field it was lent, but can’t read a draft,** over HTTP or MCP. No published MCP client was tried, only the protocol.
 - **An exhibition a colleague creates is theirs alone.** The site’s owner can’t open it or read its record.
-- [Timing](../../roadmap.md) for G1 is measured with G1B’s publishing, on the joined work.
+- [Timing](../g1b/README.md#timing) for G1 is on G1B’s page.
 - Firefox, Safari, a real phone, power loss, a full disk, more than two writers.

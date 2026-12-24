@@ -1,0 +1,190 @@
+# Publishing
+
+How a reviewed release reaches a destination in [G1B](../../docs/roadmap.md): one isolated test site on this computer, with synthetic data. The rules come from [the release boundary](../../docs/architecture.md#5-the-release-boundary) and [publishing](../../docs/architecture/08-publishing.md).
+
+```sh
+node --test internal/publishing/*.test.ts   # Node 24, no database, no network. `pnpm test` runs it too
+apps/server/node_modules/.bin/tsc -p apps/site
+```
+
+## The delivery folder
+
+[`delivery.ts`](delivery.ts) keeps what one destination serves as ordinary files. **`pointer.json` alone decides what is live.** A database row saying otherwise is wrong.
+
+| Path | Holds |
+| --- | --- |
+| `pointer.json` | The name and SHA-256 of one record. Replaced whole, never edited |
+| `records/<generation>-….json` | One switch: which release, who, when, the operation and candidate it came from, and a link to the record before it |
+| `releases/<digest>.json` | One release: every page and picture with the SHA-256 of its bytes. The digest is its own SHA-256 |
+| `files/<sha256>` | The bytes |
+| `writer.lock` | The process that is switching now |
+
+```ts
+const site = writeDelivery('/path/to/delivery/test');
+await site.activate(bundle, { expected: 4, …who and why }, async () => { /* last check; throw to refuse */ });
+await site.live();     // the record now live, or null if nothing ever was
+await site.since(4);   // every later switch, oldest first
+```
+
+**A switch, in order.** Take the lock. Refuse unless the live generation is `expected`. Write each file and read it back. Write the record and the new pointer beside the old one. Run the caller’s last check. Rename the new pointer into place. Files, record, pointer and their folders are each flushed to disk before the next step.
+
+- **The generation rises on every switch,** also when the same release goes live again. An approval given before that no longer fits.
+- **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
+- **After a lost answer, read `live()` or `since()`** and look for the operation ID. Repeating the switch is refused if the first one worked.
+- **Anything damaged is `Unreadable`,** never treated as nothing published. No switch is made over a state that can’t be read.
+- **Restoring** is another switch to a release that is still here. Nothing is ever removed, so the folder only grows.
+
+**One writer.** The lock belongs to a running process, known by its number and start time. If that process is dead, the next writer takes the lock. If it is only paused, the lock stays, so it can’t wake up and replace something newer. Callers must also take turns through their own lock, because two of them taking over from the same dead process at the same moment is not covered. `NotSwitched` means nothing changed.
+
+| It says | Do this |
+| --- | --- |
+| `another writer has this destination` | Another server is using this folder. Stop it. If it hangs, end that process, and its lock no longer counts |
+| `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
+| `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
+
+**Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
+
+## The page design
+
+A release keeps the exact code it was drawn with. [`design.ts`](../../apps/server/src/releases/design.ts) compiles a site’s design once, names it by the SHA-256 of the result and keeps it. Loading it later checks that name first, because the code is about to run in the server.
+
+```ts
+export default {
+  contract: { id: 'alder-street-gallery', fields: { opens: { type: 'date', required: true }, summary: { type: 'long-text' } } },
+  pages: records => [{ path: '/exhibitions', label: 'Exhibitions' }, …],
+  render: (path, records, look) => '<!doctype html>…',   // null if there is no such page
+  missing: (records, look) => '<!doctype html>…',
+} satisfies SiteDesign;
+```
+
+- **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as pinned in that copy.
+- **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
+- **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap.
+- **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
+- **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
+
+The gallery has a home page only once **Tides** is published, because that page is written around it.
+
+```sh
+node --test apps/server/test/release-design.test.ts   # no database
+```
+
+## Reviewed copies
+
+[`release.sql`](release.sql) keeps what was reviewed, who allowed it and what was switched, in a `releases` schema beside the drafts. [`gateway.ts`](../../apps/server/src/releases/gateway.ts) is the only way to use it. It answers the admin’s [`ReleaseGateway`](../../apps/admin/src/release-contracts.ts) for one signed-in person, taken from the server’s own session.
+
+```ts
+const people = releases(host, session, site, publishing);
+await people.compare({ recordId: 'tides', destinationId: 'test' });          // drafts against what is served
+await people.freeze({ operationId, destinationId: 'test', expectedGeneration: 4, changes: [{ recordId: 'tides', fieldId: 'opens', value: '2027-02-12' }], note: '' });
+await people.approve(intent); await people.activate(intent);                 // the intent names exactly what the person saw
+await people.check({ candidateId: 'c-7', generation: 5 });                   // asks the site for every page
+```
+
+### What goes in
+
+- **A copy starts from what is served and adds only the named changes.** Everything else in the drafts is listed as left out. The pages are drawn and stored at that moment, so nothing later can get in.
+- **Values come from one moment** of the drafts and of what is served. Pictures and artist names are pinned with them.
+- **Sending a value the draft doesn’t have** takes the right to save that field. The draft keeps its own.
+- **It is refused, with the reason,** if a page would lack something its design needs, if a needed value is only in the draft and not included, if a picture has no description or a framing the draft couldn’t hold, or if it would close before it opens.
+- **If what is served was corrected after the draft’s value was written,** the change must say in `replaces` which release it replaces. A value written after that copy was made is newer, even if the copy went out later.
+- **A new page design never goes out with a correction.** `compare` says when the site’s code has one, and `freeze` uses it only when `design` names it.
+
+### Who may do what
+
+| Right in `releases.grants` | Lets someone |
+| --- | --- |
+| `prepare` | Make a copy from fields they can read |
+| `approve` | Approve a copy, if they can see every value in it |
+| `publish` | Make an approved copy live, if they can see every value in it |
+
+- **Editing a draft or owning the site includes none of these.** An external agent has none, whatever rows name it.
+- **The rules** are the newest row in `releases.policies`. With `independent`, nobody approves a copy they worked on: whoever prepared it, everyone who changed that field’s draft since it last matched what was served, everyone who had a part in the draft each time it got exactly the value going out, counted from what is served and from what each earlier copy with that value started from, everyone in an earlier copy that sent that value out without the draft having it, and the person behind an agent. If a draft goes back to what is served and someone then types a colleague’s words into a new text, nothing can tell. When an earlier release comes back, that includes whoever worked on the values it brings. Without it, an owner of the site may approve their own work.
+- **An approval covers one copy, one starting release and one version of the rules.** It ends when any of them changes, or when the approver loses the right to approve or stops owning the site, and giving the right back doesn’t revive it. It doesn’t count while the approver can’t see every value. All of this is asked again just before the switch, and so is whether the publisher may publish and can see every value.
+- **Taking a right away, or changing the rules, waits for a switch under way.** Later switches wait for it. One gap is left: if PostgreSQL drops a publish between its last check and the renaming that follows, that switch still finishes.
+- **Someone who can’t see one value can’t open the copy at all.** There is no version with a part missing. The answer is `denied`, as for a copy that isn’t there. If a draft now points at something hidden from them, that field is out of their sight in older copies too, until they are given it.
+
+`waiting('test')` lists the copies built on what is served now that haven’t gone out, newest first, 50 at most. It leaves out any the person can’t open.
+
+### When an answer is lost
+
+Ask `operation(id)`. Don’t send a new request. Whoever sent it may ask even after losing every right here. Sending the same publish again while the first is still switching, or once it has landed unrecorded, gets no answer either, never that nothing was done.
+
+| It says | Meaning |
+| --- | --- |
+| `applied` | It happened, once. A newer release may have replaced it since |
+| `not-applied` | It didn’t, and now it never can, even if the first request is still on its way |
+| `unknown` | Someone still has the turn or the folder’s lock, or the folder can’t be read. Ask again later |
+
+A server that dies after the switch leaves the database behind the folder. The next request of any kind adds what is missing from the folder’s own records. **Nothing is ever published again to find out.** If the folder is older than the database says, or can’t be read, `serving` is `null` and nothing can be approved or published until the folder is put right.
+
+**Checking is separate from switching.** `check` reads every page and picture, and the pages that should be gone. A failed or interrupted check leaves the release live and says so. A result is dropped if something newer went live meanwhile.
+
+### Going back
+
+`releases('test')` lists what was live. `restore` makes a copy from one of them, which needs approval like any other.
+
+| `part` | Gives |
+| --- | --- |
+| `all` | That release exactly, from the stored pages |
+| `design` | Today’s content drawn with that release’s page design. The content keeps its ID |
+
+- **It is a new release with a new generation.** History isn’t rewound, and no draft changes.
+- **If pages served now would go,** `removes` must name exactly those paths. The visitor then gets **Page not found**. There are no redirects yet.
+- **A draft value from the withdrawn release** now counts as older than what is served. Sending it again needs `replaces`.
+
+### Over HTTP
+
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page` and `served-page`. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+
+### Try it on this computer
+
+After `pnpm install` and `pnpm local:fixture` from the [server guide](../../apps/server/README.md), with the Workbench stopped:
+
+```sh
+pnpm local:publishing team example   # once, in a copy with no work in it yet
+pnpm local:site                      # leave it running, then open http://127.0.0.1:4321/exhibitions
+pnpm local                           # in another terminal
+```
+
+| Argument | Sets up |
+| --- | --- |
+| `solo` (the default) | Jo prepares, approves and publishes alone, as owner of the site |
+| `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/colleague-login.json` |
+| `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves a cover and a description in the draft that Ana, a third invented person, hasn’t finished |
+
+If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
+
+Repeating it with the other argument switches between the two, which ends earlier approvals. With `team`, repeat it after adding an exhibition, so that Kit can open it. `SITE_PORT` changes the site’s port, but only before the first run: the address is kept.
+
+### Set it up and test it
+
+`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
+
+```sh
+node --test --test-concurrency=1 apps/server/test/release*.test.ts
+```
+
+These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
+
+### The journey in a browser
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/browser/publish.check.ts
+```
+
+`pnpm test:journey` runs it too. Nothing in it is a stand-in: it uses the commands above, the real server, PostgreSQL and the test site as a program of its own.
+
+1. Jo corrects **Opens**. The draft also has Ana’s unfinished cover and description. Jo reviews just the date and sends it.
+2. Kit signs in elsewhere, finds the copy in the list, compares it and approves it. Visitors see no change. Jo changes the date again.
+3. Kit publishes, and the server is killed after the switch, before it answers. Visitors have the approved date and nothing newer. Kit is told **Don’t know if it was published**. After a restart and a reload it says **Published and checked**, from one release.
+4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
+5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
+6. On a phone, a new exhibition’s **Review changes** opens with the keyboard at its start. A field taken away while the review is open leaves the screen within seconds. Kit can’t prepare a copy, even at the right address.
+7. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+
+It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
+
+[What G1B has shown and what it hasn’t](../../docs/evidence/g1b/README.md) lists each criterion, the timings and a session for someone new.
+
+**Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.
