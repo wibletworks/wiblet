@@ -175,10 +175,20 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 
 | Kind | The field holds |
 | --- | --- |
-| `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea." }`. The description belongs to this draft, not to the image |
+| `asset` | `{ "asset": "tide", "alt": "Two dark lines above a blue sea.", "crop": { "x": 30, "y": 0, "zoom": 150 } }`. The description and the crop belong to this draft, not to the image |
 | Any other | The ID, such as `"alex"` |
 
 `null` means nothing is chosen. An image may lack its `asset` or its `alt`, because a draft can be unfinished. Any other shape is `invalid`, with no issue.
+
+**A crop is how this one use frames its image.** Leave it out, and the site's template shows the whole image its own way. With it, all three parts are needed, as whole numbers, and nothing else is accepted:
+
+| Part | From | To | Means |
+| --- | --- | --- | --- |
+| `x` | 0 | 100 | How far across the image to look, in percent. `0` is its left edge |
+| `y` | 0 | 100 | How far down, in percent. `0` is its top edge |
+| `zoom` | 100 | 400 | How much larger to draw it, in percent. `100` just fills the frame |
+
+A crop with a missing or extra part, a fraction, text, a number out of range or no `asset` is `invalid`, and nothing in that save is stored. This is the same for people and agents. Saving one draft's crop changes no other draft that uses the image, and never the row in `link_targets`. Covers stored before crops existed stay valid. A database set up before then refuses every crop until [setup](#repeatable-setup) runs again, which the local server does each time it starts.
 
 - **One answer for anything they may not use.** A target that is hidden, absent, expired, of another kind or on another site is refused in the same words, and nothing in that save is stored. `save_draft` answers `link cover`, and the gateway turns that into `invalid` with an issue for that field, so the screen can point at it. A retry of a save that was stored is `denied` instead.
 - **A field that points at something hidden is withheld.** The read leaves it out like any other field without access, so the ID and description don't leak. A field that was `null` and is now left out does show that something was chosen. The person can still save their other fields, and what was there is kept. They can't replace it until they may see it.
@@ -192,7 +202,7 @@ SELECT choices FROM link_choices('north', 'home', 'ed');
 
 **An undeclared field is stored without these checks.** Setup declares nothing by itself, and nothing warns you.
 
-Not built: uploads, image revisions and crops, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
+Not built: uploads, image revisions, a separate crop for small screens, editing a linked record, renaming or archiving a target, a list of where something is used, and pinning links in a release. An artist here is a name with an ID. It becomes a record of its own when collections exist, and the value a draft holds need not change.
 
 Not built: roles, teams, collection-wide grants, explicit restrictions, a way for someone other than an owner to lend access, and a record of who granted a person what. The [identity guide](../../docs/architecture/16-identity.md) needs all of these.
 
@@ -264,7 +274,7 @@ await drafts.setField({ draftId: 'home', operationId: 'edit-85', baseRevision: 4
 
 - **Don't build this from `read` and `save`.** A repeat after a lost reply would be made from the newest body. If anyone had edited since, it would be `mismatch` although the first attempt was stored. `save_field` finds what the first attempt was made from, so the repeat is `saved` with its original revision. It waits its turn for the draft before looking, because the first attempt may still be under way.
 - **`baseRevision` covers the whole draft.** An edit to another field since that revision also makes it `stale`. Read again and decide again; don't just resend with a newer number.
-- **A cover can't be set this way,** because it is a picture and its description together: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
+- **A cover can't be set this way,** because it is a picture with its description and crop: a string there is `invalid`. `null` clears it. An artist is one ID, so it can, with the usual [link checks](#linking-an-image-or-a-record).
 
 ### What a read says about each field
 

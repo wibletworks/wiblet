@@ -1033,6 +1033,44 @@ test('an image or a linked record is saved only when this actor may use it on th
   }
 });
 
+test('a crop belongs to one use of an image, in three whole numbers, for a person and an agent alike', { timeout: 60000 }, async t => {
+  // A database set up before crops existed refuses them, and keeps what it holds when it is set up again.
+  sql(`CREATE OR REPLACE FUNCTION link_shaped(what text, value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+    SELECT CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
+      AND NOT EXISTS (SELECT FROM jsonb_each(value) f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string') ELSE false END $fn$`);
+  gallery('crop-north');
+  gallery('crop-south');
+  const h = host(t), ed = draftGateway(h, 'ed', 'crop-north'), south = draftGateway(h, 'ed', 'crop-south');
+  const crop = { x: 30, y: 0, zoom: 150 }, framed = { ...tide, crop }, uncropped = edit('a', 0, { ...none, cover: tide });
+  for (const site of [ed, south]) assert.deepEqual(await site.save(uncropped), saved(1));
+  assert.deepEqual(await ed.save(edit('b', 1, { ...none, cover: framed })), { status: 'invalid' });
+  sql(setup);
+  assert.deepEqual([await ed.read('home'), await ed.save(uncropped)], [holds(1, { ...none, cover: tide }), saved(1)]);
+
+  assert.deepEqual(await ed.save(edit('b', 1, { ...none, cover: framed })), saved(2));
+  assert.deepEqual(await ed.read('home'), holds(2, { ...none, cover: framed }));
+  // The same image elsewhere, and the image itself, are as they were.
+  assert.deepEqual(await south.read('home'), holds(1, { ...none, cover: tide }));
+  assert.equal(sql("SELECT label, src FROM link_targets WHERE site='crop-north' AND id='tide'"), 'tide.svg|data:image/svg+xml,tide');
+
+  const agent = lend('crop-north', 'ed');
+  for (const action of ['read', 'save'] as const) allow(agent, 'crop-north', 'home', action, ['title', 'cover', 'artist']);
+  for (const asset of ['asset:tide', 'asset:bank']) permit(agent, 'crop-north', asset);
+  const wrong = [null, 'centre', 7, true, [], [30, 40, 150], {}, { x: 30, y: 40 }, { x: 30, zoom: 150 }, { x: 30, y: 40, scale: 150 }, { ...crop, width: 10 },
+    ...['x', 'y'].flatMap(k => [-1, 101, 0.5, '30', null, [30], 1e30].map(v => ({ ...crop, [k]: v }))), ...[99, 401, 0, 150.5, '150', null].map(zoom => ({ ...crop, zoom }))];
+  let revision = 2;
+  for (const who of [ed, draftGateway(h, agent, 'crop-north')]) {
+    for (const bad of wrong) assert.deepEqual(await who.save(edit('shape', revision, { ...none, cover: { ...tide, crop: bad } as never })), { status: 'invalid' }, JSON.stringify(bad));
+    for (const cover of [{ crop }, { alt: 'Words first', crop }, { asset: '', crop }]) assert.deepEqual(await who.save(edit('shape', revision, { ...none, cover })), { status: 'invalid' }, 'a crop of nothing');
+    assert.deepEqual(await who.read('home'), holds(revision, { ...none, cover: framed }));
+    // Each end of each range, and a crop without a description. Leaving the crop out takes it away.
+    for (const cover of [{ asset: 'bank', crop: { x: 0, y: 0, zoom: 100 } }, { ...tide, crop: { x: 100, y: 100, zoom: 400 } }, tide, framed]) {
+      assert.deepEqual(await who.save(edit(`fits-${revision}`, revision, { ...none, cover })), saved(++revision));
+      assert.deepEqual(await who.read('home'), holds(revision, { ...none, cover }));
+    }
+  }
+});
+
 test('choices are only what this actor may use, for fields they can see', { timeout: 60000 }, async t => {
   gallery('pick-north');
   gallery('pick-south', []);
