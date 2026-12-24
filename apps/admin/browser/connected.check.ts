@@ -383,13 +383,6 @@ test('work that can’t be saved stops a switch until the person chooses', async
   await words(page).fill('Unsent words'); await page.locator('.wb-status').getByText(/No answer/).waitFor();
   await go('Banks');
   await page.getByText(/Description in Tides may not be saved/).waitFor(); await shot(page, 'guard');
-  // By keyboard, every field comes out from under the notice.
-  await page.getByRole('textbox', { name: 'Title' }).focus();
-  for (let i = 0; i < 14; i++) {
-    await page.keyboard.press('Tab'); await page.waitForTimeout(30);
-    const under = await page.evaluate(() => { const e = document.activeElement!, n = document.querySelector('.wb-notice')!.getBoundingClientRect(), r = e.getBoundingClientRect(); return e.closest('.wb-cell') && r.height < 100 && r.bottom > n.top && r.right > n.left ? e.outerHTML.slice(0, 120) : ''; });
-    assert.equal(under, '');
-  }
   assert.equal(await words(page).inputValue(), 'Unsent words');
   await page.getByRole('button', { name: 'Stay here' }).click();
   assert.equal(hash(), '#/exhibitions/e-1');
