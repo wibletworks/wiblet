@@ -58,7 +58,7 @@ There is one value: the draft session’s. The page and the side field both show
 
 While someone types, the page is redrawn **around** the words, never through them. The element with the caret stays where it is, and everything beside it is replaced, so the caret, the selection, the keyboard on a phone and the browser’s undo survive. If the new page is built so differently that this can’t be done, it waits until they finish. The page is drawn in full when they do.
 
-Nothing is replaced while a mouse button or finger is down. Otherwise the click that ends one edit could miss what it was aimed at.
+What someone is pressing isn’t replaced until they let go. Otherwise the click that ends one edit could miss what it was aimed at.
 
 ### Two people, refusals and lost connections
 
@@ -67,7 +67,7 @@ Nothing is replaced while a mouse button or finger is down. Otherwise the click 
 | | What happens |
 | --- | --- |
 | Someone else changes this **long text** | Both edits are put together, as at the side. Theirs appear in the text and the caret stays by its words. Undo turns off, and says why |
-| Someone else changes this **title** too | Yours stays on the page. The draft has theirs until you choose, where two values are always shown. The keyboard isn’t taken while you type |
+| Someone else changes this **title** too, even while a letter is on its way | Yours stays on the page. The draft has theirs until you choose, where two values are always shown. The keyboard isn’t taken while you type |
 | Someone else changes it before you type | Their words replace the old ones in place |
 | A save is refused | Your words stay. The reason is beside the field and in the state word |
 | The connection goes | You go on typing. The state word says so, and this device keeps a copy |
@@ -100,7 +100,7 @@ They are the side field’s own controls, so they check, save and warn in the sa
 The page is drawn from a template, so it isn’t trusted. [The preview’s limits](24-admin.md#trust-the-render-not-the-text) all stay: the sandbox, the content policy, no site scripts, no write from inside the frame.
 
 - **The frame says what someone typed. It never says that it may be stored.** The text goes to the draft session, which checks the right to change that field, and the server checks again.
-- **A start** is accepted from the right window and session, for the page as drawn now, in an area on the admin’s own list, for a text field that this person can change and that is showing the draft. The frame asks again after a redraw if it was too early.
+- **A start** is accepted from the right window and session, in an area on the admin’s own list for the page it was typed on, for a text field that this person can change. That page shows the draft, and the frame hasn’t yet said that it drew a newer one.
 - **What follows** must name that same start and area. Anything about another area, or a start that has ended, is ignored. The admin, not the message, knows which field it is.
 - **It is text.** The frame reads characters, not markup, and the admin never puts them into HTML. The template escapes them, as it does for the side field.
 - **Visitors get none of this.** The script exists only in the preview.
@@ -123,9 +123,9 @@ Formatting, links inside text, moving or adding parts, dropping a picture on the
 
 | Slice | State |
 | --- | --- |
-| 1. Titles and short text | Being built |
-| 2. Long text | Next |
-| 3. Dates, choices, linked entries and pictures | After that |
+| 1. Titles and short text | Built, 25/12/2026. [How it works](../../apps/admin/README.md#typing-on-the-page) |
+| 2. Long text | Being built. A click opens its field at the side |
+| 3. Dates, choices, linked entries and pictures | Next. A click opens its field at the side |
 
 **Shown when,** for each slice, in a real browser at 1440 and 390 pixels: the page doesn’t move when typing starts, saves or ends; the page, the side field and the stored draft hold the same words; the caret stays put through redraws and a colleague’s change; a message for another field, an ended edit or an older page writes nothing; and a template that changes the words still opens the side field.
 

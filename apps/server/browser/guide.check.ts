@@ -124,6 +124,12 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await saved(jo, async () => { await box(jo, 'Opens').fill('15 aug 2027'); await jo.keyboard.press('Enter'); });
   await look(jo); await choose(jo, 'Opens', 'Undo my change'); await page.getByText('14 August', { exact: true }).first().waitFor(); await stored(jo);
   await box(jo, 'Opens').fill('14 au'); await state(jo, 'Not saved'); await look(jo); await jo.keyboard.press('Escape');
+  const name = await box(jo, 'Title').inputValue(); // Typed on the page itself.
+  const beside = (words: string) => jo.waitForFunction((v: string) => (globalThis as any).document.querySelector('[data-field=title] input').value === v, words);
+  await page.locator('h1').click(); await page.locator('h1[contenteditable]').waitFor(); await page.getByText('Title, also on 1 other page', { exact: true }).waitFor();
+  await saved(jo, async () => { await jo.keyboard.press('End'); await jo.keyboard.type(' again'); await beside(`${name} again`); await jo.keyboard.press('Enter'); });
+  await page.locator('h1:focus').getByText(`${name} again`, { exact: true }).waitFor();
+  await saved(jo, async () => { await page.locator('h1').click(); await jo.keyboard.press('End'); for (const _ of ' again') await jo.keyboard.press('Backspace'); await beside(name); await jo.keyboard.press('Escape'); });
   await choose(jo, 'this exhibition', 'Hide fields'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await choose(jo, 'this exhibition', 'Show fields'); await box(jo, 'Opens').waitFor();
   const fieldsFirst = async () => { const [field, shown] = await Promise.all([box(jo, 'Opens'), jo.locator('iframe')].map(at => at.boundingBox())); return field.x < shown.x; };
   await choose(jo, 'this exhibition', 'Put the fields first'); assert.equal(await fieldsFirst(), true); await choose(jo, 'this exhibition', 'Put the page first'); assert.equal(await fieldsFirst(), false);
