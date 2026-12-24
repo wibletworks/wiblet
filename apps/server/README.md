@@ -280,7 +280,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 ## The same edit, three ways
 
-`test/authority.test.ts` gives equal rights by each way in, tries the same edits, and requires the same outcome, the same stored draft and the entries an owner then reads. The three are a signed-in person’s save as the Workbench sends it, an agent’s token over HTTP, and the real [MCP program](src/mcp/README.md) with such a token. They use one real server and PostgreSQL. Each has its own exhibition, with **Title** and **Artist** and one of the two artists.
+`test/authority.test.ts` gives equal rights by each way in, tries the same edits, and requires the same outcome, the same stored draft and the entries an owner then reads: of the edits, and of how that person or agent came and went. The three are a signed-in person’s save as the Workbench sends it, an agent’s token over HTTP, and the real [MCP program](src/mcp/README.md) with such a token. They use one real server and PostgreSQL. Each has its own exhibition, with **Title** and **Artist** and one of the two artists.
 
 | The edit | Outcome by all three |
 | --- | --- |
@@ -305,6 +305,8 @@ They differ in these places, and the table in the test states each one:
 | The request also names a site or a person | Ignored, and saved as that person | `invalid` | `invalid-arguments` | The Workbench’s request may grow. An agent’s has exactly five parts |
 | A value is an object | `invalid` | `invalid` | `invalid-arguments` | The adapter doesn’t send it |
 | The answer is lost | No answer | No answer | `unknown` | MCP has to say something |
+
+**Ending access is on record for all three.** The operator ends the person’s live session with the code behind `end-sessions`, and an owner ends each agent. The next edit and a repeat get the answers above for an ended session or token, and nothing more is stored. The owner then reads `signed-in` and `ended` for the person in [`/api/sign-ins`](#who-signed-in-and-out), and `issued` and `ended` for the agent in the exhibition’s activity. A session shortened or deleted by hand in the database is `removed`. An agent shortened that way leaves no entry.
 
 **The record differs too.** A save without a session has nobody to name, so it isn’t recorded, but one with an ended token is recorded against that agent. What the adapter refuses never reaches the server. An agent’s repeat is recorded as `repeated`, and a person’s isn’t.
 
