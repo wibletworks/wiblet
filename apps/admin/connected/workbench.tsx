@@ -272,7 +272,7 @@ export function Workbench({ person, link, onSignOut, project, screens: given = [
   return frame(<>
     {leaving && state && kind && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
     {shown?.session && kind ? <>
-      {!paged && <Uses key={shown.id} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
+      {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       <RecordEditor key={shown.id} recordId={record} schema={kind.schema} session={shown.session} choices={shown.choices ?? undefined} preview={preview} served={served} listing={{ label: kind.plural, href: addressOf(idOf(kind)) }}
         {...(prepares && paged ? { onReview: (field: string) => { location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" href={`#/review/${record}`}>Review changes</a> } : {})} /></>
       : screen && main ? screen.render(entries ?? [], main.schema) : kind ? <div className="wb-list"><h1>{kind.plural}</h1>

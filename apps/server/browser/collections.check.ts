@@ -98,7 +98,9 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await nav(owner, 'Iris Calloway').click();
   const used = owner.getByRole('region', { name: 'Where this artist is used' });
   await used.getByRole('link', { name: 'Slow granite' }).waitFor(); await used.getByRole('link', { name: 'A ladder for rain' }).waitFor(); await shot(owner, 'artist');
-  await used.getByRole('link', { name: 'Slow granite' }).click(); await heading(owner, 'Slow granite');
+  await used.getByRole('link', { name: 'Slow granite' }).click(); await heading(owner, 'Slow granite'); assert.equal(await owner.locator('.wb-uses').count(), 0, 'that was about the artist');
+  await added(owner, 'artist', 'Name', 'Oona Blyth'); await owner.getByText('Nothing you can see uses this yet.').waitFor();
+  await nav(owner, 'Iris Calloway').click(); await used.getByRole('link', { name: 'Slow granite' }).waitFor(); assert.equal(await owner.locator('.wb-uses').count(), 1, 'one entry’s places at a time');
   assert.deepEqual(problems, []);
 });
 
