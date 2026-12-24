@@ -484,13 +484,17 @@ test('a field that is only ready for now keeps out of the way of the others', as
 test('a site whose pages hold a picture that visitors would never see is put right by an update', async () => {
   await bring(quarry);
   // Imported before that was checked.
-  await on.admin.query(`UPDATE installation.sites SET digest = repeat('e', 64), template = replace(template, 'Quarry Steps is invented.', '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">Quarry Steps is invented.')`);
+  await on.admin.query(`UPDATE installation.sites SET digest = repeat('e', 64), template = replace(template, 'Quarry Steps is invented.', '<img src="data:image/avif;base64,AAAA" alt="">Quarry Steps is invented.')`);
   const send = async () => { const { design } = await ask(owner, 'compare', { recordId: 'any', destinationId: 'test' }); return freeze(owner, [[rain, 'summary', (await read(owner, rain)).body.summary]], design.next); };
   await save(owner, rain, { summary: 'With an umbrella.' });
   assert.match((await send()).message, /visitors wouldn’t see/);
-  await bring(quarry);
+  // A kind that a site can give goes out as a file, and needs no correction.
+  await on.admin.query("UPDATE installation.sites SET digest = repeat('d', 64), template = replace(template, 'data:image/avif;base64,AAAA', 'data:image/gif;base64,R0lGODlhAQABAAAAACw=')");
   await publish(await send());
-  assert.match((await visit(`/exhibitions/${rain}`)).text, /With an umbrella\./);
+  const { text } = await visit(`/exhibitions/${rain}`), file = await fetch(site.origin + /src="(\/media\/[0-9a-f]{64}\.gif)"/.exec(text)![1]!);
+  assert.match(text, /With an umbrella\./); assert.doesNotMatch(text, /data:/); assert.deepEqual([file.status, file.headers.get('content-type'), Buffer.from(await file.arrayBuffer()).toString('base64')], [200, 'image/gif', 'R0lGODlhAQABAAAAACw=']);
+  await save(owner, rain, { summary: 'Without one.' }); await bring(quarry); await publish(await send());
+  assert.match((await visit(`/exhibitions/${rain}`)).text, /Without one\./);
 });
 
 test('nobody can do this over HTTP or with the server’s own logins, and a restart keeps it', async () => {

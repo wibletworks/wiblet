@@ -6,7 +6,7 @@ import { readDelivery } from '../../../internal/publishing/delivery.ts';
 // What visitors get from one stage on this computer. It only reads the delivery folder: no database, no management, no drafts.
 
 const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
-export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 // An SVG opened by itself runs nothing.
 export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
 export const HIDDEN = { 'x-robots-tag': 'noindex, nofollow' }, NEVER = { 'cache-control': 'private, no-store' };

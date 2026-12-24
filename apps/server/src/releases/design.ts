@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import type { Body, Field, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { PAGE } from '../../../admin/src/site.ts';
-import { embedded } from '../embedded.ts';
+import { asFiles, embedded, ENDINGS, held, type OwnFile } from '../embedded.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
@@ -84,12 +84,11 @@ export function mismatches({ contract }: SiteDesign, schema: RecordSchema, retir
   });
 }
 
-const ENDINGS: { [type: string]: string } = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 /** The bytes in a `data:` picture. */
 export function picture(url: string): { type: string; bytes: Buffer } {
-  const [, type = '', coded, data = ''] = /^data:([\w/+.-]+)(?:;charset=[\w-]+)?(;base64)?,(.*)$/s.exec(url) ?? [];
-  if (!ENDINGS[type]) throw new Unfit('A picture here is of a kind that can’t be published. Use SVG, PNG, JPEG, WebP or GIF.');
-  return { type, bytes: coded ? Buffer.from(data, 'base64') : Buffer.from(decodeURIComponent(data)) };
+  const found = held(url);
+  if (!found || !found.type.startsWith('image/') || !ENDINGS[found.type]) throw new Unfit('A picture here is of a kind that can’t be published. Use SVG, PNG, JPEG, WebP or GIF.');
+  return found;
 }
 /** Marks are attributes. The same letters in someone’s words are only words. */
 export function marked(html: string): boolean {
@@ -110,7 +109,7 @@ export const sharing = (pages: { path: string; label: string }[], path: string) 
 export async function assemble({ id, design }: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
   // The design draws from a copy, so nothing it does to it can become content nobody approved.
   const text = canonical(content), { records, parts }: Content = JSON.parse(text);
-  const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
+  const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>(), brought = new Map<string, OwnFile | null>();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
     // A name from the copy itself, or one pinned beside it. The design can’t tell which.
@@ -128,9 +127,11 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
     if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
     if (typeof html !== 'string') throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
     if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
-    const [lost] = embedded(html);
+    // Fonts and pictures of the design itself go out as files beside the pages.
+    const { html: whole, files: own } = asFiles(html, brought), [lost] = embedded(whole);
     if (lost) throw new Unfit(`The page design wrote a ${lost} into ${path} that visitors wouldn’t see. Its developer has to correct that.`);
-    return keep(Buffer.from(html));
+    for (const { path, type, bytes } of own) media.set(path, { path, type, file: keep(bytes) });
+    return keep(Buffer.from(whole));
   };
   const list = run('listing its pages', () => design.pages(records, parts).map(({ path, label }) => ({ path, label })));
   const twice = list.find(({ path }, i) => list.findIndex(p => p.path === path) !== i);
@@ -140,7 +141,7 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
   if (twice) throw new Unfit('The page design uses one address twice.');
   if (pages.some(p => p.path.startsWith('/-/'))) throw new Unfit('The page design uses an address that begins with /-/. Those are kept for Wiblet.');
   const missing = draw('its “not found” page', () => design.missing(records, look, parts));
-  for (const m of media.values()) keep(await bytes(m.file));
+  for (const m of media.values()) if (!files.has(m.file)) keep(await bytes(m.file));
   const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }
@@ -154,11 +155,11 @@ export function vanishing(before: Built, after: Built, content: Content, fieldId
     const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
     return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
   };
-  /** All its pages for a site with this one entry. Null if it stops. */
+  /** The digest of all its pages for a site with this one entry, because whole ones would fill the memory. Null if it stops. */
   const drawn = ({ design }: Built, recordId: string, body: Body): string | null => {
     // One of the site’s own pages, menus or settings shows with the rest of them, and without any record.
     const own = Object.hasOwn(content.parts ?? {}, recordId), mine = (): [Content['records'], Content['parts']] => structuredClone(own ? [{}, { ...content.parts, [recordId]: body }] : [{ [recordId]: body }, content.parts]);
-    try { const [records, parts] = mine(); return JSON.stringify(design.pages(records, parts).map(({ path, label }) => [path, label, design.render(path, records, look, parts)])); } catch { return null; }
+    try { const [records, parts] = mine(); return sha256(JSON.stringify(design.pages(records, parts).map(({ path, label }) => [path, label, design.render(path, records, look, parts)]))); } catch { return null; }
   };
   /** One of the site’s own pages by itself. Null if it stops. */
   const alone = ({ design }: Built, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body })); } catch { return null; } };

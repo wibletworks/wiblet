@@ -1,13 +1,14 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { embedded } from '../src/embedded.ts';
+import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, sound, type Problem } from '../src/project.ts';
 import { templateDesign } from '../src/releases/design.ts';
@@ -131,20 +132,20 @@ for (const [what, file, from, to, says] of [
 });
 
 for (const [what, file, from, to, says] of [
-  ['picture', 'template/components/page.ts', '<footer>', '<img alt="" src="data:image/png;base64,iVBORw0KGgo="><footer>', /^\S+ has a picture written into it as a data: address.*The same is wrong on 5 more/],
-  ['picture in a style', 'template/components/page.ts', 'main{', 'main{background:url("data:image/png;base64,iVBORw0KGgo=");', /has a picture written into it/],
-  ['font', 'template/components/page.ts', 'const style = `', 'const style = `@font-face{font-family:Own;src:url(data:font/woff2;base64,d09GMg==)}', /has a font written into it/],
-  ['picture only on the page for an address there isn’t', 'template/site.ts', 'Page not found</h1>', 'Page not found</h1><img alt="" src="data:image/png;base64,iVBORw0KGgo=">', /^\/not-found has a picture written into it/],
+  ['picture', 'template/components/page.ts', '<footer>', '<img alt="" src="data:image/avif;base64,AAAA"><footer>', /^\S+ has a picture written into it that can’t be published.*The same is wrong on 5 more/],
+  ['picture in a style', 'template/components/page.ts', 'main{', 'main{background:url("data:image/avif;base64,AAAA");', /has a picture written into it/],
+  ['font', 'template/components/page.ts', 'const style = `', 'const style = `@font-face{font-family:Own;src:url(data:font/woff2;base64,AAAA)}', /has a font written into it/],
+  ['picture only on the page for an address there isn’t', 'template/site.ts', 'Page not found</h1>', 'Page not found</h1><img alt="" src="data:image/avif;base64,AAAA">', /^\/not-found has a picture written into it/],
   ['picture in place of one an entry doesn’t have, only in a list', 'template/site.ts', "${shown.map(([id, body]) => `<li><a href=\"${pathOf(id)}\">${cover(m, request, 'card-cover', id, body)}",
-    "${shown.filter(([, body]) => body.opens).map(([id, body]) => `<li><a href=\"${pathOf(id)}\">${cover(m, request, 'card-cover', id, body) || '<img alt=\"\" src=\"data:image/png;base64,iVBORw0KGgo=\">'}", /has a picture written into it/],
-  ['picture in place of one an entry doesn’t have', 'template/components/cover.ts', "</div>` : '';\n  const found", "</div>` : '<img alt=\"\" src=\"data:image/png;base64,iVBORw0KGgo=\">';\n  const found", /has a picture written into it/],
+    "${shown.filter(([, body]) => body.opens).map(([id, body]) => `<li><a href=\"${pathOf(id)}\">${cover(m, request, 'card-cover', id, body) || '<img alt=\"\" src=\"data:image/avif;base64,AAAA\">'}", /has a picture written into it/],
+  ['picture in place of one an entry doesn’t have', 'template/components/cover.ts', "</div>` : '';\n  const found", "</div>` : '<img alt=\"\" src=\"data:image/avif;base64,AAAA\">';\n  const found", /has a picture written into it/],
 ] as const) test(`check refuses a ${what} that an editor would see and visitors wouldn’t`, async t => {
   const at = copy(t);
   change(at, file, from, to);
   // The one fixture without a picture, so that nothing but `check` itself tries an entry like that.
   if (what.includes('in place of')) { const all = join(at, 'fixtures.json'); writeFileSync(all, JSON.stringify(Object.fromEntries(Object.entries<any>(JSON.parse(readFileSync(all, 'utf8'))).filter(([, body]) => body.cover?.asset)))); }
   const problems = await wrong(at);
-  assert.ok(problems.length && problems.every(p => says.test(p.says) && /look\(\)|system-ui/.test(p.fix)), JSON.stringify(problems));
+  assert.ok(problems.length && problems.every(p => says.test(p.says) && /keep it as a file in the project.* import it in the template/.test(p.fix)), JSON.stringify(problems));
 });
 
 test('a list of pages that isn’t one is said once, however often it is asked for', async t => {
@@ -165,7 +166,45 @@ test('what a page writes into itself is found where a browser would load it, and
     `<img src="/a.png" alt="url(${png})">`, `<meta name="description" content="url(${png})">`, `<title><img src="${png}"></title>`, `<textarea><img src="${png}"></textarea>`, `<style>p::after{content:"url(${png})"}q{content:"${png}"}</style>`,
     // The editor and the preview don't load these either.
     '<link rel="stylesheet" href="data:text/css,p{}">', '<style>@import url("data:text/css,p{}");</style>', '<audio src="data:audio/wav,x"></audio>']) assert.deepEqual([...embedded(html)], [], html);
-  for (const html of [`<img src="${png}">`, `<img srcset="${png}, ${png} 2x">`, `<p style="background:url('${png}')">`]) assert.deepEqual([...embedded(html, new Set([png]))], [], 'a picture that look() gave');
+});
+
+test('what a page writes into itself becomes files, wherever a browser would load it, and words stay words', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=', svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E", woff = `data:application/x-font-woff;charset=utf-8;base64,${Buffer.from('wOFF and the rest').toString('base64')}`;
+  const at = (bytes: string | Buffer, end: string) => `/media/${createHash('sha256').update(bytes).digest('hex')}.${end}`, P = at(Buffer.from('iVBORw0KGgo=', 'base64'), 'png'), S = at("<svg xmlns='http://www.w3.org/2000/svg'/>", 'svg'), F = at('wOFF and the rest', 'woff');
+  for (const [html, whole, ...types] of [[`<img src="${png}"><img src="${png}">`, `<img src="${P}"><img src="${P}">`, 'image/png'], [`<img srcset="${png}, ${png} 2x">`, `<img srcset="${P}, ${P} 2x">`, 'image/png'], [`<link rel="icon" href="${png}">`, `<link rel="icon" href="${P}">`, 'image/png'],
+    [`<style>@font-face{font-family:a;src:url(${woff})}p{background:url( "${svg}" )}</style>`, `<style>@font-face{font-family:a;src:url(${F})}p{background:url( "${S}" )}</style>`, 'font/woff', 'image/svg+xml'], [`<svg><path fill="url(${png}#a)"/></svg>`, `<svg><path fill="url(${P}#a)"/></svg>`, 'image/png'],
+    // One address that begins with another.
+    ['<img src="data:image/svg+xml,a"><img src="data:image/svg+xml,ab">', `<img src="${at('a', 'svg')}"><img src="${at('ab', 'svg')}">`, 'image/svg+xml', 'image/svg+xml']] as const) {
+    const made = asFiles(html); assert.equal(made.html, whole); assert.deepEqual(made.files.map(f => f.type).sort(), [...types].sort()); assert.deepEqual([...embedded(made.html)], []);
+  }
+  for (const html of [`<p>url(${png})</p>`, '<link rel="icon" href="data:,">', '<img src="/media/a.png">']) assert.deepEqual(asFiles(html), { html, files: [] }, html);
+  // Beside one that is shown, the same letters as words, as a link or in a comment stay what they are.
+  for (const around of [`<p title="${png}">${png}</p>`, `<a href="${png}">x</a>`, `<!-- ${png} -->`, `<video src="${png}00"></video>`]) assert.equal(asFiles(`${around}<img src="${png}">${around}`).html, `${around}<img src="${P}">${around}`);
+  // Entities, comments and escapes before it don't move the place.
+  assert.equal(asFiles(`<p title="&amp;&#38;" style="content:'&quot;';/* & */background:url(&quot;${png}&quot;) &amp;">&amp;</p>`).html, `<p title="&amp;&#38;" style="content:'&quot;';/* & */background:url(&quot;${P}&quot;) &amp;">&amp;</p>`);
+  assert.equal(asFiles(`<style>/* a */.\\31 a{color:red}/* b */p{background:url(${png})}/* ${png} */</style>`).html, `<style>/* a */.\\31 a{color:red}/* b */p{background:url(${P})}/* ${png} */</style>`);
+  // An address is read as a browser reads it, so one that a template escaped is the same. All of it is replaced.
+  for (const as of [png.replace(':', '&#58;').replace('/', '&#x2F;').replaceAll('=', '&#61;'), png.replace('data', 'd&#97;ta')]) assert.equal(asFiles(`<b title="&lt;">&lt;</b><img alt="&quot;" src="${as}"><i>&gt;</i>`).html, `<b title="&lt;">&lt;</b><img alt="&quot;" src="${P}"><i>&gt;</i>`);
+  assert.equal(asFiles(`<style>p{background:url("\\64 ${png.slice(1)}")}</style>`).html, `<style>p{background:url("${P}")}</style>`); assert.equal(asFiles(`<img src="&newline; ${png}&newline;">`).html, `<img src="&newline; ${P}&newline;">`);
+  // What looks like a comment in a string isn’t one.
+  assert.equal(asFiles(`<style>p{content:"/*"}q{background:url(${png})}</style>`).html, `<style>p{content:"/*"}q{background:url(${P})}</style>`); assert.equal(asFiles('<style>q{background:url("data:image/svg+xml,a/*b*/c")}</style>').html, `<style>q{background:url("${at('a/*b*/c', 'svg')}")}</style>`);
+  // A quote behind a backslash, in the name of a class, begins no string.
+  assert.equal(asFiles(`<style>.don\\'t{color:red}/* it's */p{background:url("${png}")}q{content:'x'}</style>`).html, `<style>.don\\'t{color:red}/* it's */p{background:url("${P}")}q{content:'x'}</style>`);
+  // A font that is asked for ahead of the style sheet, or after it.
+  const [ahead, face] = [`<link rel="preload" as="font" href="${woff}" crossorigin>`, `<style>@font-face{font-family:a;src:url(${woff})}</style>`];
+  for (const both of [ahead + face, face + ahead]) assert.equal(asFiles(both).html, both.replaceAll(woff, F));
+  // One that can’t go out, beside one it begins with.
+  assert.deepEqual([...embedded(asFiles('<img src="data:image/svg+xml,a"><img src="data:image/svg+xml,a%">').html)], ['picture']);
+  // None of these can be a file of a site, so they stay to be found.
+  for (const [html, what] of [['<img src="data:image/avif;base64,AAAA">', 'picture'], ['<img src="data:text/html,x">', 'picture'], ['<img src="data:image/svg+xml,%">', 'picture'], [`<img src="data:image/png;base64,${'A'.repeat(1_400_000)}">`, 'picture'], ['<img src="data:constructor,x">', 'picture'],
+    [`<style>p{background:url("data:image/svg+xml,<svg xmlns=\\"x\\"/>")}</style>`, 'picture'], ['<style>p{background:url("data:image/svg+xml,<svg xmlns=\\27 x\\27 />")}</style>', 'picture'], ['<img src="data:image/svg+xml,<svg>&nbsp;</svg>">', 'picture'], ['<style>p{background:url(data:image/svg+xml,rgb\\(1\\)%22/%3E)}</style>', 'picture'],
+    ['<style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style>', 'font'], [`<style>@font-face{src:url(${png})}</style>`, 'font'], [`<img src="${woff}">`, 'picture']] as const) { const made = asFiles(html); assert.deepEqual([made.files, made.html === html, [...embedded(made.html)]], [[], true, [what]], html.slice(0, 80)); }
+});
+
+test('a page with thousands of escapes, entities and addresses is read in one go', () => {
+  const many = (n: number, what: string) => what.repeat(n), begun = performance.now();
+  for (const html of [`<style>${many(40_000, '.\\31 a{background:url(/a.png)}')}</style>`, `<style>${many(40_000, ".a\\'b{color:red}")}</style>`, `<img srcset="${many(40_000, '/a?b=1&amp;c=2 1x, ')}">`, `<p style="${many(20_000, 'background:url(&quot;/a.png&quot;);')}">`]) assert.deepEqual(asFiles(html), { html, files: [] });
+  assert.ok(performance.now() - begun < 2_000, `${Math.round(performance.now() - begun)} ms`);
 });
 
 test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {
