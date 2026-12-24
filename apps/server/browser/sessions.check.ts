@@ -89,7 +89,7 @@ test('older ones come when asked for, and it fits a phone', async () => {
   const all = await told(phone); assert.equal(all.length, 134); assert.equal(await more.count(), 0);
   // Coming back to the window reads the newest and keeps the older ones that are there.
   await on.signIn(kit); await phone.evaluate("void dispatchEvent(new Event('focus'))");
-  await phone.waitForFunction(() => (globalThis as any).document.querySelectorAll('.wb-sign-ins li').length === 135);
+  await phone.waitForFunction(() => (globalThis as any).document.querySelectorAll('.wb-log li').length === 135);
   assert.deepEqual(await told(phone), ['Kit Example signed in', ...all]);
   assert.ok(await phone.evaluate('document.documentElement.scrollWidth <= innerWidth'));
   await shot(phone, 'sign-ins-phone');
