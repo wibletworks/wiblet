@@ -60,7 +60,7 @@ export default {
 - **It gets the content of the copy and nothing else.** No clock, network, drafts or people. `look` gives the name and address of a picture or linked record, as pinned in that copy.
 - **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
 - **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap.
-- **A page that still has editing marks is refused.** The gallery draws preview and public pages with one function, so this catches the wrong one going out.
+- **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
 - **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
 
 The gallery has a home page only once **Tides** is published, because that page is written around it.
@@ -151,7 +151,7 @@ pnpm local                           # in another terminal
 | --- | --- |
 | `solo` (the default) | Jo prepares, approves and publishes alone, as owner of the site |
 | `team` | Jo prepares. Kit, a second invented person, approves and publishes. Kit’s sign-in details go in `.wiblet-local/reviewer-login.json` |
-| `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves an unfinished cover and description in the draft |
+| `example` after either | Publishes **Tides** and **Banks** as `t-1` through the ordinary steps, then leaves a cover and a description in the draft that Ana, a third invented person, hasn’t finished |
 
 If the `delivery` folder is lost later, the Workbench says it can’t read what the test site serves. Put the folder back.
 
@@ -175,7 +175,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/brow
 
 `pnpm test:journey` runs it too. Nothing in it is a stand-in: it uses the commands above, the real server, PostgreSQL and the test site as a program of its own.
 
-1. Jo corrects **Opens**. The draft also has an unfinished cover and description. Jo reviews just the date and sends it.
+1. Jo corrects **Opens**. The draft also has Ana’s unfinished cover and description. Jo reviews just the date and sends it.
 2. Kit signs in elsewhere, finds the copy in the list, compares it and approves it. Visitors see no change. Jo changes the date again.
 3. Kit publishes, and the server is killed after the switch, before it answers. Visitors have the approved date and nothing newer. Kit is told **Don’t know if it was published**. After a restart and a reload it says **Published and checked**, from one release.
 4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.

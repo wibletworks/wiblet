@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -309,6 +309,9 @@ test('if the folder can’t be trusted, nothing is claimed or published until it
   assert.equal(await lost.delivery.live(), null);
   await assert.rejects(w.as('kit', { delivery: lost.delivery }).releases('test'), /not known/);
   writeFileSync(file, pointer);
+  writeFileSync(join(w.delivery, 'writer.lock'), '');
+  assert.deepEqual(await kit().operation(i.operationId), { status: 'unknown' }, 'nobody can tell who has the folder');
+  unlinkSync(join(w.delivery, 'writer.lock'));
   assert.deepEqual(await kit().activate(i), { status: 'applied' });
   assert.match(await page(), words);
 });

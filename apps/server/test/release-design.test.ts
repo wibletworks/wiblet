@@ -50,3 +50,9 @@ test('pictures come out of their data URLs byte for byte, and other things donâ€
   assert.deepEqual(picture(`data:image/png;base64,${Buffer.from([1, 2, 255]).toString('base64')}`), { type: 'image/png', bytes: Buffer.from([1, 2, 255]) });
   for (const url of ['data:text/html,<script>', 'https://example.test/a.png', '']) assert.throws(() => picture(url));
 });
+
+test('editing marks are found however a browser would read them, and words about them arenâ€™t marks', async () => {
+  const draw = (html: string) => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => '' } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
+  for (const html of ['<p data-wb-part="x">', '<p/data-wb-part="x">', '<p title="a"data-wb-part="x">', "<p title=it's data-wb-part=x>", '<p title=">" DATA-WB-PART>', '<img\n  alt=""\n  data-wb-occurrence="x">']) await assert.rejects(draw(html), /editing marks/, html);
+  for (const html of ['<p title="a data-wb-part">data-wb-part="x"</p>', "<p title='/data-wb-part='>", '<p title=data-wb-part>', '&#60;p data-wb-part>']) await draw(html);
+});
