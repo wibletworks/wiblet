@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import '../connected/connected.css'; // As the installation has them, one after the other.
-import { Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, Waiting, Words } from '../src/index.ts';
+import { Both, Card, Caution, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Row, Rows, Said, SettingRow, Shell, Status, TickRow, Waiting, Words } from '../src/index.ts';
 
 /** For parts.check.ts only: every shared piece on one screen, with invented words. */
 const square = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#c9553c" d="M0 0h8v8H0z"/></svg>')}`;
 function Page() {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [did, setDid] = useState(''), [state, setState] = useState('');
   const [alt, setAlt] = useState('A square'), [left, setLeft] = useState(false), [link, setLink] = useState('dune.example'), [read, setRead] = useState(true), [asks, setAsks] = useState(false), [said, setSaid] = useState(''), [two, setTwo] = useState(false), [worked, setWorked] = useState('');
+  const [inside, setInside] = useState({ words: true, dates: false }), [shown, setShown] = useState(false), all = inside.words && inside.dates;
   const say = (what: string) => () => setDid(what);
   return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ name: 'Jo Example', role: 'Owner' }} status={<span role="status">{did}</span>}
     sections={[{ label: 'Content', items: [{ label: 'Pages', href: '#/pages', current: true, count: 3 }, { label: 'Exhibitions', href: '#/exhibitions', count: 12 }] }]}>
@@ -27,6 +28,15 @@ function Page() {
         <Card title="Publishing" detail="Who may put changes on the site.">
           <SettingRow title="Who approves" detail="With one person, approving and publishing are one step.">{ids => <select {...ids}><option>Nobody else</option><option>Someone else</option></select>}</SettingRow>
           <SettingRow title="Approval ends when a copy changes" detail="Always on.">On</SettingRow>
+        </Card>
+        <Card title="What goes in">
+          <TickRow name="Include Salt paper" title="Salt paper" detail="Two fields, last changed by Ana" picture={square} end={`${Number(inside.words) + Number(inside.dates)} of 2 changes`} checked={all ? true : inside.words || inside.dates ? 'some' : false}
+            onTick={on => setInside({ words: on, dates: on })} caution={inside.dates && 'Closes is before Opens. You can’t publish until it is after.'} open={shown} onOpen={() => setShown(s => !s)}>
+            <Both label="Changes in Salt paper" head={['On the site', 'Yours']} rows={[
+              { name: 'Description', was: 'Prints.', now: 'Prints made with sea water, dried flat on the beach through one long summer, and hung without glass so that the salt can be seen.', tick: { checked: inside.words, onTick: on => setInside(i => ({ ...i, words: on })) }, more: <More label="Description in Salt paper" items={[{ label: 'Go to it', onSelect: say('gone') }]} /> },
+              { name: 'Closes', was: '3 October 2027', now: '1 August 2027', tick: { checked: inside.dates, onTick: on => setInside(i => ({ ...i, dates: on })) }, caution: inside.dates && 'This is before Opens.' }]} /></TickRow>
+          <TickRow name="Include Visit" title="Visit" checked={false} disabled describedBy="visit-why" onTick={say('ticked')} end={<button type="button" className="wb-button">Write it</button>} />
+          <p id="visit-why" style={{ padding: '0 16px 8px' }}>Someone else is changing Visit.</p>
         </Card>
         <Card title="Picture">
           <SettingRow title="Description" detail="For people who can’t see it." caution={left && !alt && 'Add a description for people who can’t see this picture. You can’t publish without it.'}>{ids => <input {...ids} value={alt} onChange={e => setAlt(e.currentTarget.value)} onFocus={() => { if (alt) setLeft(false); }} onBlur={() => setLeft(true)} />}</SettingRow>

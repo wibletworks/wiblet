@@ -121,6 +121,47 @@ export function SettingRow({ title, detail, caution, tone, children }: { title: 
     {children !== undefined && <div className="wb-control">{typeof children === 'function' ? children({ 'aria-labelledby': id, ...(about ? { 'aria-describedby': about } : {}) }) : children}</div>}</div>;
 }
 
+interface TickProps { name: string; checked: boolean | 'some'; disabled?: boolean | undefined; onTick(on: boolean): void; id?: string; about?: string | undefined }
+/** One that can’t be changed keeps its place in the keyboard’s order, so that why can be read. */
+function Tick({ name, checked, disabled, onTick, id, about }: TickProps) {
+  const box = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { box.current!.indeterminate = checked === 'some'; });
+  return <input ref={box} id={id} type="checkbox" aria-label={name} checked={checked === true} aria-disabled={disabled} aria-describedby={about} onChange={() => { if (!disabled) onTick(checked !== true); }} />;
+}
+
+/** One thing in a `Card` that is included or not. What it holds opens under it, only when someone asks for it. */
+export function TickRow({ name, title, detail, picture, checked, disabled, describedBy, onTick, caution, tone, end, open = false, onOpen, children }: Omit<TickProps, 'id' | 'about'> & {
+  /** `name` is what the tick is called, such as “Include Visit”. */
+  title: string; /** Up to two lines. */ detail?: React.ReactNode; picture?: string; describedBy?: string;
+  /** What is missing or wrong now. Its sign has a place of its own in every row. */
+  caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help';
+  /** Quiet words, such as “3 changes”, or a button that puts something right. */
+  end?: React.ReactNode;
+  open?: boolean; onOpen?(): void; children?: React.ReactNode;
+}) {
+  const id = useId(), about = [caution && `${id}-wrong`, detail && `${id}-more`, describedBy].filter(Boolean).join(' ') || undefined;
+  return <div className="wb-ticked"><div className="wb-tickline"><Tick {...{ name, checked, disabled, onTick, about }} id={`${id}-tick`} />
+    {picture && <img className="wb-pic" src={picture} alt="" />}
+    <div><span><label htmlFor={`${id}-tick`}>{title}</label> <Caution id={`${id}-wrong`} about={title} tone={tone}>{caution}</Caution></span>{detail && <small id={`${id}-more`}>{detail}</small>}</div>
+    {end !== undefined && <small className="wb-end">{end}</small>}
+    <span className="wb-square">{onOpen && <button type="button" className="wb-square" aria-label={`Show changes in ${title}`} aria-expanded={open} aria-controls={open ? `${id}-in` : undefined} onClick={onOpen}><Icon name="next" /></button>}</span></div>
+    {open && <div id={`${id}-in`} className="wb-opened">{children}</div>}</div>;
+}
+
+/** Two values of each of several fields, beside each other. On a phone they are under each other, each with its head. */
+export function Both({ label, head, rows }: {
+  /** What the table is about, for someone who can’t see it. */
+  label: string; head: [string, string];
+  rows: { name: string; was: React.ReactNode; now: React.ReactNode; tick?: Omit<TickProps, 'name' | 'id' | 'about'>; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; more?: React.ReactNode }[];
+}) {
+  const id = useId(), more = rows.some(r => r.more);
+  // The roles are written out because a phone lays the table out as blocks, and a browser then forgets that it is one.
+  return <table className="wb-both" role="table" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Field</th>{head.map(h => <th key={h} role="columnheader" scope="col">{h}</th>)}{more && <th role="columnheader" scope="col"><span className="wb-hidden">More</span></th>}</tr></thead>
+    <tbody role="rowgroup">{rows.map((r, n) => { const wrong = `${id}-${n}`; return <tr key={wrong} role="row">
+      <th role="rowheader" scope="row"><div>{r.tick && <Tick {...r.tick} name={r.name} id={`${wrong}-tick`} about={r.caution ? wrong : undefined} />}<span>{r.tick ? <label htmlFor={`${wrong}-tick`}>{r.name}</label> : r.name} <Caution id={wrong} about={r.name} tone={r.tone}>{r.caution}</Caution></span></div></th>
+      <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
+}
+
 /** In place of a list with nothing in it: what it is for, and how to begin. */
 export const Empty = ({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) =>
   <div className="wb-empty"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;

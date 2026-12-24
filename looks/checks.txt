@@ -1,1 +1,1 @@
-browser/agents.check.ts browser/parts.check.ts browser/connected.check.ts browser/editor.check.ts browser/looks.check.ts
+browser/parts.check.ts

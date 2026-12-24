@@ -1,1 +1,1 @@
-list,list-phone,list-ink,structure,structure-phone,installation,installation-phone,claim,claim-phone,agents,agents-phone,agents-token,agents-phone-token,create-unclear
+parts-ticks,parts-ticks-at-390px,parts-ticks-in-Ink,parts-ticks-at-320px,list,list-phone,agents-phone
