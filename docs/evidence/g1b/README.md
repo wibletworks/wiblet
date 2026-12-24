@@ -71,7 +71,7 @@ Saving waits for a pause in typing, which is most of its time. With so few tries
 | `pnpm typecheck` | Yes. The admin’s screens have no typecheck yet |
 | `pnpm test` · storage, delivery folder, test site | 76 |
 | `pnpm --filter @wiblet-internal/admin test` | 270 |
-| `pnpm test:server` · with MCP and releases | 204 |
+| `pnpm test:server` · with MCP and releases | 205 |
 | `pnpm --filter @wiblet-internal/admin test:browser` | 205 |
 | `pnpm test:journey` | 21 |
 
