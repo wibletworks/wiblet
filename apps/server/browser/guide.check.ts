@@ -31,7 +31,6 @@ const ELSEWHERE: { [words: string]: string } = {
   'Don’t know if it was published': 'publish.check.ts',
   'Find out': 'apps/admin/browser/release.check.ts',
   'Published, but …': 'apps/admin/browser/release.check.ts',
-  'Check again': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'sessions.check.ts',
 };
 
@@ -203,7 +202,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await jo.getByRole('group', { name: 'For Artist it may choose' }).getByRole('checkbox', { name: 'Sam Ray' }).check(); await look(jo);
   await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await look(jo); // Never a picture: it shows the token.
   await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'End Example agent').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
-  await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
+  await jo.getByRole('combobox', { name: 'Show for' }).selectOption('tides'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
   // Finish
   await button(jo, 'Sign out').click(); await jo.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor();
