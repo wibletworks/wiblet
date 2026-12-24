@@ -319,6 +319,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 [Let a program change a draft](../../docs/user-guide.md#let-a-program-change-a-draft) has the steps. What they rely on:
 
+- **It says what the site calls its own entries.** An exhibition is only the example. A production, say, is one everywhere on this screen.
 - **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
 - **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. It isn’t in the settings.
 - **End** asks you to confirm. Its token stops working for good.

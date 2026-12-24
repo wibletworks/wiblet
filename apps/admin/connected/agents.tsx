@@ -3,13 +3,15 @@ import './agents.css';
 import type { Choice, RecordSchema } from '../src/index.ts';
 import { agentAccess, type Act, type Agent, type AgentAccess, type Issued } from './agent-access.ts';
 import type { Connection, Entry, Person } from './connection.ts';
+import { a, lower } from './words.ts';
 
 export interface AgentsProps {
   person: Person;
   /** For what a draft lets this person lend. It also ends the session: a refused request here makes it ask who is signed in. */
   link: Pick<Connection, 'entries' | 'open'>;
-  /** The exhibitions this person may open. */
+  /** The entries of the site’s own collection that this person may open. */
   entries: Entry[];
+  /** Also what that collection calls one of them. */
   schema: RecordSchema;
   /** Wiblet runs in Docker, so the program an agent uses is started there. */
   contained?: boolean;
@@ -46,16 +48,17 @@ export function Agents({ person, link, entries, schema, contained = false }: Age
     return () => { turn.current++; clearInterval(every); removeEventListener('focus', look); };
   }, [read]);
   const again = async () => { setLooks(n => n + 1); return read(); };
-  const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${schema.label.toLowerCase()}` : 'an exhibition you can’t open'; };
+  const one = lower(schema.label);
+  const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
 
   return <div className="wb-list wb-agents"><h1>Agents</h1>
-    <p>An agent is a program that may change the fields you lend it, in the draft of one exhibition. It never has more access than the person who let it in, and it can’t publish.</p>
-    {token && <TokenOnce token={token} contained={contained} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => { setToken(null); document.getElementById('wb-main')?.focus(); }} />}
+    <p>An agent is a program that may change the fields you lend it, in the draft of one {one}. It never has more access than the person who let it in, and it can’t publish.</p>
+    {token && <TokenOnce token={token} one={one} contained={contained} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => { setToken(null); document.getElementById('wb-main')?.focus(); }} />}
     <List seen={seen} unread={unread} access={access} read={again} describe={a => a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see'} />
     {seen?.owner && !token && <LetIn {...{ access, link, entries, schema, titled }} read={again} onIssued={t => { setToken(t); void again(); }} />}
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
-    {seen?.owner && <WhoDidWhat {...{ access, entries, titled, looks }} />}
+    {seen?.owner && <WhoDidWhat {...{ access, entries, schema, titled, looks }} />}
   </div>;
 }
 
@@ -94,7 +97,7 @@ function List({ seen, unread, access, read, describe }: { seen: { owner: boolean
 
 type Shared = { access: AgentAccess; entries: Entry[]; titled(id: string): string };
 type Token = Extract<Issued, { status: 'issued' }> & { client: string; draftId: string; fields: string[] };
-/** What this person could lend from one exhibition, from the server’s own answers. */
+/** What this person could lend from one entry, from the server’s own answers. */
 type Lendable = 'reading' | 'failed' | 'denied' | { fields: { id: string; label: string }[]; choices: { [fieldId: string]: Choice[] } };
 
 function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared & Pick<AgentsProps, 'link' | 'schema'> & { read(): Promise<unknown>; onIssued(token: Token): void }) {
@@ -103,7 +106,7 @@ function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared
   const [picked, setPicked] = useState<{ fields: string[]; links: { [fieldId: string]: string[] } }>({ fields: [], links: {} });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const turn = useRef(0);
+  const turn = useRef(0), one = lower(schema.label);
   const look = async (id: string) => {
     const mine = ++turn.current;
     setMay('reading'); setPicked({ fields: [], links: {} });
@@ -128,7 +131,7 @@ function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared
     if (busy) return;
     const form = new FormData(e.currentTarget), client = String(form.get('client')).trim(), { fields } = picked;
     if (!client) return setProblem('Give the agent a name, so you can recognise it later.');
-    if (!draftId) return setProblem('Choose the exhibition it may work on.');
+    if (!draftId) return setProblem(`Choose the ${one} it may work on.`);
     if (!fields.length) return setProblem('Tick at least one field it may change.');
     const links = Object.fromEntries(Object.entries(picked.links).filter(([f, ids]) => fields.includes(f) && ids.length));
     const mine = turn.current;
@@ -138,18 +141,18 @@ function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared
     setBusy(false);
     if (said.status === 'issued') return onIssued({ ...said, client, draftId, fields });
     setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. Check the name: one line, with a letter or a number.'
-      : said.status === 'denied' ? 'That was refused, and nothing was made. You may have lost something you ticked. Choose the exhibition again.'
+      : said.status === 'denied' ? `That was refused, and nothing was made. You may have lost something you ticked. Choose the ${one} again.`
         : `The server didn’t give a clear answer, so ${client} may have been let in. If it is in the list, end it: its token can’t be shown again. Then try once more.`);
     void read();
   };
   return <section aria-labelledby="wb-agents-new"><h2 id="wb-agents-new">Let an agent in</h2>
     <form onSubmit={e => void submit(e)}>
       <label>Name of the agent<input name="client" autoComplete="off" maxLength={100} /></label>
-      <label>Exhibition<select value={draftId} aria-disabled={busy} onChange={e => { if (busy) return; setDraftId(e.target.value); void look(e.target.value); }}>
+      <label>{schema.label}<select value={draftId} aria-disabled={busy} onChange={e => { if (busy) return; setDraftId(e.target.value); void look(e.target.value); }}>
         <option value="">Choose one</option>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
       {draftId && (may === 'reading' ? <p role="status">Reading what you can lend…</p>
         : may === 'failed' ? <p role="alert">Can’t read what you can lend. <button type="button" className="wb-button" onClick={() => void look(draftId)}>Try again</button></p>
-          : may === 'denied' || !may.fields.length ? <p role="alert">There is nothing in this exhibition that you can lend now.</p> : <>
+          : may === 'denied' || !may.fields.length ? <p role="alert">There is nothing in this {one} that you can lend now.</p> : <>
             <fieldset><legend>It may change</legend>{may.fields.map(f => <label key={f.id} className="wb-tick"><input type="checkbox" checked={picked.fields.includes(f.id)}
               onChange={() => setPicked(p => ({ ...p, fields: toggled(p.fields, f.id) }))} />{f.label}</label>)}</fieldset>
             {may.fields.filter(f => may.choices[f.id] && picked.fields.includes(f.id)).map(f => <fieldset key={f.id}><legend>For {f.label} it may choose</legend>
@@ -163,7 +166,7 @@ function LetIn({ access, link, entries, schema, titled, read, onIssued }: Shared
 }
 
 /** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, contained, what, onDone }: { token: Token; contained: boolean; what: string; onDone(): void }) {
+function TokenOnce({ token, one, contained, what, onDone }: { token: Token; one: string; contained: boolean; what: string; onDone(): void }) {
   const heading = useRef<HTMLHeadingElement>(null), box = useRef<HTMLInputElement>(null), settings = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState({ name: '', said: '' });
   useEffect(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }, []);
@@ -190,11 +193,11 @@ function TokenOnce({ token, contained, what, onDone }: { token: Token; contained
     <pre ref={settings}>{client}</pre>
     <button type="button" className="wb-button" onClick={() => void copy(client, 'Settings', settings.current)}>Copy settings</button>
     <p role="status">{copied.name === 'Settings' && copied.said}</p>
-    <p>The agent also needs the ID of the exhibition, <code>{token.draftId}</code>, and the draft’s revision each time. It can’t read the draft.</p>
+    <p>The agent also needs the ID of the {one}, <code>{token.draftId}</code>, and the draft’s revision each time. It can’t read the draft.</p>
     <button type="button" className="wb-button" onClick={onDone}>I’ve kept it, hide it now</button></section>;
 }
 
-function WhoDidWhat({ access, entries, titled, looks }: Shared & { looks: number }) {
+function WhoDidWhat({ access, entries, schema, titled, looks }: Shared & Pick<AgentsProps, 'schema'> & { looks: number }) {
   const [draftId, setDraftId] = useState(entries[0]?.id ?? '');
   const [seen, setSeen] = useState<{ activity: Act[]; more: boolean } | 'denied' | null>(null);
   const [unread, setUnread] = useState(false);
@@ -234,11 +237,11 @@ function WhoDidWhat({ access, entries, titled, looks }: Shared & { looks: number
     return a.what === 'saved' ? `${who} saved revision ${a.revision}` : a.what === 'repeated' ? `${who} asked again about revision ${a.revision}. Nothing was added` : `${who} ${REASONS[a.reason ?? ''] ?? 'was refused'}`;
   };
   return <section aria-labelledby="wb-agents-did"><h2 id="wb-agents-did">Who did what</h2>
-    <p>Who changed an exhibition’s draft or was refused. It doesn’t hold what they wrote or say which field. Signing in and out isn’t listed.</p>
-    {!entries.length ? <p>There are no exhibitions yet.</p> : <>
+    <p>Who changed the draft of {a(schema.label)} or was refused. It doesn’t hold what they wrote or say which field. Signing in and out isn’t listed.</p>
+    {!entries.length ? <p>There are no {lower(schema.plural ?? `${schema.label}s`)} yet.</p> : <>
       <label>Show for<select value={draftId} onChange={e => { turn.current++; setSeen(null); setUnread(false); setDraftId(e.target.value); }}>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
       {unread && <p role="alert">Can’t read who did what.{seen ? ' What you see may be out of date.' : ''} <button type="button" className="wb-button" onClick={() => void read(draftId)}>Try again</button></p>}
-      {seen === 'denied' ? <p role="alert">You can’t see who did what in this exhibition now.</p>
+      {seen === 'denied' ? <p role="alert">You can’t see who did what in this {lower(schema.label)} now.</p>
         : !seen ? !unread && <p>Reading…</p> : seen.activity.length ? <ol>{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>
           : <p>Nothing yet.</p>}
       {seen && seen !== 'denied' && seen.more && <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}>{busy ? 'Reading…' : 'Show older'}</button>}</>}

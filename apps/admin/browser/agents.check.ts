@@ -114,6 +114,18 @@ test('the settings are for the way Wiblet runs', async () => {
   await close();
 });
 
+test('everything is called what the site calls it', async () => {
+  const { page, form, log, token, now, make, close } = await open(), says: string[] = [], look = async () => { says.push(await page.locator('body').innerText()); };
+  agents = [{ ...one, lent: [{ draftId: 'elsewhere', fields: ['title'] }] }];
+  await page.goto(`${url}#shows`); await page.reload(); await now.getByText('Title in a show you can’t open').waitFor(); await look();
+  await form.getByLabel('Name of the agent').fill('Label writer'); await make(); await form.getByText('Choose the show it may work on.').waitFor();
+  await form.getByLabel('Show').selectOption('tides'); await form.getByLabel('Title').check(); await look(); await make();
+  await token.getByText(/needs the ID of the show,/).waitFor(); await look();
+  await log.getByLabel('Show for').selectOption('banks'); await log.getByText('You can’t see who did what in this show now.').waitFor(); await look();
+  for (const words of says) assert.doesNotMatch(words, /exhibition/i);
+  await close();
+});
+
 test('without a clear answer it says so, sends nothing again, and shows no token', async () => {
   for (const how of ['done, then lost', 'lost', 503, 201] as Says[]) {
     posts = []; agents = []; says = { 'POST /api/agents': how };
