@@ -109,7 +109,7 @@ A copy that takes a page away has to say so. Choosing what goes in asks, as brin
 
 ## Menus, details and design
 
-**Menus** lists each menu with what is in it, and says so when an item leads to a page that is off the site. **Site details** and **Design** are one entry each, so their name on the left opens it. All of them are changed in the editor, beside a page that shows them. A field’s three dots lead to the pages that change with it: the site’s own by name, and one exhibition’s for all of them.
+**Menus** lists each menu with what is in it, and says so when an item leads to a page that is off the site, or when the project no longer has that menu. The collection has the ones it has as `menus`. **Site details** and **Design** are one entry each, so their name on the left opens it. All of them are changed in the editor, beside a page that shows them. A field’s three dots lead to the pages that change with it: the site’s own by name, and one exhibition’s for all of them.
 
 ## In a release
 

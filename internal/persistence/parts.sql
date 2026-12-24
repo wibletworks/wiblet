@@ -81,6 +81,8 @@ BEGIN
           UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)) o
         WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(kind.fields) g WHERE g ->> 'id' = o.value ->> 'id'))))
       || jsonb_build_object('types', 'core@1', 'label', kind.label, 'plural', kind.plural, 'fields', kind.fields);
+    -- A menu that a newer version of the project no longer has stays here, and this says that no page has a place for it.
+    IF kind.part = 'menus' THEN fresh := fresh || jsonb_build_object('menus', (SELECT jsonb_agg('menu_' || (m.value ->> 'id') ORDER BY m.nth) FROM jsonb_array_elements(given -> 'menus') WITH ORDINALITY m(value, nth))); END IF;
     IF fresh IS DISTINCT FROM about.definition THEN
       INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, kind.collection, coalesce(about.revision, 0) + 1, fresh);
     END IF;

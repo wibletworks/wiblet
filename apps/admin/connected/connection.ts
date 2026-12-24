@@ -131,6 +131,8 @@ export interface Collection {
   part?: Part;
   /** Only for pages: the designs one can have. */
   templates?: PageTemplate[];
+  /** Only for menus: the entries that the page design has a place for. One it had before can still be here. */
+  menus?: string[];
   /** Left out when this person may not see what an entry is called. */
   nameField?: string;
   mayAdd: boolean;
@@ -152,7 +154,7 @@ const isOption = (v: unknown): v is Option => plain(v) && typeof v.value === 'st
 const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type)) && (v.type !== 'option' || (Array.isArray(v.of) && v.of.every(isOption)));
 const isTemplate = (v: unknown): v is PageTemplate => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && Array.isArray(v.fields) && v.fields.every(f => typeof f === 'string');
 const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.label === 'string' && typeof v.plural === 'string'
-  && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField)
+  && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField) && (v.menus === undefined || (Array.isArray(v.menus) && v.menus.every(m => typeof m === 'string')))
   && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
 
 /** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */

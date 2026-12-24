@@ -20,8 +20,8 @@ export function MenusScreen(p: Site & { changes: Changes | undefined }) {
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const row = (id: string) => {
     const items = itemsOf(content!.entries[id]!.body[MENU.items]), lost = all?.lost.filter(l => l.menu === id).length ?? 0;
-    return <Row key={id} title={all ? titleOf(all, id) : id} detail={items.map(i => i.label).join(', ') || 'Nothing in it yet'} icon="menu" href={address(id, menus!.id)}
-      status={<span className="wb-slot">{lost ? <Status tone="stop">{lost === 1 ? '1 item goes nowhere' : `${lost} items go nowhere`}</Status> : standing(p.changes, id)}</span>} end={items.length === 1 ? '1 item' : `${items.length} items`} />;
+    return <Row key={id} title={titleOf({ entries: content!.entries, collections }, id)} detail={items.map(i => i.label).join(', ') || 'Nothing in it yet'} icon="menu" href={address(id, menus!.id)}
+      status={<span className="wb-slot">{menus!.menus && !menus!.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : lost ? <Status tone="stop">{lost === 1 ? '1 item goes nowhere' : `${lost} items go nowhere`}</Status> : standing(p.changes, id)}</span>} end={items.length === 1 ? '1 item' : `${items.length} items`} />;
   };
   return <>
     <PageHead title={menus?.plural ?? 'Menus'} />
