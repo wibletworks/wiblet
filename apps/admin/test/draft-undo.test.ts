@@ -109,3 +109,15 @@ test('an undo the server refuses writes nothing and can be left', async () => {
   assert.deepEqual([jo.now().phase, jo.now().issues, db.current('tides').body.artist], ['rejected', { artist: 'This isn’t available to you.' }, 'sam']);
   jo.session.edit('artist', 'sam'); assert.deepEqual([jo.now().phase, jo.now().body.artist, jo.now().undo], ['saved', 'sam', {}]);
 });
+
+test('an edit made on a value that was replaced before anyone saw both keeps the two and asks', async () => {
+  const db = drafts(), store = memoryStore(), jo = await person(db.as('Jo'), store), kit = await person(db.as('Kit'));
+  await kit.change('title', 'Low tides'); await jo.session.refresh(); assert.equal(jo.now().body.title, 'Low tides');
+  jo.session.clash('title', 'Tides!');
+  assert.deepEqual([jo.now().phase, jo.now().body.title, jo.now().conflicts.title], ['conflict', 'Tides!', { mine: 'Tides!', theirs: 'Low tides', by: 'Kit' }]);
+  await jo.tick(); assert.deepEqual(values(db, 'title'), [['Kit', 'Low tides']], 'nothing is sent until someone chooses');
+  const again = await person(db.as('Jo'), store); assert.equal(again.now().conflicts.title?.mine, 'Tides!', 'and it is still asked after a reload');
+  again.session.resolve('title', 'mine'); await again.tick(); assert.deepEqual(values(db, 'title').at(-1), ['Jo', 'Tides!']);
+  again.session.clash('title', 'Tides!'); assert.equal(again.now().phase, 'saved', 'the same words are no question');
+  db.limits.set('Jo', { locked: ['title'] }); await again.session.refresh(); again.session.clash('title', 'Mine'); assert.deepEqual([again.now().body.title, again.now().conflicts], ['Tides!', {}]);
+});
