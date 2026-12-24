@@ -58,6 +58,14 @@ test('pictures come out of their data URLs byte for byte, and other things don�
   for (const url of ['data:text/html,<script>', 'https://example.test/a.png', '']) assert.throws(() => picture(url));
 });
 
+test('a page with a picture or a font written into it is refused, because visitors wouldn’t get that', async () => {
+  const draw = (html: string, missing = '') => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => missing } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
+  await assert.rejects(draw('<img src="data:image/png;base64,AAAA">'), /wrote a picture into \/ that visitors wouldn’t see/);
+  await assert.rejects(draw('<style>@font-face{font-family:a;src:url(data:font/woff2,x)}</style>'), /wrote a font into \//);
+  await assert.rejects(draw('', '<img src="data:image/png;base64,AAAA">'), /wrote a picture into its “not found” page/);
+  await draw('<img src="/media/a.png"><svg><path d="M0 0"/></svg>');
+});
+
 test('editing marks are found however a browser would read them, and words about them aren’t marks', async () => {
   const draw = (html: string) => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => '' } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
   for (const html of ['<p data-wb-part="x">', '<p/data-wb-part="x">', '<p title="a"data-wb-part="x">', "<p title=it's data-wb-part=x>", '<p title=">" DATA-WB-PART>', '<img\n  alt=""\n  data-wb-occurrence="x">']) await assert.rejects(draw(html), /editing marks/, html);

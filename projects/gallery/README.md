@@ -65,6 +65,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |
 | `… has editing marks in what visitors get` | Write `data-wb-` attributes for `"preview"` only |
+| `… has a picture written into it as a data: address`, or a font | The editor and the preview would show it, and the published site loads only files of its own. [What to do instead](#pictures-and-fonts) |
 
 `check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, and with fields hidden. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
@@ -77,6 +78,17 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 - **An occurrence** is a part of the page that leads to fields. Its `data-wb-occurrence` is unique on the page and comes from its place and record, never its position. `data-wb-part` inside it names one field, so in `6 March 2027 until 16 May 2027` each date opens its own box, whichever comes first.
 - **A cover** is `{ asset, alt, crop: { x, y, zoom } }`. `x` and `y` are whole percentages and `zoom` is 100 to 400. [`cover.ts`](template/components/cover.ts) keeps that point of the picture in place and enlarges around it. Without `crop` the picture is centred and not enlarged. `alt` and `crop` can be left out.
 - **Styles go in the page.** Scripts, frames and anything from another address don’t run in the preview, and `check` refuses the first two.
+
+### Pictures and fonts
+
+**`check` refuses a page with a picture or a font that the editor and the preview would show and the published site would lose.** The published site loads only files that it was given, so a page can’t bring anything else along:
+
+- **A picture of a record** is listed under `pictures`, chosen in an `image` field and drawn with the `src` from `look`. That is a `data:` address in the editor and a file on the published site. Use it as it comes.
+- **A drawing of the site’s own,** such as a logo, can be an `<svg>` in the page. A `data:` picture in the template is refused, also in a style, and so is one on your `/not-found` page.
+- **A photograph that belongs to no record,** and a font file, have no place yet. Name fonts that people have, such as `system-ui` or `Georgia`.
+- **`<link rel="icon" href="data:,">`** is allowed. It only stops the browser asking for an icon. A site can’t have one of its own yet.
+
+A site that was imported before this was checked keeps what it has published. Making a new copy is refused, with the page named, and so is `wiblet publishing`. The template has to be corrected, and [an imported site can’t be updated yet](../../docs/setup.md#import-a-site), so the corrected project needs a new installation.
 
 ## Fields
 
