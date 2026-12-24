@@ -7,19 +7,19 @@ Shows the guides in this repository as one searchable site, on your own computer
 You need Node 24 and pnpm 12.30.1, and nothing else: no Docker, database or running Wiblet. From the repository root:
 
 ```sh
-pnpm local:docs   # then open http://127.0.0.1:4322/
+pnpm local:docs   # then open http://127.0.0.1:4330/
 ```
 
 The first time needs a network, for about 280 MB of packages. After that nothing does. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. Without pnpm, `npx pnpm@12.30.1 local:docs` does the same.
 
 - **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
-- **Another port:** `DOCS_PORT=4400 pnpm local:docs`. It doesn’t clash with the Workbench (4320) or the test site (4321).
+- **Another port:** `DOCS_PORT=4400 pnpm local:docs`. 4330 is this site’s own: Wiblet uses 4320 for the Workbench, and 4321 and 4322 for its previews and test sites.
 - **Only build it,** into `tools/docs-site/dist/`: `pnpm local:docs --build-only`. **Without opening a browser:** `pnpm local:docs --no-open`.
 
 | It says | Do this |
 | --- | --- |
-| `Another program has port 4322` | It may be running already. Otherwise use another port |
+| `Another program has port 4330` | These guides may be open already: look there first. Otherwise use another port |
 | `… links to …, which isn't there` | A guide names a file that was moved or removed. Correct the link in that guide |
 | `Docusaurus found broken links` or `broken anchors` | A guide links to a page or heading that isn’t there. The list says which. Changing a heading changes its address |
 | `Docusaurus found duplicate routes` | Two guides have one address in `guides.ts` |

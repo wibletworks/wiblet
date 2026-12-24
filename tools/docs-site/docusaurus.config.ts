@@ -9,7 +9,7 @@ export default {
   title: 'Wiblet',
   tagline: 'Guides for using, building with and maintaining Wiblet',
   // Read on this computer only. Nothing here publishes it.
-  url: 'http://127.0.0.1:4322',
+  url: 'http://127.0.0.1:4330',
   baseUrl: '/',
   trailingSlash: true,
   noIndex: true,

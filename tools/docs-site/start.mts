@@ -37,7 +37,7 @@ export async function serve(folder: string, port: number) {
 }
 
 if (import.meta.main) {
-  const port = Number(process.env.DOCS_PORT ?? 4322);
+  const port = Number(process.env.DOCS_PORT ?? 4330);
   const only = process.argv.includes('--build-only');
   try {
     // Before building, because a site that is already open is read from the folder a build empties.
