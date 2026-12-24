@@ -99,6 +99,18 @@ export interface Finding {
   message: string;
 }
 
+/** What a check that the destination asks for has said about a copy. */
+export interface Report {
+  check: string;
+  /** The version of the check that counts now. */
+  version: string;
+  /** `unstable`: it failed and passed on this same copy. Only `passed` lets the copy go out. The words for anything else are among `blockers` too. */
+  state: 'missing' | 'failed' | 'unstable' | 'passed';
+  message: string;
+  /** Every report by the runner there is now, newest first. One for older rules or by an older version of the check doesn’t count. */
+  said: { passed: boolean; version: string; at: string; counts: boolean; found: { path: string; what: string }[] }[];
+}
+
 /** A fixed copy. Its content never changes; the server adds what has happened to it since. */
 export interface Candidate {
   id: string;
@@ -133,6 +145,8 @@ export interface Candidate {
   blockers: Blocker[];
   /** What is wrong with its pages, what stops it first. Left out by a server that doesn’t look. */
   findings?: Finding[];
+  /** Left out when its destination asks for none. */
+  reports?: Report[];
   activation: Activation | null;
   /** Read from the destination itself, never from a record of the last publish. Null when it can’t be read. */
   serving: Serving | null;

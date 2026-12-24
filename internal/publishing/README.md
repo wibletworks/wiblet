@@ -153,7 +153,38 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 - **Only the site’s own addresses count,** exactly as the site answers them. `/Tides` and `/tides/` are not `/tides`. What follows `?` or `#`, other sites, `mailto:`, `data:` and Wiblet’s own `/-/` are left alone. A page of another stage is another site.
 - **It reads tags, not words.** Comments, scripts and text are skipped. [`findings.ts`](../../apps/server/src/releases/findings.ts) shares its reader with the one that looks for [pictures written into a page](#the-page-design), so there is one to get right. It is no full HTML parser, and draws nothing: a file in a style sheet’s `@import`, or in markup that a browser would repair in an unusual way, can be missed.
 
-With 300 exhibitions on both sides it took 62 ms the first time, PostgreSQL included, and 8 ms after that, because what a page says is remembered by the SHA-256 of its bytes. `findings.test.ts` has the cases without a database, and `release-findings.test.ts` goes through real stages.
+With 300 exhibitions on both sides it took 62 ms the first time, PostgreSQL included, and 8 ms after that, because what a page says is remembered by the SHA-256 of its bytes, for up to 20,000 pages. `findings.test.ts` has the cases without a database, and `release-findings.test.ts` goes through real stages.
+
+### Reports by a program of your own
+
+Some faults show only in a browser. Wiblet brings none. So a stage can wait for a report by a program its operator runs, a **runner**. `terms.needs` names each check with the version that counts now, as in `{ "phone-controls": "1" }`. Without it nothing here asks for one.
+
+| `candidate.reports[].state` | Means | Goes out |
+| --- | --- | --- |
+| `missing` | None that counts has come. The words say that, and not that the site is wrong | No |
+| `failed` | It found something. `message` says what and on which page | No |
+| `unstable` | It failed and passed on this same copy | No. Make a new copy |
+| `passed` | | Yes, if nothing else stops it |
+
+- **A report counts for one copy, one version of the stage’s terms and one version of the check.** So a copy that is made after a live correction starts without one, and any change of the rules, the terms or the address asks for it again. Older ones stay in `said`, with `counts: false`.
+- **`approve`, `activate` and the last look before the switch each ask.** One that fails after that last look is too late, as it would be after publishing. An older version of Wiblet on the same database can’t make or approve a copy here, but it could publish one that failed after its approval. Stop the older one first.
+- **`releases.evidence` is only ever added to.** The same report twice is one row, also at the same moment. Two that differ are both kept, in whatever order they come.
+
+**What a runner can do.** `wiblet runner phone-controls` makes a token and shows it once. `releases.runners` keeps its SHA-256. The name is the one check it may speak for. With `Authorization: Bearer <token>` it has three addresses, each a `POST` with JSON. Any other key in the body is refused, and so is a request from a browser’s page.
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `/api/runner/waiting` | `{}` | `{ check, copies: [{ candidateId, digest, stage, terms, version, failed, pages }] }`, the newest 50. `pages` are the addresses that would change |
+| `/api/runner/file` | `{ candidateId, path }` | `{ type, data }`, a page or picture of that copy in base64 |
+| `/api/runner/report` | `{ candidateId, digest, terms, version, passed, found }` | `{ status: "kept" }`, with `201` or, for a repeat, `200`. `found` has up to 50 of `{ path, what }`, and none if it passed |
+
+- **Only copies that wait for it:** ones that could still go out as things are, on a stage that needs its check, and that it hasn’t passed. One that failed still waits, so it can be looked at again. For any other copy, a stage, a draft or a name nobody has, `file` and `report` say `403` `denied`. A copy it has passed takes a report still, so a failure that comes second isn’t lost, but can’t be read any more.
+- **It hears of no person, note, draft or value,** beyond what is on those pages. It can’t approve or publish. But it reads pages before they are public, so give the token only to a program you trust, and know that a runner that lies can hold up or let through what it is asked about.
+- **`409`:** `changed` if the copy or the rules aren’t the ones named, and `full` after 20 reports on one copy. **`429`** after 1,200 requests in a minute, which the server counts for itself and forgets when it stops. **`401`** for a token that isn’t good, or was removed.
+- **`wiblet runner <name> remove`** ends its token at once. What it said stays on record and stops counting, so a copy that needs it waits again.
+- **Only Production can need a report,** says the command. The code asks whichever stage has the term.
+
+[`reports.ts`](../../apps/server/src/releases/reports.ts) has both sides, and `release-reports.test.ts` tries them over HTTP. No screen shows `reports` yet. What holds a copy is among `blockers`, which it does show.
 
 ### Entries that exhibitions link to
 
@@ -227,6 +258,7 @@ A site can have up to three [stages](../../docs/architecture/08a-stages.md), eac
 | `search` | Whether search engines may list its pages |
 | `after` | [A stage that has to serve the same pages first](#from-one-stage-to-another). Left out when there is none |
 | `together` | `false` if [one approval can’t cover it and Test](#two-stages-one-approval). Left out when it can |
+| `needs` | [Reports that must have passed](#reports-by-a-program-of-your-own), as the version that counts now by check. Left out when there are none |
 | `fronts` | Other addresses that have to give the same release, as one of a cache in front of it. `check` asks each. Left out when there are none |
 
 ```ts
@@ -277,7 +309,7 @@ So no command has to remember it, and it ends the same with management and the d
 - **`releases.previews` keeps who opened which copy and until when.** Its end can only be moved to sooner. One that a release or a lost right ended gets its time when it is removed, which is later than it really ended.
 - **Not for** an external agent, a test site from before stages, which has no key, or a server without `copies`, the address of that program. [An installation](../../docs/setup.md#a-whole-copy-before-it-is-published) with Node has one. `pnpm local` and Docker don’t yet.
 
-Making one writes all its pages in the stage’s turn, so a publish there waits meanwhile. With two exhibitions it took 40 ms, 49 at the 95th. With 300 pages of 15 KB it took 0.2 s, and with 3,000 2.2 s. `release-previews.test.ts` has these, each ending again with the old cookie, a used and an unused link, pages and pictures, and PostgreSQL stopped. It moves the clock instead of waiting. A stop half-way is a refused commit and a folder without its last file, not a killed server. No real browser was used.
+Making one writes all its pages in the stage’s turn, so a publish there waits meanwhile. With two exhibitions it took 40 ms, 49 at the 95th. By hand, with 300 pages of 15 KB it took 0.2 s, and with 3,000 2.2 s. `release-previews.test.ts` has these rules, each ending again with the old cookie, a used and an unused link, pages and pictures, and PostgreSQL stopped. It moves the clock instead of waiting. A stop half-way is a refused commit and a folder without its last file, not a killed server. No real browser was used.
 
 ### From one stage to another
 
@@ -394,7 +426,7 @@ Repeating it with the other argument switches between the two, which ends earlie
 
 ### Set it up and test it
 
-`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`, `d-0` or `p-0`, with the terms it is given. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules or give rights.
+`setUpPublishing` adds the tables after the draft setup. `addDestination` creates a destination that serves an empty site as `t-0`, `d-0` or `p-0`, with the terms it is given. Both can be repeated. The server’s login can add to the record and mark a check, but can’t change it, set rules, give rights or make a runner.
 
 ```sh
 node --test --test-concurrency=1 apps/server/test/release*.test.ts

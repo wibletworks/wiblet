@@ -10,7 +10,7 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { prepare } from './prepare.ts';
 import { preview } from './preview.ts';
 import { build, sound } from './project.ts';
-import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
+import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
 import { endSessions } from './sessions.ts';
@@ -88,6 +88,7 @@ const SETTINGS: { [word: string]: { change: Partial<Terms>; says: string } } = {
   'after-test': { change: { after: 'test' }, says: 'takes only pages that Test site serves at that moment and that were checked there' }, 'any-time': { change: { after: null }, says: 'takes a copy at any time, whatever Test site has' },
   together: { change: { together: null }, says: 'can be approved in one act with the same pages for Test site' }, apart: { change: { together: false }, says: 'needs an approval of its own' },
   search: { change: { search: true }, says: 'lets search engines list its pages' }, 'no-search': { change: { search: false }, says: 'asks search engines to stay away' },
+  'needs-nothing': { change: { needs: null }, says: 'waits for no report' },
   'no-fronts': { change: { fronts: null }, says: 'is checked at its own address only' },
 };
 /** An address on this computer, without anything after it. */
@@ -173,12 +174,18 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
     ].join('\n') + warn(ajar));
   } },
-  stage: { needs: [2, 3], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}, or front and an address>`, async run(id, setting, address) {
-    const known = Object.hasOwn(SETTINGS, setting!) && address === undefined ? SETTINGS[setting!]! : undefined;
-    if (!known && (setting !== 'front' || !address)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}, or front and an address. Nothing was changed.`);
+  stage: { needs: [2, 4], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}, front and an address, or needs with a check and its version>`, async run(id, setting, address, version) {
+    const known = Object.hasOwn(SETTINGS, setting!) && address === undefined ? SETTINGS[setting!]! : setting === 'needs' && address && version ? { change: { need: { [address]: version } }, says: `takes only a copy that version ${version} of the check ${address} has passed` } : undefined;
+    if (!known && (setting !== 'front' || !address || version)) throw new Stop(`Use one of ${Object.keys(SETTINGS).join(', ')}, front and an address, or needs with a check and its version. Nothing was changed.`);
     const { change, says } = known ?? { change: { front: frontAt(address!) }, says: `is checked at ${address} too` };
     const { dir, state } = await ready(), { label, changed, ajar } = await setStage(state.database, folders(dir), id!, change, reach);
     console.log(changed ? `${label} ${says}. What was approved there and hasn’t gone out needs approval again.${warn(ajar)}` : `${label} ${says} already. Nothing was changed.${warn(ajar)}`);
+  } },
+  runner: { needs: [1, 2], how: 'runner <name of its check> [remove]', async run(name, remove) {
+    if (remove !== undefined && remove !== 'remove') throw new Stop('Say remove after the name, or nothing. Nothing was changed.');
+    const { state } = await ready(), token = await setRunner(state.database, name!, !!remove);
+    console.log(token ? `${token}\n\nThis is the token of ${name}. It isn’t shown again, so give it to that program now. It reads only copies that wait for its report.`
+      : `${name} is removed. Its token opens nothing any more. What it said stays on record and no longer counts, so a copy that needs it has to wait for a new one.`);
   } },
   allow: { needs: [3, 5], how: 'allow <email> <stage> <prepare, approve, publish or nothing>', async run(email, id, ...rights) {
     if (rights.join() !== 'nothing' && !rights.every((r): r is Right => ['prepare', 'approve', 'publish'].includes(r))) throw new Stop('Say prepare, approve and publish, as many as you want, or nothing. Nothing was changed.');

@@ -15,7 +15,7 @@ import { identityPool } from '../src/database.ts';
 import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
-import { allowOn, installedPublishing, openPublishing, openStages, setStage } from '../src/releases/installed.ts';
+import { allowOn, installedPublishing, openPublishing, openStages, setRunner, setStage } from '../src/releases/installed.ts';
 import { updateSite } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
@@ -259,6 +259,24 @@ test('another address is another version of the terms, and a folder left half-ch
   assert.equal((await visit('test', '/exhibitions')).status, 401);
   owner = await on.signIn(ada);
   assert.equal((await visit('dev', '/exhibitions', await enter(owner, 'dev'))).status, 200);
+});
+
+test('its operator can have Production wait for a check, with a runner that gets a token once', async () => {
+  const needs = async () => (await on.admin.query("SELECT body -> 'needs' AS n FROM releases.terms WHERE destination = 'production' ORDER BY version DESC LIMIT 1")).rows[0].n;
+  await assert.rejects(setStage(state.database, folders, 'test', { need: { 'phone-controls': '1' } }), /Only Production can wait for a report/);
+  for (const need of [{ 'Phone controls': '1' }, { phone: '' }]) await assert.rejects(setStage(state.database, folders, 'production', { need }), /Give the name of a check/);
+  assert.equal((await setStage(state.database, folders, 'production', { need: { 'phone-controls': '1' } })).changed, true);
+  assert.equal((await setStage(state.database, folders, 'production', { need: { 'phone-controls': '1' } })).changed, false);
+  await setStage(state.database, folders, 'production', { need: { links: 'a.2' } }); await setStage(state.database, folders, 'production', { need: { 'phone-controls': '2' } });
+  assert.deepEqual(await needs(), { links: 'a.2', 'phone-controls': '2' });
+  await stages(); assert.deepEqual(await needs(), { links: 'a.2', 'phone-controls': '2' }, 'adding stages again leaves it');
+
+  const token = (await setRunner(state.database, 'links'))!, waiting = () => on.http('POST', '/api/runner/waiting', { body: {}, origin: null, authorization: `Bearer ${token}` });
+  assert.deepEqual([(await waiting()).status, (await waiting()).json.check], [200, 'links']);
+  await assert.rejects(setRunner(state.database, 'links'), /already, and its token isn’t kept here/); await assert.rejects(setRunner(state.database, 'Links'), /in small letters/);
+  assert.equal(await setRunner(state.database, 'links', true), null); await assert.rejects(setRunner(state.database, 'links', true), /There is no runner called links/);
+  assert.equal((await waiting()).status, 401);
+  assert.equal((await setStage(state.database, folders, 'production', { needs: null })).changed, true); assert.equal(await needs(), null);
 });
 
 test('a copy opens as whole pages by an ordinary link, and what is left of one that ended goes when the server starts', async () => {

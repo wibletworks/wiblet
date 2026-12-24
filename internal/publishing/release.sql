@@ -105,6 +105,30 @@ DO $setup$ BEGIN
     until timestamptz NOT NULL CHECK (until <= at + interval '24 hours'),
     FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
   );
+  -- A program of the operator's own that reports on copies. Its name is the one check it may answer for. Never its token, only the SHA-256 of it.
+  CREATE TABLE IF NOT EXISTS releases.runners (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    site text NOT NULL,
+    name text NOT NULL CHECK (name ~ '^[a-z][a-z0-9-]{0,40}$'),
+    hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    until timestamptz NOT NULL DEFAULT 'infinity' -- when it was removed. What it said counts only until then
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS one_runner ON releases.runners (site, name) WHERE until = 'infinity';
+  -- One report on one copy by one version of one check, under one version of the stage's terms. The same one twice is one.
+  CREATE TABLE IF NOT EXISTS releases.evidence (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    candidate text NOT NULL REFERENCES releases.candidates(id),
+    runner bigint NOT NULL REFERENCES releases.runners(id),
+    digest text NOT NULL,
+    terms bigint NOT NULL,
+    version text NOT NULL,
+    answer text NOT NULL, -- the SHA-256 of what it said
+    passed boolean NOT NULL,
+    found jsonb NOT NULL CHECK (jsonb_typeof(found) = 'array' AND passed = (found = '[]')), -- what is wrong and on which page
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (candidate, runner, digest, terms, version, answer)
+  );
   -- An operation ID means one request for good. 'refused' is a promise that it can never take effect.
   CREATE TABLE IF NOT EXISTS releases.operations (
     site text NOT NULL,
@@ -146,11 +170,13 @@ DO $setup$ BEGIN
     IF TG_OP = 'UPDATE' THEN
       IF NEW.until <= OLD.until AND to_jsonb(NEW) - 'until' = to_jsonb(OLD) - 'until' THEN RETURN NEW; END IF;
     END IF;
-    RAISE EXCEPTION 'a copy that is shown can only end sooner';
+    RAISE EXCEPTION '%', CASE TG_TABLE_NAME WHEN 'previews' THEN 'a copy that is shown can only end sooner' ELSE 'a runner can only be removed' END;
   END;
   $fn$;
   CREATE OR REPLACE TRIGGER only_sooner BEFORE UPDATE OR DELETE ON releases.previews FOR EACH ROW EXECUTE FUNCTION releases.only_sooner();
   CREATE OR REPLACE TRIGGER only_sooner_all BEFORE TRUNCATE ON releases.previews FOR EACH STATEMENT EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner BEFORE UPDATE OR DELETE ON releases.runners FOR EACH ROW EXECUTE FUNCTION releases.only_sooner();
+  CREATE OR REPLACE TRIGGER only_sooner_all BEFORE TRUNCATE ON releases.runners FOR EACH STATEMENT EXECUTE FUNCTION releases.only_sooner();
   -- Changing who may, or the rules, waits for a switch under way. Once it commits, no later switch can rely on the old ones.
   CREATE OR REPLACE FUNCTION releases.take_turn() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '8s' AS $fn$
   DECLARE it record;
@@ -202,7 +228,7 @@ DO $setup$ BEGIN
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,pairs,operations,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,terms,ended,files,contents,bundles,candidates,approvals,pairs,evidence,operations,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;
