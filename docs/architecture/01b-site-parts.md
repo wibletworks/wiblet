@@ -22,7 +22,7 @@ A project can bring four more kinds of thing. **Each is an ordinary entry**, as 
 | `details` | One: name, logo, contact details, footer | `site_details` |
 | `design` | One: the settings the site’s styles expose | `site_design` |
 
-Each part is a collection that the project owns. A table, `site_parts`, says which collection is which part. Nobody can add a field to one in **Structure**, because the page design would have no place for it.
+Each part is a collection that the project owns: `site_pages`, `site_menus`, `site_details` and `site_design`. A table, `site_parts`, says which collection is which part. Nobody can add a field to one in **Structure**, because the page design would have no place for it.
 
 **An imported project without these is the same project as before.** Its fixed pages can be seen under **Pages**, drawn with everything that person may read. Their words are in the site’s code, and the screen says so.
 

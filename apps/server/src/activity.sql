@@ -66,7 +66,7 @@ BEGIN
       SELECT 'agent', s.id, s.at, d.sponsor, s.actor,
           CASE WHEN s.outcome !~ '^\d+$' THEN 'refused' WHEN row_number() OVER (PARTITION BY s.actor, s.operation, s.outcome ORDER BY s.id) = 1 THEN 'saved' ELSE 'repeated' END,
           CASE WHEN s.outcome ~ '^\d+$' THEN s.outcome::bigint END,
-          CASE WHEN s.outcome ~ '^(link|type) ' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
+          CASE WHEN s.outcome ~ '^(link|type|taken) ' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, s.operation
         FROM drafts.delegated_saves s JOIN drafts.delegations d ON d.actor = s.actor WHERE s.site = place AND s.name = label
       UNION ALL
       SELECT 'event', v.id, v.at, v.who, v.actor, v.what, NULL, NULL, NULL
