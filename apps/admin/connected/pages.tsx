@@ -3,6 +3,7 @@ import { accessOf, addressFor, Caution, Dialog, Empty, FieldToolsContext, Icon, 
 import { MENU, PAGE } from '../src/site.ts';
 import type { Collection, Connection } from './connection.ts';
 import type { Changes } from './release-area.tsx';
+import { goneFrom, movedFrom, type ServedAt } from './served-at.ts';
 import { SiteStore, type SiteState } from './site-content.ts';
 import { everything, listed, look, titleOf, type Everything, type Listed, type Template } from './site-preview.ts';
 import { lower } from './words.ts';
@@ -28,10 +29,10 @@ export interface Site { template: Template; collections: Collection[]; store: Si
 export const whole = ({ template, collections, state: { content } }: Site): Everything | null => { try { return everything(template, collections, content ?? { entries: {} }); } catch { return null; } };
 const pagesOf = (collections: Collection[]) => collections.find(c => c.part === 'pages');
 
-/** What visitors have of a page or a menu, in a word for its row. */
-export const standing = (changes: Changes | undefined, id: string) => changes && (changes.get(id) === 'new' ? <Status tone="draft">Not published yet</Status> : changes.has(id) ? <Status tone="draft">Changed</Status> : <Status tone="ok">Published</Status>);
+/** What visitors have of a page or a menu, in a word for its row. With several stages it is about the one named, because “published” wouldn’t say where. */
+export const standing = (changes: Changes | undefined, id: string, stage?: string) => changes && (changes.get(id) === 'new' ? <Status tone="draft">{stage ? `Not on ${stage} yet` : 'Not published yet'}</Status> : changes.has(id) ? <Status tone="draft">Changed</Status> : <Status tone="ok">{stage ? `On ${stage}` : 'Published'}</Status>);
 
-export interface PagesProps extends Site { link: Connection; /** What visitors have of each page. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; /** The address this screen is open at. */ at: string }
+export interface PagesProps extends Site { link: Connection; /** What visitors have of each page. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; /** Which stage that is about. Left out on a site with one. */ stage?: string | undefined; /** The address this screen is open at. */ at: string }
 export function PagesScreen(p: PagesProps) {
   return p.at.startsWith(`${LOOK}/`) ? <LookAt key={p.at} {...p} path={p.at.slice(LOOK.length)} /> : <PageList {...p} />;
 }
@@ -41,10 +42,10 @@ const FEW = 20;
 function PageList(p: PagesProps) {
   const { collections, state: { content, failed }, address } = p, pages = pagesOf(collections), main = collections.find(c => c.main);
   const all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]), rows = useMemo(() => all && listed(all), [all]);
-  const { changes } = p, [making, setMaking] = useState(false), [unclear, setUnclear] = useState<string | null>(null), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
-  const status = (r: Listed) => <span className="wb-slot">{r.twice ? <Status tone="stop">Address used twice</Status> : r.entry === undefined ? <Status tone="none">In the site’s code</Status>
+  const { changes, stage } = p, [making, setMaking] = useState(false), [unclear, setUnclear] = useState<string | null>(null), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
+  const status = (r: Listed) => <span className="wb-slot" data-stages={stage && ''}>{r.twice ? <Status tone="stop">Address used twice</Status> : r.entry === undefined ? <Status tone="none">In the site’s code</Status>
     : !r.template ? <Status tone="stop">Needs a template</Status> : !r.path || rows?.off.includes(r) ? <Status tone="none">Off the site</Status>
-      : standing(changes, r.entry)}</span>;
+      : standing(changes, r.entry, stage)}</span>;
   const row = (r: Listed) => <Row key={`${r.entry ?? ''} ${r.path}`} title={r.label} detail={r.path} icon="page" level={r.level} href={r.entry === undefined ? `${LOOK}${r.path}` : address(r.entry)} status={status(r)} end={r.template} />;
   return <>
     <PageHead title="Pages" actions={pages?.mayAdd && all !== null && <button type="button" className="wb-button" data-main="" style={all ? undefined : { visibility: 'hidden' }} onClick={() => setMaking(true)}><Icon name="add" />New page</button>} />
@@ -52,10 +53,10 @@ function PageList(p: PagesProps) {
       {content === undefined ? failed ? <div role="alert"><Empty title="Can’t read the pages." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the pages…" rows={4} />
         : !rows ? <Empty title="Can’t list the pages.">The site’s template stopped while it was listing them. Whoever looks after its code has to correct that. Your {main ? lower(main.plural) : 'entries'} are safe.</Empty>
           : rows.site.length + rows.records.length + rows.off.length === 0 ? <Empty title="There are no pages yet.">{pages?.mayAdd ? 'Make the first one from a template that the site offers.' : 'The site’s template has none, and nobody has made one.'}</Empty> : <>
-            {rows.site.length > 0 && <Rows label="On the site" count={rows.site.length}>{rows.site.map(row)}</Rows>}
+            {rows.site.length > 0 && <Rows label="On the site" count={rows.site.length} note={changes && stage && `compared with ${stage}`}>{rows.site.map(row)}</Rows>}
             {rows.off.length > 0 && <Rows label="Off the site" count={rows.off.length}>{rows.off.map(row)}</Rows>}
             {main && rows.records.length > 0 && <Rows label={main.plural} count={rows.records.length}>
-              {rows.records.slice(0, FEW).map(r => <Row key={r.path} title={r.label} detail={r.path} icon="entries" href={address(r.record!)} status={<span className="wb-slot" />} end={main.label} />)}
+              {rows.records.slice(0, FEW).map(r => <Row key={r.path} title={r.label} detail={r.path} icon="entries" href={address(r.record!)} status={<span className="wb-slot" data-stages={stage && ''} />} end={main.label} />)}
               {rows.records.length > FEW && <Row title={`All ${rows.records.length} ${lower(main.plural)}`} icon="entries" href={address('')} />}</Rows>}
             {rows.site.some(r => r.entry === undefined) && <p className="wb-after">The words of a page in the site’s code are changed by a developer. Open one to see it as it is now.</p>}</>}
     </div>
@@ -153,13 +154,15 @@ const CONTROLS = { [PAGE.template]: TemplateControl };
 
 export interface SiteFieldsProps extends Site {
   entry: string; schema: RecordSchema; session: DraftSession; draft: SessionState; preview: PreviewAdapter;
-  /** The address visitors have the page at now, and where, if any. */
-  servedAt: { path: string; place: string } | null;
+  /** Each place where visitors have the page now, with its address there. */
+  servedAt: ServedAt[];
+  /** The site has several stages, so each is named. */
+  several: boolean;
   /** Gets what else can be done with this entry, for the menu in its top row. */
   children(more: MoreItem[]): React.ReactNode;
 }
 /** What the fields of a page, a menu and the like need to know of the rest of the site, and the two changes to a page that ask first. */
-export function SiteFields({ entry, schema, session, draft, preview, servedAt, children, ...site }: SiteFieldsProps) {
+export function SiteFields({ entry, schema, session, draft, preview, servedAt, several, children, ...site }: SiteFieldsProps) {
   const { template, collections, state: { content } } = site, all = useMemo(() => whole(site), [template, collections, content]), [asking, ask] = useState<'template' | 'off' | null>(null);
   const pages = pagesOf(collections), main = collections.find(c => c.main), kept = !!content && content.entries[entry]?.collection === pages?.id || schema.fields.some(f => f.id === PAGE.template);
   const changing = useMemo<Changing>(() => ({ templates: pages?.templates ?? [], ask }), [pages]);
@@ -169,19 +172,19 @@ export function SiteFields({ entry, schema, session, draft, preview, servedAt, c
       controls: CONTROLS, unread: !content, targets: [{ label: 'Pages', of: of(pages?.id) }, { label: main?.plural ?? '', of: of(main?.id) }].filter(g => g.of.length), onEmpty: () => ask('off'),
       warn(fieldId, body) {
         const path = body[PAGE.path];
-        if (fieldId === PAGE.path && typeof path === 'string' && path) return (all && taken(all, path, entry)) ?? (servedAt !== null && servedAt.path !== path ? `${servedAt.place} has this page at ${servedAt.path}. That address stops working there once this is published.` : null);
+        if (fieldId === PAGE.path && typeof path === 'string' && path) return (all && taken(all, path, entry)) ?? movedFrom(servedAt, path);
         if (fieldId !== MENU.items || !all) return null;
         const lost = itemsOf(body[MENU.items]).filter(i => 'entry' in i && i.entry && !all.pages.some(x => x.entry === i.entry || x.path.split('/').includes(i.entry))).map(i => i.label);
         return lost.length ? `${lost.join(' and ')} ${lost.length === 1 ? 'goes to a page that is' : 'go to pages that are'} off the site. The menu can’t be published like this.` : null;
       },
     };
-  }, [all, content, collections, pages, main, entry, servedAt?.path, servedAt?.place]);
+  }, [all, content, collections, pages, main, entry, JSON.stringify(servedAt)]);
   const inMenus = Object.keys(content?.entries ?? {}).filter(id => itemsOf(content!.entries[id]!.body[MENU.items]).some(i => 'entry' in i && i.entry === entry)).map(id => titleOf({ entries: content!.entries, collections }, id));
   const path = draft.body[PAGE.path], title = String(draft.body[PAGE.title] ?? '') || 'this page', may = kept && accessOf(draft, PAGE.path) === 'edit' && Object.hasOwn(draft.body, PAGE.path);
   return <ChangingContext value={changing}><FieldToolsContext value={tools}>
     {children(may ? [{ label: 'Take off the site', stop: true, disabled: !path, onSelect: () => ask('off') }] : [])}
     {asking === 'off' && <Dialog title={`Take ${title} off the site?`} onClose={() => ask(null)}
-      detail={`${servedAt ? `Once this is published, visitors get “Page not found” at ${servedAt.path}, and nothing sends them on. ` : ''}${inMenus.length ? `${inMenus.join(' and ')} still ${inMenus.length === 1 ? 'goes' : 'go'} to it. Take it out there too before you publish this. ` : ''}Its words stay here, and it comes back when you give it an address.`}>
+      detail={`${servedAt.length ? `${goneFrom(servedAt, several)} ` : ''}${inMenus.length ? `${inMenus.join(' and ')} still ${inMenus.length === 1 ? 'goes' : 'go'} to it. Take it out there too before you publish this. ` : ''}Its words stay here, and it comes back when you give it an address.`}>
       <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => ask(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" onClick={() => { ask(null); session.hold(PAGE.path, null); session.edit(PAGE.path, null); }}>Take it off the site</button></div></Dialog>}
     {asking === 'template' && <ChangeTemplate templates={pages?.templates ?? []} fields={schemaOf(pages)} entry={entry} title={title} body={draft.body} preview={preview} onClose={() => ask(null)} onUse={to => { ask(null); session.edit(PAGE.template, to); }} />}
   </FieldToolsContext></ChangingContext>;

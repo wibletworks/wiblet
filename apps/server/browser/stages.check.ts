@@ -102,6 +102,8 @@ test('a date is corrected on Production while Test site goes on, and only what b
   await press(owner, 'Publish 1 change to Production'); await heading(owner, 'Published and checked'); assert.match((await visitor()).text, /10 October 2027/);
 
   await go(owner, `#/exhibitions/${id}`); await type(owner, 'Closes', '17 oct 2027'); await type(owner, 'Room', 'Upper loft');
+  // The list says what it compares with: the stage where changes go now.
+  await nav(owner, 'Exhibitions').click(); await owner.getByText('1 exhibition, compared with Production', { exact: true }).waitFor(); await owner.locator('.wb-entries li').filter({ hasText: 'Salt paper' }).getByText('Changed', { exact: true }).waitFor(); await go(owner, `#/exhibitions/${id}`);
   await owner.getByRole('link', { name: 'Review and publish' }).click(); await owner.getByRole('button', { name: 'Publish 2 changes to Production' }).waitFor(); // Where they chose last.
   await to(owner, 'Test site').click(); await press(owner, 'Publish 2 changes to Test site'); await heading(owner, 'Published and checked');
   assert.match((await visitor()).text, /10 October 2027[\s\S]*Rope room/, 'Production has only its correction');

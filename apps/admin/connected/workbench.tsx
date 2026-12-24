@@ -4,7 +4,7 @@ import '../src/ui/admin.css';
 import './connected.css';
 import './pages.css';
 import './site.css';
-import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
 import { Door } from './door.tsx';
@@ -12,8 +12,8 @@ import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
 import { PAGES, PagesScreen, SiteFields, useSite } from './pages.tsx';
 import { codeIn } from './people-access.ts';
-import { prepares as mayPrepare, releaseRoute, screenOf, usual } from './places.ts';
-import { ReleaseArea, justThis, servedPreview, useChanges, usePlaces, useServed } from './release-area.tsx';
+import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
+import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
@@ -170,6 +170,8 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
     </form></Door>;
 }
 
+/** For words that come later at the foot of a list. A second line would push up all that is above it. */
+const ONE_LINE = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
 const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES = '#/changes';
 export const ACCOUNT = '#/account';
@@ -204,8 +206,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.template), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} link={link} changes={changes} at={at} /> },
-    { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} changes={changes} /> }] : [];
+  const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
+    { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** For whoever has a field that holds one. */
   const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
     const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
@@ -288,7 +290,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const served = place && paged ? servedNow : [];
   const prepares = mayPrepare(place);
   /** For whoever sends changes, and beside each page and menu for whoever else takes part in publishing. */
-  const changes = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`), [waited, setWaited] = useState(false);
+  const heard = useChanges(releases, place && (prepares || pages.some(x => x === screen)) ? place.id : null, `${shown?.id} ${releasing}`), compared = heard && places?.some(p => p.id === heard.of) ? heard : undefined, several = !!places && places.length > 1;
+  /** With several stages, the one that the count and every list are about. */
+  const stage = several ? compared?.label ?? place?.label : undefined, changes = useMemo(() => compared && (several ? onStage(compared, [MENU.items, ...kinds.map(k => k.schema.titleField)]) : compared.changes), [compared, several, kinds]), [waited, setWaited] = useState(false);
   useEffect(() => { const enough = setTimeout(() => setWaited(true), 3000); return () => clearTimeout(enough); }, []); // Publishing didn’t answer. The rest is there all the same.
   useEffect(() => {
     const look = () => {
@@ -307,12 +311,14 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const titled = (k: Kind, entry: string, title: string) => (shown?.id === idOf(k, entry) && state && Object.hasOwn(state.body, k.schema.titleField) ? String(state.body[k.schema.titleField] ?? '') : title) || (k.part && !k.schema.titleField ? k.label : `Untitled ${lower(k.label)}`);
   const listed = (k: Kind) => k.id !== null ? others[k.id] ?? [] : entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
   /** Two with one title are told apart by the start of their IDs. */
-  const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: !!changes?.has(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
+  const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: changes?.get(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
   /** An entry someone was sent to by its ID alone, such as from a release. */
   const entryAddress = (id: string) => { const k = kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)); return k ? addressOf(idOf(k, id)) : siteAddress(id); };
   const titleOf = (id: string) => { for (const k of kinds) { const e = listed(k).find(x => x.id === id); if (e) return titled(k, id, e.title); } return undefined; };
   /** The same, for one that may have been made a moment ago. */
   const siteAddress = useCallback((id: string, collection = content?.entries[id]?.collection) => { const k = kinds.find(k => k.id !== null && k.id === collection) ?? main ?? kinds[0]!; return addressOf(idOf(k, id)); }, [kinds, main, content]);
+  /** The states in these lists have more room on a site with several stages. So on opening one of them straight away, its rows wait until that is known. */
+  const drawn = place === undefined && !waited ? { state: { ...site.state, content: undefined } } : {};
   const whole = project.template && structure ? { template: project.template, collections: structure.collections, store: site.store, state: site.state, address: siteAddress } : null, own = kind?.id ?? structure?.collections.find(c => c.main)?.id;
   const preview = useMemo((): PreviewAdapter => {
     if (!paged || !schema || !record) return noPages;
@@ -321,11 +327,11 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     try { return sitePreview({ template: project.template, collections: structure.collections, content: content ?? { mark: '', entries: {}, names: {} }, pictures: site.store.pictures, entry: { id: record, collection: own! }, lists, address: siteAddress, served: (path, destinationId) => servedPreview(releases, path, destinationId) }); }
     catch { return noPages; }
   }, [project, structure, schema, paged, record, lists, releases, content, late, own, siteAddress]);
-  const servedAt = served?.[0]?.body[PAGE.path];
+  const servedAt = inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, path: body[PAGE.path] }))).flatMap(({ place, path }) => typeof path === 'string' && path ? [{ place, path }] : []);
   /** The same one from letter to letter, so that the editor doesn’t begin anew at each. */
   const template = state?.body[PAGE.template], waiting = state && kind?.part === 'pages' ? Object.keys({ ...state.conflicts, ...state.typed, ...state.issues }).sort().join(' ') : '';
   const shownSchema = useMemo(() => schema && structure && kind?.part === 'pages' ? pageSchema(schema, structure.collections, template, waiting.split(' ')) : null, [schema, structure, kind?.part, template, waiting]);
-  const fielded = (editor: (more: MoreItem[]) => React.ReactNode) => whole && state && kind?.part ? <SiteFields {...whole} entry={record} schema={kind.schema} session={shown!.session!} draft={state} preview={preview} servedAt={typeof servedAt === 'string' ? { path: servedAt, place: served![0]!.destination.label } : null}>{editor}</SiteFields> : editor([]);
+  const fielded = (editor: (more: MoreItem[]) => React.ReactNode) => whole && state && kind?.part ? <SiteFields {...whole} entry={record} schema={kind.schema} session={shown!.session!} draft={state} preview={preview} servedAt={servedAt} several={several}>{editor}</SiteFields> : editor([]);
   /** An entry’s own page, for a screen that isn’t about one entry. */
   const ownPage = (id: string): PageLink => { const path = content?.entries[id]?.body[PAGE.path]; return typeof path === 'string' ? { path, label: 'This page' } : project.pagesOf(id)[0] ?? { path: '/', label: 'The front page' }; };
   /** The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */
@@ -373,7 +379,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
         : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : {})} /></PictureLibrary>)}</>
-      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} entries={entries === undefined ? undefined : rows(kind)}
+      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} entries={entries === undefined ? undefined : rows(kind)}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
           asked.current++; // A list asked for before this may not have it.
@@ -383,7 +389,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
         }} /> : <><PageHead title={entries === undefined ? project.name : 'Nothing here yet'} /><div className="wb-body">
         {unread ? <div role="alert"><Empty title="Can’t read what is here." action={<button type="button" className="wb-button" onClick={() => void readList()}>Try again</button>}>The server didn’t answer. Nothing has been lost.</Empty></div>
           : entries === undefined ? <Waiting label="Reading the list…" rows={4} /> : <Empty title="Nobody has shared anything on this site with you.">Ask a site administrator.</Empty>}</div></>}
-  </>, state ? <DraftLine state={state} served={served} /> : <span role="status">{!kind ? '' : kind.id === null && !entries ? (entries === null ? `One ${lower(kind.label)}` : kind.plural) : `${count} ${lower(count === 1 ? kind.label : kind.plural)}`}</span>);
+  </>, state ? <DraftLine state={state} served={served} beside={place?.id} /> : <span role="status" style={stage ? ONE_LINE : undefined}>{!kind ? screen?.href === MENU_LIST && changes && stage ? `Compared with ${stage}` : '' : kind.id === null && !entries ? (entries === null ? `One ${lower(kind.label)}` : kind.plural) : `${count} ${lower(count === 1 ? kind.label : kind.plural)}${listing && changes && stage ? `, compared with ${stage}` : ''}`}</span>);
 }
 /** One page’s fields: its template first, then what that template shows. At the end are any others where something waits for this person, because nowhere else could they settle it. */
 const pageSchema = (schema: RecordSchema, collections: Collection[], template: Json | undefined, waiting: string[]): RecordSchema => {

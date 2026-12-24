@@ -49,11 +49,12 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
 | **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
 | **Not published yet**, **Changed** or **Published** | Whether visitors have the page, and as it is here. It isn’t shown if you take no part in publishing | Nothing |
+| **On Test site**, or **Not on Test site yet** | The same on a site with several stages. The list is compared with the stage where your changes go, which it names above its rows or at the foot of the screen | Nothing. To compare with another, choose it under **Changes** |
 | **… has the address … already**, or **Another page has the address … already** | Each page needs its own. Nothing was saved | Write another |
 | **Give the page a title**, or **Give the page an address**, at the sign beside it in **New page** | It needs both before it can be made | Write one. You can change both later |
 | **Not done yet. Look at what is marked** | Something in the box can’t be used as it is. Nothing was made | Read the sign beside the marked field and correct it |
 | **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
-| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have | Go on if that is right. Nothing sends them on yet |
+| **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have. With several stages, each that has it somewhere else is named | Go on if that is right. Nothing sends them on yet |
 | **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
 | **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
 | **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
@@ -72,7 +73,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
-| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
+| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. With several stages it is about the one named at the foot of the screen, and **Not on … yet** means that nothing of it is there. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |

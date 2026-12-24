@@ -42,10 +42,17 @@ export function useServed(releases: Releases, recordId: string, on: boolean): Se
 
 /** Entries that differ from what is served: `new` for one that visitors don’t have, such as a page without an address there. */
 export type Changes = ReadonlyMap<string, 'new' | 'changed'>;
+/** What `useChanges` last heard, and which place that was about. It stays while the answer for another place is on its way, so whoever shows it names the place from here. */
+export interface Compared { of: string; label: string; changes: Changes; records: { [recordId: string]: Body } }
+/** With several stages it also counts as new if the stage has nothing of it. Then what it goes by there, one of `heads`, is empty. A page goes by its address instead. */
+export const onStage = ({ changes, records }: Compared, heads: string[]): Changes => new Map([...changes].map(([id, state]) => {
+  const live = records[id] ?? {}, blank = (f: string) => Object.hasOwn(live, f) && (live[f] === null || live[f] === '' || Array.isArray(live[f]) && !live[f].length);
+  return [id, !Object.hasOwn(live, PAGE.path) && heads.some(blank) ? 'new' : state];
+}));
 const standing = (live: Body | undefined) => !live || !Object.keys(live).length || (Object.hasOwn(live, PAGE.path) && !live[PAGE.path]) ? 'new' as const : 'changed' as const;
 /** The entries that differ from what is served, as far as this person can see. Undefined until it is known, and while there is nowhere to send them. Asked again on coming back, when `when` changes, and now and then. */
-export function useChanges(releases: Releases, destinationId: string | null, when: string): Changes | undefined {
-  const [changed, setChanged] = useState<Changes>(), look = useRef<() => unknown>(() => {});
+export function useChanges(releases: Releases, destinationId: string | null, when: string): Compared | undefined {
+  const [changed, setChanged] = useState<Compared>(), look = useRef<() => unknown>(() => {});
   useEffect(() => {
     if (!destinationId) return setChanged(undefined);
     let here = true, asking = false, missed = false;
@@ -55,7 +62,7 @@ export function useChanges(releases: Releases, destinationId: string | null, whe
       asking = true;
       const said = await releases.compare({ destinationId }).catch(() => undefined);
       asking = false;
-      if (here && said !== undefined) setChanged(said ? new Map(said.differences.map(({ recordId: id }) => [id, standing(said.records[id])])) : undefined); // Without an answer the last one stands.
+      if (here && said !== undefined) setChanged(said ? { of: destinationId, label: said.destination.label, changes: new Map(said.differences.map(({ recordId: id }) => [id, standing(said.records[id])])), records: said.records } : undefined); // Without an answer the last one stands.
       if (missed) { missed = false; look.current(); } // Something happened while that was being compared.
     };
     const again = () => { look.current(); }, every = setInterval(again, 30_000);
@@ -195,7 +202,7 @@ function Reviewing({ again, straight, recordId, fieldId, releases, line, place, 
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
     : <ReviewChanges key={place.id} where={where} recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
-      back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <DraftLine state={state} served={served} />);
+      back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <DraftLine state={state} served={served} beside={place.id} />);
 }
 
 function Releasing({ again, straight, candidateId, releases, line, places, place, schema, own, address, frame }: ReleaseAreaProps & { again: Again; straight: Straight; candidateId: string }) {

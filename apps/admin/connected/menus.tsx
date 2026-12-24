@@ -14,14 +14,14 @@ export function siteItems(collections: Collection[], entries: (collection: strin
 }
 
 /** Every menu, with what is in it. Its own screen puts them in order beside the page. */
-export function MenusScreen(p: Site & { changes: Changes | undefined }) {
+export function MenusScreen(p: Site & { changes: Changes | undefined; stage?: string | undefined }) {
   const { collections, state: { content, failed }, address } = p, menus = collections.find(c => c.part === 'menus');
   const all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]), ids = Object.keys(content?.entries ?? {}).filter(id => content!.entries[id]!.collection === menus?.id).sort();
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const row = (id: string) => {
     const items = itemsOf(content!.entries[id]!.body[MENU.items]), lost = all?.lost.filter(l => l.menu === id).length ?? 0;
     return <Row key={id} title={titleOf({ entries: content!.entries, collections }, id)} detail={items.map(i => i.label).join(', ') || 'Nothing in it yet'} icon="menu" href={address(id, menus!.id)}
-      status={<span className="wb-slot">{menus!.menus && !menus!.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : lost ? <Status tone="stop">{lost === 1 ? '1 item goes nowhere' : `${lost} items go nowhere`}</Status> : standing(p.changes, id)}</span>} end={items.length === 1 ? '1 item' : `${items.length} items`} />;
+      status={<span className="wb-slot" data-stages={p.stage && ''}>{menus!.menus && !menus!.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : lost ? <Status tone="stop">{lost === 1 ? '1 item goes nowhere' : `${lost} items go nowhere`}</Status> : standing(p.changes, id, p.stage)}</span>} end={items.length === 1 ? '1 item' : `${items.length} items`} />;
   };
   return <>
     <PageHead title={menus?.plural ?? 'Menus'} />

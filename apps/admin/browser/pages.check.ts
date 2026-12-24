@@ -15,7 +15,7 @@ before(async () => { [quarry, gallery] = await Promise.all([stand('quarry-steps'
 after(async () => { await browser?.close(); quarry?.stop(); gallery?.stop(); });
 beforeEach(() => { quarry.begin(); gallery.begin(); });
 
-const WIDE = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
+const WIDE = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 }, SMALL = { width: 320, height: 640 };
 async function open(at = '#/pages', size = WIDE, site = quarry) {
   const context = await browser.newContext({ viewport: size, ...(size === PHONE ? { hasTouch: true, isMobile: true } : {}) }), page: Page = await context.newPage(), errors: string[] = [];
   page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message));
@@ -269,6 +269,44 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Menus says what is i
   body('about').page_path = null; quarry.content.mark = 'later';
   await item.getByText('1 item goes nowhere').waitFor({ timeout: 10_000 }); await shot(page, `menus-lost${size === PHONE ? '-phone' : ''}`);
   await row('Main menu').click(); await page.getByRole('heading', { name: 'Main menu', level: 1 }).waitFor();
+  await close();
+});
+
+/** Three stages: nothing is on Development yet, and Production has one page at another address. */
+const three = () => { const production = { label: 'Production', published: structuredClone(quarry.published) }; production.published.about!.page_path = '/old-quarry'; quarry.stages = { dev: { label: 'Development', published: {} }, production }; };
+for (const size of [WIDE, PHONE, SMALL]) test(`at ${size.width}px, with several stages every list says which one it is about, and nothing moves when that is known`, async () => {
+  three(); body('visit').hours = 'Later than before';
+  const { page, row, go, close } = await open('#/changes', size), yet = page.getByText('Not on Development yet', { exact: true }), foot = (words: string) => page.locator('footer').getByText(words, { exact: true }).waitFor(), list = (words: string) => page.getByRole('list', { name: words, exact: true }).waitFor();
+  const choose = async (name: string) => { await page.getByRole('group', { name: 'Where the changes go' }).getByRole('button', { name, exact: true }).click(); await page.getByRole('button', { name: new RegExp(`^Send \\d+ changes? for approval on ${name}$`) }).waitFor(); };
+  const whole = async () => assert.equal(await page.locator('.wb-slot').evaluateAll((all: any[]) => all.every(e => e.scrollWidth <= e.clientWidth)), true, 'each state is there in full');
+  await choose('Development'); await go('#/pages'); await row('Visit').waitFor();
+  let tell = () => {}; quarry.held = { path: '/api/release/compare', until: new Promise<void>(ok => { tell = ok; }) };
+  await page.reload(); await row('Visit').waitFor(); assert.equal(await yet.count(), 0, 'nothing is said before it is known');
+  assert.deepEqual(await moved(page, async () => { quarry.held = null; tell(); await yet.nth(2).waitFor(); }), []);
+  await list('On the site 3, compared with Development');
+  assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | Not on Development yet | Front page', 'About the quarry | /about | Not on Development yet | Words', 'Visit | /visit | Not on Development yet | Visit']);
+  if (size === WIDE) assert.equal(await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Changes/ }).textContent(), `Changes${Object.keys(quarry.content.entries).length}`);
+  await whole(); await shot(page, `pages-stages-${size.width}`);
+  await go('#/menus'); await page.locator('.wb-menulist li').first().waitFor(); await yet.waitFor(); await foot('Compared with Development'); await whole(); await shot(page, `menus-stages-${size.width}`);
+  await go('#/exhibitions'); await foot('3 exhibitions, compared with Development'); await yet.nth(2).waitFor(); await whole(); await shot(page, `exhibitions-stages-${size.width}`);
+  // They go by the place where changes go, and change with it.
+  await go('#/changes'); await choose('Test site'); await go('#/pages'); await list('On the site 3, compared with Test site');
+  assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | On Test site | Front page', 'About the quarry | /about | On Test site | Words', 'Visit | /visit | Changed | Visit']);
+  await go('#/exhibitions'); await foot('3 exhibitions, compared with Test site'); assert.equal(await page.locator('.wb-entries .wb-word').count(), 0, 'as with one stage, only what differs is marked');
+  await close();
+});
+
+test('with several stages, a page that moves or goes says what each of them has', async () => {
+  three();
+  const { page, dialog, field, saved, sign, close } = await open('#/in/pages/about'), address = field('Address').locator('input'), move = async (to: string) => { await address.fill(to); await address.press('Enter'); await saved(); await address.blur(); };
+  await page.getByText('serves r-1').nth(1).waitFor();
+  await page.getByRole('button', { name: 'More for this page' }).click(); await page.getByRole('button', { name: 'Take off the site' }).click();
+  await dialog.getByText('where the page was, and nothing sends them on. It is at /about on Test site and /old-quarry on Production.', { exact: false }).waitFor();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await move('/the-quarry'); await sign('Address', /^Test site has this page at \/about\. Production has this page at \/old-quarry\. Each address stops working on a stage once this is published there\.$/);
+  await move('/old-quarry'); await sign('Address', /^Test site has this page at \/about\. That address stops working there once this is published\.$/);
+  quarry.stages.production!.published.about!.page_path = '/about'; await page.evaluate('void dispatchEvent(new Event("focus"))');
+  await sign('Address', /^Test site and Production have this page at \/about\. That address stops working on a stage once this is published there\.$/);
   await close();
 });
 

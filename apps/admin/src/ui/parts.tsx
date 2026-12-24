@@ -89,10 +89,10 @@ export const Notices = ({ children, done, onClose }: { children?: React.ReactNod
 export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
   <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
 
-/** A list of `Row`s. With a label it is a group, and several can follow each other. */
-export function Rows({ label, count, children }: { label?: string; count?: number; children: React.ReactNode }) {
+/** A list of `Row`s. With a label it is a group, and several can follow each other. `note` is a word more about all of it, such as what its states are beside. */
+export function Rows({ label, count, note, children }: { label?: string; count?: number; note?: string | undefined; children: React.ReactNode }) {
   const id = useId();
-  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
+  return <div className="wb-group">{label && <h2 id={id}>{label}{count !== undefined && <span> {count}</span>}{note && <span>, {note}</span>}</h2>}<ul className="wb-rows" role="list" aria-labelledby={label ? id : undefined}>{children}</ul></div>;
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */

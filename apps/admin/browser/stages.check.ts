@@ -73,6 +73,16 @@ test('from an entry, each place has its own review of it, and an address that na
   await s.close();
 });
 
+test('a page that goes is asked about for the place that was chosen', async () => {
+  const s = await open('#/changes', 1280, 'world.answer = { status: "changed", message: "One page goes.", removes: [{ path: "/exhibitions/tides", label: "Tides" }] }');
+  await s.button('Production').click(); await s.button('Send 3 changes for approval on Production').click();
+  await s.page.getByRole('dialog', { name: 'Take this page off Production?' }).waitFor(); await s.set('world.answer = { status: "frozen", candidateId: "c-9" }');
+  await s.page.locator('dialog [aria-disabled=false]', { hasText: 'Send without it' }).click(); // Once the list has been read again.
+  await s.page.waitForFunction('location.hash === "#/releases/c-9"');
+  assert.deepEqual((await s.asked('freeze')).map(f => [f.destinationId, f.removes]), [['production', undefined], ['production', ['/exhibitions/tides']]]);
+  await s.close();
+});
+
 test('someone who takes part in one place isn’t asked, and no button says where', async () => {
   const s = await open('#/changes', 1280, 'world.places = world.places.filter(p => p.id === "production")');
   await s.button('Send 3 changes for approval').waitFor(); assert.equal(await s.page.getByRole('group', { name: 'Where the changes go' }).count(), 0);
