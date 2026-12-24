@@ -14,6 +14,7 @@ import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
 import { addPerson } from '../src/identity.ts';
 import { compose, fixtureLogin, localState, startDatabase } from '../src/local.ts';
 import { serve } from '../src/serve.ts';
+import { endSessions } from '../src/sessions.ts';
 
 // The same edits with the same rights, three ways: a signed-in person as the Workbench sends them, an agent's token over
 // HTTP, and the real MCP program with such a token. One real server and PostgreSQL. Everyone and everything is invented.
@@ -126,6 +127,8 @@ interface Case {
   stored: Each<[change: object, edits: number]>;
   /** This actor's entries on that exhibition, oldest first, as its owner reads them. */
   record: Each<string[]>;
+  /** What its owner reads of how this actor came and went. Left out, only that it came. */
+  access?: Each<string[]>;
   lossy?: true;
 }
 const saved = (revision: number) => ({ status: 'saved', revision }), denied = { status: 'denied' }, none: [object, number] = [{}, 0];
@@ -156,7 +159,8 @@ const cases: Case[] = [
     if (w.route === 'person') await change('UPDATE identity.session SET "expiresAt" = now() - interval \'1 second\' WHERE "userId" = $1', w.id);
     else await change('UPDATE delegations SET expires_at = clock_timestamp() WHERE actor = $1', w.id);
     return [await w.save('a', 1, 'title', 'Too late')]; },
-    answers: { person: [over.person], http: [over.http], mcp: [over.mcp] }, stored: { all: none }, record: { person: [], http: ['refused denied'], mcp: ['refused denied'] } },
+    answers: { person: [over.person], http: [over.http], mcp: [over.mcp] }, stored: { all: none }, record: { person: [], http: ['refused denied'], mcp: ['refused denied'] },
+    access: { person: ['signed-in', 'removed'], http: ['issued'], mcp: ['issued'] } }, // Both were done by hand, in the database.
   { name: 'an exhibition that wasn’t given, one on another site, and one that never existed', does: async w => {
     const other = `${w.draft}-other`, far = `${w.draft}-far`;
     await exhibition(other, 'Private title'); await exhibition(far, '', 'elsewhere', [w.id]); // This actor may do anything to the far one, there.
@@ -208,7 +212,15 @@ const cases: Case[] = [
       await holder.query('COMMIT');
       return [await saving, await w.save('b', 1, 'title', 'Later still')];
     } finally { await holder.query('ROLLBACK'); holder.release(); } },
-    answers: { person: [over.person, over.person], http: [denied, over.http], mcp: [denied, over.mcp] }, stored: { all: none }, record: { person: [], http: ['refused denied', 'refused denied'], mcp: ['refused denied', 'refused denied'] } },
+    answers: { person: [over.person, over.person], http: [denied, over.http], mcp: [denied, over.mcp] }, stored: { all: none }, record: { person: [], http: ['refused denied', 'refused denied'], mcp: ['refused denied', 'refused denied'] },
+    access: { person: ['signed-in', 'removed'], http: ['issued', 'ended'], mcp: ['issued', 'ended'] } }, // The session by hand, in the database.
+  { name: 'a live session ended by the operator, or an agent by the owner', does: async w => {
+    const said = [await w.save('a', 1, 'title', 'While live')];
+    if (w.route === 'person') assert.ok((await endSessions(database, pat.email)).ended); else assert.deepEqual(await asPerson(owner, 'POST', `/api/agents/${w.id}/end`, {}), { status: 'ended' });
+    return [...said, await w.save('b', 2, 'title', 'Too late'), await w.save('a', 1, 'title', 'While live')]; },
+    answers: { person: [saved(2), over.person, over.person], http: [saved(2), over.http, over.http], mcp: [saved(2), over.mcp, over.mcp] }, stored: { all: [{ title: 'While live' }, 1] },
+    record: { person: ['saved 2'], http: ['saved 2', 'refused denied', 'refused denied'], mcp: ['saved 2', 'refused denied', 'refused denied'] },
+    access: { person: ['signed-in', 'ended'], http: ['issued', 'ended'], mcp: ['issued', 'ended'] } },
 ];
 
 async function record(draft: string, way: Way): Promise<string[]> {
@@ -221,8 +233,18 @@ async function record(draft: string, way: Way): Promise<string[]> {
   }).reverse();
 }
 
-for (const [n, { name, does, answers, stored, record: kept, lossy }] of cases.entries()) test(name, { timeout: 60_000 }, async () => {
+const signIns = async (): Promise<any[]> => { const said = await asPerson(owner, 'GET', '/api/sign-ins'); assert.equal(said.status, 'ok'); return said.signIns; };
+/** Since then, oldest first. A person's sessions from earlier cases can end with this one, so each word counts once. */
+async function comings(way: Way, since: number): Promise<string[]> {
+  const agents = way.route === 'person' ? [] : (await asPerson(owner, 'GET', `/api/exhibitions/${way.draft}/activity`)).activity.filter((a: any) => a.agent?.id === way.id && ['issued', 'ended'].includes(a.what));
+  const all = way.route === 'person' ? (await signIns()).filter(s => s.id > since && s.person.id === way.id) : agents;
+  for (const { person } of all) assert.deepEqual(person, way.route === 'person' ? { id: patId, name: 'Pat Example' } : { id: jo, name: 'Jo Example' });
+  return [...new Set<string>(all.map((a: any) => a.what).reverse())];
+}
+
+for (const [n, { name, does, answers, stored, record: kept, access, lossy }] of cases.entries()) test(name, { timeout: 60_000 }, async () => {
   for (const route of ['person', 'http', 'mcp'] as const) {
+    const since = (await signIns())[0].id;
     const way = await arrive(route, `case-${n}-${route}`, !!lossy), said = await does(way);
     assert.deepEqual(said, its(answers, route), route);
     assert.doesNotMatch(JSON.stringify(said), /Private/, route);
@@ -230,5 +252,6 @@ for (const [n, { name, does, answers, stored, record: kept, lossy }] of cases.en
     assert.deepEqual(now.body, { title: 'Tides', opens: null, closes: null, artist: null, cover: null, summary: 'Private words', ...changed }, route);
     assert.equal((await change('SELECT count(*)::int AS n FROM edits e JOIN site_drafts m USING (draft) WHERE m.name = $1 AND e.actor = $2', way.draft, way.id)).rows[0].n, edits, route);
     assert.deepEqual(await record(way.draft, way), its(kept, route), route);
+    assert.deepEqual(await comings(way, since), access ? its(access, route) : route === 'person' ? ['signed-in'] : ['issued'], route);
   }
 });
