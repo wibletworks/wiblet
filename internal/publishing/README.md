@@ -164,4 +164,21 @@ node --test --test-concurrency=1 apps/server/test/release*.test.ts
 
 These use a real PostgreSQL, real files and the real test site, in a Compose project of their own. The [server guide](../../apps/server/README.md) says what to prepare. Servers are really killed at each step of a switch.
 
+### The journey in a browser
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/browser/publish.check.ts
+```
+
+`pnpm test:journey` runs it too. Nothing in it is a stand-in: it uses the commands above, the real server, PostgreSQL and the test site as a program of its own.
+
+1. Jo corrects **Opens**. The draft also has an unfinished cover and description. Jo reviews just the date and sends it.
+2. Kit signs in elsewhere, finds the copy in the list, compares it and approves it. Visitors see no change. Jo changes the date again.
+3. Kit publishes, and the server is killed after the switch, before it answers. Visitors have the approved date and nothing newer. Kit is told **Don’t know if it was published**. After a restart and a reload it says **Published and checked**, from one release.
+4. The server and PostgreSQL stop, and the test site is started again by itself. It serves a page nobody had asked it for.
+5. Jo brings `t-1` back, and Kit approves and publishes it. The page is byte for byte what it was, and Jo’s newer draft is still there.
+6. With the rules for one person, Jo does all of it alone on a 390 pixel screen.
+
+It makes a copy of its own under `.wiblet-local/` and removes that, with its database, at the end. Set `WIBLET_SHOTS` to a folder to keep pictures.
+
 **Not built:** a second destination, scheduling, moving a release between stages, redirects, open questions on a field, removing an exhibition by itself, pruning old releases and a backup that covers folder and database together. Access to a page’s design isn’t recorded, so a design’s author isn’t counted as a contributor.

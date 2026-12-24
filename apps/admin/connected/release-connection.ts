@@ -1,0 +1,78 @@
+import type { PublishedGateway, RecoveryStore, Served } from '../src/contracts.ts';
+import type { Candidate, Comparison, Destination, FreezeResult, ActResult, PastRelease, ReleaseGateway, ReleaseHistory, WaitingCopy } from '../src/release-contracts.ts';
+
+/** What the signed-in connection lends to publishing. It ends with that connection, and so does everything kept through it. */
+export interface Line {
+  /** One request to this server as this person. Rejects on anything but a 2xx answer, and once the connection has ended. */
+  request(path: string, body: unknown): Promise<unknown>;
+  /** A corner of this person’s store in this tab. */
+  keep(name: string): RecoveryStore;
+}
+export type Part = 'prepare' | 'approve' | 'publish';
+export interface Place extends Destination { may: Part[] }
+export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGateway {
+  /** Where this person takes part in publishing. Empty when this server doesn’t publish at all. */
+  places(): Promise<Place[]>;
+  /** A page as a copy, or the release it starts from, has it. Null when it can’t be shown to this person. */
+  page(candidateId: string, side: 'before' | 'after', path: string): Promise<string | null>;
+  servedPage(path: string): Promise<string | null>;
+}
+
+const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
+const texts = (v: { [k: string]: unknown }, ...keys: string[]) => keys.every(k => typeof v[k] === 'string');
+const serving = (v: unknown) => plain(v) && texts(v, 'releaseId') && Number.isSafeInteger(v.generation);
+const destination = (v: unknown): v is Destination => plain(v) && texts(v, 'id', 'label', 'url');
+const links = (v: unknown) => Array.isArray(v) && v.every(x => plain(x) && texts(x, 'path', 'label'));
+const each = (v: unknown, ...keys: string[]) => Array.isArray(v) && v.every(x => plain(x) && texts(x, ...keys));
+/** An answer in any other shape is no answer. A screen must never fill in what is missing, least of all that something was published. */
+function check<T>(v: unknown, fits: boolean): T { if (!fits) throw new Error('Unexpected release answer'); return v as T; }
+
+const refusal = (v: unknown) => plain(v) && (v.status === 'denied' || (v.status === 'changed' && typeof v.message === 'string'));
+const isCandidate = (c: unknown): c is Candidate => plain(c) && texts(c, 'id', 'digest', 'preparedBy', 'preparedAt', 'note', 'policyVersion') && destination(c.destination) && serving(c.base)
+  && each(c.included, 'recordId', 'recordTitle', 'fieldId') && each(c.leftOut, 'recordId', 'recordTitle', 'fieldId') && links(c.pages) && (c.removes === undefined || links(c.removes)) && each(c.blockers, 'message')
+  && (c.approval === null || (plain(c.approval) && texts(c.approval, 'by', 'at'))) && (c.serving === null || serving(c.serving)) && plain(c.may) && [c.may.approve, c.may.publish].every(m => m === true || typeof m === 'string')
+  && (c.activation === null || (serving(c.activation) && plain(c.activation) && texts(c.activation, 'by', 'at') && plain(c.activation.check) && ['not-checked', 'matched', 'failed'].includes(String(c.activation.check.state)) && each(c.activation.check.pages, 'path', 'result')));
+
+export function releaseConnection(line: Line): Releases {
+  const ask = (name: string, body: object) => line.request(`/api/release/${name}`, body);
+  const act = async (name: string, body: object) => { const v = await ask(name, body); return check<ActResult>(v, refusal(v) || (plain(v) && v.status === 'applied')); };
+  const frozen = async (name: string, body: object) => { const v = await ask(name, body); return check<FreezeResult>(v, refusal(v) || (plain(v) && v.status === 'frozen' && typeof v.candidateId === 'string')); };
+  const html = async (name: string, body: object) => { const v = await ask(name, body); return check<{ html: string | null }>(v, plain(v) && (v.html === null || typeof v.html === 'string')).html; };
+  return {
+    async places() {
+      const v = await ask('destinations', {});
+      return check<Place[]>(v, Array.isArray(v) && v.every(x => destination(x) && Array.isArray((x as unknown as Place).may)));
+    },
+    async compare(request) {
+      const v = await ask('compare', request);
+      return check<Comparison | null>(v, v === null || (plain(v) && destination(v.destination) && serving(v.serving) && each(v.differences, 'recordId', 'recordTitle', 'fieldId') && each(v.blockers, 'message') && plain(v.records)));
+    },
+    freeze: r => frozen('freeze', r),
+    restore: r => frozen('restore', r),
+    async candidate(candidateId) {
+      const v = await ask('candidate', { candidateId });
+      return check(v, plain(v) && (v.status === 'missing' || v.status === 'denied' || (v.status === 'ok' && isCandidate(v.candidate) && v.candidate.id === candidateId)));
+    },
+    approve: i => act('approve', i),
+    activate: i => act('activate', i),
+    async check(r) { await ask('check', r); },
+    async operation(operationId) {
+      const v = await ask('operation', { operationId });
+      return check(v, plain(v) && (v.status === 'not-applied' || v.status === 'unknown' || (v.status === 'applied' && typeof v.candidateId === 'string')));
+    },
+    async releases(destinationId) {
+      const v = await ask('history', { destinationId });
+      return check<{ releases: PastRelease[] | null }>(v, plain(v) && (v.releases === null || (Array.isArray(v.releases) && v.releases.every(r => serving(r) && plain(r) && texts(r, 'by', 'at', 'note') && links(r.removes))))).releases;
+    },
+    async waiting(destinationId) {
+      const v = await ask('waiting', { destinationId });
+      return check<{ copies: WaitingCopy[] | null }>(v, plain(v) && (v.copies === null || (each(v.copies, 'candidateId', 'preparedBy', 'preparedAt', 'note') && (v.copies as { approved: unknown }[]).every(c => typeof c.approved === 'boolean')))).copies;
+    },
+    async served(recordId) {
+      const v = await ask('served', { recordId });
+      return check<{ served: Served[] }>(v, plain(v) && Array.isArray(v.served) && v.served.every(s => plain(s) && destination(s.destination) && texts(s, 'releaseId', 'activatedAt') && plain(s.body))).served;
+    },
+    page: (candidateId, side, path) => html('page', { candidateId, side, path }),
+    servedPage: path => html('served-page', { path }),
+  };
+}

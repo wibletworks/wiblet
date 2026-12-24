@@ -190,6 +190,7 @@ To undo a release, [go back to an earlier one](releases.md#go-back-to-an-earlier
 | `POST /api/exhibitions` `{ title }` | 2xx with `{ id, title }` once it is stored. 400 or 422 if the title isn’t allowed, 403 if this person may not create one. None of those three may leave one behind |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
+- **[`connected/release-connection.ts`](connected/release-connection.ts) asks about releases** at `POST /api/release/<name>`, in the shapes of [`src/release-contracts.ts`](src/release-contracts.ts). [The publishing guide](../../internal/publishing/README.md#over-http) lists them. An action whose answer is lost is only ever looked up by its operation ID.
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
 - **Creating is sent once and never repeated by itself.** The request has no operation ID, so after a lost reply nobody can tell a retry from a second exhibition. `create` then says `unknown`, and the person looks at the list. While one is out, this tab won’t send another. An operation ID in that request would remove this.
 - **401 on any of these but sign-in means the session has ended.** The workbench closes and kept work goes. Someone signed in without access gets 200 and `denied`.
@@ -227,14 +228,15 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
 
 ### Use it
 
 1. Open `/workbench/` and sign in. Choose an exhibition from the list, or type a title and choose **Create exhibition**. It opens with its page beside its fields. If the server has only one draft, that opens straight away and there is nothing to create.
 2. Change a field. It is stored when the status line says **Saved to draft**. Reload, or come back later, and it is there.
 3. Switch with the names on the left, or **All exhibitions**. If something isn’t saved yet, the switch waits and then happens by itself. If it can’t be saved, choose **Stay here** or **Leave anyway**. The browser’s Back button asks too. Work you leave is kept in this tab, and is saved when you open that exhibition again, unless you had something to settle there.
-4. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
+4. If you may take part in publishing, **Review changes** and **Releases of Test site** appear. [Set it up](../../internal/publishing/README.md#try-it-on-this-computer), then follow [the release screens](releases.md).
+5. **Sign out** is under your name, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes it.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
@@ -314,7 +316,7 @@ Playwright isn’t a workspace dependency yet, so point at an existing install w
 
 ## Releasing a reviewed change
 
-[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. It is a frontend proposal: no server implements it yet. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
+[`src/release-contracts.ts`](src/release-contracts.ts) is the boundary the admin expects from a release service. [The local server](../server/src/releases/gateway.ts) implements it. [`src/release-session.ts`](src/release-session.ts) follows one fixed copy (a candidate) and has no React dependency. The [publishing rules](../../docs/architecture/08-publishing.md) decide the behaviour.
 
 A copy starts from **what the destination serves now** plus explicit values. It never starts from the draft minus some fields, so a correction can be 12 February while the draft keeps 19 February. Freezing, approving, publishing and checking are four separate acts.
 
