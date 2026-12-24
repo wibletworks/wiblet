@@ -143,6 +143,7 @@ Run the last line to do exactly that. If the project or what it would do has cha
 
 - **A field is known by its ID,** the `"id"` in `wiblet.json`. Keep the ID and you can change the label, the help, the order, and `text` to `long-text`. What people wrote stays in it.
 - **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
+- **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it.
 - **What an owner made in the admin stays:** their collections, fields, names and everything in them.
 - **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
 - **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
@@ -156,6 +157,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | A file, a line and **To fix it** | Correct it and repeat. Nothing was changed |
 | **With what is on this site:** … | The pages work with the fixtures, but not with something real here. The line says where the template stops |
 | `… was a date, and would become one line of text` | A field can’t change into another kind, because what is in it would mean something else. Give the new field an ID of its own. The old one is kept as above |
+| `An earlier version’s pages were ready for … as …` | A release made with those pages could never come back if that ID meant something else now. Give the field another ID |
 | `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
 | `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
 | `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |

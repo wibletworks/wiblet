@@ -82,7 +82,7 @@ export function picture(url: string): { type: string; bytes: Buffer } {
   return { type, bytes: coded ? Buffer.from(data, 'base64') : Buffer.from(decodeURIComponent(data)) };
 }
 /** Marks are attributes. The same letters in someone’s words are only words. */
-function marked(html: string): boolean {
+export function marked(html: string): boolean {
   // One attribute at a time, as a browser reads them: quotes, slashes and missing spaces included.
   const attribute = /[\s/]*([^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/y;
   for (const tag of html.matchAll(/<[a-z][^\s/>]*/gi)) for (attribute.lastIndex = tag.index + tag[0].length; ;) {
