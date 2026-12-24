@@ -16,7 +16,7 @@ $fn$;
 
 -- An ID from a label, free on this site for collections, fields and kinds of link alike, and not one that the page
 -- design is waiting for. If it is taken, a few random letters follow. A number would tell how many others there are.
-CREATE OR REPLACE FUNCTION drafts.fresh_id(place text, label text, otherwise text, also text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION drafts.fresh_id(place text, label text, otherwise text, also text[] DEFAULT '{}')
 RETURNS text LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   base text := left(trim(BOTH '-' FROM regexp_replace(lower(regexp_replace(normalize(label, NFKD), '[\u0300-\u036f]', '', 'g')), '[^a-z0-9]+', '-', 'g')), 50);
@@ -24,7 +24,7 @@ DECLARE
 BEGIN
   IF base !~ '^[a-z]' THEN base := otherwise; END IF;
   picked := base;
-  WHILE picked = 'asset' OR picked = also OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = picked)
+  WHILE picked = 'asset' OR picked = ANY (also) OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = picked)
     OR EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = picked)
     OR EXISTS (SELECT FROM drafts.link_targets t WHERE t.site = place AND t.kind = picked)
     OR EXISTS (SELECT FROM drafts.link_fields l WHERE l.site = place AND (l.kind = picked OR l.field = picked))
@@ -45,7 +45,8 @@ DECLARE
 BEGIN
   PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
   IF EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.owner = 'project') THEN RETURN; END IF;
-  made := drafts.fresh_id(place, given ->> 'label', 'entry');
+  -- No kind of entry shares an ID with a field. The project's fields and `ready` ones keep theirs.
+  made := drafts.fresh_id(place, given ->> 'label', 'entry', ARRAY(SELECT f ->> 'id' FROM jsonb_array_elements((given -> 'fields') || coalesce(given -> 'ready', '[]')) f));
   INSERT INTO drafts.collections (site, id, owner, name_field) VALUES (place, made, 'project', given ->> 'titleField');
   INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared)
     SELECT place, f ->> 'id', made, 'project', f ->> 'type', (SELECT l.kind FROM drafts.link_fields l WHERE l.site = place AND l.field = f ->> 'id'), true
@@ -199,7 +200,7 @@ BEGIN
 
   IF make = 'collection' THEN
     what := drafts.fresh_id(place, asked ->> 'label', 'collection');
-    fid := drafts.fresh_id(place, asked ->> 'nameLabel', 'name', what);
+    fid := drafts.fresh_id(place, asked ->> 'nameLabel', 'name', ARRAY[what]);
     INSERT INTO drafts.collections (site, id, owner, name_field, seen_by, kept_by) VALUES (place, what, 'site', fid, asked ->> 'seenBy', asked ->> 'keptBy');
     INSERT INTO drafts.collection_fields (site, id, collection, owner, type, shared) VALUES (place, fid, what, 'site', 'text', true);
     INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, 1, jsonb_build_object('types', 'core@1',

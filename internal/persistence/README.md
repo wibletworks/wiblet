@@ -118,7 +118,7 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 | `invalid` | Nothing changed. `issues` names each part that is wrong |
 | `denied` | They don't own the site, or this is an agent |
 
-- **An ID is made from the first label and never changes.** If it is taken, a few random letters follow. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
+- **An ID is made from the first label and never changes.** If a collection, a field or a kind of link on the site has it, a few random letters follow. That goes for the project's own collection too. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
 - **A field's type and target can't change,** and nothing can be removed. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
 - **`ready`** gives a field exactly the ID that the site's page design is waiting for. The design's list is part of what the project brought.
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.

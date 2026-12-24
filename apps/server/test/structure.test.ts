@@ -30,6 +30,13 @@ test('a site from before gets its project’s collection once, with every draft 
   assert.deepEqual(await as('jo', 'old').save({ draftId: 'tides', operationId: 'first', baseRevision: 0, body: { title: 'Tides', opens: null, cover: null, summary: null } }), { status: 'saved', revision: 1 });
 });
 
+test('the project’s collection never takes the ID of one of its fields', async () => {
+  const project = { ...PROJECT, label: 'Room', fields: [...PROJECT.fields, { id: 'room', label: 'Room', type: 'text' }] };
+  await record('clash', project); await record('clash', project);
+  const [[id]] = await rows("SELECT id FROM collections WHERE site = 'clash'") as [[string]];
+  assert.match(id, /^room-[0-9a-f]{5}$/);
+});
+
 test('a field added later is empty in older entries, for whoever reads, saves or repeats', async () => {
   await record('grown'); // No draft yet.
   await exhibition('grown', 'tides', { jo: FIELDS, kit: ['title'] });
