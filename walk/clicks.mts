@@ -26,6 +26,7 @@ const nine = join(root, '.wiblet-local/nine'); cpSync(join(root, 'projects/galle
 const j = join(nine, 'wiblet.json'), s = join(nine, 'template/site.ts');
 writeFileSync(j, readFileSync(j, 'utf8').replace('      { "id": "room"', '      { "id": "hours", "label": "Hours", "type": "text" },\n      { "id": "entry", "label": "Entry", "type": "text" },\n      { "id": "room"'));
 writeFileSync(s, readFileSync(s, 'utf8').replace("+ `<p class=\"room\"${m.at('room'", "+ `<p${m.at('hours', id, 'hours')}>${m.value(body, 'hours', 'No hours yet')}</p><p${m.at('entry', id, 'entry')}>${m.value(body, 'entry', 'No entry yet')}</p>`\n      + `<p class=\"room\"${m.at('room'"));
+const x = join(nine, 'fixtures.json'); writeFileSync(x, readFileSync(x, 'utf8').replaceAll('"room":', '"hours": "", "entry": "", "room":'));
 console.log(await wiblet('import', nine));
 await wiblet('publishing'); await program(`:${SITE_PORT}`, 'site');
 await page.reload(); await page.getByRole('link', { name: 'All exhibitions' }).click();
@@ -37,7 +38,7 @@ await box('Opens').fill('14 aug 2027'); await page.keyboard.press('Enter'); awai
 await box('Hours').click(); await page.keyboard.type('Ten until', { delay: 30 }); await shot(page, '2-typing');
 await box('Hours').fill('Ten until five'); await box('Entry').fill('Free'); await box('Room').fill('Rope room');
 await page.locator('[data-field=cover] select').selectOption('stacked-bowls'); await page.locator('[data-field=cover]').getByLabel('Description for people who can’t see it').fill('Four bowls in a stack.');
-await box('Description').fill('Bowls, and what they carried.'); await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/^Saved/).first().waitFor(); await shot(page, '3-filled');
+await box('Description').fill('Bowls, and what they carried.'); await page.waitForTimeout(700); await page.locator('.wb-status').getByText(/Saved to draft/).first().waitFor(); await shot(page, '3-filled');
 const login = async (w: number, h: number) => { const p = await visit(w, h); await p.getByLabel('Email').fill(ada[1]); await p.getByLabel('Password').fill(ada[2]); await p.getByRole('button', { name: 'Sign in' }).click(); await p.locator('.wb-list').getByRole('link', { name: 'Salt paper' }).click(); return p; };
 const phone = await login(390, 844); await phone.frameLocator('iframe').getByText('Rope room').waitFor(); await shot(phone, '3-filled-phone'); await phone.getByRole('button', { name: /^Show fields/ }).click(); await shot(phone, '3-fields-phone');
 let n = 0; const pressed: string[] = [];
