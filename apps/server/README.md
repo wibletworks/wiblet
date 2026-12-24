@@ -635,6 +635,17 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. Last, the owner’s own name, a refused password and their other sessions, from a phone. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 
+`browser/stages.check.ts` has an owner work with three stages: the sites, the program for whole copies and the server are all real.
+
+1. The first release goes to Test site, and from there to an empty Production exactly as it was.
+2. A date is corrected on Production while Test site goes on with another date and a new room. Releases then says that one of the two changes needs a choice.
+3. A colleague compares the two on a phone, and loses the right to prepare for Production. The comparison leaves the screen without a reload.
+4. The owner keeps Production’s date, opens the whole copy in a window of its own and publishes. That window closes to everyone. Test site opens from Wiblet, and a stranger is turned away.
+5. Production’s release goes back to Test site. The next change gets a copy for each, one approval for both, and is published on one before the other.
+6. A field chosen on the page at 390 pixels is still the one, on the same page, after the window grew to a desktop and shrank again.
+
+It uses the tests’ own copy too. **It has not been run where it was written,** because no browser could be started there. Its first five parts were gone through on the same real server with a small stand-in for a browser, which has no layout, focus or windows of its own.
+
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after. It gives the preview time to pass a press on, as a loaded computer needs.
 
 ## Not done

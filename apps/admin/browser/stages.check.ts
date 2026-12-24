@@ -92,6 +92,7 @@ for (const width of WIDTHS) test(`at ${width}px, each stage says what it serves 
   // A private one is opened through Wiblet, which lets them in.
   for (const [name, href] of [['Development', '/open/dev'], ['Test site', '/open/test'], ['Production', 'http://production.example.test']]) assert.equal(await s.page.getByRole('link', { name: `Open ${name}`, exact: true }).getAttribute('href'), href);
   await card(s.page, 'Test site').getByText('Only for people who take part. This lets you in.').waitFor(); await card(s.page, 'Production').getByText('Anyone at its address can look.').waitFor();
+  await card(s.page, 'Test site').getByText('Beside Production', { exact: true }).waitFor(); await card(s.page, 'Test site').getByText('Bring to Production', { exact: true }).waitFor();
   await s.fits(); await shot(s.page, `stages-${width}`);
 
   // Something newer goes live. What was said about the old one goes at once, and it is compared again.
@@ -138,6 +139,7 @@ for (const width of WIDTHS) test(`at ${width}px, bringing shows what goes, what 
   const s = await open('#/bring/test/production', width, 'world.slow = { between: [900] }'), make = s.button('Make a copy for Production'), pick = (value: string, stage: string) => s.page.getByRole('radio', { name: `Tides: Closes: ${value}, as ${stage} has it` });
   await s.page.getByText('Comparing Test site with Production…').first().waitFor();
   assert.deepEqual(await moved(s.page, async () => { await s.page.getByText('Test site serves t-4, and Production p-11. Both come from p-10.').waitFor(); }), []);
+  for (const name of ['Needs a choice', 'Goes', 'Kept', 'What Production loses']) await card(s.page, name).waitFor();
   // The date that was corrected live is kept, and says since when. The one that both changed waits.
   await row(s.page, 'Tides: Opens').getByText('Changed in p-11. In the copy.').waitFor(); await row(s.page, 'Tides: Title').getByText('In the copy.', { exact: true }).waitFor();
   await s.page.getByText('Choose one more first.').waitFor(); assert.equal(await make.getAttribute('aria-disabled'), 'true');

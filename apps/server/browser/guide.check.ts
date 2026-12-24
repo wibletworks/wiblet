@@ -41,6 +41,9 @@ const ELSEWHERE: { [words: string]: string } = {
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
   'Sign out everywhere else': 'apps/server/browser/sessions.check.ts',
+  // This walk has one place, and these need several stages.
+  ...Object.fromEntries(['Open this copy', 'The whole copy', 'Approve both', 'What is wrong with its pages', 'Stops it', 'There already', 'Beside Production', 'Bring to Production', 'Needs a choice', 'Goes', 'Kept', 'What Production loses', 'Make a copy for Production']
+    .map(words => [words, 'apps/admin/browser/stages.check.ts'])),
   // An installation has these, and the local copy this walks through doesn’t.
   ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
     'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
