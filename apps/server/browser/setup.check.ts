@@ -174,6 +174,7 @@ test('the owner publishes the imported site’s pages, and they stay up when Wib
   await page.evaluate('dispatchEvent(new Event("focus"))'); // As coming back from the terminal does. No reload.
   await page.getByRole('link', { name: 'Review changes' }).click();
   await page.getByRole('heading', { name: 'Review changes' }).waitFor();
+  await page.getByRole('checkbox').first().waitFor(); // The heading is there before the list.
   for (const box of await page.getByRole('checkbox').all()) await box.check();
   // What a field links to is named, although this site's lists are only on the server.
   for (const words of ['Oona Blyth', 'Stacked bowls, described as “Four bowls in a stack.”']) await page.locator('.wb-changes').getByText(words, { exact: true }).waitFor();

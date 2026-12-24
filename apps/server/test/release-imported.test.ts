@@ -133,7 +133,20 @@ test('a template that stops says where, without quoting anyone, and one without 
   const whole = "const page = words => ({ html: '<!doctype html><html><head></head><body>' + words + '</body></html>' });";
   await assert.rejects(assemble(await built(`export const pages = r => Object.keys(r).map(id => ({ path: '/' + id, label: 'Own' })); export const render = ({ records }) => { throw new Error(records.b.title); };`), content, none),
     (e: Error) => e instanceof Unfit && /stopped while drawing \/a\./.test(e.message) && !/Secret/.test(e.message));
+  await assert.rejects(assemble(await built(`export const pages = r => { throw new Error(r.b.title); }; export const render = () => ({ html: '' });`), content, none), (e: Error) => e instanceof Unfit && /stopped while listing its pages\./.test(e.message) && !/Secret/.test(e.message));
+  await assert.rejects(assemble(await built(`export const pages = () => [{ path: '/', label: 'Home' }]; export const render = () => ({});`), content, none), (e: Error) => e instanceof Unfit && /gave no page for \/\./.test(e.message));
   const plain = await assemble(await built(`${whole} export const pages = r => Object.keys(r).map(id => ({ path: '/' + id, label: 'Own' })); export const render = ({ path, records }) => { if (!records[path.slice(1)]) throw new Error('no'); return page(records[path.slice(1)].title); };`), content, none);
   assert.deepEqual(plain.manifest.pages.map(p => [p.path, p.label]), [['/a', 'A'], ['/b', 'Secret plan']], 'by ID, whatever order they were stored in');
   assert.match(String(plain.files.get(plain.manifest.missing)), /<h1>Page not found<\/h1>/);
+});
+
+test('a template that changes what it is given changes no content, and the order things were stored in changes nothing', async () => {
+  const schema = { label: 'Page', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text' as const }, { id: 'note', label: 'Note', type: 'text' as const }] };
+  const design = await templateDesign('small', schema, `export const pages = r => Object.keys(r).map(id => ({ path: '/' + id, label: 'Own' }));
+    export const render = ({ path, records }) => { const b = records[path.slice(1)] ?? {}; b.title += '!'; b.note ||= 'Soon'; return { html: '<!doctype html><p>' + Object.entries(b) + '</p>' }; };`, folders.builds);
+  const none = async () => Buffer.alloc(0), one = { records: { b: { title: 'B', note: null }, a: { title: 'A', note: 'Now' } }, links: {} }, before = JSON.stringify(one);
+  const drawn = await assemble(design, one, none), again = await assemble(design, { records: { a: { note: 'Now', title: 'A' }, b: { note: null, title: 'B' } }, links: {} }, none);
+  assert.equal(JSON.stringify(one), before);
+  assert.equal(String(drawn.files.get(drawn.manifest.pages[1]!.file)), '<!doctype html><p>title,B!,note,Soon</p>');
+  assert.equal(again.digest, drawn.digest);
 });

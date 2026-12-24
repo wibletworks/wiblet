@@ -74,10 +74,11 @@ node --test apps/server/test/release-design.test.ts   # no database
 [`template.ts`](../../apps/server/src/releases/template.ts) turns the [template a site was imported with](../../projects/gallery/README.md#what-a-template-does) into such a design, so its developer writes nothing more. The template and those few lines are built together and kept by their SHA-256 like any other.
 
 - **Its contract is the site’s own fields,** as they were imported. Only the title is `required`. The template already has to draw the rest empty.
-- **Records go to it in the order of their IDs.** A list it doesn’t sort is then the same each time.
+- **Records go to it in the order of their IDs,** and fields in the site’s order. A list it doesn’t sort is then the same each time.
 - **A page of one record is listed by that record’s title.** The template may call each of them **Its own page**.
 - **For an address it doesn’t have,** the template is asked for `/not-found`. If it stops or gives no whole page, visitors get a plain one.
-- **If it stops on a page, no copy is made.** The person is told which page. What it said is left out, because it can quote someone’s words.
+- **It gets a copy of its own each time it draws.** So one that fills a gap or changes a value changes that page and never what was approved.
+- **If it stops on a page, no copy is made.** The person is told which page, or that it stopped while listing them. What it said is left out, because it can quote someone’s words.
 
 ## Reviewed copies
 

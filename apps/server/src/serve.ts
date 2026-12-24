@@ -226,7 +226,7 @@ export async function serve(settings: ServerSettings) {
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
     return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site),
-      // Asked for only by the addresses about releases, so nothing wrong there can stop anyone’s editing.
+      // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }
 

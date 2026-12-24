@@ -13,8 +13,10 @@ const NOT_FOUND = '<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 
 /** The site’s template as a page design. It needs every field the site was imported with, and a title for each record. */
 export function designOf(site: string, schema: { titleField: string; fields: { id: string; type: string }[] }, template: Template): SiteDesign {
-  // By ID, so a list the template doesn’t sort never depends on which record was added last.
-  const ordered = (records: Records): Records => Object.fromEntries(Object.entries(records).sort(([a], [b]) => a < b ? -1 : 1));
+  // Records by ID and fields as in the schema, so what the template doesn’t sort never depends on what was added last.
+  // It’s a new copy each time: a template that fills a gap in its input must not fill it in what was approved.
+  const ordered = (records: Records): Records => Object.fromEntries(Object.entries(structuredClone(records)).sort(([a], [b]) => a < b ? -1 : 1)
+    .map(([id, body]) => [id, Object.fromEntries(schema.fields.filter(f => Object.hasOwn(body, f.id)).map(f => [f.id, body[f.id]!]))]));
   const draw = (path: string, records: Records, look: Look) => template.render({ path, records: ordered(records), purpose: 'public', look }).html;
   // Every record’s page can have the same label in the editor, where only one is open. A list of releases shows them side by side.
   const named = (records: Records) => ({ path, label }: PageLink): PageLink => {

@@ -93,7 +93,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
     });
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
-      + (CONTAINED ? `Visitors see it at ${url}/, once something is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/, once something is published.`));
+      + (CONTAINED ? `It is at ${url}/, with no exhibition until one is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no exhibition until one is published.`));
   } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
   site: { needs: [0, 0], how: 'site', async run() {

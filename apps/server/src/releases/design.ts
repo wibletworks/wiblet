@@ -87,6 +87,8 @@ const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`
 
 /** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
 export async function assemble({ id, design }: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
+  // The design draws from a copy, so nothing it does to it can become content nobody approved.
+  const text = canonical(content), { records }: Content = JSON.parse(text);
   const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   const look: Look = (fieldId, linked) => {
@@ -97,18 +99,20 @@ export async function assemble({ id, design }: Built, content: Content, bytes: (
     media.set(path, { path, type: found.type!, file: found.file });
     return { label: found.label, src: path };
   };
-  const draw = (path: string, run: () => string | null) => {
-    let html: string | null;
-    // Its words can quote what someone wrote, so they stay here.
-    try { html = run(); } catch (error) { throw error instanceof Unfit ? error : new Unfit(`The page design stopped while drawing ${path}. Its developer has to correct that.`); }
+  // Its words can quote what someone wrote, so they stay here.
+  const run = <T>(doing: string, part: () => T): T => { try { return part(); } catch (error) { throw error instanceof Unfit ? error : new Unfit(`The page design stopped while ${doing}. Its developer has to correct that.`); } };
+  const draw = (path: string, part: () => string | null) => {
+    const html = run(`drawing ${path}`, part);
     if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
+    if (typeof html !== 'string') throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
     if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
     return keep(Buffer.from(html));
   };
-  const pages = design.pages(content.records).map(({ path, label }) => ({ path, label, file: draw(path, () => design.render(path, content.records, look)) }));
+  const pages = run('listing its pages', () => design.pages(records).map(({ path, label }) => ({ path, label })))
+    .map(({ path, label }) => ({ path, label, file: draw(path, () => design.render(path, records, look)) }));
   if (new Set(pages.map(p => p.path)).size !== pages.length) throw new Unfit('The page design uses one address twice.');
-  const missing = draw('its “not found” page', () => design.missing(content.records, look));
+  const missing = draw('its “not found” page', () => design.missing(records, look));
   for (const m of media.values()) keep(await bytes(m.file));
-  const manifest: Manifest = { format: 1, content: sha256(canonical(content)), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
+  const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }

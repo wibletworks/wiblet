@@ -62,7 +62,7 @@ export async function setPolicy(s: DatabaseSettings, site: string, destination: 
 
 /**
  * Without a reviewer the site’s owner prepares, approves and publishes alone. With one, the owner prepares and the reviewer does the rest.
- * It ends what the other arrangement gave these two, and every approval with it.
+ * Everyone else’s rights at this destination end, and every approval that rested on one.
  */
 export async function takeParts(s: DatabaseSettings, site: string, destination: string, owner: string, fields: string[], reviewer?: string): Promise<void> {
   const admin = adminPool(s);
