@@ -419,7 +419,7 @@ test('a page that people moved stops no update, and two that share an address ar
   const links = version({ template: t => t.replace('Quarry Steps is invented.', '<a href="/about">Who we are</a> Quarry Steps is invented.') });
   assert.doesNotMatch(shown(await update(links)).text, /Links lead/);
   await save(owner, 'about', { page_path: '/us' });
-  assert.match(shown(await update(links)).text, /Links lead to \/about, where there is no page now\. Someone moved it or took it off the site\./);
+  assert.match(shown(await update(links)).text, /Links lead to \/about, where this site has no page now\. People may have moved it or taken it off\./);
   await save(owner, 'about', { page_path: `/exhibitions/${slow}` });
   try { await assert.rejects(update(next), (e: Error) => /Two pages have the address \/exhibitions\/<[^>]+>: About the quarry and Its own page\. Give one of them another\./.test(e.message) && /To fix it: have someone move one of them, under Pages\. It is nothing in the project’s code\./.test(e.message)); }
   finally { await save(owner, 'about', { page_path: '/about' }); }
