@@ -7,13 +7,16 @@ const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
 /** Written without spaces between words, so each character stands alone. */
 const ALONE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+/** Between two digits, as in 1.5, 1,200, 10:30, 3/10 and 10–12. Changing both halves would make a number nobody wrote. */
+const IN_NUMBER = /(?<=\p{Nd})[.,:/–-](?=\p{Nd})/yu;
 
-/** Whole words, and every other character by itself. What a reader sees as one character is never split. */
+/** Whole words and numbers, and every other character by itself. What a reader sees as one character is never split. */
 function pieces(text: string): string[] {
   const all: string[] = [];
   let word = false;
-  for (const { segment } of graphemes.segment(text)) {
-    const letter = WORD.test(segment) && !ALONE.test(segment);
+  for (const { segment, index } of graphemes.segment(text)) {
+    IN_NUMBER.lastIndex = index;
+    const letter = (WORD.test(segment) && !ALONE.test(segment)) || IN_NUMBER.test(text);
     if (letter && word) all[all.length - 1] += segment; else all.push(segment);
     word = letter;
   }
