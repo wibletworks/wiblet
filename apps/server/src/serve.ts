@@ -7,7 +7,7 @@ import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { activityOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
-import { exhibitions } from './exhibitions.ts';
+import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { claim, isClaimed } from './installation.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
@@ -135,17 +135,30 @@ export async function serve(settings: ServerSettings) {
         return reply(await signInsOf(sessionHost(pool, session), session.actor, settings.site, before) ?? { status: 'denied' });
       }
       case 'GET /api/exhibitions': return reply({ entries: await (await signedIn(req)).entries() });
-      case 'POST /api/exhibitions': {
+      case 'POST /api/exhibitions': return create();
+      case 'GET /api/schema': return reply(await (await signedIn(req)).schema());
+      case 'POST /api/schema': {
         const here = await signedIn(req);
         jsonOnly(req);
-        let text: string;
-        try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
-        const { title, operationId } = Object(parse(text));
-        const made = await here.create(title, operationId);
-        if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422 }[made], made);
-        return reply(made, 201);
+        // Like a save: the client repeats what got no answer, so what can never be done needs a final one.
+        let input: unknown;
+        try { input = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; }
+        return reply(await here.change(input));
       }
     }
+    async function create(collection?: string): Promise<void> {
+      const here = await signedIn(req);
+      jsonOnly(req);
+      let text: string;
+      try { text = await body(req); } catch (error) { throw error instanceof Refused ? new Refused(422, 'title') : error; }
+      const { title, operationId } = Object(parse(text));
+      const made = await here.create(title, operationId, collection);
+      if (typeof made === 'string') throw new Refused({ denied: 403, mismatch: 409, title: 422, operation: 422 }[made], made);
+      return reply(made, 201);
+    }
+    const inside = /^\/api\/collections\/([\w-]{1,100})\/entries$/.exec(path)?.[1];
+    if (inside && req.method === 'GET') return reply({ entries: await (await signedIn(req)).entries(inside) });
+    if (inside && req.method === 'POST') return create(inside);
     if (route === 'GET /api/agents') return reply(await (await signedIn(req)).agents.list());
     if (route === 'POST /api/agents') {
       const { agents } = await signedIn(req);
@@ -180,19 +193,21 @@ export async function serve(settings: ServerSettings) {
       if (said === 'invalid') throw new Refused(400, 'invalid');
       return reply(said.answer);
     }
-    const choosing = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
+    const choosing = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/choices\/([\w-]{1,100})$/.exec(path);
     if (choosing) {
       const said = await (await signedIn(req)).drafts.choices(choosing[1]!, choosing[2]!);
       if (said.status === 'unlisted') throw new Refused(404, 'not-found');
       return reply(said);
     }
-    const did = req.method === 'GET' && /^\/api\/exhibitions\/([\w-]{1,100})\/activity$/.exec(path);
+    const used = req.method === 'GET' && /^\/api\/entries\/([\w-]{1,100})\/uses$/.exec(path);
+    if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
+    const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);
     if (did) {
       const before = new URL(req.url!, origin).searchParams.get('before');
       if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
       return reply(await (await signedIn(req)).activity(did[1]!, before) ?? { status: 'denied' });
     }
-    const id = path === '/api/draft' ? settings.draft : /^\/api\/exhibitions\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
+    const id = path === '/api/draft' ? settings.draft : /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
     if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
     const { drafts } = await signedIn(req);
     if (req.method === 'GET') return reply(await drafts.read(id));
@@ -225,7 +240,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...exhibitions(host, session.actor, site),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), ...entriesOf(host, session.actor, site),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = typeof settings.publishing === 'function' ? await settings.publishing(pool) : settings.publishing; return p && releases(host, session, site, p); } };
   }

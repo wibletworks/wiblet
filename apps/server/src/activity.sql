@@ -148,7 +148,8 @@ BEGIN
   SELECT r.name INTO made FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt;
   IF FOUND THEN
     IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
-    RETURN CASE WHEN what IS NULL OR EXISTS (SELECT FROM drafts.entry_collections e WHERE e.site = place AND e.name = made AND e.collection = what) THEN 'again ' || made ELSE 'mismatch' END;
+    RETURN CASE WHEN EXISTS (SELECT FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection
+      WHERE e.site = place AND e.name = made AND CASE WHEN what IS NULL THEN c.owner <> 'project' ELSE c.id <> what END) THEN 'mismatch' ELSE 'again ' || made END;
   END IF;
   made := drafts.create_entry(place, who, what);
   IF made IS NOT NULL THEN INSERT INTO drafts.create_requests VALUES (place, who, attempt, made); END IF;

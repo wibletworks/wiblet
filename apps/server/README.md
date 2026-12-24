@@ -48,6 +48,10 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/draft` | The admin's `ReadResult` |
 | `POST /api/exhibitions/<id>/draft` with a `SaveRequest` | The admin's `SaveResult` |
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
+| `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
+| `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
+| `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
+| `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
 | `/api/agents`, `/api/agent/draft/set-field` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
@@ -71,6 +75,29 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 - **A new exhibition** is at revision `1`: its title is the creator's first edit, and its other fields are `null`. Only its creator can open it.
 - **A title** has 1 to 200 characters on one line, at least one of them visible. Spaces around it are removed.
 - **A save must name the exhibition in its address.** Any other `draftId` is `denied`, even one this person may edit.
+
+### Collections and their entries
+
+An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are:
+
+```json
+{ "mayChange": false, "mark": "5b0c…", "collections": [
+  { "id": "exhibition", "label": "Exhibition", "plural": "Exhibitions", "nameField": "title", "mayAdd": true, "fields": [
+    { "id": "title", "label": "Title", "type": "text", "display": "title" },
+    { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "target": "artist" } ] },
+  { "id": "artist", "label": "Artist", "plural": "Artists", "nameField": "name", "mayAdd": true, "fields": [
+    { "id": "name", "label": "Name", "type": "text", "display": "title" } ] } ] }
+```
+
+- **Each person gets their own.** It has the fields they can read in some entry now, or would get in one they make. Nothing says that something was left out. `mark` changes when their answer does.
+- **An owner also gets** each collection's `revision`, `seenBy`, `keptBy` and `owner`, each field's `owner` and `shared`, and the fields the page design is `ready` for.
+- **A field can be here and not in one entry's draft.** The draft decides what they see there.
+
+`POST /api/schema` with `{operationId, change}` makes one change. [`change_structure`](../../internal/persistence/README.md#changing-the-structure) has the changes and the answers. Every answer is `200`, as for a save. After no answer or a `503`, repeat it exactly.
+
+A collection someone can't see is an empty list, like one that doesn't exist. Creating there is `403`. An operation ID that made something in one collection is `409` `mismatch` in another.
+
+`src/entries.ts` has all of this. `test/entries.test.ts` tries it over HTTP, on an imported site.
 
 #### Creating one, once
 
