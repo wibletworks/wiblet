@@ -1,11 +1,11 @@
 # Resume G1A · editing and recovery
 
-**Paused, not accepted.** Resume only on assignment. Start from `build/g1-connected`, not `main` or an old worktree. The code tested below is `3bcb8d3` (base `bbdbd17`). The editor and MCP tips `ba90782` and `d649b7e` are preserved for history. Their changes are already integrated; do not merge or replay those branches.
+**Paused, not accepted.** Resume only on assignment. Start from updated `main` after the checkpoint merges. Before merge only, use `build/g1-connected`. Do not start from an old worktree. The code tested below is `3bcb8d3` (base `bbdbd17`). The editor and MCP tips `ba90782` and `d649b7e` are preserved for history. Their changes are already integrated; do not merge or replay those branches.
 
 ## Take over without losing work
 
 ```sh
-git clone --branch build/g1-connected https://github.com/wibletworks/wiblet.git wiblet
+git clone --branch main https://github.com/wibletworks/wiblet.git wiblet
 cd wiblet
 git status -sb
 git rev-parse HEAD
