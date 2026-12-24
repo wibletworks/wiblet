@@ -453,7 +453,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 ## Not done
 
 - **Before any real use:** HTTPS and `Secure` cookies, passkeys or a second factor, account recovery, inviting and suspending people, a record of refused sign-ins and of changes to access, backups and database upgrades. The [identity guide](../../docs/architecture/16-identity.md#sign-in-recovery-and-removal) requires these.
-- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account.
+- **Rate limits** are kept in memory, so a restart clears them, and they count per address, not per account. Asking who is signed in isn't counted, because every open Workbench asks every few seconds.
 - **Script policy:** the preview is an inline frame with its own inline script, so the page's policy has to allow inline script. Nothing can be loaded from or sent to another origin.
 - **Pictures are the example's three drawings, and artists are two names,** kept in the database. There are no uploads, revisions or library screen. An artist can't be edited and has no page or draft. The local commands give one person all of them. The Workbench offers these lists and draws its page from them.
 - **One person and one site.** There is no way to share an exhibition, delete one or limit how many a person creates, and the list has no pages. Every draft on the site counts as an exhibition. Publishing reaches only [the test site](../site/README.md) on this computer.

@@ -25,7 +25,8 @@ function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
     emailAndPassword: { enabled: true, disableSignUp: !signUp, autoSignIn: false, minPasswordLength: 16 },
     // Twelve hours from sign-in, not extended. No cached copy, so ending a session takes effect at once.
     session: { expiresIn: 12 * 60 * 60, disableSessionRefresh: true, cookieCache: { enabled: false } },
-    rateLimit: { enabled: true, storage: 'memory' },
+    // An open Workbench asks who is signed in every few seconds, and tabs share an address. Guessing is limited at sign-in.
+    rateLimit: { enabled: true, storage: 'memory', customRules: { '/get-session': false } },
     advanced: {
       cookiePrefix: 'wiblet',
       defaultCookieAttributes: { httpOnly: true, sameSite: 'strict' },

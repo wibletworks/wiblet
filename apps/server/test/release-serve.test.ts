@@ -64,3 +64,9 @@ test('a server that doesn’t publish offers nowhere to publish to', async () =>
   assert.deepEqual(await (await post(bare, '/api/release/destinations', {}, kit)).json(), []);
   assert.equal((await post(bare, '/api/release/history', { destinationId: 'test' }, kit)).status, 404);
 });
+
+test('screens left open don’t use up the right to ask who is signed in', async () => {
+  // The same address asks all of these within one window. Better Auth stops at 100 unless told otherwise.
+  const said = await Promise.all(Array.from({ length: 130 }, () => fetch(`${running.origin}/api/auth/get-session`, { headers: { cookie: kit } }).then(r => r.status)));
+  assert.deepEqual([...new Set(said)], [200]);
+});
