@@ -60,8 +60,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     for (const a of await p.delivery.since(await recorded(value))) await record(value, a);
   }
   async function record(value: Value, a: Activation): Promise<void> {
-    await value(`INSERT INTO releases.activations (site, destination, generation, release, bundle, candidate, operation, actor, name, at, heads)
-      SELECT $1, $2, $3::bigint, $4, $5, nullif($6, ''), $7, $8, $9, $10::timestamptz, coalesce((SELECT heads FROM releases.attempts WHERE site = $1 AND actor = $8 AND operation = $7), ${HEADS})`,
+    await value(`INSERT INTO releases.activations (site, destination, generation, release, bundle, candidate, operation, actor, name, at)
+      VALUES ($1, $2, $3::bigint, $4, $5, nullif($6, ''), $7, $8, $9, $10::timestamptz)`,
       [site, at, String(a.generation), a.releaseId, a.bundle, a.approved?.candidateId ?? '', a.operationId, a.actor, a.by, a.at]);
     // The folder says it happened. Whatever is here about that request must never keep the rest from being read.
     if (a.approved) await value("INSERT INTO releases.operations (site, actor, id, request, outcome, candidate) VALUES ($1, $2, $3, $4, 'applied', $5) ON CONFLICT DO NOTHING", [site, a.actor, a.operationId,
@@ -136,8 +136,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       const live = content.records[recordId]?.[f.id] ?? null, draft = body[f.id]!;
       if (same(live, draft) || (live === null && draft === '')) continue;
       const by = await authors(value, recordId, f.id, live, revision), last = nameOf(by[0]);
-      // The newest release that changed this field, and how far the draft had got by then.
-      const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', a.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
+      // The newest release that changed this field, and how far the draft had got when that copy was made.
+      const before = await json<{ releaseId: string; head: number | null }>(value, `SELECT json_build_object('releaseId', a.release, 'head', c.heads -> $3::text) FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate
         WHERE a.site = $1 AND a.destination = $2 AND c.fixed -> 'included' @> jsonb_build_array(jsonb_build_object('recordId', $3::text, 'fieldId', $4::text)) ORDER BY a.generation DESC LIMIT 1`, [site, at, recordId, f.id]);
       const corrected = before && before.head !== null && before.head >= (by[0]?.revision ?? 0);
       found.push({ recordId, recordTitle: titleOf(recordId, content.records[recordId], body), fieldId: f.id, live, draft, authors: by, ...(last ? { changedBy: last } : {}), ...(corrected ? { corrected: { releaseId: before.releaseId } } : {}) });
@@ -191,7 +191,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     return { links, fresh };
   }
 
-  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; note: string; restores?: NonNullable<Fixed['restores']>; removing?: string[] }
+  interface Making { operationId: string; key: string; live: Activation; was: Manifest; bundle: Bundle; content: Content; included: Part[]; leftOut: Fixed['leftOut']; contributors: string[]; heads: { [recordId: string]: number }; note: string; restores?: NonNullable<Fixed['restores']>; removing?: string[] }
   async function keep(value: Value, m: Making): Promise<FreezeResult> {
     if (m.bundle.digest === m.live.bundle) throw changed('Nothing here differs from what is served now.');
     const { manifest } = m.bundle, destination = await place(value);
@@ -204,8 +204,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
       included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(m.restores ? { restores: m.restores } : {}) };
-    const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb))) RETURNING id',
-      [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)])]);
+    const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors, heads) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)), $9::jsonb) RETURNING id',
+      [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)]), JSON.stringify(m.heads)]);
     await settle(value, actor, m.operationId, m.key, id!);
     return { status: 'frozen', candidateId: id! };
   }
@@ -276,7 +276,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
       const { links, fresh } = await pin(value, records, content.links), next: Content = { records, links }, stored = bytesOf(value);
-      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, note: r.note, leftOut: left(all, included) });
+      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads: headsOf(drafts), note: r.note, leftOut: left(all, included) });
     }));
   }
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => all.filter(d => !included.some(i => i.recordId === d.recordId && i.fieldId === d.fieldId))
@@ -310,7 +310,7 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
       if (!await sees(value, included)) throw denied();
       const drafts = await readDrafts(value);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
+      return keep(value, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, r.releaseId, included)], heads: headsOf(drafts), note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, next, drafts), included) });
     }));
   }
 
@@ -356,7 +356,6 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   async function act(what: 'approve' | 'publish', i: Intent): Promise<ActResult> {
     if (i.destinationId !== at) return { status: 'denied' };
     const key = intentKey(what, i);
-    if (what === 'publish') await run(async value => { if (await may(value, 'publish')) await value(`INSERT INTO releases.attempts (site, actor, operation, heads) SELECT $1, $2, $3, ${HEADS} ON CONFLICT DO NOTHING`, [site, actor, i.operationId]); }, false);
     return answered(run(async value => {
       const c = await row(value, i.candidateId);
       if (!c || !await may(value, what) || !await sees(value, c.fixed.included)) throw denied();
@@ -513,8 +512,8 @@ export function releases(host: Host, who: { actor: string; name: string }, site:
   } satisfies ReleaseGateway & ReleaseHistory & { [more: string]: unknown };
 }
 
-/** Each draft’s newest revision on site $1. */
-const HEADS = "coalesce((SELECT jsonb_object_agg(m.name, d.revision) FROM drafts.site_drafts m, drafts.read_draft(m.draft) d WHERE m.site = $1), '{}')";
+/** How far each draft had got. A value written after this is newer than the copy. */
+const headsOf = (drafts: Drafts) => Object.fromEntries(Object.entries(drafts).map(([id, d]) => [id, d.revision]));
 const intentKey = (what: 'approve' | 'publish', i: Pick<Intent, 'candidateId' | 'digest' | 'expectedGeneration' | 'policyVersion'>) => canonical([what, i.candidateId, i.digest, i.expectedGeneration, i.policyVersion]);
 const unreadable = (error: unknown) => { if (error instanceof Unreadable) return null; throw error; };
 

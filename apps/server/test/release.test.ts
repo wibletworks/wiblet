@@ -76,9 +76,14 @@ test('a value the draft doesn’t have can go out, and the draft keeps its own',
   refused(await w.freeze([w.change('banks', 'closes', '2027-03-14')]), /was corrected in t-\d+/);
   refused(await w.freeze([w.change('banks', 'closes', '2027-03-14', { replaces: 't-1' })]), /was corrected/);
   assert.equal((await w.freeze([w.change('banks', 'closes', '2027-03-14', { replaces: c.activation!.releaseId })])).status, 'frozen');
-  // A value written after the correction is newer, so it needs no such choice.
+  // A value written after the correction is newer, so it needs no such choice. Neither does one written while a copy waited to go out.
+  const corrected = async () => (await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === 'closes')!.corrected;
   await w.edit('jo', 'banks', { closes: '2027-04-02' });
-  assert.equal((await w.as('jo').compare({ recordId: 'banks', destinationId: 'test' }))!.differences.find(x => x.recordId === 'banks' && x.fieldId === 'closes')!.corrected, undefined);
+  assert.equal(await corrected(), undefined);
+  const waiting = await w.frozen([w.change('banks', 'closes', '2027-04-02')]);
+  await w.edit('jo', 'banks', { closes: '2027-04-09' });
+  await w.publish(waiting);
+  assert.equal(await corrected(), undefined);
 });
 
 test('what is only in the draft stops a copy until it is included or finished', async () => {
@@ -219,7 +224,7 @@ test('an agent counts with the person behind it, and can’t take part in publis
 });
 
 test('the record of releases can’t be rewritten by the server’s login or by accident', async () => {
-  for (const table of ['policies', 'ended', 'files', 'contents', 'bundles', 'candidates', 'approvals', 'operations', 'attempts', 'activations']) await assert.rejects(w.admin.query(`DELETE FROM releases.${table}`), /cannot change/, table);
+  for (const table of ['policies', 'ended', 'files', 'contents', 'bundles', 'candidates', 'approvals', 'operations', 'activations']) await assert.rejects(w.admin.query(`DELETE FROM releases.${table}`), /cannot change/, table);
   const { rows } = await w.admin.query("SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type NOT IN ('SELECT', 'INSERT')");
   assert.deepEqual(rows, []);
   const writes = (await w.admin.query("SELECT table_name FROM information_schema.role_table_grants WHERE grantee = 'wiblet_drafts' AND table_schema = 'releases' AND privilege_type = 'INSERT'")).rows.map(r => r.table_name);

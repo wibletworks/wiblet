@@ -59,6 +59,7 @@ DO $setup$ BEGIN
     content text NOT NULL REFERENCES releases.contents(hash),
     fixed jsonb NOT NULL,         -- everything else the digest covers, as it is shown
     contributors text[] NOT NULL, -- everyone whose work is in it, with whoever lent an agent its access
+    heads jsonb NOT NULL,         -- each draft's revision when it was made, to tell older draft values from newer ones
     FOREIGN KEY (site, destination) REFERENCES releases.destinations(site, id)
   );
   CREATE TABLE IF NOT EXISTS releases.approvals (
@@ -80,15 +81,6 @@ DO $setup$ BEGIN
     candidate text,
     PRIMARY KEY (site, actor, id)
   );
-  -- How far each draft had got when a publish began, kept before the switch so that a crash can't lose it. It says nothing of what happened.
-  CREATE TABLE IF NOT EXISTS releases.attempts (
-    site text NOT NULL,
-    actor text NOT NULL,
-    operation text NOT NULL,
-    heads jsonb NOT NULL,
-    at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    PRIMARY KEY (site, actor, operation)
-  );
   -- A copy of the delivery folder's own records, for history. If one is missing here it is added from there, never the other way.
   CREATE TABLE IF NOT EXISTS releases.activations (
     site text NOT NULL,
@@ -101,7 +93,6 @@ DO $setup$ BEGIN
     actor text NOT NULL,
     name text NOT NULL,
     at timestamptz NOT NULL,
-    heads jsonb NOT NULL, -- each draft's revision when this was published, to tell older draft values from newer ones
     check_state text NOT NULL DEFAULT 'not-checked' CHECK (check_state IN ('not-checked', 'matched', 'failed')),
     check_at timestamptz,
     check_pages jsonb NOT NULL DEFAULT '[]',
@@ -140,7 +131,7 @@ DO $setup$ BEGIN
 END $setup$;
 
 DO $setup$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY '{policies,ended,files,contents,bundles,candidates,approvals,operations,attempts,activations}'::text[] LOOP
+  FOREACH t IN ARRAY '{policies,ended,files,contents,bundles,candidates,approvals,operations,activations}'::text[] LOOP
     EXECUTE format('CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON releases.%I FOR EACH ROW EXECUTE FUNCTION releases.keep()', t);
     EXECUTE format('CREATE OR REPLACE TRIGGER keep_all BEFORE TRUNCATE ON releases.%I FOR EACH STATEMENT EXECUTE FUNCTION releases.keep()', t);
   END LOOP;
