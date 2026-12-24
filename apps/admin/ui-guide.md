@@ -88,6 +88,8 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Rows`, `Row` | A list, and one thing in it. All of a row opens it, except what is in `actions` |
 | `Filters` | Ways to see less of a list. Each has an address of its own |
 | `Card`, `SettingRow` | Settings that belong together. A row takes a `caution` of its own. Pass a function as the control and spread the IDs it gets, so that the control is read out with its name, what it does and what is wrong |
+| `TickRow` | One thing in a `Card` that goes in or stays out, with how much of it does. `name` is what its tick is called. What it holds opens under it, and only when someone asks |
+| `Both` | Two values of each field beside each other, such as what the site has and what the draft has. Each can have a tick, a `Caution` and a `More` of its own. Cut a very long value first |
 | `Empty` | Nothing yet, nothing found or nothing left |
 | `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy`. Its top stays where it is, so more in it only makes it longer |
 | `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. With `word` its button is a word in a sentence. Moving something by dragging also needs **Move up** and **Move down** here |
