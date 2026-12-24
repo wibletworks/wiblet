@@ -1,6 +1,6 @@
 # Release screens
 
-The screens for sending changes out, approving them and going back. They work through [`ReleaseGateway` and `ReleaseHistory`](src/release-contracts.ts). The [publishing guide](../../internal/publishing/README.md#reviewed-copies) owns the rules, and [the admin guide](README.md#edit-an-exhibition-the-local-example) explains correcting a date and every message in **Review changes** and on a fixed copy.
+The screens for sending changes out, approving them and going back. They work through [`ReleaseGateway` and `ReleaseHistory`](src/release-contracts.ts). The [publishing guide](../../internal/publishing/README.md#reviewed-copies) owns the rules, [the admin guide](README.md#edit-an-exhibition-the-local-example) explains correcting a date, and [the list of messages](../../docs/user-messages.md#sending-and-publishing) has each one on these screens.
 
 | Screen | Component | For |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ You need the correction saved in the draft. If the site asks for a second person
 3. **To approve,** open the copy: under **Releases of** and the site’s name, choose it from **Waiting to go out**. Look at each page as it is now and as **This copy**, then choose **Approve this copy**. Visitors still get the old page.
 4. **To publish,** choose **Publish**. It reads the pages back and says **Published and checked** only if visitors get exactly what was approved.
 
-What the messages mean, and what to do, is under [Release only that date](README.md#edit-an-exhibition-the-local-example).
+What the messages mean, and what to do, is in [the list of messages](../../docs/user-messages.md#sending-and-publishing).
 
 ## Include a new page design
 
@@ -43,11 +43,7 @@ You need the right to prepare a release. Someone still has to approve and publis
 3. Add a note for the reviewer, then **Make a fixed copy for approval**. Nothing is published yet.
 4. Approve and publish it as usual. It becomes a new release, and the drafts stay as they are.
 
-| You see | What to do |
-| --- | --- |
-| **… has changed since you chose. Look again.** | Something else went live. Choose again from the new list |
-| **The reply was lost …** | **Find out**. It opens the copy if there is one, and never makes a second |
-| **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
+[The messages here](../../docs/user-messages.md#earlier-releases) are in the list for editors.
 
 By keyboard, opening a screen puts you at its start, choosing a release moves you to its details, and **Cancel** takes you back to the heading. An outdated copy of an earlier release can’t be started again from its own screen. Make it again from this list.
 
