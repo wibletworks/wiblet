@@ -206,6 +206,16 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 
 **Not built or decided:** a Workbench screen for this, the adapter's use of this address, reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
+## The containers
+
+[`Dockerfile`](../../Dockerfile) and the root [`compose.yaml`](../../compose.yaml) run an installation as [Set up Wiblet](../../docs/setup.md#start-it-with-docker) describes. This folder’s `compose.yaml` is only the database for the commands above.
+
+- **`prepare` runs first at every `up`,** with no network. `src/prepare.ts` makes the private files once, marks the database volume with the installation’s ID, and refuses a pair that doesn’t match. That has to happen before PostgreSQL starts, because its own entrypoint would fill an empty volume.
+- **`docker/database.sh`** goes before PostgreSQL’s entrypoint. A database without `wiblet-ready`, which is written when its setup is complete, is set aside and made again.
+- **The images hold no example, project, test or Git history.** `.dockerignore` lists what goes in. Keep it that way: an installation has to be empty. `src/checkout.ts` has what only a checkout needs, and `src/local.ts` is the example.
+- **`pull_policy: never`** makes Compose build a missing image rather than ask a registry for one with that name. `dns: 127.0.0.1` stops Docker passing unknown names to the computer’s own resolver, which it does even for a network with no way out.
+- **Behind a proxy that re-signs HTTPS,** give the build your certificates in a second Compose file that you don’t commit: `build.args.HTTPS_PROXY`, and a build secret called `ca`. Neither stays in the image.
+
 ## Reading a site project
 
 `pnpm wiblet preview`, `check` and `build` work on a folder such as [`projects/gallery`](../../projects/gallery/README.md), whose guide has the steps and the messages. They need no database.
@@ -324,7 +334,9 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `test/project.test.ts` copies the gallery project, breaks it in one way at a time and reads what the commands say. It needs neither Docker nor a network.
 
-`test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
+`test/prepare.test.ts` tries every way two volumes can fail to match, with folders. `test/claim.test.ts`, `test/inventory.test.ts`, `test/import.test.ts` and `test/colleague.test.ts` each start from a new, empty database.
+
+`pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing gets out, cuts a first start short, and takes away or swaps each volume. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
 `browser/setup.check.ts` follows [Set up Wiblet](../../docs/setup.md) from an empty database with the documented commands, in Chromium. It keeps its own copy in `.wiblet-local/setup-check/` and deletes that copy and its volume before and after.
 

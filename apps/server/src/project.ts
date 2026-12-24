@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { SourceMap } from 'node:module';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
@@ -317,6 +317,7 @@ export async function build(at: string, out: string): Promise<{ out: string; dig
   mkdirSync(dirname(to), { recursive: true });
   const half = mkdtempSync(join(dirname(to), '.wiblet-build-'));
   try {
+    chmodSync(half, 0o755);
     for (const [name, html] of Object.entries({ ...files, [RECORD]: `${JSON.stringify({ format: 1, kind: 'fixture', publishable: false, site: p.id, project: p.digest, digest, files: sums }, null, 2)}\n` })) {
       mkdirSync(dirname(join(half, name)), { recursive: true }); writeFileSync(join(half, name), html);
     }

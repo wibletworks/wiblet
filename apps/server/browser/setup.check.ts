@@ -66,7 +66,7 @@ test('an empty installation is claimed with a code from this computer, and is st
   await page.getByText('That code isn’t right, or it has ended.').waitFor();
   await shot(page, 'setup-claim');
   await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
-  await page.getByRole('heading', { name: 'This installation', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Exhibitions', 'None yet', 'Plugins', 'None installed']);
   await shot(page, 'setup-empty');
@@ -87,7 +87,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   writeFileSync(file, readFileSync(file, 'utf8').replace('./components/cover.ts', './components/covr.ts'));
   await assert.rejects(wiblet('import', broken), /site\.ts:1:23: There is no \.\/components\/covr\.ts beside template\/site\.ts/);
   await page.reload();
-  await page.getByRole('heading', { name: 'This installation', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: 'This installation', level: 1, exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(0, 2), ['Site', 'None yet']);
 
   assert.match(await wiblet('import', 'projects/gallery'), /Ninefold Yard is imported: 7 fields, 3 records to choose from and 3 pictures/);

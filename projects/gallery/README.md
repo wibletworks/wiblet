@@ -15,7 +15,7 @@ A small invented gallery, kept apart from Wiblet. It has its own fields, page te
 
 ## Fixture → preview → check → build
 
-You need Node 24 and this repository after `pnpm install --frozen-lockfile --ignore-scripts`. After that nothing here needs a network, Docker, Git, an account or a database. From the repository root:
+With Node 24, you need this repository after `pnpm install --frozen-lockfile --ignore-scripts`. After that nothing here needs a network, Docker, Git, an account or a database. From the repository root:
 
 ```sh
 pnpm wiblet preview projects/gallery
@@ -30,6 +30,17 @@ pnpm wiblet preview projects/gallery
 Every page of a build says **Fixture build**, and its `wiblet-build.json` says `"publishable": false`. It is for looking at. A release comes from reviewed drafts, which is [G1B](../../docs/roadmap.md) and not built.
 
 The preview answers on port 4321 of this computer only. If another program has it, `listen EADDRINUSE` appears: set `PREVIEW_PORT`.
+
+### With Docker instead of Node
+
+After `docker compose build`, from the repository root:
+
+```sh
+docker compose up preview   # then the same address; Ctrl+C stops it
+docker compose run --rm --no-deps preview wiblet check projects/gallery
+```
+
+It sees your files as you save them, and can’t change them, so a build has to go somewhere else first: `docker compose exec wiblet wiblet build projects/gallery /tmp/build`, then `docker compose cp wiblet:/tmp/build gallery-build`. That one needs [Wiblet running](../../docs/setup.md). For another folder in `projects/`, put `PROJECT=projects/name` before `docker compose up preview`.
 
 ## Break an import, then find it
 

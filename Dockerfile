@@ -1,0 +1,34 @@
+# The two images compose.yaml uses. Building needs a network once; running them doesn't. See docs/setup.md.
+
+FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 AS database
+COPY --chmod=755 apps/server/docker/database.sh /usr/local/bin/wiblet-database
+COPY --chmod=755 apps/server/docker/ready.sh /docker-entrypoint-initdb.d/ready.sh
+ENV PGDATA=/var/lib/postgresql/data/pgdata POSTGRES_PASSWORD_FILE=/var/lib/postgresql/data/password
+ENTRYPOINT ["wiblet-database"]
+CMD ["postgres"]
+
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS packages
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/admin/package.json apps/admin/
+COPY apps/server/package.json apps/server/
+COPY internal/persistence/package.json internal/persistence/
+# The locked versions, and none of their install scripts. The `ca` secret is only for a network that re-signs HTTPS.
+RUN --mount=type=secret,id=ca \
+  if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
+  npm install --global --ignore-scripts --no-fund --no-audit pnpm@12.30.1 && pnpm install --prod --frozen-lockfile --ignore-scripts
+
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS wiblet
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=packages /app ./
+COPY internal/persistence internal/persistence
+COPY apps/admin/src apps/admin/src
+COPY apps/admin/connected apps/admin/connected
+COPY apps/server/src apps/server/src
+COPY apps/server/docker apps/server/docker
+COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
+# New volumes take their owner from these.
+RUN install -d -o node -g node -m 700 /var/lib/wiblet && install -d -o node -g node -m 755 /database
+USER node
+CMD ["wiblet", "start"]
