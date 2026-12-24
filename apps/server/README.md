@@ -254,6 +254,22 @@ In the fourth, one tab is shared. A person’s artist choice and new description
 
 It first runs a browser that quietly keeps what it is told to remove, and requires that the checks find it. **Every answer is read to its end.** An answer that can’t be read fails the check within five seconds, because one left unread once held this journey until its time ran out.
 
+### Two people, one description
+
+[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together).
+
+| What happens | What is stored | What they see |
+| --- | --- | --- |
+| Both write in different places at the same moment, then both add at one place | One edit each. The second save is refused as out of date, and goes again with both people’s words | The same text on both pages, with the caret where that person was typing |
+| The server and PostgreSQL stop before either save lands, and both go on writing | One edit each, after the restart | **No answer from the server**, then the same text |
+| The server is killed after a commit and before its answer, PostgreSQL stops, and both write more | The committed edit once, then one each. The repeat is the same request | Nothing says **Saved to draft** before an answer. No word is doubled |
+| Both change the same word | Only the first. Keeping it sends nothing | **Two values, choose one**, settled by keyboard |
+| Everything restarts, and a browser that never knew any of it opens the exhibition | Nothing new. Every stored edit is one operation that a page sent | The same text in all three |
+| The right to save ends while a save is on its way | Nothing. The words are in no answer the server gives the other person | The refused words, to copy, beside what the draft has. When the right to read ends too, nothing of the draft or of those words is left in the page, its frames or the tab’s storage, and opening it again brings none back |
+| One person undoes a date that the other changed: at the same moment, and then after their page had shown it | The newer date stays. Then the older one, once that person chooses it | **Two values, choose one**, by keyboard, saying that nothing was undone |
+
+One save is kept back in the browser until the right to save has gone, then passed on as it was. Nothing else is arranged there. It doesn’t cover typing seen letter by letter, which G1 doesn’t have, more than two writers, other browsers, or a person using a screen reader.
+
 The editor now distinguishes a last confirmed value from an unanswered save. See the [G1A handover](../../docs/g1a-handoff.md) for the remaining real-server checks.
 
 It keeps its own copy in `.wiblet-local/journey/` and never touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.

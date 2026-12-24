@@ -312,7 +312,7 @@ The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts):
 
 **Someone else** stands for a name, because the local server doesn’t say who changed a field. Both messages are read out politely. While you are in the box, the same message isn’t repeated, however much the other person types, and nothing is said about it while you are in another field. The one exception is your own unsaved words being joined, which is said wherever you are. Nothing arrives while an input method is composing a character.
 
-[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It also undoes a date by keyboard, alone and after that colleague changed it. It hasn’t been tried with a real server yet.
+[`src/ui/LongText.tsx`](src/ui/LongText.tsx) does this. `browser/text.check.ts` holds it in Chromium, with a colleague who saves to the same drafts in the page’s memory. It also undoes a date by keyboard, alone and after that colleague changed it. [The server’s own check](../server/README.md#two-people-one-description) does it with two browsers and PostgreSQL.
 
 ### How the screens are checked
 
