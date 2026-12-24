@@ -115,7 +115,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
   .wb-calendar{width:min(348px,calc(100vw - 16px))}.wb-calendar td button{height:44px}
   .wb-list{padding:72px 16px 32px}
 }
-@media (max-width:700px){.wb-wide{display:none!important}.wb-bar{flex-wrap:wrap}.wb-bar nav{flex-basis:9em}.wb-act:has(>:not(dialog)+:not(dialog)){flex-basis:100%;padding-bottom:8px}.wb-tools{flex-wrap:wrap;padding:6px 10px}.wb-tools select{flex:1 1 40%;max-width:none;border-color:var(--line)}.wb-status{flex-wrap:wrap}.wb-status i{display:none}
+@media (max-width:700px){.wb-wide{display:none!important}.wb-bar{flex-wrap:wrap}.wb-bar nav{flex-basis:9em}.wb-act:has(>:not(dialog)+:not(dialog)){flex-basis:100%;justify-content:flex-end;padding-bottom:8px}.wb-tools{flex-wrap:wrap;padding:6px 10px}.wb-tools select{flex:1 1 40%;max-width:none;border-color:var(--line)}.wb-status{flex-wrap:wrap}.wb-status i{display:none}
   .wb-cell{grid-template-columns:minmax(0,1fr)}.wb-cell>*{grid-column:1}.wb-cell>header{display:flex;flex-wrap:wrap;gap:0 10px;justify-content:space-between;padding:6px 0 0}}
 @media (prefers-reduced-motion:no-preference){.wb-sheet{scroll-behavior:smooth}.wb-app :is(a,button,input,select,textarea,.wb-row){transition:background-color .12s ease-out,border-color .12s ease-out,box-shadow .12s ease-out,color .12s ease-out}}
 

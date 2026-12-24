@@ -7,7 +7,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 ## A screen
 
 - **A desk and one sheet.** The sidebar lies on the desk. All of the work is on one sheet beside it. Don’t put a box inside a box: use space, or a single line.
-- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right.
+- **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right.
 - **One filled button a screen**, `data-main`, last in that row. Others are outlined, `wb-button`, or quiet, `data-quiet`. A button names what it does: **Publish 3**, **Delete Visit**, never OK.
 - **Lists use the whole width.** Reading and settings use one column of up to 720px.
 - **The person’s work first.** What a screen is for comes before what it says about itself. Setup, history and technical detail come last, or behind **More**.
