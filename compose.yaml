@@ -11,7 +11,7 @@ x-app: &app
   security_opt: ["no-new-privileges:true"]
   pids_limit: 200
   mem_limit: 512m
-  dns: 127.0.0.1 # Nobody there. Docker would otherwise pass on names it doesn't know, even from a network with no way out.
+  dns: 127.0.0.1 # Nobody there. Docker would otherwise pass on names it doesn't know, even from a network that can't reach the internet.
 
 services:
   # Runs once at each `up`, before the database. It makes the secrets and stops if the two volumes don't belong together.
@@ -67,8 +67,9 @@ services:
     volumes: ["./projects:/app/projects:ro"]
 
 networks:
-  # None reaches the internet. The last two let this computer in, and give nothing a way out. A preview runs a
-  # project's code, so it can't reach Wiblet either.
+  # None reaches the internet. The last two let this computer in. They can also reach programs on it that listen beyond
+  # 127.0.0.1, which Docker can't close without closing the way in. A preview runs a project's code, so it can't reach
+  # Wiblet's containers.
   inside: { internal: true }
   front: &front
     driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }

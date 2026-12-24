@@ -120,7 +120,7 @@ A first start that was cut short carries on at the next `up`. If PostgreSQL had 
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. The server can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. Its network has no way out: connections and name lookups from inside fail, so it can’t fetch anything or send anything. Only `127.0.0.1` on this computer leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the others.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It can reach the same programs on this computer.
 
 ## What was tried, and what wasn’t
 
@@ -132,7 +132,7 @@ db        running   5432/tcp
 prepare   exited
 wiblet    running   127.0.0.1:35101->4320/tcp
 
-From inside: no answer, EAI_AGAIN
+From inside: a public address, no answer. A public name, EAI_AGAIN. A program on this computer that listens beyond 127.0.0.1, reached.
 ✔ one command starts it offline, and only this computer can reach it
 /tmp/broken/template/site.ts:1:23: There is no ./components/covr.ts beside template/site.ts.
     import { cover } from './components/covr.ts';
@@ -151,8 +151,8 @@ prepare-1  | Nothing was changed. docs/setup.md says what to do, under “If a v
 ✔ the project tools work in the container with no database
 ```
 
-**From inside** is a connection to a public address and a lookup of a public name. On the same computer a container on Docker’s ordinary network did reach that address, so the difference is this setup’s.
+On the same computer a container on Docker’s ordinary network did reach that public address, so the difference is this setup’s.
 
-- **Not tried:** Docker Desktop, a Mac, an ARM processor, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide. The base images are published for ARM.
-- **The images were built behind a proxy** that re-signs HTTPS, given to the build as a local secret. The plain `docker compose build` runs the same steps, but was not run on an ordinary network.
+- **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
+- **Not tried:** Docker Desktop, a Mac, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
 - **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a password reset, inviting people, replacing a site, installing plugins, a published command line, and publishing. The [delivery plan](roadmap.md) says what comes next.

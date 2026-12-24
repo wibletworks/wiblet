@@ -2,6 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -65,14 +66,20 @@ test('one command starts it offline, and only this computer can reach it', { tim
   assert.equal((await main.inside('id', '-u')).text, '1000\n');
   assert.match((await main.compose('exec', '-T', 'db', 'stat', '-c', '%a', '/var/lib/postgresql/data/password')).text, /^600$/m);
 
-  // No way out, by name or by number. The networks say so, and trying agrees.
+  // No way to the internet, by name or by number. The networks say so, and trying agrees.
   const networks = JSON.parse((await docker('network', 'inspect', `${main.name}_inside`, `${main.name}_front`)).text);
   assert.deepEqual(networks.map((n: any) => [n.Internal, n.Options['com.docker.network.bridge.enable_ip_masquerade']]), [[true, undefined], [false, 'false']]);
+  // A program on this computer that listens beyond 127.0.0.1 is another matter. Docker has no setting that keeps a
+  // published port and closes this, so it's reported and not judged. docs/setup.md says so.
+  const near = createServer(s => s.destroy()); await new Promise<void>(ok => near.listen(0, '0.0.0.0', ok));
+  const { port } = near.address() as { port: number }, here = networks[1].IPAM.Config[0].Gateway;
   const out = await main.inside('node', '-e', `const net = require('net'), dns = require('dns/promises');
-    const reach = host => new Promise(ok => { const s = net.connect({ host, port: 443, timeout: 3000 }); s.on('connect', () => ok('reached')).on('error', e => ok(e.code)).on('timeout', () => { s.destroy(); ok('no answer'); }); });
-    Promise.all([reach('1.1.1.1'), dns.lookup('registry.npmjs.org').then(() => 'found', e => e.code)]).then(r => console.log(r.join(', ')))`);
-  console.log(`From inside: ${out.text.trim()}`);
-  assert.doesNotMatch(out.text, /reached|found/);
+    const reach = (host, port) => new Promise(ok => { const s = net.connect({ host, port, timeout: 3000 }); s.on('connect', () => { s.destroy(); ok('reached'); }).on('error', e => ok(e.code)).on('timeout', () => { s.destroy(); ok('no answer'); }); });
+    Promise.all([reach('1.1.1.1', 443), dns.lookup('registry.npmjs.org').then(() => 'found', e => e.code), reach('${here}', ${port})]).then(r => console.log(r.join(', ')))`);
+  near.close();
+  const [number, name, computer] = out.text.trim().split(', ');
+  console.log(`From inside: a public address, ${number}. A public name, ${name}. A program on this computer that listens beyond 127.0.0.1, ${computer}.`);
+  assert.ok(computer, out.text); assert.doesNotMatch(`${number} ${name}`, /reached|found/);
   assert.notEqual((await main.compose('exec', '-T', 'db', 'getent', 'hosts', 'registry.npmjs.org')).code, 0);
 });
 
