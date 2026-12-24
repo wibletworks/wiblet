@@ -10,7 +10,7 @@ const past = (n: number, more: Partial<PastRelease> = {}): PastRelease => ({ rel
 const world = {
   design: 'd2' as string | null,
   releases: [past(3, { current: true }), past(2, { otherDesign: true, note: 'Second' }), past(1, { removes: [{ path: '/exhibitions/banks', label: 'Banks' }] })] as PastRelease[] | null,
-  copies: [{ candidateId: 'c-7', preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: 'Please look', changes: 2, approved: false }] as WaitingCopy[],
+  copies: [{ candidateId: 'c-7', preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: 'Please look', changes: 2, approved: false, mayApprove: true }] as WaitingCopy[],
   answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
   operation: { status: 'applied', candidateId: 'c-9' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   sent: [] as unknown[], went: '',
