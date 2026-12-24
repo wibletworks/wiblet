@@ -514,11 +514,14 @@ RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   FROM %1$I.link_targets t WHERE t.site = place AND t.kind = what AND t.id = target;
 $fn$;
 
--- The ID a stored value links to, or null when it links to nothing.
+-- The ID a stored value links to, or null when it links to nothing. In plpgsql for the reason read_draft is.
 CREATE OR REPLACE FUNCTION %1$I.linked(what text, value jsonb)
-RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '')
-  FROM (SELECT CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END) x(v);
+RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  v jsonb := CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END;
+BEGIN
+  RETURN nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '');
+END;
 $fn$;
 -- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait. A crop is
 -- how this use frames its image, so it needs one, and is three whole numbers: percent across, down and zoom.

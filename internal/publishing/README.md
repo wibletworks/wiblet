@@ -137,11 +137,11 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 
 | Exhibitions that were never published, with seven fields each | `compare` | One copy with all of them |
 | --- | --- | --- |
-| 300 | 1.0 s | 2.1 s |
-| 700 | 1.9 s | 6.4 s |
-| 1,000 | 2.6 s | Refused. PostgreSQL ends it after 7 s, and the answer over HTTP is `503` |
+| 300 | 0.8 s | 1.7 s |
+| 700 | 1.6 s | 5 to 7 s |
+| 1,000 | 2.3 s, and 3.0 over HTTP | Refused. PostgreSQL ends it after 7 s, and the answer over HTTP is `503` |
 
-Middles of a few tries on 25/12/2026, without HTTP, on 4 × Intel Xeon at 2.30 GHz, with PostgreSQL beside it. A request over HTTP holds 1,000 changes at most, so hundreds of new exhibitions go out as several copies.
+Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × Intel Xeon at 2.30 GHz, with PostgreSQL beside it. A request over HTTP holds 1,000 changes at most, so hundreds of new exhibitions go out as several copies.
 
 **A site can’t grow far past 800 pages yet.** Every copy draws every page, also for one corrected date, and an imported template gets all records afresh for each. So twice as many pages take four times as long to draw. In steps of 160 exhibitions a copy with 640 pages took 4.6 s and one with 800 5.8, and the one with 960 was refused. The part that takes long is built into each site’s page design, so changing it gives every imported site a new design to review.
 
