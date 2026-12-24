@@ -645,7 +645,9 @@ test('signing out leaves nothing of a refused artist choice in the tab, or for w
 
   // The real thing. Changing one’s mind about signing out loses nothing.
   let since = await refuse(first); await signOut(first, false); assert.equal((await holds(first, secrets)).length, 4);
-  let left = performance.now(); await signOut(first);
+  await signOut(first);
+  // From the request to sign out on. Until then the page may still ask, and be told, as Jo.
+  let left = first.calls.findLast(c => c.path === '/api/auth/sign-out')!.at;
   const all = [...secrets, sam.id, sam.name, title, 'Before.'];
   assert.deepEqual(await holds(first, all), [], 'nothing of the exhibition is left'); assert.equal(await first.page.evaluate(() => sessionStorage.length + localStorage.length), 0);
   // Read to the end: Chromium never finishes an answer nobody reads, and `told` reads this one too.
