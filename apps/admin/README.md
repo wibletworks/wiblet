@@ -79,6 +79,30 @@ The tests use [`example/memory-drafts.ts`](example/memory-drafts.ts), a syntheti
 
 [`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. If a value gains a part, such as how a picture is framed, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture. It never changes the shared picture, and it must keep any part of the value it doesn’t know.
 
+## Framing one use of a picture
+
+A cover may hold `"crop": { "x": 30, "y": 0, "zoom": 150 }` beside its `asset` and `alt`. It belongs to that exhibition, like the description. Another exhibition with the same picture has its own, or none. [The storage guide](../../internal/persistence/README.md#linking-an-image-or-a-record) owns the shape: whole percentages, all three or no crop at all.
+
+**What a template does with it.** Without a crop, it shows the whole picture its own way. With one, it draws a frame of its own shape that hides what sticks out, and a picture that fills it:
+
+```html
+<span class="frame"><img style="object-position:30% 0%;transform:scale(1.5);transform-origin:30% 0%" …></span>
+```
+
+```css
+.frame { display: block; width: 100%; aspect-ratio: 4/5; overflow: hidden }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover }
+```
+
+- The shape is the template’s, not the editor’s. [`example/site.ts`](example/site.ts) uses 4 by 5, the shape of its pictures, for the exhibition page and the list card, at every width. So framing a picture moves nothing around it.
+- Put `data-wb-occurrence` on the frame. On the picture, the frame would cut off its outline.
+- Check the numbers before printing them into a style. The server checks a cover only where the site has [declared that field](../../internal/persistence/README.md#linking-an-image-or-a-record). Here, anything but three whole numbers in range shows the whole picture.
+- Preview and public pages come from the same function. `test/crop.test.ts` holds that they differ only in the marks, and that the other exhibition’s page doesn’t change by a byte.
+
+At 100% zoom, a picture of the frame’s own shape already fits, so `x` and `y` change nothing until it is larger. A picture of another shape moves along its longer side.
+
+Not built: a separate crop for phones or for each place on the site, dragging, and a warning when the subject is cut off or the picture is too small for its zoom. The visitor’s browser does the framing: the whole picture is still sent, so a crop hides nothing private.
+
 ## Previewing the site
 
 The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/contracts.ts`](src/contracts.ts)) and gets back complete HTML plus a list of occurrences: which fields appear where. The template marks each one with `data-wb-occurrence`, and marks parts of a grouped value, such as each end of a date range, with `data-wb-part="<field ID>"`. The comments on `Occurrence` and `RenderedPage` there state the rules for whoever writes an adapter. Never identify a field by its text or position. Give an occurrence an ID that stays the same from one drawing to the next, such as the slot and the record, and is used once on the page. A position in the ID changes when something above comes or goes, and keyboard focus on the page is then lost. In [`example/site.ts`](example/site.ts) the list prints the closing date first, and two exhibitions share an opening date, to catch exactly that.
@@ -208,7 +232,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 { "status": "denied" }
 ```
 
-- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt }`. There is no other request: choosing is an ordinary save.
+- **The draft stores the `value`**, as `artist` itself or as `asset` in `cover`’s `{ asset, alt, crop }`. There is no other request: choosing is an ordinary save.
 - **The list is advice.** The server decides on every save. If something can’t be used, it answers `{ "status": "invalid", "issues": { "cover": "…" } }` and stores nothing from that save. The field shows the reason, and everything typed is kept and sent with the next choice. The session drops a reason that is blank or isn’t text, so the field keeps its own help, and one that is about a field that save didn’t carry, because that would tell of something this person can’t see. The refusal itself still counts, and the screen still says the server refused. The refused retry of a save that may already be stored is `denied` instead: then nothing is sent until **Save again**.
 - **If access to what the draft names ends**, the draft leaves the field out and the screen says **Not available to you**. Other fields still save, and the server keeps what was there.
 - **An answer is refused whole** if it repeats a `value`, has a `src` that isn’t a `data:image/` URL, or has an image without one. The preview frame can’t fetch, so an address would need a different design.
@@ -227,7 +251,7 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
 
 Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
 
-The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
+The draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. There is no review, publishing or served version here, because no server for them exists yet.
 
 ### Use it
 

@@ -18,6 +18,12 @@ const long = (iso: unknown, year = true) => {
   if (Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(d);
 };
+/** How one use frames its picture, as CSS. Null shows the whole picture: when nothing was chosen, or it isn’t three whole numbers in range. */
+const framing = (crop: unknown) => {
+  const { x, y, zoom } = (crop ?? {}) as { [part: string]: unknown };
+  const within = (n: unknown, least: number, most: number) => Number.isInteger(n) && Number(n) >= least && Number(n) <= most;
+  return within(x, 0, 100) && within(y, 0, 100) && within(zoom, 100, 400) ? `object-position:${x}% ${y}%;transform:scale(${Number(zoom) / 100});transform-origin:${x}% ${y}%` : null;
+};
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
 export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
 const builtIn: Look = (fieldId, value) => {
@@ -41,11 +47,14 @@ export function renderSite(path: string, records: Records, purpose: 'preview' | 
     return typeof found !== 'string' ? found.label : purpose === 'preview' ? found : '';
   };
   const image = (recordId: string, slot: string) => {
-    const cover = records[recordId]!.cover as { asset?: string; alt?: string } | undefined;
+    const cover = records[recordId]!.cover as { asset?: string; alt?: string; crop?: unknown } | undefined;
     if (!cover?.asset) return '';
     const found = look('cover', cover.asset);
     if (typeof found === 'string') return found && purpose === 'preview' ? `<p${at(recordId, slot, 'cover')}>${esc(found)}</p>` : '';
-    return found.src ? `<img${at(recordId, slot, 'cover')} src="${esc(found.src)}" alt="${esc(cover.alt)}" width="400" height="500">` : '';
+    if (!found.src) return '';
+    const style = framing(cover.crop), mark = at(recordId, slot, 'cover'), picture = (more: string) => `<img${more} src="${esc(found.src)}" alt="${esc(cover.alt)}" width="400" height="500">`;
+    // The mark goes on the frame, which stays put. The picture inside is cut off by it, and so would its outline be.
+    return style ? `<span class="frame"${mark}>${picture(` style="${style}"`)}</span>` : picture(mark);
   };
   const shows = Object.keys(records);
   const card = (id: string) => {
@@ -86,6 +95,6 @@ const css = `*{box-sizing:border-box}body{margin:0;font:17px/1.6 Georgia,serif;c
 header{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:baseline;padding:24px 5vw;border-bottom:1px solid #1d2422}.name{font-size:20px}nav{display:flex;gap:20px;margin-left:auto}
 a{color:inherit}header a{text-decoration:none}nav [aria-current]{text-decoration:underline;text-underline-offset:5px}
 main{padding:5vw;max-width:1200px}h1{font-weight:400;font-size:clamp(38px,6vw,76px);line-height:1.05;margin:0 0 .4em}h2{font-weight:400;margin:.5em 0 0}
-img{display:block;width:100%;height:auto}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:6vw}
+img{display:block;width:100%;height:auto}.frame{display:block;width:100%;aspect-ratio:4/5;align-self:start;overflow:hidden}.frame img{height:100%;object-fit:cover}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:6vw}
 .kind{margin:0;font-size:14px}.by{font-size:22px;margin:0}.when{margin:.2em 0 1.6em;width:fit-content}.text{max-width:36em;white-space:pre-wrap}
 .list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:5vw}.list a{text-decoration:none}.list p{margin:.2em 0;width:fit-content}.next{font-size:24px}`;
