@@ -81,7 +81,7 @@ kbd{font:500 11px/16px var(--mono);border:1px solid var(--rule);border-radius:3p
 .wb-cell select option{background:var(--sheet);color:var(--ink)}
 .wb-cell textarea{display:block;resize:vertical;min-height:92px;field-sizing:content}.wb-cell input.wb-title{font:900 26px/34px var(--title);letter-spacing:-.03em}
 .wb-kept{font-size:12px;overflow-wrap:anywhere}
-.wb-note{color:var(--ink);font-size:12px}.wb-note:empty{display:none}
+.wb-note{color:var(--ink);font-size:12px}.wb-note:empty{display:none}.wb-news:empty{display:block;position:absolute}
 .wb-date{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.wb-date input{width:auto;margin-right:0}
 .wb-hint{grid-column:1/-1;min-height:18px;font-size:12px;color:var(--ink-2)}.wb-problem{color:var(--stop)}
 .wb-image{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;margin-top:4px}.wb-image img{display:block;width:84px;height:105px;object-fit:cover;border-radius:2px}.wb-image label{display:block;margin-top:6px;font-size:12px;color:var(--ink-2)}.wb-noimage{color:var(--ink-2)}

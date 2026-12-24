@@ -154,7 +154,7 @@ function Workbench({ person, link, onSignOut }: { person: Person; link: Connecti
     shut(); // Keeps unsent work in this tab and ignores late answers.
     if (id) {
       const { gateway, recovery, choices } = link.open(entries === null ? null : id, id);
-      open.current = { session: new DraftSession({ draftId: id, gateway, recovery }), choices: new ChoiceLists({ fields: pointing, gateway: choices }) };
+      open.current = { session: new DraftSession({ draftId: id, gateway, recovery, merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), choices: new ChoiceLists({ fields: pointing, gateway: choices }) };
     }
     setShown({ id, session: open.current?.session ?? null, choices: open.current?.choices ?? null });
     void open.current?.session.open(); void open.current?.choices.read();
