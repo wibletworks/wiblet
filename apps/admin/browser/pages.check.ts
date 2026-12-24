@@ -30,7 +30,7 @@ async function open(at = '#/pages', size = WIDE, site = quarry) {
 const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); } };
 /** The words of the rows in a group, without its heading. */
 const rows = (page: Page, group: string): Promise<string[]> => page.getByRole('list', { name: new RegExp(`^${group}`) }).locator('li').evaluateAll((all: any[]) => all.map(li => [...li.querySelectorAll('b, small, .wb-slot')].map((e: any) => e.textContent.trim()).filter(Boolean).join(' | ')));
-const until = async (is: () => boolean, what: string) => { for (let n = 0; !is(); n++) { assert.ok(n < 50, what); await new Promise(ok => setTimeout(ok, 100)); } };
+const until = async (is: () => boolean | Promise<boolean>, what: string) => { for (let n = 0; !await is(); n++) { assert.ok(n < 50, what); await new Promise(ok => setTimeout(ok, 100)); } };
 const body = (id: string) => quarry.content.entries[id]!.body;
 
 for (const size of [WIDE, PHONE]) test(`at ${size.width}px, Pages has every page of the site, and each leads to where it is changed`, async () => {
@@ -61,6 +61,7 @@ test('a site whose pages are all in its code shows them, and says who changes th
 for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a page opens with its template first and only the fields that show`, async () => {
   const { page, field, frame, saved, close } = await open('#/in/pages/visit', size), name = size === PHONE ? '-phone' : '';
   await frame.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); await frame.locator('img').waitFor();
+  await until(() => frame.locator('img').evaluate((i: any) => i.naturalWidth > 0 && i.src.startsWith('blob:')), 'the picture is drawn, from bytes that the frame was given once');
   assert.deepEqual(await page.locator('.wb-cell > header > span:first-child').allTextContents(), ['Template', 'Title', 'Address', 'Opening words', 'Picture', 'Opening hours', 'Text']);
   await shot(page, `page${name}`);
   if (size === PHONE) { await page.getByRole('button', { name: /^Show fields/ }).click(); await shot(page, 'page-fields-phone'); }

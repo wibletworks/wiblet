@@ -205,6 +205,7 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 - **Whose a mark is** comes from its `entry`, from the end of its ID, as in `cover:paper-weather`, or from a field that only one entry has, such as the site’s phone number. A mark that none of these explains is dropped.
 - **`showing`** also finds what leaves no mark, such as a colour or a menu, by drawing the page with another value.
 - **A picture** is asked for when a page first needs it. The page waits 600 milliseconds for it and is then drawn with words in its place, and once more when the picture is there.
+- **A picture’s bytes go to the frame once.** The HTML has a short name in their place, which `Pictures.standIn` gives, and `RenderedPage.pictures` says what each one stands for. The frame keeps them as `blob:` images, so a page with 300 pictures is drawn again at every key without sending them again.
 - **The site is read again** every few seconds, by its mark. What is on screen stays until something newer has come, and also when a read fails.
 
 `test/site-preview.test.ts` shows each of these on a small invented template.
@@ -341,7 +342,7 @@ pnpm exec esbuild connected/main.tsx --bundle --format=esm --jsx=automatic --tar
   --define:process.env.NODE_ENV='"production"' --outdir=<somewhere ignored by Git>
 ```
 
-Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` images, so `script-src 'self'` alone leaves the preview empty.
+Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) under `/workbench/`, with `cache-control: no-store` on the page. A content security policy on that page also applies inside the preview frame. The frame needs its own inline script, inline styles and `data:` and `blob:` images, so `script-src 'self'` alone leaves the preview empty.
 
 For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
 

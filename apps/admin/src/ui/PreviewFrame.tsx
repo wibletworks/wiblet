@@ -51,6 +51,8 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const loads = useRef(0);
+  /** The pictures that this frame has already. */
+  const has = useRef(new Set<string>());
   const asked = useRef(0);
   const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[] }>({ generation: 0, key: '', occurrences: [] });
   /** The entry’s own areas on each drawing of the draft that the frame may still have, by generation. Nothing is typed in another entry’s. */
@@ -85,7 +87,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   }, []);
 
   useEffect(() => {
-    loads.current = 0; setReady(false); pages.current.clear(); tried.current = '';
+    loads.current = 0; has.current = new Set(); setReady(false); pages.current.clear(); tried.current = '';
     const drafts = () => latest.current.draft!.session; // Without one there are no texts, so nothing ever begins.
     /** They went elsewhere before what they typed first was heard here. */
     let gone = false;
@@ -150,7 +152,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
       shown.current = { generation, key, occurrences: r.occurrences };
       if (source.kind === 'draft') pages.current.set(generation, ownAreas(r.occurrences));
       if (way !== null) tried.current = about;
-      send({ type: 'render', generation, page: key, html: r.html, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
+      const pictures = Object.entries(r.pictures ?? {}).filter(([standIn]) => !has.current.has(standIn));
+      for (const [standIn] of pictures) has.current.add(standIn);
+      send({ type: 'render', generation, page: key, html: r.html, pictures, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
