@@ -80,13 +80,16 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await press(owner, 'Make the collection');
   await owner.getByRole('alert').filter({ hasText: 'may or may not have been done' }).getByRole('button', { name: 'Try again' }).click();
   await status(owner, 'Artists is on the left now'); await owner.unroute('**/api/schema');
-  assert.equal(await owner.getByRole('heading', { name: 'Artists', level: 2, exact: true }).count(), 1);
+  assert.equal(await owner.getByRole('main').getByRole('heading', { name: 'Artists', level: 2, exact: true }).count(), 1);
 
   await owner.getByText('Add a field to exhibitions', { exact: true }).click();
   const form = owner.getByRole('region', { name: 'Exhibitions' });
-  await form.getByLabel('Name of the field').fill('Artist'); await form.getByLabel('What it holds').selectOption({ label: 'A link to artists' });
-  await form.getByLabel('Where the page shows it').selectOption({ label: 'As “Artist”' }); await shot(owner, 'structure');
+  // The page's one place for an artist isn't given to just any link.
+  const place = form.getByLabel('Where the page shows it'), shows = () => place.evaluate((s: any) => s.selectedOptions[0].text);
+  await form.getByLabel('Name of the field').fill('Venue'); await form.getByLabel('What it holds').selectOption({ label: 'A link to artists' }); assert.equal(await shows(), 'Nowhere yet');
+  await form.getByLabel('Name of the field').fill('Artist'); assert.equal(await shows(), 'As “Artist”'); await shot(owner, 'structure');
   await press(owner, 'Add the field'); await status(owner, 'Artist is now a field of exhibitions.');
+  assert.equal(await owner.evaluate('document.activeElement.textContent'), 'Add a field to exhibitions', 'the keyboard is where it was');
 
   iris = await added(owner, 'artist', 'Name', 'Iris Calloway');
   await owner.getByText('Nothing you can see uses this yet.').waitFor();
@@ -129,12 +132,13 @@ test('a second person has the same collections, sees a rename and a new field wh
   await page.getByRole('link', { name: 'Iris Galloway', exact: true }).click(); await heading(page, 'Iris Galloway');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'it fits a phone'); await shot(page, 'artist-phone');
 
-  await nav(owner, 'Structure').click(); await press(owner, 'Rename Artist'); // Of the two, the field's is first.
+  await nav(owner, 'Structure').click(); await press(owner, 'Rename the field Artist of exhibitions');
   await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
   await owner.getByText('Add a field to artists', { exact: true }).click();
   const form = owner.getByRole('region', { name: 'Artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');
   await page.getByRole('textbox', { name: 'Born in', exact: true }).fill('Hull'); await saved(page);
-  await owner.setViewportSize({ width: 390, height: 900 }); assert.ok(await owner.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Structure fits a phone'); await shot(owner, 'structure-phone');
+  await owner.setViewportSize({ width: 390, height: 900 }); await owner.getByText('Add a field to exhibitions', { exact: true }).click();
+  assert.ok(await owner.evaluate('(l => l.scrollWidth <= l.clientWidth)(document.querySelector(".wb-list"))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
   assert.deepEqual(problems, []);
 });
 
