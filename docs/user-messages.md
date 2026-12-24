@@ -130,6 +130,12 @@ Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names 
 | **… may or may not have been saved** under the words | The server gave no clear answer | **Save the words** again. It can’t do any harm |
 | **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it and save again |
 | **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
+| **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
+| **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
+| **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
+| **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
+| **That is the same picture** | You chose the picture you want to replace | **Choose a different one** |
+| **Nothing you can see uses the old one now** | It was replaced or taken out meanwhile | Nothing |
 
 ## Structure
 

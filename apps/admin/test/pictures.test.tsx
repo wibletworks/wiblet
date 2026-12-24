@@ -5,8 +5,10 @@ import type { Connection } from '../connected/connection.ts';
 import { pictureConnection, type Added, type Library, type Picture } from '../connected/picture-connection.ts';
 import { found } from '../connected/picture-library.tsx';
 import { PicturesScreen } from '../connected/pictures.tsx';
+import { swap } from '../connected/replace.ts';
 import { fit, prepare, Unusable, type Draw } from '../connected/shrink.ts';
 import { nameOf, Uploads } from '../connected/uploads.ts';
+import type { Body, DraftGateway, SaveRequest, SaveResult } from '../src/index.ts';
 
 const settle = () => new Promise(r => setTimeout(r, 5));
 const picture = (more: Partial<Picture> = {}): Picture => ({ id: 'sea', label: 'Low tide', credit: 'Iris Calloway', alt: 'Two boats.', revision: 0, uses: [], ...more });
@@ -88,11 +90,45 @@ test('files go one after another, and one with no answer is asked about again wi
   assert.deepEqual(['IMG_20.jpeg', 'Tides', '.png', ' a\nb .webp', `${'x'.repeat(300)}.png`].map(nameOf), ['IMG_20', 'Tides', 'Picture', 'a b', 'x'.repeat(200)]);
 });
 
-// ---- Finding ----
+// ---- Finding and replacing ----
 
 test('search looks through name, credit and description, in any case and without accents', () => {
   const all = [picture(), picture({ id: 'bank', label: 'Café at dusk', credit: '', alt: '', uses: [{ id: 'tides', field: 'cover', title: '' }] })], ids = (words: string, unused?: boolean) => found(all, words, unused).map(p => p.id);
   assert.deepEqual([ids(''), ids(' iris BOATS '), ids('cafe'), ids('tide dusk'), ids('', true), ids('cafe', true)], [['sea', 'bank'], ['sea'], ['bank'], [], ['sea'], []]);
+});
+
+/** One draft, whose saves are answered from a list. */
+function draft(body: Body, answers: (SaveResult | 'lost')[] = [], more: { readOnly?: string[]; moves?: Body } = {}) {
+  const saves: SaveRequest[] = []; let revision = 3, now = body;
+  const gateway: DraftGateway = { read: async draftId => ({ status: 'ok', draft: { draftId, revision, body: now, readOnly: more.readOnly ?? [] } }),
+    save: async r => { saves.push(r); const a = answers.shift() ?? { status: 'saved', revision: revision + 1 }; if (a === 'lost') throw new Error('lost'); if (a.status === 'stale') { revision++; now = { ...now, ...more.moves }; } return a; } };
+  return { gateway, saves };
+}
+const SWAP = { entry: 'tides', field: 'cover', from: 'sea', to: 'port' }, cover = { asset: 'sea', alt: 'Two boats.', crop: { x: 1, y: 2, zoom: 150 } };
+test('replacing keeps the description and everything else, and drops the framing', async () => {
+  const d = draft({ title: 'Tides', cover, thumb: { asset: 'sea' } });
+  assert.deepEqual(await swap(d.gateway, SWAP), { status: 'saved' });
+  const [{ operationId, ...sent }] = d.saves as [SaveRequest]; assert.ok(operationId);
+  assert.deepEqual(sent, { draftId: 'tides', baseRevision: 3, body: { title: 'Tides', cover: { asset: 'port', alt: 'Two boats.' }, thumb: { asset: 'sea' } } });
+  const bare = draft({ cover: { asset: 'sea' } }); await swap(bare.gateway, SWAP); assert.deepEqual(bare.saves[0]!.body, { cover: { asset: 'port' } });
+});
+test('it never undoes what someone else did meanwhile', async () => {
+  const typed = draft({ title: 'Tides', cover }, [{ status: 'stale' }], { moves: { title: 'High water' } });
+  assert.deepEqual(await swap(typed.gateway, SWAP), { status: 'saved' });
+  assert.deepEqual([typed.saves[1]!.baseRevision, typed.saves[1]!.body.title, typed.saves[0]!.operationId === typed.saves[1]!.operationId], [4, 'High water', false], 'their title goes along');
+  const other = draft({ cover }, [{ status: 'stale' }], { moves: { cover: { asset: 'bank' } } }); assert.deepEqual(await swap(other.gateway, SWAP), { status: 'moved' }); assert.equal(other.saves.length, 1);
+  assert.deepEqual(await swap(draft({ cover }, [{ status: 'stale' }, { status: 'stale' }, { status: 'stale' }]).gateway, SWAP), { status: 'changed' });
+  for (const now of [null, { asset: 'bank' }, 'sea']) assert.deepEqual(await swap(draft({ cover: now }).gateway, SWAP), { status: 'moved' });
+});
+test('each refusal and each lost answer is told apart, and a repeat is the same request', async () => {
+  for (const d of [draft({ title: 'x' }), draft({ cover }, [], { readOnly: ['cover'] }), draft({ cover }, [{ status: 'invalid', issues: { cover: 'no' } }]), draft({ cover }, [{ status: 'denied' }])]) assert.deepEqual(await swap(d.gateway, SWAP), { status: 'denied' });
+  assert.deepEqual(await swap({ read: async () => { throw new Error('offline'); }, save: async () => assert.fail() }, SWAP), { status: 'unknown' });
+  const d = draft({ cover }, ['lost', 'lost', { status: 'saved', revision: 4 }]), first = await swap(d.gateway, SWAP); assert.ok(first.status === 'unknown' && first.again);
+  const second = await swap(d.gateway, SWAP, first.again); assert.deepEqual(second, first);
+  assert.deepEqual(await swap(d.gateway, SWAP, first.again), { status: 'saved' }); assert.deepEqual([d.saves[1], d.saves[2]], [d.saves[0], d.saves[0]]);
+  // It was never stored, and the draft has moved on: then it is done afresh. Being denied the repeat settles nothing.
+  const late = draft({ cover }, ['lost', { status: 'stale' }]), lost = await swap(late.gateway, SWAP) as { again: SaveRequest }; assert.deepEqual(await swap(late.gateway, SWAP, lost.again), { status: 'saved' }); assert.notEqual(late.saves[2]!.operationId, lost.again.operationId);
+  assert.deepEqual(await swap(draft({ cover }, [{ status: 'denied' }]).gateway, SWAP, lost.again), { status: 'unknown', again: lost.again });
 });
 
 // ---- What is drawn before anything has been read ----

@@ -65,6 +65,17 @@ Type part of its name, credit or description in the search box. Tick **Not used 
 
 Choose the picture and change them. An open exhibition shows the new name when you come back to its window or open it again. Descriptions already written in an exhibition stay as they are, and so do the pages visitors have.
 
+### Replace one
+
+A picture never changes once it is here. A better version is another picture, which you put in its place.
+
+1. Choose the old picture. **Where it is used** lists the drafts that have it, as far as you can see.
+2. Choose **Choose the new picture** and pick one, or add it there.
+3. Take the tick off any place that should keep the old one. Then choose **Replace in 2 places**. The number is how many are ticked.
+4. Read the answer beside each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
+
+Visitors see the new one once [a release includes it](#send-a-change-for-approval).
+
 ## Work on it together
 
 Other people’s changes appear on your screen within a few seconds of being saved.
