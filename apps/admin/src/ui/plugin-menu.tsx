@@ -43,11 +43,12 @@ function useAnswers({ at, ask, again = 0 }: Pick<MenuProps, 'at' | 'ask' | 'agai
   // Asked again for each page that is opened. The newest answer counts, and none after it that was asked for before.
   const menu = useRef({ asked: 0, had: 0, of: stage as string | null }), sub = useRef({ asked: 0, had: 0, of });
   useLayoutEffect(() => { menu.current.of = stage; sub.current.of = of; return () => { menu.current.of = sub.current.of = null; }; }, [stage, of]);
-  const answers = (its: typeof menu.current, of: string, asks: Asks, had: (x: unknown) => void, failed: () => void) => { const n = ++its.asked; send.current(asks).then(x => { if (its.of === of && n > its.had) { its.had = n; had(x); } }, () => { if (its.of === of && n > its.had) failed(); }); };
-  useEffect(() => answers(menu.current, stage, asksMenu(stage), x => { const nav = readNavigation(x, { plugin, stage }); setGot({ stage, nav }); if (!nav) setOne(null); },
+  const answers = (its: typeof menu.current, of: string, asks: Asks, had: (x: unknown) => void, failed: () => void) => { const n = ++its.asked; send.current(asks).then(x => { if (its.of === of && n > its.had) { its.had = n; had(x); } }, () => { if (its.of === of && n > its.had && n === its.asked) failed(); }); };
+  useEffect(() => answers(menu.current, stage, asksMenu(stage), x => { const nav = readNavigation(x, { plugin, stage }); setGot({ stage, nav }); if (!nav) { sub.current.had = sub.current.asked; setOne(null); /* What was asked before the no is for nobody. */ } },
     () => setGot(was => ({ stage, nav: was?.stage === stage && was.nav ? withoutNumbers(was.nav) : null }))), [plugin, stage, page, thing, again, tries]);
   useEffect(() => { if (of && page) answers(sub.current, of, asksPage(stage, page, thing), x => setOne({ of, place: readPage(x, { plugin, stage, page, thing }) }),
     () => setOne(was => ({ of, failed: true, place: was?.of === of && was.place ? placeWithout(was.place) : null }))); }, [plugin, of, again, tries]);
+  useEffect(() => () => setOne(null), [of]); // Whoever comes back to a page asks again.
   const its = one && one.of === of ? one : null;
   return { nav, sub: its?.place ?? null, asking: !!of && !its, failed: !!its?.failed && !its.place, retry: () => { setGot(null); setOne(null); setTries(t => t + 1); } };
 }
@@ -74,7 +75,7 @@ function Menu({ at, name, ask, again, onGo, notices, start = false, children }: 
   useEffect(() => { if (nav !== undefined) { last.current = nav && { stages: nav.stages, menu: hasMenu(nav) }; if (!lost && !waits && held.current === at.stage) held.current = null; } });
   /** The address someone went to by choosing a stage, until it is known what they have there. */
   const [chose, setChose] = useState<string | null>(null), view = nav ? viewOf(nav, at, sub) : null, waits = !!nav && !view && asking, lost = nav && !view && !waits && !failed && chose === addressOf(at) ? nearest(nav, at, sub) : null;
-  useEffect(() => { if (nav === undefined || waits || chose !== addressOf(at)) return; setChose(null); if (lost) onGo(lost, true); }, [nav, lost, chose, waits]);
+  useEffect(() => { if (nav === undefined || waits || failed || chose !== addressOf(at)) return; setChose(null); if (lost) onGo(lost, true); }, [nav, lost, chose, waits, failed]);
   // Whoever turned back before the answer came didn’t choose it any more.
   const before = useRef(addressOf(at)); useEffect(() => { const now = addressOf(at); if (before.current !== now && before.current === chose) setChose(null); before.current = now; });
   const go = (stage: Stage) => { const to = onStage(at, stage); held.current = stage; setChose(to); onGo(to); }, called = nav?.name ?? name;

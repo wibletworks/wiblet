@@ -33,7 +33,7 @@ function Screen({ at, place, onDo }: { at: Route; place: Place | null; onDo(id: 
 function Page() {
   const [hash, setHash] = useState(location.hash), route = routeOf(hash) ?? routeOf('#/plugins/rooms')!, [did, setDid] = useState(''), [person, setPerson] = useState('jo 1'), [again, setAgain] = useState(0);
   window.onhashchange = () => setHash(location.hash);
-  Object.assign(window, { who: setPerson, answer: (stage = route.stage) => answer(stage), waiting, reply: async (x?: unknown, action = 'menu', more = {}) => {
+  Object.assign(window, { who: setPerson, again: () => setAgain(n => n + 1), answer: (stage = route.stage) => answer(stage), waiting, reply: async (x?: unknown, action = 'menu', more = {}) => {
     const next = () => waiting.findLast(w => w.what.action === action); if (!next()) setAgain(n => n + 1); while (!next()) await new Promise(r => setTimeout(r, 5));
     const w = next()!; for (const old of waiting.filter(o => o.what.action === action)) waiting.splice(waiting.indexOf(old), 1); if (x === 'fail') w.no(); else w.ok(x !== undefined ? x : (w.what.action === 'open' ? day(w.what, more) : answer(w.what.stage))); await new Promise(r => setTimeout(r, 20));
   } });
