@@ -1,6 +1,6 @@
 # 07c · From a site’s code to a release
 
-Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)). Live code, tables and a wall around the code aren’t built.
+Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)), and what draws a release has [its wall](#the-two-walls). Live code, tables and the rest of the walls aren’t built.
 
 **Decided by the owner, 25/12/2026:** a developer builds a site as usual and knows nothing of the Bridge. Building or publishing compiles it to run there ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The rest here is proposed.
 
@@ -69,11 +69,11 @@ One source, up to four places. The compiler splits it, and the developer’s wor
 | **Code** on the Bridge | Server functions, live parts | What it asks Live for, and was allowed |
 | **The visitor’s browser** | What says `'use client'` | What any script on that page can |
 
-### The two walls that are missing today
+### The two walls
 
-**On the server.** A release is drawn in the admin’s own server process, where a page could print the environment and call other addresses. The round on building sites found that.
+**On the server.** A release was drawn in the admin’s own server process, where a page could print the environment and call other addresses. The round on building sites found that. **Releases, comparisons and copies are now drawn behind the wall** ([how](../../internal/publishing/README.md#where-it-runs)). `check`, `import` and `update` still load a project’s template where they run. They come next.
 
-**In the browser.** The admin loads a site’s code into its own page. There it can do whatever the person can who has it open: approve, publish, give rights, or read a secret while it is typed.
+**In the browser, missing.** The admin loads a site’s code into its own page. There it can do whatever the person can who has it open: approve, publish, give rights, or read a secret while it is typed.
 
 Both have to be there before a build takes packages or a plugin’s source, because then the code isn’t only the developer’s own.
 
@@ -82,11 +82,11 @@ Both have to be there before a build takes packages or a plugin’s source, beca
 | Server | A process of its own for each call, for loading, checking and drawing. An empty environment, no right to open files or start programs (Node’s own limits). **Every import is refused** once the site’s code is loaded, also one put together while running. No `fetch`, sockets, `process` or a console that leads to them. A limit for time and memory | **With Docker** it happens in a service of its own, `draw`, without any network or volume but a socket it shares with the admin, so there is nothing to call. It starts one process for each call and ends it, so a page without an end holds up nobody else’s. **With Node** the network is closed only by taking away the ways to it, and it hasn’t been proven that none is left |
 | Browser | A frame with an origin of its own, which gets content by message and gives back the page. No session, no storage, no calls | A page that never ends has to be stopped from outside, and not every browser runs such a frame apart from the admin |
 
-**Every load goes through it,** also `import`, `update` and `check` when someone types them in the admin’s container.
+**Every load is to go through it,** also `import`, `update` and `check` when someone types them in the admin’s container.
 
 Using what isn’t there is an error with its file and line, already in `check`. An operator brings in a site’s code and trusts it. A plugin’s own code isn’t trusted like that and gets [a stronger wall](02a-plugin-system.md#a-plugins-own-code).
 
-**One call for a whole copy,** not one for each page: a page carries its pictures and fonts written into it, up to 1 MB each. Those are taken out on the inside, sent once and checked again outside.
+**One call for a whole copy,** not one for each page: a page carries its pictures and fonts written into it, up to 1 MB each. Those are taken out on the inside, sent once and checked again outside. The inside gets the content of that copy, which it draws, and what it answers counts only after the same checks as before: whole pages, no editing marks, no address of Wiblet’s, and files that are what their names say.
 
 - **The clock and chance** would make two drawings differ. `new Date()` and `Date.now()` give the moment the copy was made, and `Math.random()` always the same row of numbers. That moment is kept with the copy **only if the code asked for it,** so everything else still gives the same digest every time. A copy for another stage takes the first one’s, and “nothing differs from what is served now” is asked with the moment of what is served. Time zone and language are the site’s, not the browser’s. For “the next open day”, which has to change by itself, there is the live part.
 - A secret’s name in code that draws a page, a server function that reaches a browser script, and an import that nothing uses but doesn’t exist are errors too.

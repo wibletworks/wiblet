@@ -65,7 +65,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 
 | | Piece | Shows |
 | --- | --- | --- |
-| 1 | **The server’s wall around a site’s code.** Loading, checking and drawing in a process for each call, with Docker in a service without a network. One call for a copy | A page can’t read Wiblet’s passwords or start anything. It stands without the rest |
+| 1 | **The server’s wall around a site’s code.** Loading, checking and drawing in a process for each call, with Docker in a service without a network. One call for a copy | A page can’t read Wiblet’s passwords or start anything. It stands without the rest. [Built for releases](../../internal/publishing/README.md#where-it-runs). `check`, `import` and `update` are to join |
 | 2 | **The Bridge has a live side:** Live, Keeper and their database beside the pages. Paired, with a policy, and nothing open. [Built](../../apps/bridge/README.md) | Pages go on, whatever is wrong with the rest. An emptied database is noticed |
 | 3 | **Taking something once, jobs** with their timer and **Unknown,** and **backup** with a lost Bridge. With made-up forms, as `apps/intake` has now, which then goes | Cases A to F. What can be missing after a loss, measured |
 | 4 | **Secrets.** Needs 5 before a real one is typed | A value can’t be read back, moved or left out |
@@ -201,7 +201,7 @@ Accounts and bookings before the owner’s word, real mail and any real service,
 | An emptied database looked healthy | [Three places know its name](07a-bridge-runtime.md#pairing) |
 | Pages, Live and Code in one container are no wall | [A container each](07a-bridge-runtime.md#the-parts), and what Node can’t hold is said |
 | Pairing again made every secret useless | [The pairing isn’t sealed in](07b-secrets.md#how-a-value-is-sealed) |
-| A site’s code runs in the admin’s own page, with the person’s rights | [A wall in the browser too](07c-compiler.md#the-two-walls-that-are-missing-today), before secrets and plugins |
+| A site’s code runs in the admin’s own page, with the person’s rights | [A wall in the browser too](07c-compiler.md#the-two-walls), before secrets and plugins |
 | A plugin could bring server code as part of the site’s | [Refused](02a-plugin-system.md#on-the-site) |
 | Loading the confirmation again sent it again. A flood shut the form | [Above](#sending-one) |
 | Test had to have run “exactly that change” | [Numbered steps](07c-compiler.md#changes-to-tables) |

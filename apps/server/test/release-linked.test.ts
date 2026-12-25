@@ -125,8 +125,10 @@ test('an exhibition that links to another names it by its own title in the same 
   await w.edit('ana', 'granite', { [field]: 'rain' });
   refused(await w.freeze([w.change('granite', field, 'rain')]), /doesn’t show Next door/);
   // A design with a place for it, as the site’s developer could write.
-  const design = { id: '1'.repeat(64), design: { ...w.base.design.design, contract: { id: 'quarry-steps', fields: { ...w.base.design.design.contract.fields, [field]: { type: 'choice' } } },
-    render: (path: string, records: any, look: any) => { const html = w.base.design.design.render(path, records, look), next = records[path.split('/')[2]!]?.[field]; return html && next ? html.replace('</main>', `<p>Next door: ${look(field, next).label}</p></main>`) : html; } } };
+  const { code, design: { contract } } = w.base.design, design = { id: '1'.repeat(64), design: { contract: { id: 'quarry-steps', fields: { ...contract.fields, [field]: { type: 'choice' } } } },
+    code: `${code.replace(/(\S+) as default/, '$1 as before')}
+      const now = { ...${/(\S+) as default/.exec(code)![1]}, render(path, records, look) { const html = super.render(path, records, look), next = records[path.split('/')[2]]?.${JSON.stringify(field).replace(/.*/, '[$&]')}; return html && next ? html.replace('</main>', \`<p>Next door: \${look(${JSON.stringify(field)}, next).label}</p></main>\`) : html; } };
+      Object.setPrototypeOf(now, ${/(\S+) as default/.exec(code)![1]}); export default now;` };
   const as = (who: string) => w.as(who, { design });
   const send = async (changes: object[]) => as('jo').freeze({ operationId: w.op(), destinationId: 'test', expectedGeneration: await w.generation(), changes: changes as never, note: '', design: design.id });
   const r = await send([w.change('granite', field, 'rain')]);
