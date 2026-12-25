@@ -57,6 +57,8 @@ export interface Found {
   commit?: { id: string; at: string };
   /** Addresses of its pages, as visitors would have them. */
   pages: string[];
+  /** Some of them are drawn with the project’s example entries, which stay in its folder. */
+  examples?: true;
   /** The first page, drawn. It is a stranger’s HTML: only for a frame with an empty `sandbox`. */
   first: string;
   /** What a repository has and a site can’t use. */
@@ -77,8 +79,8 @@ export interface State {
   projects: { folder: string; name: string }[];
   /** What was chosen. It is kept on the server, so closing the browser loses nothing. */
   way?: Way;
-  /** For `new`: the folder, as it is on this computer, and the command that makes it where Wiblet can’t write. */
-  folder?: { path: string; made: boolean; command?: string };
+  /** For `new`: the folder, as it is on this computer, and whether it is still there. */
+  folder?: { path: string; made: boolean };
   repository?: Repository;
   /** Null when it was looked for and has faults, which `faults` lists. */
   found?: Found;
@@ -102,11 +104,12 @@ export type Ask =
   | { do: 'connect'; address: string }                    // Reads its branches.
   | { do: 'trust'; server: string; fingerprints: string[] }
   | { do: 'forget'; server: string }
-  | { do: 'make-key'; name: string }
-  | { do: 'add-key'; name: string; key: string; passphrase: string }
-  | { do: 'use-key'; id: string }                         // Tries it at once.
+  // These three, and `fetch`, say which repository was on the screen. If another one was chosen in the meantime, nothing is done.
+  | { do: 'make-key'; address: string; name: string }
+  | { do: 'add-key'; address: string; name: string; key: string; passphrase: string }
+  | { do: 'use-key'; address: string; id: string }        // Tries it at once.
   | { do: 'remove-key'; id: string }
-  | { do: 'fetch'; branch: string; folder?: string }      // Then checks and draws it.
+  | { do: 'fetch'; address: string; branch: string; folder?: string } // Then checks and draws it.
   | { do: 'look' }                                        // The same again.
   | { do: 'bring-in'; mark: string }
   | { do: 'password'; password: string };                 // After `ask-password`. Then the same ask again.

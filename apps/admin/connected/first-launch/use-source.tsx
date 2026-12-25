@@ -71,7 +71,7 @@ export function PasswordAgain({ source }: { source: Asking }) {
       source.drop(); await source.ask(held);
     }}>
       <label>Password<input name="password" type="password" autoComplete="current-password" required aria-describedby="wb-again-said" aria-invalid={state?.trouble?.code === 'password' || undefined} /></label>
-      <Said id="wb-again-said">{state?.trouble?.code === 'password' ? state.trouble.says : source.trouble?.code === 'unavailable' && source.trouble.says}</Said>
+      <Said id="wb-again-said">{state?.trouble?.code === 'password' ? <>{state.trouble.says}{state.trouble.fix && ` ${state.trouble.fix}`}</> : source.trouble?.code === 'unavailable' && source.trouble.says}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={source.busy} onClick={() => { if (!source.busy) source.drop(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={source.busy}><Words of={['Go on', 'Checking…']} show={source.busy ? 1 : 0} /></button></div>
     </form></Dialog>;

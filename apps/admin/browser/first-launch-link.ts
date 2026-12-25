@@ -2,7 +2,7 @@ import type { Ask, Key, SourceLink, State, Trouble } from '../connected/first-la
 
 /** TRANSPORT DOUBLE. A made-up link for the first launch, and the moments it is looked at in. Everything is invented: no server, key or repository of this kind exists. */
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Ninefold Yard</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f0ea;color:#22201c;font:20px/1.55 Georgia,serif}header{display:flex;justify-content:space-between;padding:36px 72px;font:600 20px/1 Helvetica,Arial,sans-serif}nav{display:flex;gap:36px;font-weight:400}.big{display:grid;grid-template-columns:1.1fr 1fr;gap:64px;padding:48px 72px 72px;align-items:center}h1{font:400 92px/1 Georgia,serif;letter-spacing:-.03em;margin:0 0 28px}p{margin:0;max-width:26em}.art{height:460px;background:linear-gradient(160deg,#c96f4a 0 34%,#2f4a46 34% 62%,#e2b95b 62%);border-radius:4px}ul{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;list-style:none;margin:0;padding:40px 72px;border-top:2px solid #22201c}b{display:block;font:600 22px/1.3 Helvetica,Arial,sans-serif}</style></head><body><header><span>Ninefold Yard</span><nav><span>Studios</span><span>What’s on</span><span>Visit</span></nav></header><section class="big"><div><h1>Nine workshops round one yard.</h1><p>Potters, printers and a bicycle maker, in an old tram depot. Open to visitors from Thursday to Sunday.</p></div><div class="art"></div></section><ul><li><b>Open studios</b>First Saturday of the month</li><li><b>Kiln day</b>14 March, from ten</li><li><b>Rent a bench</b>By the day or the month</li></ul></body></html>`;
-const PRINT = 'SHA256:Nn1fold0Yard2Example3Only4Not5A6Real7Key8abcdefg', at = '2026-12-24T18:02:00Z';
+const PRINT = 'Nn1fold0Yard2Example3Only4Not5A6Real7Key8abcdefg', at = '2026-12-24T18:02:00Z';
 const PUBLIC = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEinventedForPicturesOnly0123456789abcdefghijk wiblet ninefold/yard';
 
 export const MADE: Key = { id: 'k1', name: 'ninefold/yard', server: 'github.com', public: PUBLIC, fingerprint: PRINT, made: true, added: at, used: false };
@@ -21,10 +21,10 @@ export const MOMENTS = {
   'choose-nothing-here': { ...none, projects: [] },
   new: none, 'new-taken': { ...none, way: 'new', trouble: trouble('taken', 'There is a folder called ninefold-yard already.', 'Choose another name, or go back and use that folder.') },
   where: { ...none, way: 'new', folder: { path, made: true } },
-  command: { ...none, way: 'new', folder: { path, made: false, command: 'docker compose run --rm --user "$(id -u):$(id -g)" make new "Ninefold Yard"' } },
+  'folder-gone': { ...none, way: 'new', folder: { path, made: false } },
   address: none, 'address-wrong': { ...none, way: 'git', repository: { ...repository, address: 'git@github.com:ninefold/yrad.git' }, trouble: trouble('unreachable', 'github.com didn’t answer.', 'Check that this computer is on the internet, then look again.') },
   server: { ...none, way: 'git', repository: { address: 'git@git.ninefold.example:site/yard.git', host: 'other', server: 'git.ninefold.example', ssh: true, fingerprints: [{ kind: 'ED25519', sha256: PRINT }, { kind: 'RSA', sha256: PRINT.replace('Nn1', 'Rs4') }] } },
-  'other-server': { ...none, way: 'git', repository: { address: 'git@git.ninefold.example:site/yard.git', host: 'other', server: 'git.ninefold.example', ssh: true }, trouble: trouble('other-server', 'git.ninefold.example isn’t showing the key that was agreed to on 2 December.', 'Ask the people who run it if they changed it. If they did, forget the server under Settings, Source, and look again.') },
+  'other-server': { ...none, way: 'git', repository: { address: 'git@git.ninefold.example:site/yard.git', host: 'other', server: 'git.ninefold.example', ssh: true }, trouble: trouble('other-server', 'git.ninefold.example isn’t showing the key that was agreed to on 2 December.', 'Ask the people who run it if they changed it. If they did, forget it, and look again.') },
   key: { ...git, trouble: trouble('needs-key', 'It is private, or isn’t there.') },
   'key-made': { ...git, keys: [MADE], repository: { ...repository, key: 'k1' } },
   'key-refused': { ...git, keys: [MADE], repository: { ...repository, key: 'k1' }, trouble: trouble('refused-key', 'GitHub doesn’t know this key yet.', 'Check that the whole line is among the deploy keys of ninefold/yard, then try it again.') },
@@ -40,8 +40,8 @@ export const MOMENTS = {
     { file: 'template/pages/visit.tsx', line: 14, column: 9, source: '  <Text field="opening-hours" />', says: 'This page asks for a field that the site doesn’t have.', fix: 'Add opening-hours to the fields of Visit, or correct its name here.' },
     { file: 'wiblet.json', line: 22, source: '    "cover": "pictures/yard.jpg"', says: 'pictures/yard.jpg isn’t in the site.', fix: 'It is kept in Git LFS, which Wiblet can’t read. Put the picture itself in the repository.' }], left: [{ name: 'pictures/yard.jpg', why: 'lfs' }, { name: 'vendor/fonts', why: 'submodule' }] },
   here: { ...git, keys: [used], repository: read, found },
-  'here-more': { ...git, keys: [used], repository: read, found: { ...found, version: 'It was made for Wiblet 0.9, and this is 0.10. Nothing in it needs changing for that.', worth: [{ file: 'template/pages/visit.tsx', line: 31, says: 'A picture has no description.', fix: 'Say what it shows, for people who can’t see it.' }], left: [{ name: 'films/yard.mp4', why: 'large' }] } },
-  example: { ...none, way: 'example', found: { ...found, name: 'Alder Street Rooms', commit: undefined } },
+  'here-more': { ...git, keys: [used], repository: read, found: { ...found, examples: true, version: 'It was made for Wiblet 0.9, and this is 0.10. Nothing in it needs changing for that.', worth: [{ file: 'template/pages/visit.tsx', line: 31, says: 'A picture has no description.', fix: 'Say what it shows, for people who can’t see it.' }], left: [{ name: 'films/yard.mp4', why: 'large' }] } },
+  example: { ...none, way: 'example', found: { ...found, examples: true, name: 'Alder Street Rooms', commit: undefined } },
   source: { ...none, site: { name: 'Ninefold Yard' }, way: 'git', repository: read, keys: [used, { ...ADDED, id: 'k3', name: 'Old laptop', lost: true }], servers: [{ server: 'git.ninefold.example', fingerprints: [{ kind: 'ED25519', sha256: PRINT }], since: '2026-12-02T10:00:00Z', by: 'Jo Example' }] },
   in: { ...none, site: { name: 'Ninefold Yard' }, repository: read, keys: [used] },
 } as unknown as { [moment: string]: State };
@@ -74,7 +74,7 @@ export class MadeUp implements SourceLink {
       case 'use-key': return { ...s, repository: { ...repository, key: what.id, branches: ['main'], folders: [''] } };
       case 'remove-key': return { ...s, keys: s.keys.filter(k => k.id !== what.id) };
       case 'trust': { const { fingerprints: _, ...r } = s.repository!; return { ...s, repository: r, servers: [...s.servers, { server: what.server, fingerprints: [], since: at, by: 'Jo Example' }], trouble: trouble('needs-key', 'It is private, or isn’t there.') }; }
-      case 'forget': return { ...s, servers: s.servers.filter(x => x.server !== what.server) };
+      case 'forget': return { ...s, servers: s.servers.filter(x => x.server !== what.server), ...(s.site || !s.repository ? {} : { repository: { ...s.repository, fingerprints: [{ kind: 'ED25519', sha256: PRINT }] } }) };
       case 'fetch': return { ...s, found };
       case 'look': return { ...s, found: s.site ? { ...found, mark: 'm2', plan: PLAN } : found };
       case 'bring-in': { const { found: was, ...rest } = s; return { ...rest, site: { name: was!.name } }; }

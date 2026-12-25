@@ -1,6 +1,13 @@
 import { createRoot } from 'react-dom/client';
+// All that the admin loads, so that a name that means something else there shows here too.
+import '../connected/agents.css';
+import '../connected/pages.css';
+import '../connected/full-screen.css';
 import '../src/ui/admin.css';
 import '../connected/connected.css';
+import '../connected/site.css';
+import '../connected/entries.css';
+import '../connected/structure.css';
 import '../connected/first-launch.css';
 import { Shell } from '../src/index.ts';
 import { FirstLaunch } from '../connected/first-launch/first-launch.tsx';

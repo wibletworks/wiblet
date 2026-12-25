@@ -40,7 +40,7 @@ test('a private repository: a wrong step at a time, a key made for it, and the s
 
 test('a key of their own is pasted or taken from its file, and nothing of it stays in the page or the browser', async () => {
   const { page, button, heading, type, close } = await open('key');
-  assert.deepEqual(await page.locator('.wb-pick').evaluateAll((all: any[]) => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [a.width === b.width, a.height === b.height, a.top === b.top]; }), [true, true, true], 'both ways are the same size');
+  assert.deepEqual(await page.locator('.wb-key-way').evaluateAll((all: any[]) => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [a.width === b.width, a.height === b.height, a.top === b.top]; }), [true, true, true], 'both ways are the same size');
   // The first of them is chosen, a pasted key can be read, and its box ends where the fields beside it do.
   assert.equal(await page.getByRole('radio', { name: 'Add a key you have' }).isChecked(), true); const ends = await page.locator('.wb-keyfields :is(textarea, input:not([type=file]))').evaluateAll((all: any[]) => all.map(e => e.getBoundingClientRect()).map(r => [Math.round(r.height), Math.round(r.bottom)])); assert.ok(ends[0][0] >= 110); assert.equal(ends[0][1], ends[2][1]);
   await page.getByLabel('Choose its file').setInputFiles({ name: 'id_yard', mimeType: 'text/plain', buffer: Buffer.from('synthetic key, not a real one') }); await page.getByText('From id_yard').waitFor(); assert.equal(await page.getByLabel('Private key', { exact: true }).inputValue(), 'synthetic key, not a real one');
@@ -83,7 +83,7 @@ for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test
     assert.deepEqual(await moved(page, async () => { await button(press).click(); await page.locator('.wb-say strong').waitFor(); }), [], at); assert.equal(await page.locator('.wb-worker:not([data-off])').count(), 0);
     assert.deepEqual(await moved(page, async () => { await page.getByLabel(label, { exact: true }).press('End'); await page.keyboard.type('x'); await page.locator('.wb-say strong').waitFor({ state: 'detached' }); }), [], 'putting it right takes the words away and moves nothing'); await close();
   }
-  for (const at of ['welcome', 'choose', 'command', 'server', 'other-server', 'key', 'key-made', 'key-here', 'which-site', 'getting', 'check', 'here-more', 'source']) {
+  for (const at of ['welcome', 'choose', 'folder-gone', 'server', 'other-server', 'key', 'key-made', 'key-here', 'which-site', 'getting', 'check', 'here-more', 'source']) {
     const { page, errors, close } = await open(at, how); assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), at); assert.deepEqual(errors, [], at);
     // What a sheet holds is reached by scrolling down, never sideways.
     assert.deepEqual(await page.locator('main, .wb-step-in').evaluateAll((all: any[]) => all.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className)), [], at); await close();
@@ -95,6 +95,17 @@ test('Back always leads to the choice, a reload stays, and no answer says so and
   const { page, button, heading, type, close } = await open('address'); await page.reload(); await heading('Where is its repository?'); await page.goBack().catch(() => {}); await page.goto(site.at('address')); await heading('Where is its repository?');
   await type('Address', 'git@github.com:ninefold/yard.git'); await page.evaluate('window.wbLink.down = true'); await button('Look for it').click(); await page.getByText('The server didn’t answer').waitFor();
   assert.equal(await page.getByLabel('Address', { exact: true }).inputValue(), 'git@github.com:ninefold/yard.git'); await close();
+});
+
+test('nobody is left without a way on: a server with new keys, another branch, no folder, and the same fault again', async () => {
+  { const { page, button, heading, asked, close } = await open('other-server'); await button('Forget this server').click(); await heading('Is this the right server?'); await page.getByText('SHA256:Nn1fold0Yard2Example3Only4Not5A6Real7Key8abcdefg').waitFor(); assert.deepEqual(await asked(), ['forget']); await close(); }
+  { const { page, button, close } = await open('which-site');
+    await page.evaluate("window.wbLink.state.repository.branches = ['main', 'redesign']; dispatchEvent(new Event('focus'))"); await page.getByLabel('Branch', { exact: true }).selectOption('redesign'); assert.equal(await page.getByLabel('Folder', { exact: true }).isDisabled(), true); await button('Get it').click();
+    assert.deepEqual(await page.evaluate('window.wbLink.asked.at(-1)'), { do: 'fetch', address: 'git@github.com:ninefold/yard.git', branch: 'redesign' }, 'the folders were those of the other branch'); await close(); }
+  { const { page, button, close } = await open('choose-nothing-here'); await page.getByRole('link', { name: /^Use a folder/ }).click(); assert.deepEqual(await moved(page, async () => { await button('Look again').click(); await page.getByText('There is still none.').waitFor(); }), []); await close(); }
+  { const { page, button, close } = await open('check'); await page.evaluate('window.wbLink.next = [window.wbLink.state]'); assert.deepEqual(await moved(page, async () => { await button('Check again').click(); await page.getByText('Checked again, and this is still wrong.').waitFor(); }), []); await close(); }
+  { const { page, button, asked, close } = await open('source'); await page.evaluate("Object.assign(window.wbLink.state.repository, { fingerprints: [{ kind: 'ED25519', sha256: 'made-up' }] }); dispatchEvent(new Event('focus'))");
+    await page.getByText('SHA256:made-up').waitFor(); await page.evaluate("window.wbLink.next = [{ ...window.wbLink.state, repository: { ...window.wbLink.state.repository, fingerprints: undefined } }]"); await button('Yes, it’s the same').click(); await page.getByText('Visit has a new version').waitFor(); assert.deepEqual(await asked(), ['trust', 'look']); await close(); }
 });
 
 test('the welcome: a wrong code leads back to its own field, and what was typed is kept', async () => {

@@ -8,6 +8,8 @@ export const START = '#/start';
 export const formIn = (hash: string): Form | undefined => (['new', 'git', 'folder'] as const).find(form => hash === `${START}/${form}`);
 
 const ABOUT_ADDRESS: Trouble['code'][] = ['address', 'unreachable', 'inside', 'moved'];
+/** Nothing is known of the repository yet, and no key would help. */
+const NO_ANSWER: Trouble['code'][] = ['unavailable', 'too-long', 'too-large', 'busy'];
 const ABOUT_KEY: Trouble['code'][] = ['needs-key', 'refused-key', 'no-access', 'bad-key', 'bad-passphrase', 'key-kind', 'lost-key'];
 
 export function placeOf(given: State, form?: Form): Place {
@@ -32,6 +34,7 @@ function gitPlace({ repository: r, trouble, busy }: State): Place {
   // Nothing in it that could come in. That is no fault of theirs to mend here, so it isn’t a list of errors.
   if (trouble?.code === 'no-site') return 'none';
   if (r.branches) return choiceIn(r) || trouble ? 'part' : 'getting';
+  if (trouble && NO_ANSWER.includes(trouble.code)) return 'address';
   return r.ssh && !(busy && !r.key) ? 'key' : 'address';
 }
 /** Whether there is more than one thing that could be meant. */
@@ -43,9 +46,11 @@ export function onlyOne(s: State): { branch: string; folder?: string } | null {
   return { branch: r.branches[0]!, ...(r.folders?.length ? { folder: r.folders[0]! } : {}) };
 }
 
-/** What the folder of a new site will be called. The server decides, and says it in `folder.path`. */
-export const folderFor = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 50).replace(/^-+|-+$/g, '');
+/** What the folder of a new site will be called, by the rule of `asId` in the server’s site-id.ts. The server decides, and says it in `folder.path`. */
+export const folderFor = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 50).replace(/-+$/, '') || (name.trim() ? 'site' : 'your-site');
 
+/** As ssh-keygen and the hosts’ own pages print one. */
+export const print = (sha256: string) => `SHA256:${sha256}`;
 /** The part of an address that someone knows a repository by, such as `ninefold/yard`. */
 export const shortOf = (address: string) => /[:/]([^:/]+\/[^/]+?)(?:\.git)?\/?$/.exec(address)?.[1] ?? address;
 

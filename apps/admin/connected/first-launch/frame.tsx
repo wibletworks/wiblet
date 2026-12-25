@@ -41,6 +41,6 @@ export function Copyable({ text, label }: { text: string; label: string }) {
   const [said, setSaid] = useState<'' | 'done' | 'no'>(''), line = useRef<HTMLElement>(null);
   useEffect(() => { if (said !== 'done') return; const later = setTimeout(() => setSaid(''), 2500); return () => clearTimeout(later); }, [said]);
   const copy = async () => { try { await navigator.clipboard.writeText(text); setSaid('done'); } catch { getSelection()?.selectAllChildren(line.current!); setSaid('no'); } };
-  return <div className="wb-line"><code ref={line} role="group" aria-label={label} tabIndex={0}>{text}</code><button type="button" className="wb-button" onClick={() => void copy()} aria-label={`Copy ${label.toLowerCase()}`}><Words of={['Copy', 'Copied', 'Selected']} show={said === 'done' ? 1 : said === 'no' ? 2 : 0} /></button>
+  return <div className="wb-copyable"><code ref={line} role="group" aria-label={label} tabIndex={0}>{text}</code><button type="button" className="wb-button" onClick={() => void copy()} aria-label={`Copy ${label.toLowerCase()}`}><Words of={['Copy', 'Copied', 'Selected']} show={said === 'done' ? 1 : said === 'no' ? 2 : 0} /></button>
     <span className="wb-vh" role="status">{said === 'done' ? `${label} copied.` : said === 'no' ? 'Couldn’t copy. It is selected, so copy it yourself.' : ''}</span></div>;
 }
