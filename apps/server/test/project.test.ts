@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
-import { Broken, build, publicPages, sound, type Problem } from '../src/project.ts';
+import { Broken, build, publicPages, readJson, sound, type Problem } from '../src/project.ts';
 import { templateOf } from './template-kit.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
@@ -127,6 +127,51 @@ test('a style sheet with names of its own, and a file that is asked for as words
   writeFileSync(join(at, 'template/a.module.css'), '.wide { width: 9em }'); writeFileSync(join(at, 'template/note.md'), '# Words');
   writeFileSync(join(at, 'template/site.ts'), `import own from './a.module.css';\nimport note from './note.md' with { type: 'text' };\n${was}\nexport const more = [own.wide, note];\n`);
   const { code } = await sound(at); assert.match(code, /wide: "a_wide"/); assert.match(code, /"# Words"/);
+});
+
+test('a manifest must be a regular file before opening it', { skip: process.platform === 'win32' }, t => {
+  const at = copy(t), file = join(at, 'wiblet.json');
+  unlinkSync(file);
+  execFileSync('mkfifo', [file]);
+  const run = spawnSync(process.execPath, [join(root, 'apps/server/src/wiblet.ts'), 'check', at], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout + run.stderr, /manifest isn’t a regular file/);
+});
+
+test('a linked parent never supplies a spelling for a missing import or manifest file', async t => {
+  const at = copy(t), outside = join(dirname(at), 'private'), child = join(outside, 'child');
+  mkdirSync(child, { recursive: true });
+  writeFileSync(join(child, 'fixture-secret-code.ts'), 'export const example = 1;');
+  symlinkSync(outside, join(at, 'linked'), 'dir');
+  const missing = 'linked/child/fixture-secret-cod.ts';
+  change(at, 'template/site.ts', './components/cover.ts', '../' + missing);
+  const imported = await wrong(at);
+  assert.match(imported[0]!.says, /outside this project/);
+  assert.doesNotMatch(JSON.stringify(imported), /fixture-secret-code/);
+  const target = join(child, 'fixture-secret-cod.ts');
+  const states = [() => writeFileSync(target, 'export const example = 2;'), () => mkdirSync(target), () => symlinkSync(join(child, 'fixture-secret-code.ts'), target)];
+  for (const make of states) {
+    make(); assert.deepEqual(await wrong(at), imported); rmSync(target, { recursive: true });
+  }
+  change(at, 'wiblet.json', 'template/site.ts', missing);
+  for (const name of [missing, '../private/child/fixture-secret-cod.ts']) {
+    if (name !== missing) change(at, 'wiblet.json', missing, name);
+    const manifest = await wrong(at);
+    assert.match(manifest[0]!.says, /The template names a file outside this project/);
+    assert.doesNotMatch(JSON.stringify(manifest), /fixture-secret-code/);
+    for (const make of states) {
+      make(); assert.deepEqual(await wrong(at), manifest); rmSync(target, { recursive: true });
+    }
+  }
+});
+
+test('a linked content manifest gives no line from the target', t => {
+  const at = copy(t), file = join(dirname(at), 'private.json');
+  writeFileSync(file, '{ synthetic-private-line }');
+  symlinkSync(file, join(at, 'content.json'));
+  assert.throws(() => readJson(at, at, 'content.json'), error =>
+    error instanceof Broken && /This is a link/.test(error.message) && !error.message.includes('synthetic-private-line'));
 });
 
 test('a project cannot reach outside its folder, by path or by link', async t => {

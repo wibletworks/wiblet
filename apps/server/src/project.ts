@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
@@ -7,7 +7,7 @@ import { bundled } from './bundle.ts';
 import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inside, isLink, near, NOT_LINKED } from './own-files.ts';
+import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
@@ -39,7 +39,10 @@ const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value
 export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
-  try { if (!statSync(join(dir, name)).isFile()) throw 0; text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
+  const path = join(dir, name), entry = placed(dir, path);
+  if (entry === 'outside' || entry?.isSymbolicLink()) throw new Broken([{ file, says: 'This is a link or an outside path.', fix: NOT_LINKED }]);
+  if (entry && !entry.isFile()) throw new Broken([{ file, says: 'The manifest isn’t a regular file.', fix: 'put the JSON file itself here.' }]);
+  try { text = readOwn(dir, path).toString('utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
   /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
@@ -59,7 +62,6 @@ export function readJson(dir: string, at: string, name: string, missing?: string
 /** Reads and bundles a project without changing anything. It reads only that folder, whoever wrote what is in it. Whether its pages may go in is for whoever asks. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
-  if (isLink(join(dir, 'wiblet.json'))) throw new Broken([{ file: join(at, 'wiblet.json'), says: 'This is a link.', fix: NOT_LINKED }]); // What is wrong in it would be told with its line.
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
   /** Set once the template is there: what it exports as its parts, and where each of their IDs is written. */
   let code: InCode | undefined;
@@ -82,9 +84,10 @@ export async function load(at: string): Promise<Project> {
   const own = (value: unknown, what: string): string | null => {
     if (typeof value !== 'string' || !value || isAbsolute(value)) { wrong(`${what} needs a file in this project.`, 'give its path from wiblet.json, such as "template/site.ts".', typeof value === 'string' ? value : undefined); return null; }
     const file = join(dir, value);
-    if (/^\.\.(?:$|[\\/])/.test(relative(dir, file))) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
-    else if (isLink(file)) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
-    else if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
+    const entry = placed(dir, file);
+    if (entry === 'outside') wrong(`${what} names a file outside this project or through a linked folder.`, 'copy it into the project.', value);
+    else if (entry?.isSymbolicLink()) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
+    else if (!entry?.isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
     else if (!inside(dir, file)) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
     else return value;
     return null;
@@ -102,7 +105,9 @@ export async function load(at: string): Promise<Project> {
       if (kind !== 'asset') { targets.push({ kind, id: t.id, label: t.label }); continue; }
       const file = own(t.file, `The picture ${t.id}`), type = file && PICTURES[extname(file).toLowerCase()];
       if (!file) continue;
-      const fits = lstatSync(join(dir, file)).size <= LARGEST, bytes = fits ? readFileSync(join(dir, file)) : Buffer.alloc(0);
+      const path = join(dir, file), picture = placed(dir, path);
+      const fits = picture !== 'outside' && picture?.isFile() && picture.size <= LARGEST;
+      const bytes = fits ? readOwn(dir, path) : Buffer.alloc(0);
       if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
@@ -258,7 +263,7 @@ async function drawn<T>(p: Drawable & { code: string }, work: string, more: obje
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Project, seconds?: number) => drawn<{ path: string; label: string; html: string }[]>(p, 'public', {}, seconds);
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
+export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readOwn(resolve(p.at), join(resolve(p.at), 'wiblet.json')).toString('utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
 export const check = (p: Project, real = false, seconds?: number) => drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
 /** `seen` in checking.ts, for any template that was bundled once. */

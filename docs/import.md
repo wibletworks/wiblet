@@ -4,6 +4,8 @@ Move many entries with their pictures into a site at once, for example from Word
 
 This is for whoever runs the installation, in its terminal. The site has to be [imported](setup.md#import-a-site) and claimed first. As everywhere in this version, that is on one computer and without backup, so keep the content where it is now too.
 
+Use regular files for `content.json` and its pictures, with ordinary folders all the way down. Keep the folder unchanged during import. Wiblet refuses paths outside the folder and symbolic links before looking for similar names.
+
 ## Try it with the example
 
 [`projects/quarry-steps/content`](../projects/quarry-steps/content/content.json) has three invented exhibitions for that site:

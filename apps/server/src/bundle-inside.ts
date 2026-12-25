@@ -1,9 +1,9 @@
 // The program that `bundle.ts` starts for each project. Whoever wrote the project’s files may mean harm, so nothing here trusts them.
-import { lstatSync, readFileSync, writeSync } from 'node:fs';
+import { readFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Message, OnLoadArgs, Plugin } from 'esbuild';
 import type { Asked, Bundled } from './bundle.ts';
-import { inside, isLink, ownFiles } from './own-files.ts';
+import { BROUGHT, LARGEST_CODE, ordinary, ownFiles, placed, readOwn } from './own-files.ts';
 import { framed, unframed } from './room/frame.ts';
 import { join, relative } from 'node:path';
 
@@ -23,7 +23,9 @@ const read = new Set<string>();
 const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
   const watched: typeof b = { ...b, onLoad: (what, run) => b.onLoad(what, async (a: OnLoadArgs) => {
     if (a.namespace !== 'file') return run(a);
-    if (isLink(a.path) || !inside(dir, a.path) || !lstatSync(a.path).isFile()) return { errors: [STRANGE] };
+    const file = placed(dir, a.path);
+    if (file === 'outside' || !file?.isFile() || !ordinary(dir, a.path)) return { errors: [STRANGE] };
+    if (!BROUGHT.test(a.path) && file.size > LARGEST_CODE) return { errors: [{ text: `${relative(dir, a.path)} is larger than 5 MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
     read.add(relative(dir, a.path));
     return run(a);
   }) };
@@ -39,11 +41,11 @@ try {
   const looked = warnings.filter(w => LOOKED.test(w.text)); if (looked.length) throw { errors: looked };
   const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text, map = JSON.parse(file('.js.map')) as { sources: (string | null)[] };
   // A file can bring a map of its own, which can name any other. Only what was read here has lines to show.
-  say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readFileSync(join(dir, name), 'utf8')])) });
+  say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
 } catch (error) {
   const { errors } = error as { errors?: Message[] };
   if (!errors?.length) throw error;
   // One path that means a hundred files is one mistake.
   const strange = errors.find(m => m.location && LOOKED.test(m.text)) ?? errors.find(m => m.text === STRANGE.text);
-  say({ errors: strange ? [{ ...strange, ...STRANGE }] : errors.map(({ location, ...m }) => ({ ...m, location: location && !isLink(join(dir, location.file)) ? location : null })) });
+  say({ errors: strange ? [{ ...strange, ...STRANGE }] : errors.map(({ location, ...m }) => ({ ...m, location: location && ordinary(dir, join(dir, location.file)) ? location : null })) });
 }
