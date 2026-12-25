@@ -27,7 +27,7 @@ export function MenusScreen(p: Site & { changes: Changes | undefined; stage?: st
     <PageHead title={menus?.plural ?? 'Menus'} />
     <div className="wb-body wb-sitelist wb-menulist">
       {content === undefined || content && all === undefined ? failed && !content ? <div role="alert"><Empty title="Can’t read the menus." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the menus…" rows={1} />
-        : ids.length ? <><Rows>{ids.map(row)}</Rows><p className="wb-after">The site’s code says which menus there are, and where on a page each is.</p></> : <Empty title="There are no menus.">{menus ? 'None is shared with you. Ask a site administrator.' : 'The pages of this site have no menu that can be changed here.'}</Empty>}
+        : ids.length ? <><Rows>{ids.map(row)}</Rows><p className="wb-after">The site’s code says which menus there are, and where on a page each is.</p></> : <Empty whole away={failed} spot={menus ? undefined : 'nothing'} title="There are no menus.">{menus ? 'None is shared with you. Ask a site administrator.' : 'The pages of this site have no menu that can be changed here.'}</Empty>}
     </div>
     <Notices>{failed && content && <Notice actions={again}>Can’t read the menus. What you see may be out of date.</Notice>}</Notices></>;
 }

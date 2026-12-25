@@ -6,7 +6,7 @@ import type { Page } from './open.ts';
 import { stand, type Stand } from './example-server.ts';
 import { moved } from './still.ts';
 
-/** TRANSPORT DOUBLE. Seven empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
+/** TRANSPORT DOUBLE. Ten empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
@@ -21,8 +21,14 @@ const LOOKS = { computer: WIDE, 'computer-ink': { ...WIDE, colorScheme: 'dark' }
 const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 const says = (path: string, said: object) => () => { site.says[path] = [said, 200]; };
 
+/** Takes every entry of the main collection away. */
+const none = () => { const main = site.collections.find(c => c.main)!.id; for (const [id, e] of Object.entries(site.content.entries)) if (e.collection === main) { delete site.content.entries[id]; delete site.published[id]; } };
+
 const SCREENS: { name: string; at: string; title: string; drawing: string; first?: () => void; act?: (page: Page) => Promise<unknown> }[] = [
   { name: 'nothing-to-publish', at: '#/changes', title: 'Nothing here differs from Test site', drawing: 'crew/runner' },
+  { name: 'no-entries', at: '#/exhibitions', title: 'There are no exhibitions yet.', drawing: 'crew/archivist', first: none },
+  { name: 'no-menus', at: '#/menus', title: 'There are no menus.', drawing: 'crew/archivist' },
+  { name: 'no-such-page', at: '#/pages/look/nowhere', title: 'There is no such page.', drawing: 'crew/editor' },
   { name: 'nothing-found', at: '#/exhibitions', title: 'No exhibitions have “zebra”.', drawing: 'crew/editor', act: page => page.getByRole('searchbox').fill('zebra') },
   { name: 'nothing-left', at: '#/exhibitions', title: 'None of the exhibitions needs a look.', drawing: 'crew/editor', act: page => page.getByRole('link', { name: /^Needs a look/ }).click() },
   { name: 'no-media', at: '#/pictures', title: 'No pictures yet', drawing: 'crew/archivist', first: says('GET /api/pictures', { mayAdd: true, pictures: [] }) },
