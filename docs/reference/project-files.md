@@ -120,7 +120,7 @@ One module that exports:
 | `design.colour` and the others | A setting of the styles |
 | `title`, `menu('main', 'Main menu', [home])` | The page’s own title, and a menu |
 
-They come from [a file in your project](../editable-pages.md#1-copy-the-two-files-that-do-it), and [that guide](../editable-pages.md#4-the-rest-of-your-pages) shows each. IDs of pages, templates and menus take small letters, digits and `-` only.
+They come from [a file in your project](../editable-pages.md#1-copy-the-two-files-that-do-it), and [that guide](../editable-pages.md#4-the-rest-of-your-pages) shows each. Use small letters, digits and `-`, a small letter first, for new page IDs: the `page` helper normally uses that ID for the template too. Template and menu IDs must follow that rule, and can be up to 63 characters. A page ID with a template named separately can contain upper-case letters too and has 1 to 100 characters. Project field IDs can have upper-case letters and `_` after their first small letter, up to 63 characters. A field of a page can’t reuse an ID from the project’s `schema.fields`, `schema.ready` or the list names in `records`.
 
 ### What the code can and can’t do
 
