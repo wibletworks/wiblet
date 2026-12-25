@@ -16,7 +16,7 @@ export function FirstLaunch({ link, person, onOpen, onSignOut }: { link: SourceL
   const source = useSource(link), { state, busy } = source, [hash, setHash] = useState(() => location.hash), last = useRef<Place>('choose');
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   const only = state && onlyOne(state), ask = source.ask;
-  useEffect(() => { if (only && !busy && !source.trouble) void ask({ do: 'fetch', ...only }); }, [only?.branch, only?.folder, busy, source.trouble]);
+  useEffect(() => { if (only && !busy && !source.trouble) void ask({ do: 'fetch', address: state!.repository!.address, ...only }); }, [only?.branch, only?.folder, busy, source.trouble]);
   const site = !!state?.site, before = useRef<State>(undefined);
   if (state && !state.site) before.current = state;
   // Home says that it is in, and what people do next. An address that isn’t one of these steps is where they wanted to go.
@@ -25,8 +25,8 @@ export function FirstLaunch({ link, person, onOpen, onSignOut }: { link: SourceL
 
   // The last step stays as it was, still at work, until the admin is here.
   if (state.site) return <Desk person={person} onSignOut={onSignOut}>{before.current?.found ? <Here source={{ ...source, state: before.current, asked: 'bring-in', busy: true, trouble: undefined }} onBack={() => {}} /> : null}<p className="wb-vh" role="status">{state.site.name} is in. Opening it…</p></Desk>;
-  // While a server is being asked, someone stays where they pressed the button.
-  const now = placeOf(state, formIn(hash)), at = state.busy === 'reading' && ['address', 'server', 'key'].includes(last.current) ? last.current : now;
+  // While a server is being asked, someone stays where they pressed the button. If no answer comes, what they typed about a key stays too.
+  const now = placeOf(state, formIn(hash)), at = state.busy === 'reading' && ['address', 'server', 'key', 'none'].includes(last.current) || now === 'address' && last.current === 'key' && state.repository?.ssh && ['unavailable', 'too-long', 'busy'].includes(state.trouble?.code ?? '') ? last.current : now;
   last.current = at;
   const onBack = () => { if (busy && !state.busy) return; if (location.hash !== START) location.hash = START; if (state.way) void ask({ do: 'back' }); else source.mend(); };
   // What was typed so far goes with the step. Keys that were added stay, and a new site can be connected later.

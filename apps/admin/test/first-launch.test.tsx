@@ -21,11 +21,12 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const ALL = Object.keys(MOMENTS).filter(m => !['source', 'in'].includes(m));
 
 test('what the server says is enough to know the screen, so a reload lands on the same one', () => {
-  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', command: 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', 'not-a-site': 'none', empty: 'none', getting: 'getting', check: 'check', 'check-newer': 'check', 'in-a-folder': 'here', here: 'here', example: 'here', in: 'in' };
+  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', 'folder-gone': 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', 'not-a-site': 'none', empty: 'none', getting: 'getting', check: 'check', 'check-newer': 'check', 'in-a-folder': 'here', here: 'here', example: 'here', in: 'in' };
   for (const [moment, place] of Object.entries(is)) assert.equal(placeOf(at(moment)), place, moment);
   assert.equal(placeOf(at('choose'), formIn('#/start/git')), 'address'); assert.equal(placeOf(at('choose'), formIn('#/start/new')), 'new'); assert.equal(formIn('#/pages'), undefined);
   assert.equal(placeOf(at('key'), 'new'), 'key', 'what was sent counts before the address of the page');
   assert.equal(placeOf({ ...at('key'), trouble: { code: 'ask-password', says: '' } }), 'key', 'a password is asked for over the step it is for');
+  for (const code of ['unavailable', 'too-long', 'busy'] as const) assert.equal(placeOf({ ...at('key'), trouble: { code, says: '' } }), 'address', `${code}: nothing says that it needs a key`);
   const { key: _, ...r } = at('key').repository!; assert.equal(placeOf({ ...at('key'), repository: { ...r, ssh: false }, trouble: { code: 'no-access', says: '' } }), 'address', 'no key helps an https address');
 });
 
@@ -49,7 +50,7 @@ test('every step has one heading, one filled button at most, and a way back', ()
 
 test('a worker is where it is calm, and nowhere near a key, a server or something wrong', () => {
   const who = (moment: string) => { const html = drawn(moment), name = /crew\/(\w+)-day/.exec(html)?.[1]; return name && !/data-off/.test(/<img[^>]*wb-worker[^>]*>/.exec(html)![0]) ? name : undefined; };
-  assert.deepEqual(Object.fromEntries(ALL.map(m => [m, who(m)]).filter(([, w]) => w)), { new: 'compositor', where: 'compositor', command: 'compositor', address: 'runner', part: 'runner', 'which-site': 'runner', getting: 'runner' });
+  assert.deepEqual(Object.fromEntries(ALL.map(m => [m, who(m)]).filter(([, w]) => w)), { new: 'compositor', where: 'compositor', address: 'runner', part: 'runner', 'which-site': 'runner', getting: 'runner' });
 });
 
 test('trouble is said where it is, with what to do, and the field that it is about points at it', () => {
@@ -88,9 +89,15 @@ test('a stranger’s page is drawn in a frame that runs nothing and asks nobody'
   for (const page of ['<!DOCTYPE html><html><img src="https://x.example">', '<img src="https://x.example">', '  <!doctype html>\n<p>']) { const out = shut(page); assert.ok(out.indexOf('Content-Security-Policy') < (out.indexOf('<img') + 1 || out.length)); assert.equal(/^\s*<!doctype/i.test(out), /doctype/i.test(page)); }
 });
 
+test('no name in its style sheet means something else on another screen', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs'), dir = new URL('../connected/', import.meta.url), names = (file: string) => new Set(readFileSync(new URL(file, dir), 'utf8').match(/\.wb-[a-z0-9-]+/g));
+  const mine = names('first-launch.css'), shared = new Set(['.wb-app', '.wb-button', '.wb-icon', '.wb-lockup', '.wb-said', '.wb-source', '.wb-worker']);
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.css') && f !== 'first-launch.css')) for (const name of names(file)) assert.ok(!mine.has(name) || shared.has(name), `${name} is in ${file} too`);
+});
+
 test('names are read as people know them', () => {
   assert.equal(shortOf('git@github.com:ninefold/yard.git'), 'ninefold/yard'); assert.equal(shortOf('https://git.example/a/b/yard'), 'b/yard'); assert.equal(shortOf('yard'), 'yard');
-  assert.equal(folderFor('  Ninefold Yard! '), 'ninefold-yard'); assert.equal(folderFor('Café Łódź'), 'cafe-odz'); assert.equal(folderFor('…'), '');
+  assert.equal(folderFor('  Ninefold Yard! '), 'ninefold-yard'); assert.equal(folderFor('Café Łódź'), 'cafe-odz'); assert.equal(folderFor('…'), 'site'); assert.equal(folderFor('1871 Lighthouse'), 'lighthouse'); assert.equal(folderFor(''), 'your-site');
 });
 
 test('the welcome asks for the code first, names the installation, and shows the press', () => {
@@ -99,7 +106,7 @@ test('the welcome asks for the code first, names the installation, and shows the
 });
 
 test('the made-up link goes from nothing to a site as a server would', async () => {
-  const link = new MadeUp(at('choose')), asks = [{ do: 'connect', address: 'git@github.com:ninefold/yard.git' }, { do: 'make-key', name: 'ninefold/yard' }, { do: 'use-key', id: 'k1' }, { do: 'fetch', branch: 'main', folder: '' }, { do: 'bring-in', mark: 'm1' }] as const, seen: Place[] = [];
+  const link = new MadeUp(at('choose')), asks = [{ do: 'connect', address: 'git@github.com:ninefold/yard.git' }, { do: 'make-key', address: 'git@github.com:ninefold/yard.git', name: 'ninefold/yard' }, { do: 'use-key', address: 'git@github.com:ninefold/yard.git', id: 'k1' }, { do: 'fetch', address: 'git@github.com:ninefold/yard.git', branch: 'main', folder: '' }, { do: 'bring-in', mark: 'm1' }] as const, seen: Place[] = [];
   for (const ask of asks) seen.push(placeOf(await link.ask(ask)));
   assert.deepEqual(seen, ['key', 'key', 'getting', 'here', 'in']);
 });
