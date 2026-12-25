@@ -32,8 +32,17 @@ const wordsOf = (reason: Reason, { each, all }: Limits): string => reason in DOC
   disk: 'The computer that Wiblet runs on is nearly full, so nothing can be added. Tell whoever runs it.',
   away: 'The folder for documents can’t be used now. Tell whoever runs Wiblet. Everything else works.',
 }[reason as Exclude<Reason, DocumentReason>];
-/** Files that have arrived and aren’t known to the database yet, and how many requests have each. One program serves an installation. */
-const adding = new Map<string, number>();
+/** One server per installation. Reserve the name before the rename, through
+ * registration or removal. Uploads of other files still run independently. */
+const adding = new Map<string, Promise<void>>();
+async function reserve(hash: string) {
+  const before = adding.get(hash);
+  let done!: () => void;
+  const turn = new Promise<void>(resolve => { done = resolve; });
+  adding.set(hash, turn);
+  await before;
+  return () => { if (adding.get(hash) === turn) adding.delete(hash); done(); };
+}
 const STATUS: { [reason: string]: number } = { denied: 403, mismatch: 409, 'too-large': 413, all: 507, disk: 507, away: 503 };
 
 /** The documents of one site, for one signed-in person. Who may do what is decided in the database, never here. */
@@ -51,17 +60,16 @@ export function documentsOf(host: Host, actor: string, site: string, { store, li
       if (!usable(operationId)) return 'operation';
       if (!store) return 'away';
       if (await ours?.() === false) return 'away';
-      let hash: string, size: number;
-      try { ({ hash, size } = await store.put(from, limits.each)); } catch (error) { if (error instanceof TooLarge) return 'too-large'; if (error instanceof Full) return 'disk'; throw error; }
-      adding.set(hash, (adding.get(hash) ?? 0) + 1);
+      let release: (() => void) | undefined;
       try {
+        let hash: string, size: number;
+        try { ({ hash, size } = await store.put(from, limits.each, async key => { release = await reserve(key); })); }
+        catch (error) { if (error instanceof TooLarge) return 'too-large'; if (error instanceof Full) return 'disk'; throw error; }
         const made = await this.know(store, hash, size, label, operationId as string);
-        // Nothing asked for it, so it needn’t lie here. Unless a document has the very same bytes, or someone else is adding them now.
-        if (typeof made === 'string' && adding.get(hash) === 1 && await host.transact(value => value("SELECT kept_files(ARRAY[$1]) = '{}'", [hash])) === 't' && adding.get(hash) === 1) await store.remove(hash, 0);
-        // Someone else’s could have gone at the very moment ours came. The same request again brings it back.
+        if (typeof made === 'string' && await host.transact(value => value("SELECT kept_files(ARRAY[$1]) = '{}'", [hash])) === 't') await store.remove(hash, 0);
         else if (typeof made !== 'string' && !await store.has(hash)) throw new Missing(`${hash} went while it was added`);
         return made;
-      } finally { const left = adding.get(hash)! - 1; if (left) adding.set(hash, left); else adding.delete(hash); }
+      } finally { release?.(); }
     },
     /** Looks at a file that has arrived, and makes it a document. */
     async know(store: FileStore, hash: string, size: number, label: string, operationId: string): Promise<{ id: string; label: string; type: DocumentKind; bytes: number } | Reason | 'denied' | 'mismatch'> {
@@ -152,7 +160,11 @@ export async function sweep(pool: Pick<Pool, 'query'>, { store, ours, unneeded }
     const { rows: [{ kept }] } = await pool.query('SELECT array_to_json(drafts.kept_files($1::text[]))::text AS kept', [some]), stay = new Set<string>(JSON.parse(kept));
     for (const hash of some) if (!stay.has(hash)) {
       const since = Math.min(before[hash] ?? clock(), clock());
-      if (clock() - since < WEEK) now[hash] = since; else if (await store.remove(hash, DAY)) gone++;
+      if (clock() - since < WEEK) now[hash] = since;
+      else {
+        const release = await reserve(hash);
+        try { if (await store.remove(hash, DAY)) gone++; } finally { release(); }
+      }
     }
     some = [];
   };

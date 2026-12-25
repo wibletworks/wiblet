@@ -84,7 +84,7 @@ test('a full disk and a folder that is gone are said, and nothing else stops', a
   const none = await run(state, entry, { documents: { store: null, limits } }), full = await run(state, entry, { documents: { store: fileStore(media, { spare: Number.MAX_SAFE_INTEGER }), limits } });
   try {
     for (const [server, status, error] of [[none, 503, 'away'], [full, 507, 'disk']] as const) {
-      const cookie = await server.signIn(ada), r = await server.http('POST', '/api/documents?name=x&operationId=y', { cookie, body: PDF, 'content-type': 'application/octet-stream' });
+      const cookie = owner, r = await server.http('POST', '/api/documents?name=x&operationId=y', { cookie, body: PDF, 'content-type': 'application/octet-stream' });
       assert.deepEqual([r.status, r.json.error], [status, error]); assert.ok((await server.http('GET', '/api/documents', { cookie })).json.documents.length); assert.equal((await server.http('GET', '/api/pictures', { cookie })).status, 200);
     }
   } finally { await none.stop(); await full.stop(); }
@@ -111,7 +111,7 @@ test('the bytes go a week after nothing has them any more, and never before', as
 test('one that is refused leaves nothing behind, and takes nothing from a document with the same bytes', async () => {
   const small = await run(state, entry, { documents: { ...kept, limits: { each: 50_000, all: 1 } } }), before = files().length;
   try {
-    const cookie = await small.signIn(ada), send = (operation: string, body: string | Buffer) => small.http('POST', `/api/documents?name=x&operationId=${operation}`, { cookie, body, 'content-type': 'application/octet-stream' });
+    const cookie = owner, send = (operation: string, body: string | Buffer) => small.http('POST', `/api/documents?name=x&operationId=${operation}`, { cookie, body, 'content-type': 'application/octet-stream' });
     assert.deepEqual((await Promise.all(Array.from({ length: 8 }, (_, n) => send(`full-${n}`, pdf(`full ${n % 2}`, 20_000))))).map(r => r.status), Array(8).fill(507)); assert.equal(files().length, before);
   } finally { await small.stop(); }
   // As a later version could be, which takes less than this one.
@@ -129,7 +129,7 @@ test('a folder that goes away while it runs takes no document, and no new one is
 test('a request that never ends is ended, and an answer that takes long isn’t', async () => {
   const quick = await run(state, entry, { documents: { ...kept, limits: { each: 30_000_000, all: 90_000_000 } }, patience: 400 }), at = new URL(quick.origin);
   try {
-    const cookie = await quick.signIn(ada), big = pdf('big', 20_000_000), made = await quick.http('POST', '/api/documents?name=Big&operationId=big', { cookie, body: big, 'content-type': 'application/octet-stream' }); assert.equal(made.status, 201, made.text);
+    const cookie = owner, big = pdf('big', 20_000_000), made = await quick.http('POST', '/api/documents?name=Big&operationId=big', { cookie, body: big, 'content-type': 'application/octet-stream' }); assert.equal(made.status, 201, made.text);
     // Someone on a slow line reads for longer than a request may take to arrive.
     const got = await new Promise<number>((ok, no) => { let n = 0, first = true; request({ host: '127.0.0.1', port: at.port, path: `/api/documents/${made.json.id}/file`, headers: { host: at.host, cookie } }, res => { res.on('data', d => { n += d.length; if (first) { first = false; res.pause(); setTimeout(() => res.resume(), 1200); } }).on('close', () => ok(n)); }).on('error', no).end(); });
     assert.equal(got, big.length);
@@ -138,4 +138,35 @@ test('a request that never ends is ended, and an answer that takes long isn’t'
       assert.ok(Date.now() - began < 5000);
     }
   } finally { await quick.stop(); }
+});
+
+test('a refusal finishing cleanup cannot remove an identical concurrent upload', { timeout: 20_000 }, async () => {
+  const barrier = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>(done => { resolve = done; });
+    return { promise, resolve };
+  };
+  const removing = barrier(), release = barrier(), arrived = barrier();
+  const body = pdf('same bytes in two requests');
+  const small = await run(state, entry, { documents: { ...kept, limits: { each: limits.each, all: 1 },
+    store: { ...kept.store, async remove(name: string, age: number) {
+      removing.resolve(); await release.promise; return kept.store.remove(name, age);
+    } } } });
+  const normal = await run(state, entry, { documents: { ...kept, limits: { ...limits, all: 90_000_000 }, store: { ...kept.store,
+    put: (from: AsyncIterable<Uint8Array>, limit: number, before?: (key: string) => Promise<void>) =>
+      kept.store.put(from, limit, async key => { assert.ok(before); arrived.resolve(); await before(key); }) } } });
+  const send = async (server: Running, operation: string) => server.http('POST', `/api/documents?name=x&operationId=${operation}`, {
+    cookie: owner, body, 'content-type': 'application/octet-stream',
+  });
+  try {
+    const rejected = send(small, 'race-small');
+    await Promise.race([removing.promise, rejected.then(r => assert.fail('cleanup skipped: ' + r.status))]);
+    const accepted = send(normal, 'race-normal');
+    await Promise.race([arrived.promise, accepted.then(r => assert.fail('reservation skipped: ' + r.status))]);
+    release.resolve();
+    assert.equal((await rejected).status, 507);
+    const made = await accepted;
+    assert.equal(made.status, 201);
+    assert.equal((await get(owner, `/api/documents/${made.json.id}/file`)).text, body);
+  } finally { release.resolve(); await Promise.all([small.stop(), normal.stop()]); }
 });

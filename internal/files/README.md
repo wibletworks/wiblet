@@ -14,7 +14,7 @@ await pipeline((await store.open(hash)).read(0, 1023), response); // from node:s
 
 | Function | What it does |
 | --- | --- |
-| `put(from, limit)` | Keeps what comes from a stream. Once it gives the name, the file is whole and on disk. A lost connection, a crash or a full disk leaves no half. The same file again is one file, and mends a damaged one |
+| `put(from, limit, beforeRename?)` | An optional async callback receives the hash after writing and before the final rename. If it fails, the temporary file is discarded. This lets a caller reserve the name through registration. Keeps what comes from a stream. Once it gives the name, the file is whole and on disk. A lost connection, a crash or a full disk leaves no half. The same file again is one file, and mends a damaged one |
 | `open(hash)` | Its size, and `read(first, last)` for all or part of it |
 | `whole(hash)` | Reads all of it and checks it. Run it before a file is copied somewhere that counts |
 | `has(hash)`, `list()` | What is there, one at a time |

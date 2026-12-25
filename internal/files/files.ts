@@ -56,7 +56,7 @@ export function fileStore(root: string, { spare = 1_000_000_000 }: { spare?: num
      * Keeps what comes, up to `limit` bytes. Once this gives a name, it is there whole, and still there after a power cut. If `from` fails, so does this,
      * in its words, and it lets go of `from` whatever happens. When this fails there is no half. A whole one that nothing names can be left, for `remove`.
      */
-    async put(from: AsyncIterable<Uint8Array>, limit: number): Promise<Stored> {
+    async put(from: AsyncIterable<Uint8Array>, limit: number, beforeRename?: (hash: string) => Promise<void>): Promise<Stored> {
       // Asked for its first piece at once, because a stream that fails while nobody listens ends the whole program.
       const source = from[Symbol.asyncIterator](), first = source.next(), at = join(fresh, randomUUID()), hash = createHash('sha256');
       first.catch(() => {});
@@ -76,6 +76,7 @@ export function fileStore(root: string, { spare = 1_000_000_000 }: { spare?: num
           await file.sync();
         } finally { await file.close(); }
         const name = hash.digest('hex');
+        await beforeRename?.(name);
         await settle(at, name);
         return { hash: name, size };
       } catch (error) {
