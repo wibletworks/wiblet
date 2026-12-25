@@ -53,6 +53,14 @@ def unique(pairs):
     return dict(pairs)
 
 
+def header(record, key):
+    row = record["reviews"][key]
+    return dict(gate=key, mode=record["mode"], base=record["base"],
+                revision=record["revision"], tree=record["tree"],
+                scope=sorted(record["reviews"]), reviewer=row["reviewer"],
+                disposition=row["status"], finding=row["finding"], file=row["file"])
+
+
 def validate(record, expected, folder):
     require(isinstance(record, dict) and record.keys() == expected.keys(), "Wrong record fields")
     for field in ("mode", "base", "revision", "tree"):
@@ -64,7 +72,7 @@ def validate(record, expected, folder):
     require(set(expected["authors"]) <= ids, "Missing Git author")
     rows = record["reviews"]
     require(isinstance(rows, dict) and rows.keys() == expected["reviews"].keys(), "Wrong review scope")
-    audits, reports, failures = set(), set(), []
+    audits, reports, filenames, failures = set(), set(), set(), []
     for key, row in rows.items():
         require(isinstance(row, dict) and row.keys() == expected["reviews"][key].keys()
                 and all(isinstance(v, str) for v in row.values()), key + " malformed")
@@ -81,15 +89,18 @@ def validate(record, expected, folder):
         require(row["finding"].strip() and row["revision"] == record["revision"], key + " needs current finding")
         name = row["file"]
         require(re.fullmatch(r"[A-Za-z0-9_-]+\.txt", name), key + " needs a report filename")
+        require(name.casefold() not in filenames, key + " reused report filename")
+        filenames.add(name.casefold())
         path = folder / name
         require(not path.is_symlink() and path.is_file(), key + " missing local report")
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         require(digest == row["sha256"] and digest not in reports, key + " changed or reused report")
         reports.add(digest)
-        lines = {line.strip() for line in data.decode().splitlines() if line.strip()}
-        identity = {record["revision"], row["reviewer"].strip()}
-        require(identity < lines, key + " missing report identity or findings")
+        first, _, body = data.decode("utf-8").partition("\n")
+        require(json.loads(first, object_pairs_hook=unique) == header(record, key),
+                key + " mismatched report metadata")
+        require(body.strip(), key + " empty report body")
     require(not failures, "\n".join(failures))
     require(any(row["status"] == "pass" for key, row in rows.items() if key in TOPICS), "No applicable topic")
 

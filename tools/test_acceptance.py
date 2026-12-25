@@ -25,19 +25,28 @@ class Review(unittest.TestCase):
         self.rows = self.record["reviews"]
         for key, row in self.rows.items():
             reviewer = key.lower()
-            data = ("a"*40 + "\n" + reviewer + "\nTest evidence for " + key).encode()
-            (self.dir / (key + ".txt")).write_bytes(data)
             row.update(status="pass", reviewer=reviewer, finding="Verified synthetic check",
-                       revision="a"*40, file=key+".txt", sha256=hashlib.sha256(data).hexdigest())
+                       revision="a"*40, file=key+".txt")
+            self.report(key)
+
+    def report(self, key, first=None, body="Test evidence"):
+        row = self.rows[key]
+        if first is None:
+            first = json.dumps(gate.header(self.record, key))
+        data = (first + "\n" + body).encode()
+        (self.dir / row["file"]).write_bytes(data)
+        row["sha256"] = hashlib.sha256(data).hexdigest()
 
     def check(self):
         gate.validate(self.record, self.expected, self.dir)
 
     def test_piece(self):
         self.rows["G1A"].update(status="na", finding="No authoring workflow changes")
+        self.report("G1A")
         self.check()
         self.rows["TOOL"]["status"] = "na"
-        self.assertRaises(ValueError, self.check)
+        self.report("TOOL")
+        self.assertRaisesRegex(ValueError, "No applicable", self.check)
 
     def test_release(self):
         self.make("release", [])
@@ -70,6 +79,43 @@ class Review(unittest.TestCase):
                 self.assertRaises(ValueError, self.check)
         (self.dir / "TOOL.txt").write_text("changed")
         self.assertRaisesRegex(ValueError, "changed", self.check)
+
+    def test_swap_with_matching_digests(self):
+        self.rows["TOOL"]["reviewer"] = self.rows["CI"]["reviewer"]
+        self.report("TOOL")
+        for field in ("file", "sha256"):
+            ci, tool = self.rows["CI"], self.rows["TOOL"]
+            ci[field], tool[field] = tool[field], ci[field]
+        self.assertRaisesRegex(ValueError, "metadata", self.check)
+
+    def test_closed_header(self):
+        original = gate.header(self.record, "MCP")
+        for field, value in dict(gate="CI", mode="release", base="c"*40, revision="b"*40,
+                                 tree="a"*40, reviewer="ci", disposition="blocked",
+                                 scope=["SPEC"], finding="pending", file="ci.txt", extra="").items():
+            with self.subTest(field=field):
+                self.report("MCP", json.dumps({**original, field: value}))
+                self.assertRaisesRegex(ValueError, "metadata", self.check)
+        self.report("MCP", '{"gate":"CI",' + json.dumps(original)[1:])
+        self.assertRaisesRegex(ValueError, "Duplicate", self.check)
+        self.report("MCP", "a"*40 + "\nmcp", "CI pending")
+        self.assertRaises(ValueError, self.check)
+        self.report("MCP", body="   ")
+        self.assertRaisesRegex(ValueError, "empty", self.check)
+
+    def test_exclusion_cannot_be_promoted(self):
+        self.rows["G1A"]["status"] = "na"
+        self.report("G1A")
+        self.check()
+        self.rows["G1A"]["status"] = "pass"
+        self.assertRaisesRegex(ValueError, "metadata", self.check)
+
+    def test_dedicated_files(self):
+        self.rows["TOOL"]["file"] = "ci.txt"
+        self.assertRaisesRegex(ValueError, "filename", self.check)
+        self.rows["TOOL"]["file"] = "TOOL.txt"
+        self.report("TOOL", json.dumps(gate.header(self.record, "CI")))
+        self.assertRaisesRegex(ValueError, "reused report", self.check)
 
     def test_wrong_scope(self):
         for mode, topics in (("piece", []), ("release", ["TOOL"]), ("piece", ["INVALID"])):

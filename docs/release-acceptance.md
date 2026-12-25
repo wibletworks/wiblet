@@ -43,7 +43,22 @@ python3 tools/acceptance.py check "$BASE" piece TOOL --record "$REVIEW/review.js
 
 3. The first check must stop. Keep generated Git authors and co-authors, add all implementation agent IDs and aliases to `authors`. Assign independent reviewers for SPEC, DOCS and MCP. Use three separate reviewer identities. Nobody who implemented the change can sign any row. Other rows may use the same independent reviewers. Verify actual independence against the assignment and review history, especially when agents share a Git identity.
 4. For each row record `status` as `incomplete` for missing work, `blocked` for an unresolved dependency or failed check, `pass` for verified results, or `na` for an excluded case with specific rationale. Put the reason, owner and next check in `finding`. All three audits and CI must pass even for internal changes. A complete release cannot exclude product rows. A piece must pass at least one selected topic. An excluded topic still needs independent evidence.
-5. For each completed row set `reviewer` to a stable identity, repeat the full candidate hash in `revision`, and name a dedicated local report in `file`, for example `spec.txt`. Put the full revision and reviewer on separate lines by themselves. Then describe scope, commands, results and references to durable logs. Set `sha256` to the lowercase digest from `shasum -a 256 "$REVIEW/spec.txt"`. Keep private evidence out of Git.
+5. For each completed row set `reviewer` to a stable identity, repeat the full candidate hash in `revision`, and name a dedicated local report in `file`, for example `spec.txt`. Use the report format below. Keep private evidence out of Git.
 6. Repeat the check with the independently chosen base and scope. For release use `python3 tools/acceptance.py check "$BASE" release --record "$REVIEW/review.json"`. Preserve the record and reports with the review. Start again on any changed head. Recheck the integrated result even when individual pieces passed.
+
+## Bind each report to its finding
+
+Use a different UTF-8 text file for each completed row. The first line must be one JSON object with exactly the fields returned by `header` in [the checker](../tools/acceptance.py). It identifies the gate, mode, base, revision, tree, sorted scope including mandatory checks, reviewer, disposition (row status), exact finding and filename. Missing, additional or duplicate keys stop the review. Older free-form reports must be reviewed again. Changing a digest alone cannot move a report between gates or turn an exclusion into a pass.
+
+After completing the SPEC row except for its digest, print its expected first line from the repository root. Replace SPEC with the row being reviewed.
+
+```sh
+python3 -B -c 'import json, sys
+from tools.acceptance import header, unique
+with open(sys.argv[1]) as source:
+    print(json.dumps(header(json.load(source, object_pairs_hook=unique), sys.argv[2])))' "$REVIEW/review.json" SPEC
+```
+
+The independent reviewer checks that line against the assignment and includes it at the start of their report. Below it describe scope, commands, results and references to durable logs. A blank body fails. Set `sha256` to the lowercase digest of the complete file from `shasum -a 256 "$REVIEW/spec.txt"`. Filenames must be distinct even ignoring case. Digests must also be distinct. The digest detects changed bytes against the supplied record. Anyone able to rewrite both files can replace both. The coordinator must compare each original submission with the record, confirm the author independently and resolve contradictions between the header, report and actual results.
 
 Exit zero means the supplied evidence meets the structural rules for that scope. The checker cannot authenticate people, validate report conclusions or detect omitted implementation aliases. An independent coordinator must inspect those, confirm the selected scope and verify CI against the candidate. No branch protection, publication or deployment is changed. Run `python3 -B -m unittest discover -s tools -p test_acceptance.py` to verify the checker.
