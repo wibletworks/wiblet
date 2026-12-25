@@ -120,7 +120,7 @@ test('a page that no menu has is asked for by itself, stands under its own and l
   await over.getByRole('link', { name: 'Print studio' }).click(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
   await page.goBack(); await says({ label: 'Tuesday' }); await title('Tuesday');
   await menu.getByRole('combobox').selectOption('test'); await reply(); assert.doesNotMatch(await page.locator('main').innerText(), /Tuesday/, 'nor the page of another stage'); await says(); await title('Day'); assert.equal(hash(), '#/plugins/rooms/day/t2?stage=test');
-  await menu.getByRole('combobox').selectOption('production'); await reply(); await says({ under: { page: 'one', thing: 't3' } }); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await close();
+  await menu.getByRole('combobox').selectOption('production'); await reply(); await says(); await title('Day'); await says({ under: { page: 'one', thing: 't3' } }); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await close();
 });
 
 test('all in one group has the same order and the same field, and one stage that isn’t Production is named', async () => {

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { addressOf, asksMenu, asksPage, hasMenu, nearest, onStage, placeOf, readNavigation, readPage, trailOf, viewOf, withoutNumbers, type Asks, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
+import { addressOf, asksMenu, asksPage, hasMenu, nearest, onStage, readNavigation, readPage, trailOf, viewOf, withoutNumbers, type Asks, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, Waiting } from './parts.tsx';
 
@@ -36,7 +36,7 @@ interface MenuProps {
 function useAnswers({ at, ask, again = 0 }: Pick<MenuProps, 'at' | 'ask' | 'again'>) {
   const [got, setGot] = useState<{ stage: Stage; nav: Navigation | null } | null>(null), [one, setOne] = useState<{ of: string; place: Place | null } | null>(null), [tries, setTries] = useState(0), send = useRef(ask);
   useLayoutEffect(() => { send.current = ask; });
-  const { plugin, stage, page, thing } = at, nav = got?.stage === stage ? got.nav : undefined, of = nav && page && !placeOf(nav, { page, thing }) ? `${stage} ${page} ${thing}` : null;
+  const { plugin, stage, page, thing } = at, nav = got?.stage === stage ? got.nav : undefined, /** Only a page that the menu hasn’t got for anything. One that it has for other things isn’t there for this one. */ of = nav && page && !nav.groups.some(g => g.items.some(i => i.page === page)) ? `${stage} ${page} ${thing}` : null;
   // Asked again for each page that is opened. The newest answer for this stage counts, and none after it that was asked for before.
   const newest = useRef({ asked: 0, had: 0, stage: stage as Stage | null });
   useLayoutEffect(() => { newest.current.stage = stage; return () => { newest.current.stage = null; }; }, [stage]);
