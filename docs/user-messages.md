@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Keys](#keys) · [Your account](#your-account)
 
 ## Editing
 
@@ -18,7 +18,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | A field **has two values** | You and someone else changed the same field. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. You can go on working first: nothing is chosen until you do, and what you type in the field changes yours. By keyboard, **Choose between the two values** in the field’s three dots takes you there, and afterwards you are back in the field. If theirs changes again while you compare, that is announced, and a value that arrives after you choose asks again instead of being replaced. Several such fields are asked about one after another, or go to the one you want from its three dots |
 | **Undo my change** in a field’s three dots | Your last visit to this field changed it, and that is saved. Above it is the value it puts back. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you choose between the two values, with theirs in the draft until then. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
 | **No page yet** where the page would be, or in a sign beside the title | The site’s template makes a page once the fields that are named hold something | Fill them in. **Go to …** leads to the first. If it says that you can’t change that, ask a site administrator |
-| **Not on any page** there | No page of the site shows this collection. The site’s code asks for none of it, and nothing that has a page links to it | An owner adds a field that links to it, in **Collections and fields**. If there is one already, a developer makes the template show it. A developer can also give these pages of their own |
+| **Not on any page** there | No page of the site shows this collection. The site’s code asks for none of it, and nothing that has a page links to it | An owner adds a field that links to it, in **Collections and fields**. If there is one already, a developer makes the template show it. On a site without entries of its own only a developer can put it right. A developer can also give these pages of their own |
 | **Only owners can see this** there | The site’s code asks for this collection, and it was made for owners only. So these have no pages and are in no list. A name still shows where something links to it | Nothing, if that is as it should be. For something that visitors may read, an owner makes another collection that everyone can see |
 | **No page of its own**, or **Can’t tell which page is its own** | The site’s template makes none, or its address doesn’t say whose it is | Tell your developer. The fields work and save all the same |
 | **No page that you can see** | You may not see everything that its page depends on | Ask a site administrator |
@@ -133,7 +133,15 @@ The lines about a change or about the server go by themselves once that is over.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
+| **That code isn’t right, or it has ended** | The claim code was refused. It is for one installation, works once and lasts 15 minutes | Check the installation named on the screen, or run the command it shows for another code |
+| **Type your name on one line, up to 100 characters**, **That email address wasn’t accepted** or **Use 16 to 128 characters for the password**, when claiming | One of the details didn’t pass the check | Correct that field and try again |
+| **This installation has an owner now** | Someone claimed it before this request could | Sign in if that was you. Otherwise check which installation the code was for |
+| **This installation is yours. Sign in with the email and password you just chose.** | The claim went through, but signing in didn’t finish | Sign in with those details. There is no need to claim it again |
+| **No clear answer came back. Try again: if it is yours already, you’ll be asked to sign in.** | The claim’s answer was lost, so this screen can’t tell whether it took effect | Try again, and sign in if asked |
 | **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
+| **Too many tries. Wait a moment, then try again.** | Sign-in attempts are being limited | Wait, then check the email and password before trying again |
+| **This browser didn’t keep your sign-in. Allow cookies for this address, then try again.** | The password was accepted, but the browser didn’t keep a recognised session | Allow cookies for this Wiblet address, then sign in again |
+| **The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.** | Signing in wasn’t confirmed | Try again. If it stays, check that Wiblet is running |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
 | **Published**, **Changed** or **Not published yet** beside an exhibition | Whether visitors have it, and as it is here. With several stages it is about the one named at the foot of the screen, and says **On …** or **Not on … yet**. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **Not in use** beside an artist or a venue | Nothing here that goes out links to it now. Visitors may still see it where an earlier release has it | Choose it in an exhibition, if it should be there |
@@ -179,6 +187,15 @@ The lines about a change or about the server go by themselves once that is over.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
+| **Choose at least one change.** | Nothing is ticked to go out, and the new page design isn’t chosen either | Tick what should go out |
+| **… would be before … on …** | The dates in the copy as chosen would be in the wrong order on that stage | Correct them, then review the copy again |
+| **… names something that isn’t there** | Something in this copy links to a missing choice | Choose what is meant in the draft, then make a new copy |
+| **… is in this request twice.** | The server refused two values for the same field in one request | Compare again and choose one. If this keeps happening in the admin, tell whoever runs Wiblet |
+| **… was brought back meanwhile, so nothing was taken off. Look again.** | A field put away by an owner has since been brought back | Compare again and choose what should go out now |
+| **No page would be taken away now. Look again.** | What would be removed or moved is no longer what you agreed to | Compare again before sending |
+| **Nothing here differs from what is served now.** | The proposed copy would not change what visitors get on that stage | Nothing needs to go out |
+| **That request was already settled.** | The server already recorded an outcome for this request; this attempt can’t make another copy | Look at what is in Releases before trying again |
+| **The page design changed since you looked. Compare again.** | A developer brought in a newer page design after you started choosing | Compare again and decide whether to include the new page design |
 | **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page. If it says that the new page design does show it, tick **Use the new page design** as well |
 | **The page design wrote a picture into … that visitors wouldn’t see**, or a font | The site’s own code has something in it that only the editor can show. No copy was made | What is published stays. Tell whoever works on the site’s design, because [only they can correct it](../projects/gallery/README.md#pictures-and-fonts). They then [update the site](setup.md#update-a-site), and everything in it stays |
 | **Search engines may list … now, and this copy would ask them to stay away** | The page design would hide those pages from searches, perhaps by accident. Nobody can let that through here | Tell whoever works on the site’s design. When it is corrected, make a new copy |
@@ -208,6 +225,14 @@ The lines about a change or about the server go by themselves once that is over.
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
 | **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |
+| **A reviewer needs to approve this.** | You don’t have approval rights here | Have a reviewer open the copy |
+| **Someone who didn’t work on this change needs to approve it.** | This stage needs an approval independent of the people who contributed to the copy | Ask someone who may approve there and didn’t contribute |
+| **Only an owner of the site may approve their own work.** | Even where someone’s own work may be approved, a contributor without ownership can’t do that themselves | Have an eligible reviewer approve the copy |
+| **The review rules changed after this was approved.** or **The person who approved this may no longer approve it.** | The recorded approval no longer counts | An eligible reviewer reads and approves the copy again, if it can still go out |
+| **The review rules changed. Look again before going on.** or **This isn’t the copy you reviewed.** | Your request was for another review policy or version of the copy | Look at the current copy and its rules. Approve only what you’ve reviewed |
+| **This is already approved.** | An approval that counts is already recorded | Read the copy’s approval and what needs to happen next |
+| **This needs approval first.** | There is no approval that counts for this copy | Have an eligible reviewer approve it before publishing |
+| **… are approved one at a time.** or **… would get different pages. Approve each by itself.** | An approval of both stages at once isn’t offered, under the rules or because the copies differ | Review and approve each copy separately |
 | **… is meant to be private, but it shows its pages to anyone** | That stage’s own program was started before it was made private. Nothing was published | Ask whoever runs Wiblet to [restart it](setup.md#three-stages), then publish again |
 | **Nobody can tell who may look at …**, or **What answers at …’s address was started for another one** | That stage’s folder or its own program isn’t as it should be. Nothing was published | Ask whoever runs Wiblet to [put it right](setup.md#three-stages), then publish again |
 | **This site is private. Open it from Wiblet.**, on a stage’s own pages | You haven’t been let in, 15 minutes have passed, or something newer went live there | [Open it from Wiblet](setup.md#three-stages) again, in the browser you signed in with |
@@ -253,6 +278,10 @@ The lines about a change or about the server go by themselves once that is over.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Choose one more first** | Something was changed on both stages, and nobody can say for you which is right | Choose under **Needs a choice**. The sign beside a name shows which are left |
+| **Something you chose doesn’t differ any more. Look again.** | A value or the design changed since that choice was made | Compare again and choose again only where needed |
+| **… both changed …. Choose which one goes out.** | Both stages have changes and you haven’t chosen which to keep | Settle the named choices first |
+| **No field would stop showing now. Look again.** | What would stop showing isn’t what you agreed to | Compare again and review what would be lost |
+| **The page design stopped while listing its pages. Its developer has to correct that.** | The copy couldn’t be checked because the site’s design stopped | Tell whoever works on the design. Nothing should be sent or approved on that basis |
 | **Agree to what is lost first** | Pages would go or move to another address, or a field that isn’t empty would stop showing | Look at the end of the page, and tick it if that’s right. Otherwise turn a line round, or keep the other page design |
 | **No copy can be made of this as it stands** | A page would have a gap, or two things don’t fit together. The reasons follow | Turn that line round, or correct it on the stage it comes from |
 | **… went from … to … while you were looking** | Something was published on one of the two. They were compared again | Look again. If it says **Choose again**, one of your choices was about a value that isn’t there any more |
@@ -277,6 +306,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **The server didn’t answer. It is asked again in a moment** | Nothing. Come back to the window to ask at once |
 | **You don’t take part there** | The address names a stage you have no part in. **All releases** has yours |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
+| **That release isn’t in the history of this destination.** | The earlier release can’t be found for this stage | Choose again from that stage’s own earlier releases |
 
 ## Media
 
@@ -340,6 +370,7 @@ Only owners of a site have this screen.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
+| **This site has no collections yet** | The site’s code brought none, and no owner has made one | Choose **New collection** if there are several of something, such as workshops. Otherwise nothing. Pages, menus and settings don’t need one |
 | **Something here has that name already** | Two collections, or two fields of one, can’t have the same name | Choose another |
 | **Not on the site** at a collection | No page shows any of them. Beside its fields, **What visitors see** says why | Do what it says there. **Link to them from exhibitions**, or whatever your site calls those, opens the form for the field that is missing |
 | **The site’s code asks for** above some lines | A developer has written pages for a collection, or for fields of one, that aren’t here yet | Press the button there. It makes them with the IDs that the code has. You can change their names |
@@ -368,16 +399,32 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
 | **… may still have access** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
-| **Can’t read what is on the site** or **Can’t read the single entries** | The server didn’t answer | **Try again**, or choose the whole site |
+| **Can’t read what is on the site** or **Can’t read the single entries** | The server didn’t answer | **Try again**. Don’t give an agent a wider reach just because this list didn’t open |
+| **Give the agent a name, so you can recognise it later.** | No name was written | Put one under **Name of the agent** |
+| **Tick at least one part or entry it may work on, or choose the whole site.** | Nothing is selected under **Where it may work** | Tick only what the agent needs |
+| **That is more than 500 single entries. Tick whole parts in their place.** | A grant can name at most 500 separate entries | Give it fewer entries or, if it should work on everything in that collection, tick the collection under **Whole parts** |
+| **Only with changing drafts** or **Tick a whole part that it can add to**, under **Also add new entries and pages** | Adding is not offered with **Only read** or without access to a whole part where a new entry could be made | If it should add drafts, choose **Read and change drafts** and include the part it should add to. Tick **Also add new entries and pages** |
+| **There is nothing of the kind where it may work** or **Can’t read what that is now**, under **Also what only owners see** | There is nothing private in the chosen reach, or the server didn’t tell this screen what there is | Nothing in the first case. In the second, read the list again before choosing |
 | **… has ended already**, under **More time** | One that has ended can’t go on | Let it in again, with a new token |
+| **You can’t do that now. Nothing was changed.**, under **More time** | The request to change its expiry was refused | Ask another site owner if you need to extend it |
+| **No clear answer came back. Trying again is safe.**, under **More time** | The server hasn’t confirmed the new expiry | Try **Change when it ends** again |
+| **… now ends … It keeps its token.** | The expiry changed. Its token and reach are the same | Nothing |
 | **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
-| **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
+| **That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.** | The request was refused because of its name | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
+| **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+| **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
+| **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
+| **You can’t see who did what now.** | The audit list is no longer open to you | Ask another site owner |
+| **Can’t read who did what** | The audit list didn’t arrive. If there is a list, it may be out of date | **Try again** |
+| **… sent a change to an older draft, so it wasn’t saved**, **… used an operation ID again for something else, so it wasn’t saved**, or **… sent something that can’t be saved** in **Who did what** | The agent attempted a stale, different or invalid change. That attempt didn’t take effect | Ask the agent to reread the draft and correct its request, not to overwrite someone’s work |
+| **… wasn’t allowed to do that** or **… named a draft that can’t exist** | The agent’s request was refused | Check the allowed reach or the draft’s address. Leave rights as they are unless you meant to change them |
+| **… had added as many entries as an agent may in a day** | The agent has reached its limit of 100 new entries in 24 hours | Wait before asking it to add more, or make a new entry yourself |
 
 ## People
 
@@ -425,6 +472,36 @@ Only owners of a site have this screen.
 | **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
 | **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
 | **You can’t see these settings now** | You don’t own this site now | Ask another owner |
+
+## Keys
+
+Only owners of a site have this screen, and only if a stage needs or still has a key, or Wiblet can’t check what it needs.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Works** | The service took it | Nothing |
+| **Not tried** | It is there and is used, and nobody could ask the service, or there is no way to | **Ask the service again** under **More**. While the connection is off nothing is asked |
+| **Not entered** | There is none | **Enter** one, if you want what it is for |
+| **Refused by the service** | The key is wrong, or was ended there | Enter the right one |
+| **The service refused the newer one, so the one before stays** | What you entered last was wrong and wasn’t kept | Enter the right one |
+| **The newer one couldn’t be tried, so the one before stays** | The service gave no clear answer | **Ask the service again**, later |
+| **Waits for the stage** | That stage can’t be reached. Your key waits for it | Nothing. It is handed over by itself |
+| **Not removed yet** | The stage hasn’t confirmed removal | Wait, or revoke the key at the service to stop access now |
+| **Can’t be reached** | Nobody knows what that stage has now | Ask whoever runs the computer |
+| **Enter it again** | Nobody can open the one that was there. The stage changed or the key is for a different address | Enter it once more |
+| **Enter it** | The stage was set to another key than the one that is there | Enter the one that it should use |
+| **Needs your yes** | It is to be used for something else than you allowed | Look at where it goes. Then **Allow what it is for now**, under **More** |
+| **Set on the server**, or **Can’t be used** | Whoever runs the computer supplies it as a file. In the second case nothing in it can be used | Nothing, or tell them |
+| **… the one before is believed until …** | After a change, messages that the service signed with the old key still count for a while | Nothing. **Remove it** ends both when the stage completes the request |
+| **Check this key** | An earlier group request was cancelled | Review this stage and enter or remove the key here |
+| **This begins with …**, or **doesn’t begin with …** | The key looks like one for testing where it would be real, or the other way round | Look at it again. **Use it all the same** if it is right |
+| **Enter the key once more** | Nothing was done, and the field was emptied | Paste it again |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice, and you needn’t paste the key again |
+| **No key can be entered from here** | The browser can’t protect the key at this address | Open Wiblet on the computer that it runs on, or at an address with https:// |
+| **New address** | The service has asked to send the key somewhere new | Check the address before you continue |
+| **Stored keys** | Wiblet can’t check whether this stage still needs these keys | Check with whoever runs the service before choosing **Remove** |
+| **No longer needed** | A stage still has a key that nothing asks for | Choose **Remove** to clear it |
+| **There are no keys to look after** | Nothing needs one any more, or you don’t own this site now | Nothing, or ask another owner |
 
 ## Your account
 

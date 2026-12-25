@@ -1,0 +1,120 @@
+{
+  "id": "forms",
+  "publisher": "wiblet-works",
+  "version": "1.0.4",
+  "contract": 1,
+  "name": "Forms",
+  "says": "Keeps what visitors send with a form, and shows it to whom you choose.",
+  "needs": [],
+  "tables": {
+    "enquiry": {
+      "columns": {
+        "form": "form",
+        "name": "text?",
+        "from": "email?",
+        "message": "long?",
+        "more": "answers",
+        "state": [
+          "new",
+          "open",
+          "handled",
+          "spam"
+        ],
+        "note": "long?",
+        "like": "enquiry?"
+      },
+      "personal": [
+        "name",
+        "from",
+        "message",
+        "more",
+        "note"
+      ],
+      "list": [
+        "name",
+        "message",
+        "form"
+      ],
+      "keep": [
+        {
+          "in": "handled",
+          "days": 365
+        },
+        {
+          "in": "spam",
+          "days": 30
+        },
+        {
+          "in": [
+            "new",
+            "open"
+          ],
+          "days": 730
+        }
+      ]
+    }
+  },
+  "operations": {
+    "send": {
+      "by": "visitor",
+      "do": "add",
+      "to": "enquiry",
+      "from": "form",
+      "spam": {
+        "trap": true,
+        "then": {
+          "state": "spam"
+        }
+      },
+      "same": {
+        "days": 1,
+        "as": "like"
+      }
+    },
+    "read": {
+      "by": "read",
+      "do": "list",
+      "of": "enquiry"
+    },
+    "sort": {
+      "by": "handle",
+      "do": "move",
+      "in": "enquiry",
+      "to": [
+        "new",
+        "open",
+        "handled",
+        "spam"
+      ]
+    },
+    "note": {
+      "by": "handle",
+      "do": "set",
+      "in": "enquiry",
+      "columns": [
+        "note"
+      ]
+    },
+    "export": {
+      "by": "export",
+      "do": "export",
+      "of": "enquiry"
+    },
+    "delete": {
+      "by": "delete",
+      "do": "delete",
+      "from": "enquiry"
+    }
+  },
+  "rights": {
+    "read": "Read enquiries",
+    "handle": "Move enquiries and write notes",
+    "export": "Export enquiries",
+    "delete": "Delete enquiries permanently"
+  },
+  "site": "site/",
+  "guides": [
+    "guides/use.md",
+    "guides/build.md"
+  ]
+}

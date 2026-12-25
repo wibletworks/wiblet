@@ -6,13 +6,15 @@ import { bundled } from './bundle.ts';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
 import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
-import { Stop } from './installation.ts';
+import { Stop } from '../../../internal/bridge/private.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
 import { projectPicture } from './project-picture.ts';
 import { type forReact, neverAsked } from './react/bundle.ts';
 import { inReact } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
+import { idFor } from './site-id.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
+import { madeFor } from './version.ts';
 
 export { inside, NOT_LINKED };
 export type { Problem, View };
@@ -38,6 +40,8 @@ export interface Project extends Drawable {
 
 export const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 export const LARGEST = 1_000_000;
+/** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. Its IDs are none that anyone would choose for something else. */
+const NONE = { schema: { label: 'Site entry', plural: 'Site entries', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry-of-none': { entry_title: 'An entry' } } };
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */
@@ -93,7 +97,8 @@ export async function load(at: string): Promise<Project> {
   if (!plain(m)) { wrong('The manifest isn’t an object.', 'start from projects/gallery/wiblet.json.'); throw new Broken(problems); }
   if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, 'set "format": 1, or use a Wiblet made for this project.', 'format'); stop(); }
   only(m, ['format', 'id', 'name', 'template', 'fixtures', 'schema', 'parts', 'records', 'pictures'], 'The manifest');
-  if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
+  if (m.id === undefined || m.id === '') wrong('The project has no ID yet.', `write one in wiblet.json, such as "id": ${JSON.stringify(idFor(dir, m.name))}. It is for good once the site is imported.`, 'id');
+  else if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
   if (!isWords(m.name)) wrong('The project needs a name.', 'set "name" to one line of text.', 'name');
   /** Names a file inside the project, and nothing outside it. */
   const own = (value: unknown, what: string): string | null => {
@@ -107,7 +112,7 @@ export async function load(at: string): Promise<Project> {
     else return value;
     return null;
   };
-  const entry = own(m.template, 'The template'), fixtureFile = own(m.fixtures, 'The fixtures');
+  const entry = own(m.template, 'The template'), bare = m.schema === undefined && m.fixtures === undefined, fixtureFile = bare ? null : own(m.fixtures, 'The fixtures');
 
   const links: Project['links'] = [], targets: Project['targets'] = [], seen = new Set<string>();
   const known = (kind: string, given: unknown, what: string, more: string[]) => {
@@ -135,7 +140,7 @@ export async function load(at: string): Promise<Project> {
     else known(kind, list, kind, []);
   }
 
-  const s = m.schema, fields: RecordSchema['fields'] = [], ready: ReadyField[] = [], taken = new Set<string>();
+  const s = bare ? NONE.schema : m.schema, fields: RecordSchema['fields'] = [], ready: ReadyField[] = [], taken = new Set<string>();
   /** One field of the schema, or, with `part`, of the pages or settings. Those can also be an option or a colour. */
   const readField = (f: unknown, part = false): Field | undefined => {
     if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); return undefined; }
@@ -168,7 +173,7 @@ export async function load(at: string): Promise<Project> {
     wrong(`The field ${id} has no type Wiblet knows.`, part ? 'use text, long-text, date, choice, image, document, video, option or colour.' : 'use text, long-text, date, choice, image, document or video.', id);
     return undefined;
   };
-  if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');
+  if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'write { "label": "Workshop", "titleField": "title", "fields": [{ "id": "title", "label": "Title", "type": "text", "display": "title" }] }. A site with no entries leaves out both "schema" and "fixtures".', 'schema');
   else {
     only(s, ['label', 'plural', 'titleField', 'fields', 'ready'], 'The schema');
     if (s.plural !== undefined && !isWords(s.plural)) wrong('"plural" isn’t one line of text.', 'say what several of them are called, such as "Exhibitions", or remove it.', 'plural');
@@ -207,8 +212,8 @@ export async function load(at: string): Promise<Project> {
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
-  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}) };
-  const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
+  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}), ...(bare ? { none: true as const } : {}) };
+  const fixtures = bare ? NONE.fixtures : readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
   const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
   return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
@@ -298,15 +303,19 @@ export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p
 /** `check` in checking.ts. */
 export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
   const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+  const entry = p.schema.none && more.pages.find(path => path.split('/').includes(Object.keys(NONE.fixtures)[0]!));
+  if (entry) problems.push({ file: join(p.at, p.entry), says: `There is a page for each entry, under ${entry.slice(0, entry.lastIndexOf('/')) || '/'}, and wiblet.json says nothing of what an entry is.`, fix: inReact(p.entry) ? "say which collection they are of: entryPages('/events', EventPage, { of: collection('event') }). Or write its fields under \"schema\" in wiblet.json." : 'write what one is called and its fields under "schema" in wiblet.json.' });
   return { problems: real ? problems : [...problems, ...p.loose.filter(l => !l.perhaps && !problems.some(q => q.says === l.says)).map(({ perhaps: _, ...l }) => l)], ...more };
 }
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */
 export async function sound(at: string, seconds?: number): Promise<Project & { pages: string[] }> {
-  const project = await load(at), { problems, pages } = await check(project, false, seconds);
-  if (problems.length) throw new Broken(problems);
-  return { ...project, pages };
+  try {
+    const project = await load(at), { problems, pages } = await check(project, false, seconds);
+    if (problems.length) throw new Broken(problems);
+    return { ...project, pages };
+  } catch (error) { const other = error instanceof Broken && madeFor(at); throw other ? new Broken((error as Broken).problems, other) : error; }
 }
 
 const RECORD = 'wiblet-build.json';

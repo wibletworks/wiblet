@@ -284,7 +284,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
     for (const { path } of site.pages) one(path, records, site, 'preview', when);
   }
   // Someone may see none of the site's own pages, menus and settings, and a new site has published none.
-  const nothing = parts && siteOf(p.fixtures, {}, 1, {});
+  const nothing = parts && siteOf(p.fixtures, {}, starts && parts.pages?.start.length ? 0 : 1, {}); // Its only pages can be those.
   for (const { path } of nothing?.pages ?? []) for (const purpose of ['preview', 'public'] as const) one(path, p.fixtures, nothing!, purpose, ' without the site’s own menus and settings');
   for (const kept of parts ? [starts, {}] : [{}]) {
     const site = siteOf({}, kept, 0, {});

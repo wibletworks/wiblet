@@ -15,7 +15,7 @@ On Linux with Node 24, without a Mac or a browser. Both sites and everyone in th
 | --- | --- | --- |
 | 1 | **`check` said “is sound” while words went missing:** a misspelt field, a field that no page shows, a text that can’t be pressed or isn’t made safe | **Built.** [Worth a look](../../projects/gallery/README.md#worth-a-look) |
 | 2 | **Most of a template wasn’t about the site.** About 100 of the café’s 148 lines were what every site needs, copied by hand | [React](25-technology-stack.md#25a--website-authoring-decision), which brings most of it, and Wiblet the rest |
-| 3 | **There is no place to start.** The guide says to copy an example that has no editable pages, and the other’s guide sends you back | **Built.** [`starter/site`](../../starter/site/README.md), and [one guide](../react-pages.md) from it to a site that is in use |
+| 3 | **There is no place to start.** The guide says to copy an example that has no editable pages, and the other’s guide sends you back | **Built.** [`starter/site`](../../starter/site/README.md), and [one guide](../react-pages.md) from it to a site that is in use. Since then also [`starter/blank`](../../starter/blank/docs/README.md), with all that writing pages takes |
 | 4 | The same ID in four or five places | **Built.** [Fields in the page’s code](01c-fields-in-code.md) |
 | 5 | Some mistakes have no line. “Leads to no field” doesn’t say which word | Its own words and line for each |
 | 6 | **A private site’s folder could be committed by accident** | **Built.** [Git leaves it alone](../setup.md#import-a-site) |
@@ -33,7 +33,7 @@ On Linux with Node 24, without a Mac or a browser. Both sites and everyone in th
 
 ## Not in this round
 
-Plugins and a kit for them. `wiblet init`, `inspect` and the rest of 21a: nobody missed them. Machine-readable output: the agent worked from the words. Published packages and a licence are the owner’s decision.
+Plugins and a kit for them. `wiblet init`, `inspect` and the rest of 21a: nobody missed them. Machine-readable output: the agent worked from the words. Published packages and a licence are the owner’s decision. Since 25/12/2026 there are both, for [a site project of its own](../site-project.md), and the owner has said yes to publishing them.
 
 ## Shown when
 

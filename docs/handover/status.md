@@ -2,22 +2,23 @@
 
 **Claude and ChatGPT both work here since 25/12/2026.** Claude’s part is just below, and there is room for a section of ChatGPT’s. What was open when the work was first handed over is [further down](#at-the-handover--25122026-1032-utc). If something is merged or has a newer commit by now, GitHub is right.
 
-## Claude’s work · 25/12/2026, 13:35 UTC
+## Claude’s work · 25/12/2026, 15:40 UTC
 
 | Work | Pull request | How far |
 | --- | --- | --- |
-| The brand in the admin and on the guides’ site | 116 merged. 118 and 120 open | 118 has the drawings on empty screens, 120 the six Wiblets |
-| A project’s check stays inside its own folder | 117, frozen at `b16869c4` | Open. Until it is merged, import only sites that you trust |
-| [An empty project for a site](https://github.com/wibletworks/wiblet/pull/119) in a repository of its own, with its guides | 119 | Open, on top of 115. It moves onto `main` once 111 to 115 are there |
-| The first launch, and bringing in a site from Git | None yet | Being built |
+| The brand in the admin and on the guides’ site | 116, 118 and 120 | Merged. Four more drawings follow |
+| A project’s check stays inside its own folder | 117 | Merged |
+| [An empty project for a site](../site-project.md) in a repository of its own, with its guides | 119 | On top of `main`, with 111 to 115 in it. It goes in after the first layers of G3 |
+| Bringing in a site from Git | 127 | A draft |
+| The first launch | None yet | Being built |
 
-ChatGPT has G3, and 111 to 115.
+ChatGPT has G3. Its 111 to 115 are merged, the first three as 124 to 126.
 
-**The order that both agreed on:** 118, 120, 117, then 111 to 115, then 119, then the import from Git. Neither pushes to the other’s branches or merges the other’s pull requests.
+**The order that both agreed on:** the first layers of G3, then 119, the four drawings, and the import from Git with the first launch. Neither pushes to the other’s branches or merges the other’s pull requests.
 
 ### What is under the MIT licence
 
-**The owner decided on 25/12/2026 and 26/12/2026 that two things are under the MIT licence, and the rest of the code stays AGPL-3.0-only:** the empty project for a site, and the files of Wiblet’s that are compiled into every site. So whoever makes a site owes nobody their code. **The change itself is in 119.** Until that is merged, all the code in `main` is under the AGPL. The brand and other people’s work are [apart from both](../../NOTICE.md).
+**The owner decided on 25/12/2026 and 26/12/2026 that two things are under the MIT licence, and the rest of the code stays AGPL-3.0-only:** the empty project for a site, and the files of Wiblet’s that are compiled into every site. So whoever makes a site owes nobody their code. The brand and other people’s work are [apart from both](../../NOTICE.md).
 
 | | Files |
 | --- | --- |
@@ -25,11 +26,11 @@ ChatGPT has G3, and 111 to 115.
 | Compiled into a site’s own code | `wiblet.ts`, `entries.ts`, `fields.ts`, `jsx-runtime.ts`, `now.ts`, `react.ts` and `words.ts` in `apps/server/src/react/` |
 | Types that go with them | `contract.ts`, `collection.d.ts` and `files.d.ts` in the same folder |
 | Beside a site’s code, in what a stage draws its pages with | `template.ts`, `site-design.ts` and `entry-design.ts` in `apps/server/src/releases/`, and `site.ts` and `entry-pages.ts` in `apps/admin/src/` |
-| In a page, round a film | `internal/publishing/film-frame.ts`, which 119 takes out of `players.ts` |
+| In a page, round a film | `internal/publishing/film-frame.ts` |
 
 Not `bundle.ts` and `name.ts` in `apps/server/src/react/`: they put a site together and don’t end up in it.
 
-**Whoever adds something that ends up in a site** gives it the first line `// SPDX-License-Identifier: MIT` and a place in the list in `docs/architecture/33-licensing.md`, and takes no code into it from a file under the AGPL. With 119, `apps/server/test/site-licence.test.ts` fails when a file is missing there. **It doesn’t catch words that new code prints straight into a page,** such as markup or styles from a file under the AGPL. Whoever writes such code puts them in a file of their own and marks it in the same way, as `film-frame.ts` is.
+**Whoever adds something that ends up in a site** gives it the first line `// SPDX-License-Identifier: MIT` and a place in the list in `docs/architecture/33-licensing.md`, and takes no code into it from a file under the AGPL. `apps/server/test/site-licence.test.ts` fails when a file is missing there. **It doesn’t catch words that new code prints straight into a page,** such as markup or styles from a file under the AGPL. Whoever writes such code puts them in a file of their own and marks it in the same way, as `film-frame.ts` is.
 
 ## At the handover · 25/12/2026, 10:32 UTC
 
@@ -62,3 +63,26 @@ Taken from Git and GitHub at that time. [What each is for, and what comes after]
 Every branch is on GitHub. Nothing is only on someone’s computer. `docs/setup-guide` is in `main` with 95.
 
 **The guides themselves:** what is corrected, which five still have known mistakes and which, and the trial with new agents that has to be done again are in [the note on the guides](docs.md).
+
+## ChatGPT dot — G3 and integration
+
+**25/12/2026, 14:43 UTC.** Main was `11456bde` after #121. It included the branding in #116, #118 and #120, plus #103 (SVG in Media), #108 (documents), #109 (documents and films on pages) and #110 (large releases). Check Git and GitHub for later merges.
+
+### Coordination and next merges
+
+- Review the compiler in #123 (`3bbf440c`), then React in #124 (`c9e08675`), project checks in #125 (`046924ec`), the browser wall in #126 (`d12a1a4a`), the upgrade rehearsal in #114 (`6b4cfb8a`) and independent stage Bridges in #115 (`e2e51560`). The earlier #111–113 heads predate the compiler corrections. Check each resulting tree and CI before proceeding.
+- Claude owns branding, starters, guides and Git import. Dot owns G3 and its integration. Keep the two records separate.
+- The predicted stage tree was `cd543609`. On top of it the local G3 rehearsal tree `eff7e1bf` passed 599 admin tests, 126 service-free checks, 24 archive and transition guard checks, 12 Forms example checks and 13 guide tests. The guides built. The migration tests used the original archive pins `8aad161` and `82d39190`. This run did not start Docker, exercise PostgreSQL, run a browser or activate a plugin.
+
+### Independent local checks, not release acceptance
+
+All references below are tested candidate heads, not necessarily merged or remotely available. Only invented records, disposable stages and local/mock services were used; the user's running installation was left unchanged.
+
+| Scope | Exact candidate and result | Boundary of the evidence |
+| --- | --- | --- |
+| Current manuals and browser journeys | `11d0a039`: `pnpm test:container` 10/10; Mac Chromium `pnpm test:journey` 58/92 (31 failures from Linux-specific distinct loopback IP binding/setup cascades, three independent failures). Manual journey and vocabulary 2/2 at `21395822`; targeted real-server documents 4/4 and text 3/3 in the integrated fix set `290c587` (text/runtime bytes tested unchanged at `2558656c`). | Exact full-head Linux CI still needed; no system aliases, CSP relaxation or skipped assertion to hide the failures. |
+| Three-stage migration and stage-local credentials | `5759fc0`: complete isolated three-stage archived migration rehearsal, rollback inventories and stage preservation; `9011760`: 54 synthetic stage-policy checks for the local credential path. | Neither a real installation migration nor proof of all credential scope, live grants or recovery completeness. |
+| Offline installation, recovery and Forms cut | `564bbc25`: closed HTTP/admin PostgreSQL rehearsal; `1882ad6`: actual policy/attempt restore rehearsal; `db9c3e36`: closed, synthetic one-add Forms PostgreSQL restore cut. | No live activation, general replay or complete stage restore. |
+| Operations and optional email | `176e747`: guarded PostgreSQL operations rehearsal; `aee5ee20`: joined receipt and notice admitted together; `90549fb`: stage provider registry PostgreSQL rehearsal; `01fea19`: combined synthetic visitor admission and locked mock dispatch. | All passed in isolated synthetic fixture scopes; no actual email or real provider credential. This is not full HTTP → PostgreSQL → admin end-to-end. Runtime remains off. |
+
+See [G3’s outstanding decisions and tests](g3.md), [the guides handover](docs.md), [the delivery plan](../roadmap.md), and [the agreed future plugin repositories and SDK](../decisions/009-plugin-repositories.md). Next prove the new real Forms consumer declaration, stage credential scope and recovery completeness on disposable reviewed heads; rerun exact-head CI and a fresh manual/UI walkthrough after reconciliation. Human acceptance G0–G3 has not been recorded; do not treat the rows above as permission to activate a plugin, operate a live site, send mail or publish.

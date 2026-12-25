@@ -138,6 +138,8 @@ wiblet import projects/gallery
 
 The folder has to be in this copy of the repository, under `projects/`, because the containers see nothing else of your computer. With Node any folder works.
 
+**A site that has a repository of its own** you clone into that folder first, with `git clone <its address> projects/lighthouse`. A private one needs no more than a computer that may clone it. [What its developer does, and how a change comes in](../starter/blank/docs/6-into-wiblet.md), and [how such a site is made](site-project.md).
+
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
@@ -146,7 +148,7 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **Nothing keeps an earlier version of your site for you.** Give its folder a repository of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
-Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would. A site without entries of its own has none of this: begin with **Pages**.
 
 | It says | Do this |
 | --- | --- |
@@ -195,7 +197,7 @@ Run the last line to do exactly that. If the project or what it would do has cha
 - **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
 - **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it. It takes its label from there. Take it out of both to have it leave the form.
 - **What an owner made in the admin stays:** their collections, fields, names and everything in them.
-- **Pages, menus, site details and design settings belong to the site once they are there.** What the project starts them with is brought in only for what is new, such as words of a page that you have just put in a field. A page you add goes in without its address if someone’s page has it. Your template can go on linking to the address that it started a page with, also after someone moved that page. The plan then says which links lead to an address where your site has no page now. You can’t take away a template that a page uses, an option that is chosen, or all of the pages at once.
+- **Pages, menus, site details and design settings belong to the site once they are there.** What the project starts them with is brought in only for what is new, such as words of a page that you have just put in a field. A page you add goes in without its address if someone’s page has it. Your template can go on linking to the address that it started a page with, also after someone moved that page. The plan then says which links lead to an address where your site has no page now. You can’t take away a template that a page uses, an option that is chosen, or all of the pages, all of the site details or all of the design settings at once.
 - **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
 - **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
 - **If anything goes wrong, the site goes on with the version it had.** It is done whole or not at all, also when the command or the computer stops half-way. Run it again.
@@ -215,6 +217,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | `… is …, and this version has no such option` | Keep the option, or have someone choose another first |
 | `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Settings**, **Collections and fields** |
 | `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
+| `… was called …, and would be called …` | A picture or a list entry has another label. Put it back, or give the new one an ID of its own |
 | `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
 | `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
 | `Someone’s work held this up for too long` | Nothing was changed. Run it again |
@@ -420,6 +423,40 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 | `is being set up`, or `can’t be used just now` | It says why. If its database doesn’t answer, wait a moment. A damaged file has to come from a copy. If it stays, look at `docker compose ps` and `docker compose logs keeper bridge-db` |
 | `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. For Test they are `wiblet_records-test`, `wiblet_keeper-test`, `wiblet_seed-test` and `wiblet_bridge-test`. Substitute `dev` or `production` for other stages. Check `docker compose logs prepare prepare-test` too. A refusal can stop a whole-project start. Use the scoped commands for healthy stages. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |
 | `waits for you` | This installation’s own database was put back from an earlier copy. Look under **People** at who may do what, because an earlier copy can let someone in again. Then run the command it shows |
+
+## Keys for services
+
+Later, a plugin can need a key for a service, such as one that sends mail. **Nothing in Wiblet needs one yet,** so there is no screen for it, and don’t give it a real one. This is for whoever runs the computer. [The design](architecture/07b-secrets.md) says how a key is kept, and what that doesn’t protect from.
+
+| What happened | Do |
+| --- | --- |
+| **Someone may have seen a key** | Make a new one at the service first, and give that to Wiblet. When Wiblet says that it works, end the old one at the service. Until then whoever has it can use it, whatever you do here |
+| **A stage’s folder is lost,** so each key there says **Enter it again** | Nothing can open them any more, and nothing else was lost with them. Enter each one again. If [the stage isn’t the one that was paired](#if-a-bridge-is-lost), that comes first |
+| **Someone may have seen a stage’s folder** | They can read its keys. Make new ones at each service. There is no command yet that gives the stage a new key pair |
+| **Someone may have taken over the computer or the account that Wiblet runs in** | Make new keys at every service, first the ones that you set [as a file](#a-key-as-a-file). Those they could have sent to themselves. One that was entered before opens only for the addresses that it was entered for, and one that was entered since they could have caught |
+| **Wiblet’s own database was put back from an earlier copy** | After `wiblet bridge go-on production` whatever was on its way there is let go, because something newer may be there already. **Keys** says what to enter or remove again |
+| **A stage says that it belongs to another copy of Wiblet** | Its folder came from another installation. Put back the one that belongs here. If there is none, stop the stage and preserve its files. Restore a matching backup before entering any key |
+| **You are unsure where a key will go** | Do not enter it. Ask the operator to verify the installation and stage. Wiblet has no independent fingerprint check yet. If you suspect someone has taken over the server, follow the recovery instructions above |
+
+There is **no backup command yet.** A copy of the Bridge’s database has the keys sealed, and is no use without the stage’s folder.
+
+### A key as a file
+
+Instead of typing one, you can put it on the server. Then it never goes through the admin. It wins over one that was typed, and can’t be changed on the screen. **An owner still says yes to what it may be used for,** under **More** in **Keys**, and again if it is to go to another address. One that was entered is tied to its addresses, and one in a file only to that yes. [So each has its own weakness](architecture/07b-secrets.md#what-sealing-in-the-browser-does-and-doesnt). The name says what it is for: `wiblet_<stage>_<plugin>_<secret>`, such as `wiblet_production_mail_key`. The stages are `dev`, `test` and `production`.
+
+**With Docker,** write the key into a file outside Wiblet’s folder, and add `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  live-production: # or live for the test site, and live-dev
+    secrets: [wiblet_production_mail_key]
+secrets:
+  wiblet_production_mail_key: { file: /home/you/wiblet-keys/production-mail }
+```
+
+Then run `docker compose up -d --no-deps live-production` on a running installation. In the container user 1000 reads it. If your account has another number, make the file readable for all (`chmod 644`), in a folder that only you can open (`chmod 700`). After changing the file, run `docker compose up -d --no-deps --force-recreate live-production`.
+
+**With Node,** give each stage its own folder and start its site separately, for example `WIBLET_SECRETS=/home/you/wiblet-keys/production pnpm wiblet site production`. The variable names the folder and is never the key itself. A change of the file counts at once.
 
 ## What is kept, and who can read it
 

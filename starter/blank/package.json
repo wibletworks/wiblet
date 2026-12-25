@@ -1,0 +1,13 @@
+{
+  "name": "my-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wiblet preview",
+    "check": "wiblet check",
+    "name": "wiblet name"
+  },
+  "devDependencies": {
+    "wiblet": "https://github.com/wibletworks/wiblet/releases/download/v0.1.0/wiblet-0.1.0.tgz"
+  }
+}

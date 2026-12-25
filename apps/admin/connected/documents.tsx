@@ -44,14 +44,18 @@ export function DocumentsScreen({ link, at, adds, place }: { link: Connection; a
   const [words, setWords] = useState(''), [by, setBy] = useState<Order>(() => { const kept = link.keep('media').load('documents'); return kept !== null && Object.hasOwn(ORDERS, kept) ? kept as Order : 'new'; }), [, setKept] = useState(0), [adding, setAdding] = useState(false), [state, setState] = useState<State>(''), [done, setDone] = useState(''), last = useRef(''), side = useRef<HTMLHeadingElement>(null), list = useRef<HTMLDivElement>(null);
   const kept = useOrder(shelf?.documents, all => arranged(all, by)), { all } = kept, one = all.find(d => d.id === id), shown = useMemo(() => found(all, words), [all, words]), mayAdd = shelf?.mayAdd ?? adds;
   const drop = useDrop(files => { if (shelf?.mayAdd) { uploads.add(files, true); setAdding(true); } });
-  // The keyboard goes to the document’s details, and back to where it was. After the screen’s own move to the top.
   useEffect(() => {
-    const from = last.current; last.current = id; setState(names.has(id) ? 'Not saved' : '');
+    setState(names.has(id) ? 'Not saved' : '');
     if (id) setDone('');
-    if (!id && !from) return;
+  }, [id]);
+  // The keyboard goes to the document’s details, and back to where it was. After the screen’s own move to the top.
+  // The cached shelf may be older than the newly opened address; wait for the chosen document, not just any shelf.
+  useEffect(() => {
+    const from = last.current; last.current = id;
+    if (id ? !one : !from) return;
     const frame = requestAnimationFrame(() => (id ? side.current : list.current?.querySelector<HTMLElement>(`a[href="${DOCUMENTS}/${from}"]`) ?? list.current)?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [id, !!shelf]);
+  }, [id, !!one]);
   const { open, now } = under(queue), again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   const nothing = !all.length ? <Empty whole away={!!id || unread} spot={shelf?.mayAdd ? 'nothing' : undefined} title="No documents yet" action={shelf?.mayAdd && <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>}>{shelf?.mayAdd ? 'Price lists, forms and programmes go here, such as a PDF. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
     : <Empty whole away={!!id || unread} spot="search" title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, kinds and the names of what uses them.</Empty>;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Built into the page design of an imported site, together with the site’s own template. It only draws: nothing else of the server may be used here.
 import type { Body, PageLink } from '../../../admin/src/contracts.ts';
 import type { Look, SiteDesign } from './drawing.ts';

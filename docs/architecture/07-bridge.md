@@ -4,6 +4,8 @@ G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) �
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
+**Future development use.** A [personal Development Bridge](21a-developer-cli.md#personal-development-bridges) would let a site or plugin developer test against the existing management server. Each personal environment would have its own binding alongside the shared Development Bridge. The current installation still has one Bridge per configured stage.
+
 ## Two shapes
 
 **Decided by the owner, 25/12/2026** ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The Bridge hosts the published site and its back end. Whatever is live on the site goes through it, and it alone deals with the admin. Page code is the same in both shapes.
@@ -190,12 +192,13 @@ Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members
 | Backup and restore | Not built | [Setup](../setup.md#if-a-volume-is-missing): “There is no backup command yet” |
 | Receipts kept as files before the answer, one for each attempt, fetched and marked by management, with a policy that runs out. Made-up submissions only, off unless started, unsigned and unpaired | Built, checked | [Receipts](../../apps/intake/README.md#what-was-tried), cases A to F |
 | A live side for each stage with a database of its own, paired by itself on one server, signed calls for its status and for a policy that runs out. An emptied or older database is noticed. Nothing is open yet | Built, checked | [The Bridge’s live side](../../apps/bridge/README.md#what-was-tried) |
-| Real forms, pairing again, key rotation, secrets, a member store, restore and high availability | Not built. [What G3 builds](07d-what-g3-builds.md) says which come first | The search below |
+| Secrets for each stage, sealed in the browser, used by name and never read back, explicit re-entry at a single destination, and values from the server. Nothing needs one yet | Built and checked with made-up values in [Chromium](../../apps/server/browser/secrets.check.ts) | [Secrets](../../apps/bridge/README.md#secrets), [the admin server’s part](../../apps/server/README.md#keys-for-services) |
+| Real forms, pairing again, new keys for a stage, a member store, restore and high availability | Not built. [What G3 builds](07d-what-g3-builds.md) says which come first | The search below |
 
 Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table. An earlier version of this table searched before the receipts were on `main`.
 
 ```sh
-git grep -n -i -E 'outbox|backup\.read|secrets\.put' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
+git grep -n -i -E 'outbox|backup\.read' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
 ```
 
 ## Outages

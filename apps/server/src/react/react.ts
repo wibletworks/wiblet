@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import React, { type ReactNode } from 'react';
 import { element } from './jsx-runtime.ts';
 import { here, stop } from './now.ts';

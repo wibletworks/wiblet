@@ -1,0 +1,34 @@
+{
+  "access": [
+    {"actor":"owner", "grants":[], "operation":"read", "allow":true},
+    {"actor":"editor", "grants":[], "operation":"read", "allow":false},
+    {"actor":"editor", "grants":["read"], "operation":"read", "allow":true},
+    {"actor":"editor", "grants":["read"], "operation":"sort", "allow":false},
+    {"actor":"editor", "grants":["read"], "operation":"note", "allow":false},
+    {"actor":"editor", "grants":["read","handle"], "operation":"sort", "allow":true},
+    {"actor":"editor", "grants":["read","handle"], "operation":"note", "allow":true},
+    {"actor":"editor", "grants":["read","handle"], "operation":"export", "allow":false},
+    {"actor":"editor", "grants":["read","handle"], "operation":"delete", "allow":false},
+    {"actor":"agent", "grants":[], "operation":"read", "allow":false}
+  ],
+  "sameAnswersWithinOneMinute": [
+    {"attempt":"A", "action":"submit", "answer":"unknown", "stored":1},
+    {"attempt":"A", "action":"retry", "answer":"received", "stored":1},
+    {"attempt":"A", "action":"reload receipt", "answer":"received", "stored":1},
+    {"attempt":"B", "action":"submit", "answer":"received", "stored":2, "like":"A"}
+  ],
+  "rush": [
+    {"addressCount":5, "formCount":5, "room":true, "result":"new"},
+    {"addressCount":6, "formCount":6, "room":true, "result":"set aside"},
+    {"addressCount":1, "formCount":60, "room":true, "result":"new"},
+    {"addressCount":1, "formCount":61, "room":true, "result":"set aside"},
+    {"addressCount":1, "formCount":61, "room":false, "result":"unconfirmed"},
+    {"addressCount":1, "formCount":1, "room":false, "result":"new"}
+  ],
+  "retention": [
+    {"received":"2029-01-10", "open":"2029-02-01", "anchor":"received", "years":2, "anniversary":"2031-01-10"},
+    {"received":"2029-01-10", "handled":"2029-04-10", "anchor":"handled", "years":1, "anniversary":"2030-04-10"},
+    {"received":"2029-01-10", "handled":"2029-04-10", "reopened":"2029-06-01", "unresolved":"reopening"},
+    {"received":"2027-03-01", "handled":"2027-03-02", "unresolved":"leap year", "fixedDays":"2028-03-01", "calendarYear":"2028-03-02"}
+  ]
+}

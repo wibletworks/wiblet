@@ -14,7 +14,7 @@ Test site: runs, and nothing is open to visitors yet.
 Production: doesn’t run.
 ```
 
-[If it says something else](../../docs/setup.md#if-a-bridge-is-lost).
+[If it says something else](../../docs/setup.md#if-a-bridge-is-lost). Checking the stages can finish pairing when a bootstrap token is waiting.
 
 ## The programs
 
@@ -36,9 +36,10 @@ In a stage’s own folder, readable for its account only. None is ever in a data
 | --- | --- | --- |
 | `database.json` | Where its database is, its login, and the database’s *name*, a random one that is in the database too | Keeper |
 | `bridge.json` | Its key pair, the number of the pairing and the admin’s public key | Live |
+| `secrets.json` | The pair that opens [this stage’s secrets](#keeping-one), and the installation they are for | Live |
 | `pairing.json` | A token that works once, until the two have met | [`prepare`](../server/README.md#the-containers), or `wiblet start` and `wiblet site` with Node |
 
-The admin has `bridge/<stage>/bridge.json` with its own key pair, the Bridge’s public key and the database’s name.
+The admin has `bridge/<stage>/bridge.json` with its own key pair, the Bridge’s public key and the database’s name. The [container rehearsal](../server/browser/container.rehearsal.ts) requires the three Live files and its two sockets after pairing. It checks the stage and owner-only mode of the sealing file without printing its contents, refuses access from management and Pages, and checks that changing Development leaves Production’s pairing and sealing files unchanged.
 
 ## Asking it
 
@@ -85,9 +86,72 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 - **If the connection breaks before any page comes back,** nobody has the key, and sending it again makes a second one. When the pages’ program is stopped, it gives what is under way seven seconds for its answer.
 - **There is no limit yet for what a stage keeps in all.**
 
+## Secrets
+
+Both delivery and removal require `scope: "stage"`. A typed delivery must also declare `shared: false`. Legacy group policies, comparisons, retries and signing keys cannot be used. Old shared rows can be removed or replaced by entering a fresh value for this stage. The Bridge never contacts another stage to compare or copy a value.
+
+A retry after an interrupted write must carry the same typing ID, permission digest, recipient, sharing mode, actor and stored ciphertext. A refused value has already been erased and cannot be retried under that number. The previous signing value can count for a day only within the same sharing mode, permissions and recipient. Reading the current policy and its connections holds one shared policy lock until the database transaction ends. The external request runs after that lock is released.
+
+
+A key for a service is kept and used here, and nobody gets it. [The design](../../docs/architecture/07b-secrets.md) says why. **Nothing in Wiblet needs one yet,** because plugins aren’t built.
+
+### Keeping one
+
+[`secrets.ts`](src/secrets.ts) takes what [was sealed for this stage](../../internal/bridge/seal.ts), and [`secrets.sql`](src/secrets.sql) has its tables. A value is in the database only sealed. What opens it is in `secrets.json`, which a stage makes at its first start, also one that is older than this.
+
+| Call | Does |
+| --- | --- |
+| `secrets.key` | Gives the public key to seal with, and the last change that this stage knows of. The first installation that asks is the one that its values are for |
+| `secrets.allow` | An owner says yes to what a [`Need`](../../internal/bridge/need.ts) asks for. **Only for a value that the server supplies.** One that was typed is sealed for its `Need`, so it has to be typed again |
+| `secrets.put` | Takes a sealed one with its `Need`, tries it and lets it count. It says for which pairing and which key it was sealed. `turn` is its number: the same one again goes on from where it was, and one that isn’t higher than the last is refused |
+| `secrets.try` | Asks the service again |
+| `secrets.remove` | Takes it away at once, with a newer one that waits and an older one that is still believed. It has a `turn` too |
+| `secrets.list` | What there is: for what, works or not, who and when, the day of its last use. Never the value, how long it is, how it ends or a digest |
+| `secrets.record` | Who did what, fifty lines at a time |
+
+**Trying.** If a `Need` has a `try`, the service is asked there with the new value. A good answer means that it works, `401` or `403` that it is refused. Anything else says nothing about it, such as no answer, or a connection that is off.
+
+| The new one | With one in use | With none, or one that can’t be opened |
+| --- | --- | --- |
+| Works | Takes its place | Counts |
+| Is refused | Is thrown away. The old one stays | Is thrown away |
+| Couldn’t be tried | Waits. The old one stays, and `secrets.try` asks again | Counts, and is shown as not tried |
+| Has no way to be tried | Takes its place | Counts |
+
+- **After a change the one before is believed for a day,** but only in what a service signs. Then it is deleted.
+- **Which connections are on comes with the policy,** as `connections`, and whether each uses Production’s key or its own. One that isn’t in there is off. So nothing leaves once the admin has been away for thirty seconds. What a service signed is still looked at.
+- **`connections` also names by digest what each secret is for now.** If it was typed for something else, it isn’t used at all, and couldn’t be opened for it either. Whoever has the admin’s server later gets no further than that. [One from the server](../../docs/architecture/07b-secrets.md#from-the-server-instead) has only an owner’s yes.
+- **One that was typed for this stage alone isn’t used as Production’s,** and not the other way round, even if someone changes the setting.
+- **`lacks`** is for publishing: which of what a release needs isn’t here. Nothing calls it yet.
+
+**From the server:** a file named `wiblet_<stage>_<plugin>_<secret>` in `/run/secrets`, such as `wiblet_production_mail_key`, or in the folder that `WIBLET_SECRETS` names. It is read each time that it is needed, and it wins. Space around the value is left out. One that is there and can’t be used counts as missing, and never makes a typed one count again. It is on record from when someone first looks.
+
+[`apps/server/test/bridge-secrets.test.ts`](../server/test/bridge-secrets.test.ts) tries all this with the real programs, kills them at each step of a change, and looks for the values afterwards in everything that was kept and said.
+
+### Using one
+
+[`gate.ts`](src/gate.ts) is the only way out for a value. Whoever has one used says what to do with it and gets the answer:
+
+| | |
+| --- | --- |
+| **A request** | With the value as a bearer token, as a password with its user, or in a header that the plugin named. `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`, up to 1 MB each way and ten seconds |
+| **A signature** | HMAC with SHA-256 or SHA-512, in hex or base64 |
+| **Whether a service signed something** | The same, compared in a time that says nothing |
+
+What a plugin says about its secrets is a [`Need`](../../internal/bridge/need.ts): what it is for, how it is sent, and every address. `isNeed` refuses one that isn’t whole or has more in it.
+
+- **Only over HTTPS, and only to an address that was allowed.** One that ends with a `/` stands for everything under it, any other for itself alone. An address with a slash, a dot or a backslash written as `%2f`, `%2e` or `%5c` is refused, because a service could read it as leading out of there. So is one with `..;`, a zero, a letter that some programs take for a dot or a slash, or a percent sign that isn’t one. If decoding and normalising the path still change it on the fifth pass, the request is refused before any connection.
+- **It never goes along** to where an answer leads. Whoever asked gets the `302`.
+- **The name is looked up once,** every address it has is looked at, and the request goes to one of those. If nobody answers at the first, the next is asked before anything was sent. If any of them is on this computer or a private network, nothing is sent. Only a test may say otherwise.
+- **An answer with the value in it isn’t passed on:** as it is, in capitals, in base64 of either kind also as a part of something longer, in hex also with something between the bytes, as a list of bytes, with percent signs, as JSON, a program or HTML writes it, in UTF-16, and one of these inside another, a few deep. The status line and the headers are looked through too. A squeezed answer can’t be, so it is refused, also one that doesn’t say so. **This is for a service that repeats what it was sent,** not for one that wants to get past it. Pieces of a value aren’t found, such as the last four letters that some services show, and neither is one inside a picture or a zip.
+- **A value that can’t be sent the way it is meant to is refused,** such as Cyrillic letters in a header. A signature that a service made counts only whole, with nothing before or after it.
+- **What goes wrong is told in words of our own.** Node’s can quote what was sent.
+
+[`test/gate.test.ts`](test/gate.test.ts) tries each of these against [a made-up service](test/service.ts) on this computer.
+
 ## The database
 
-Each stage runs its own PostgreSQL server and data volume. Docker builds the same sources under [separate stage tags](../../docs/setup.md#operate-one-stage). [`live.sql`](src/live.sql) is what is in them so far.
+Each stage runs its own PostgreSQL server and data volume. Docker builds the same sources under [separate stage tags](../../docs/setup.md#operate-one-stage). [`live.sql`](src/live.sql) and [`secrets.sql`](src/secrets.sql) are what is in them so far.
 
 - Keeper and Live check the stage, login, database and internal stage identity. If a paired Live loses its login, Keeper refuses to create a replacement. The lost-database exercise in `bridge.test.ts` checks that the server remains empty.
 - A stage’s login can’t open another’s database, or make or change a table. It has at most twenty connections and 256 MB on the disk while it sorts. It could lift its other limits, such as eight seconds for a statement, so those are against mistakes.
@@ -97,9 +161,10 @@ Each stage runs its own PostgreSQL server and data volume. Docker builds the sam
 ## What was tried
 
 ```sh
-node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens. No database
+node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens, sealing, the way out for a secret. No database
 node --test apps/server/test/bridge.test.ts      # the real programs and two PostgreSQL servers
 node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
+node --test apps/server/test/bridge-secrets.test.ts # a secret, from sealed to used, changed and lost
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
 docker compose --profile stages build             # include both additional stages
@@ -136,7 +201,7 @@ It pairs three stages, inserts a synthetic receipt into each database and places
 
 Both the original shared layout rehearsal and the guarded run from `8aad161` to `6207dbf` passed locally. The guarded run also verified cleanup of the scratch names, project labels and image tags. The records are SQL fixtures and the delivery files are synthetic markers. No approved release was migrated.
 
-A conversion still needs an offline logical dump per database, an isolated restore with fresh server credentials, checks of grants and sequences and a replay of an existing visitor request. Copying the entire PostgreSQL data directory into each stage would give each one everyone’s records and the old server login. Keep the source offline and intact until [cutover checks](../../docs/architecture/07a-bridge-runtime.md#the-database) pass.
+The [logical migration rehearsal](../../tools/bridge-migration/README.md) restores three synthetic databases with fresh credentials, checks grants and sequences, replays visitor requests and verifies rollback. It cannot convert an existing installation. Copying the entire PostgreSQL data directory into each stage would give each one everyone’s records and the old server login. Keep the source offline and intact until [cutover checks](../../docs/architecture/07a-bridge-runtime.md#the-database) pass.
 
 **Production recreation rehearsal.** Run `node --test apps/server/browser/stage.rehearsal.ts` from the root with Node 24, installed dependencies and Docker Compose on a POSIX host. This builds only named targets with a random project and image prefix. It activates a synthetic delivery bundle, mounts the [test act](test/trial.ts) read-only in Production Live and signs a short policy with the disposable pairing. It uses the normal HTTP form and receipt paths. No act is added to the shipped image. It does not exercise editorial approval.
 

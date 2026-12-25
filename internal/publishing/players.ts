@@ -1,11 +1,8 @@
 // Films that stay with YouTube or Vimeo. A page has a frame that holds nothing but a link of the site’s own. Only following
 // it brings the player into the frame, so until then nothing is asked of that company and it hears of no visitor.
 
-/** The only places a page may show something from. */
-export const PLAYERS = { youtube: { called: 'YouTube', host: 'https://www.youtube-nocookie.com' }, vimeo: { called: 'Vimeo', host: 'https://player.vimeo.com' } } as const;
-export type Player = keyof typeof PLAYERS;
-/** `key` opens a film on Vimeo that isn’t listed there. */
-export interface Film { from: Player; id: string; key?: string; title: string }
+import { filmFrame, PLAYERS, type Film, type Player } from './film-frame.ts';
+export { filmFrame, playerOf, PLAYERS, type Film, type Player } from './film-frame.ts';
 
 export const isPlayer = (v: unknown): v is Player => typeof v === 'string' && Object.hasOwn(PLAYERS, v);
 const ID = { youtube: /^[\w-]{11}$/, vimeo: /^\d{1,20}$/ }, KEY = /^[0-9a-z]{4,40}$/i;
@@ -15,8 +12,6 @@ export function isFilm(v: unknown): v is Film {
   const { from, id, key, title, ...more } = v as { [part: string]: unknown };
   return isPlayer(from) && typeof id === 'string' && ID[from].test(id) && (key === undefined || from === 'vimeo' && typeof key === 'string' && KEY.test(key)) && typeof title === 'string' && title.length <= 200 && !/[\p{Cc}\p{Zl}\p{Zp}\p{Surrogate}]/u.test(title) && !Object.keys(more).length;
 }
-/** Where its player is. */
-export const playerOf = ({ from, id, key }: Omit<Film, 'title'>): string => from === 'youtube' ? `${PLAYERS.youtube.host}/embed/${id}?autoplay=1&rel=0` : `${PLAYERS.vimeo.host}/video/${id}?${key ? `h=${key}&` : ''}autoplay=1&dnt=1`;
 /** The ordinary page of it, to copy or to look at. */
 export const pageOf = ({ from, id, key }: Omit<Film, 'title'>): string => from === 'youtube' ? `https://www.youtube.com/watch?v=${id}` : `https://vimeo.com/${id}${key ? `/${key}` : ''}`;
 
@@ -43,18 +38,7 @@ export function filmAt(text: string): Found | string {
   return NOT;
 }
 
-const text = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-/**
- * What a page shows in the place of a film: a frame with a link in it, which works by keyboard and without any program. YouTube only plays for a site
- * that says who it is, so the link says that, and nothing else about the page.
- */
-export function filmFrame(film: Film, { words = 'Play the film', note }: { words?: string; note?: string } = {}): string {
-  const { called } = PLAYERS[film.from], title = film.title || `A film on ${called}`, referrer = 'referrerpolicy="strict-origin-when-cross-origin"';
-  const inside = `<!doctype html><meta name="viewport" content="width=device-width"><style>html{height:100%;color-scheme:dark;background:#16161a;color:#fff;font:16px/1.4 system-ui,sans-serif}body{height:100%;margin:0}a{box-sizing:border-box;display:grid;place-content:center;gap:6px;height:100%;padding:16px;color:inherit;text-align:center;text-decoration:none}a:focus-visible{outline:3px solid #fff;outline-offset:-6px}b{font-size:18px}span::before{content:"\\25B6\\FE0E\\00a0"}span{text-decoration:underline}small{opacity:.8}</style>`
-    + `<a href="${text(playerOf(film))}" ${referrer}><b>${text(title)}</b><span>${text(words)}</span><small>${text(note ?? `It comes from ${called}, which then learns of your visit.`)}</small></a>`;
-  return `<iframe title="${text(title)}" ${referrer} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" style="display:block;width:100%;aspect-ratio:16/9;border:0" srcdoc="${text(inside)}"></iframe>`;
-}
-/** Decode only what text() writes. A match must round-trip byte for byte,
+/** Decode only what text() in film-frame.ts writes. A match must round-trip byte for byte,
  * including the wrapper, the entire srcdoc, and the address of the link. */
 const plain = (words: string) => words.replace(/&#(34|38|39|60|62);/g, (_, n) => String.fromCharCode(Number(n)));
 function readFrames(html: string, seen: Set<Player>): string {

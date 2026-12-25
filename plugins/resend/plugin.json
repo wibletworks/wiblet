@@ -1,0 +1,23 @@
+{
+  "id": "resend",
+  "publisher": "wiblet-works",
+  "version": "0.2.1",
+  "contract": 1,
+  "name": "Resend",
+  "says": "Offer transactional email for a single approved office notice.",
+  "needs": [],
+  "guides": ["guides/use.md", "guides/build.md"],
+  "settings": { "sender": { "type": "email", "required": true } },
+  "provides": [
+    { "service": "email.transactional", "major": 1, "secret": "mail-key", "sender": "sender" }
+  ],
+  "secrets": {
+    "mail-key": {
+      "purpose": "Send transactional email with Sending access restricted to the verified sender domain on this stage.",
+      "required": true,
+      "use": "bearer",
+      "address": "send"
+    }
+  },
+  "addresses": { "send": { "method": "POST", "url": "https://api.resend.com/emails" } }
+}

@@ -205,6 +205,12 @@ test('one that was let in to what is put away now says so by name, and nobody ca
   await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Whole parts').first().waitFor(); assert.equal(await form.getByLabel('Artists', { exact: true }).count(), 0); await close();
 });
 
+test('one that was let in to the entries of a site that has none now says so, and nobody can be let in to them', async () => {
+  collections = COLLECTIONS.map((c: any) => c.id === 'artists' ? { ...c, unused: true } : c); agents = [{ ...one, reach: { ...NONE, collections: ['artists'] } }];
+  const { now, form, ask, close } = await open(); await now.getByText('Artists (not on the site now)').waitFor();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Whole parts').first().waitFor(); assert.equal(await form.getByLabel('Artists', { exact: true }).count(), 0); await close();
+});
+
 test('when what is on the site can’t be read, one can still be let in to all of it', async () => {
   says = { '/api/collections/artists/entries': 503 };
   const { form, ask, close } = await open();
