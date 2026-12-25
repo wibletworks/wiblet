@@ -1,7 +1,7 @@
 {
   "id": "resend",
   "publisher": "wiblet-works",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "contract": 1,
   "name": "Resend",
   "says": "Offer transactional email for a single approved office notice.",

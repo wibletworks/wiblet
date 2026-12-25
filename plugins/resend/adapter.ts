@@ -59,7 +59,7 @@ export function prepare(stage: Stage, job: string, binding: Binding, input: unkn
     ...route, stage, generation: binding.generation,
     headers: Object.freeze({
       'Content-Type': 'application/json',
-      'User-Agent': 'Wiblet-Resend/0.2.0',
+      'User-Agent': 'Wiblet-Resend/0.2.1',
       'Idempotency-Key': 'wiblet/' + stage + '/' + job,
     }),
     body: JSON.stringify({
