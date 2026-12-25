@@ -131,7 +131,10 @@ test('an emptied database, or another in its place, is a lost one and never a ne
   await dropped('test');
   // The whole of another one, as when the wrong volume is put back.
   const kept = join(root, 'kept'); cpSync(lives('test'), kept, { recursive: true }); rmSync(join(lives('test'), 'database.json'));
-  assert.deepEqual(await keepStage(server, 'test', lives('test')), { is: 'made' });
+  assert.deepEqual(await keepStage(server, 'test', lives('test')), { is: 'lost', why: 'its database login is gone' });
+  assert.equal((await top.query("SELECT FROM pg_database WHERE datname = 'wiblet_test'")).rowCount, 0);
+  await keepStage(server, 'test', join(root, 'replacement'));
+  cpSync(join(root, 'replacement/database.json'), join(lives('test'), 'database.json'));
   assert.equal((await now('test')).is, 'lost', 'the admin knows another name'); // Live has a folder that fits the new one.
   cpSync(kept, lives('test'), { recursive: true });
   assert.deepEqual(await keepStage(server, 'test', lives('test')), { is: 'lost', why: 'another database is in its place' });

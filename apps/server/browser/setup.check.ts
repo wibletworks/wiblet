@@ -36,7 +36,7 @@ async function stop() { if (server?.exitCode === null) { const gone = once(serve
 function wipe() {
   const old = readInstallation<any>(dir);
   if (old) compose(old, 'down', '--volumes');
-  const bridge = join(dir, 'bridge/keeper/state.json');
+  const bridge = join(dir, 'bridge/keeper/test/state.json');
   if (existsSync(bridge)) compose(JSON.parse(readFileSync(bridge, 'utf8')), 'down', '--volumes');
   rmSync(dir, { recursive: true, force: true });
 }
