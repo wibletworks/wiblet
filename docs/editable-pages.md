@@ -9,7 +9,7 @@ For whoever looks after a site’s project, by hand or with a coding agent. A pa
 
 That one line names the field, says what it starts with, prints it and lets people press it. There is no second place to list it in.
 
-**Your pages look the same afterwards.** Before you begin, write them out with `pnpm wiblet build <your project> before`. After each page, do it again into another folder, and read what `diff -r` says between the two yourself: `check` can’t tell that a page looks different. Four differences are normal: `&amp;` written another way, a character in place of `&nbsp;` or `&mdash;`, no line breaks between the items of a list, and a `<span>` [round some fields](#4-the-rest-of-your-pages). Anything else is a mistake, such as a description that is gone.
+**Your pages look the same afterwards.** Before you begin, write them out with `pnpm wiblet build <your project> before`. After each page, do it again into another folder, and read what `diff -r -x wiblet-build.json before after` says between the two yourself (use the names of your two folders): `check` can’t tell that a page looks different. The excluded file names the build’s project and page digests, which can change when the code changes even if the drawn pages stay the same. Compare the pages, not just those digests, and keep the record with each build. Four differences are normal: `&amp;` written another way, a character in place of `&nbsp;` or `&mdash;`, no line breaks between the items of a list, and a `<span>` [round some fields](#4-the-rest-of-your-pages). Anything else is a mistake, such as a description that is gone.
 
 The steps are done on [Ninefold Yard](../projects/gallery/README.md), the invented site in this repository, whose front page is written in its template. Lines with `-` go, and lines with `+` come. Your own project has the same parts under other names. [Quarry Steps](../projects/quarry-steps/template/pages.ts) has all of this and more.
 
@@ -37,7 +37,7 @@ export const site = declare(home);
 `page` takes an ID, the address, the title and the page. `text` takes an ID and the words that are there now.
 
 - **What it starts with is written once,** when this comes to your site. From then on the words belong to the people who edit them, and a later version of your code never writes over them.
-- **IDs are for good.** Words are kept under them. Start one with a small letter, then use letters, digits, `-` and `_`. Two pages can both have `lead`. It is one field, with one kind and one label, and each page has its own words in it. No page, exhibition or artist may have the ID of another.
+- **IDs are for good.** Words are kept under them. For a page, template or menu, start with a small letter and use small letters, digits and `-`: the page’s ID normally becomes its template’s ID too. A project field ID starts with a small letter and may also have capitals and `_`. Two pages can both have `lead`. It is one field, with one kind and one label, and each page has its own words in it. But don’t reuse its ID for a field under `schema.fields` or `schema.ready`, or the name of a list under `records` in `wiblet.json`. No page, exhibition or artist may have the ID of another. [The exact ID forms](reference/project-files.md#the-template) also cover fields in the manifest.
 - **The label comes from the ID:** `openingHours` is **Opening hours**. For another one, or a line of help, write `text('lead', 'Three rooms…', { label: 'Opening words', help: 'One short sentence.' })`. You can change both at any time.
 - **Text is plain.** Write the characters and not HTML’s names for them: `&` for `&amp;`, `—` for `&mdash;`, `\u00a0` for `&nbsp;`. Words that are bold or a link stay in your code, with a field before, in and after them.
 
@@ -114,6 +114,7 @@ Do one page at a time, and check after each. A page that you haven’t done goes
 | The page’s own title | `${title}`. In `<title>`, words can follow each other: `${title} | ${name}` |
 | A picture | `${picture('photo', { asset: 'cut-stone', alt: 'Three pale steps.' }, { attributes: 'class="wide" width="600"' })}` in place of the `<img>`, with whatever else yours had as `attributes`, except a `style`: give it a class for that. `asset` is the ID of one under `"pictures"` in `wiblet.json`. Add yours there, so that people can choose it elsewhere too |
 | A date, a colour, one of a few | `${date('opens', '2027-03-06')}`, `${colour('ink', '#1d2526')}`, `${option('shape', { round: 'Round', square: 'Square' }, 'round')}` |
+| A choice from a list in the project | `${choice('guide', 'artists', 'iris-calloway')}`. The second word names a list under `records` in `wiblet.json`, and the third is an entry’s ID in that list, not its label. Import `choice` from `wiblet.ts` too |
 | Something in an attribute | The same, with quotes round it: `href="${text('ticketLink', 'https://example.test')}"` |
 
 For the rest, a piece of `html` stands inside another:
@@ -242,6 +243,8 @@ It draws every page with what is really on your site, and lists what is new. Run
 | Take a field out | It leaves the form. What was in it is kept, and is there again when you write the same ID |
 | Give a field another ID | That is a new field, and the old one leaves the form. To call it something else, change its label |
 | Make a line of text a picture, or a date | Refused, with the line in your code. Give the new one its own ID |
+| Make long text one line | Refused if any draft has several lines in that field. Keep `longText`, or have an editor put each value on one line first |
+| Remove an option | Refused if a draft still has that option selected. Keep the option, or have an editor choose another before removing it |
 
 ## 7. Pages for a collection made in the admin
 

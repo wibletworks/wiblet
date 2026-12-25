@@ -4,6 +4,8 @@ G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) �
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
+**Future development use.** A [personal Development Bridge](21a-developer-cli.md#personal-development-bridges) would let a site or plugin developer test against the existing management server. Each personal environment would have its own binding alongside the shared Development Bridge. The current installation still has one Bridge per configured stage.
+
 ## Two shapes
 
 **Decided by the owner, 25/12/2026** ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The Bridge hosts the published site and its back end. Whatever is live on the site goes through it, and it alone deals with the admin. Page code is the same in both shapes.
