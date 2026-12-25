@@ -2,9 +2,9 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSite } from '../../../apps/server/src/import.ts';
 import { newClaimCode } from '../../../apps/server/src/installation.ts';
@@ -14,7 +14,7 @@ import { updateSite } from '../../../apps/server/src/update.ts';
 import { bare, run as start, stopDatabase, type Running } from '../../../apps/server/test/installation-kit.ts';
 import { serveSite } from '../../../apps/site/src/serve.ts';
 import { pack } from '../build.mts';
-import { copyOut } from '../copy-out.mts';
+import { copyOut, FILES } from '../copy-out.mts';
 
 // The whole way of docs/site-project.md, with nothing of this repository beside the site: copied out, cloned, npm install, the preview,
 // the check, a push to a Git server, an import into an empty Wiblet, a change by an editor, a change by the developer, and the update.
@@ -34,6 +34,18 @@ before(async () => {
   does(at, 'npm', 'install', '--ignore-scripts');
 });
 after(() => rmSync(work, { recursive: true, force: true }));
+
+test('only the files on the list go out, whatever else lies there, and no link', () => {
+  const blank = join(work, 'blank'), out = join(work, 'out'), here = fileURLToPath(new URL('../../../starter/blank', import.meta.url)), found = (at: string) => (readdirSync(at, { recursive: true, withFileTypes: true }).filter(e => !e.isDirectory()).map(e => join(e.parentPath, e.name).slice(at.length + 1)).sort());
+  assert.deepEqual(does(here, 'git', 'ls-files').trim().split('\n').sort(), [...FILES].sort(), 'the list has each file of the project');
+  for (const file of FILES) { mkdirSync(dirname(join(blank, file)), { recursive: true }); cpSync(join(here, file), join(blank, file)); }
+  for (const stray of ['.env.local', 'notes.txt', 'template/.env', 'docs/draft.md', 'node_modules/a/index.js']) { mkdirSync(dirname(join(blank, stray)), { recursive: true }); writeFileSync(join(blank, stray), 'KEY=made-up'); }
+  copyOut(out, undefined, blank); assert.deepEqual(found(out), [...FILES].sort());
+  writeFileSync(join(work, 'elsewhere'), 'made up');
+  rmSync(join(blank, 'README.md')); symlinkSync(join(work, 'elsewhere'), join(blank, 'README.md')); assert.throws(() => copyOut(join(work, 'out-2'), undefined, blank), /README\.md isn’t an ordinary file, so nothing was copied/);
+  rmSync(join(blank, 'README.md')); writeFileSync(join(blank, 'README.md'), 'a'); renameSync(join(blank, 'docs'), join(work, 'docs-away')); symlinkSync(join(work, 'docs-away'), join(blank, 'docs')); assert.throws(() => copyOut(join(work, 'out-3'), undefined, blank), /docs isn’t an ordinary folder/);
+  assert.ok(!existsSync(join(work, 'out-2')) && !existsSync(join(work, 'out-3')));
+});
 
 test('it has only what it needs, and none of it is this repository', () => {
   assert.deepEqual(does(at, 'git', 'ls-files').trim().split('\n'), ['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'README.md', ...['1-start', '2-pages', '3-fields', '4-collections', '5-errors', '6-into-wiblet', 'README'].map(name => `docs/${name}.md`), 'package.json', 'template/layout.tsx', 'template/pages/home.tsx', 'template/pages/not-found.tsx', 'template/site.css', 'template/site.tsx', 'tsconfig.json', 'wiblet.json']);

@@ -48,6 +48,8 @@ These files end up in a site, so [they are under the MIT licence](../../apps/ser
 - **`apps/server/test/site-licence.test.ts` holds the list against the code.** It builds a site that uses all there is, and fails when a file comes along that isn’t in the list, when one in the list takes code from outside it, when this table misses one, or when more than `film-frame.ts` gives is written round a film. It can’t see words that some new code writes into a page, so look out for those.
 - **A new file for sites** needs the same first line and its place in the table. Copy nothing into it that someone else has given only under the AGPL.
 - **React** is in there too, under its own MIT licence, and its notice stays in the code.
+- **Wiblet’s own notice doesn’t.** Compiling drops the first line of each of these files. The compiled code stays inside an installation, and visitors get HTML. Whoever passes that code on has to put [the licence](../../apps/server/src/react/LICENSE) beside it. Whether the compiled code should carry it by itself is a question for the legal review.
+- **The empty project** keeps its `LICENSE` in every site that is made from it. Its guides say to call it `LICENSE.starter` when the site gets a licence of its own.
 - A page of the site has no other code of Wiblet’s in it. It is HTML, the site’s own styles, and its pictures and fonts. What Wiblet’s own server says to a visitor, such as after a form was sent, is a page of Wiblet’s and stays under the AGPL.
 
 **Still for the [legal review](#still-open):** Wiblet runs a site’s code beside its own to draw a page, in the server and in the editor’s frame. Nothing of the two is one file there. Wiblet’s own side of that stays under the AGPL.

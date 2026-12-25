@@ -364,6 +364,13 @@ test('a site whose project says nothing of entries hears of them once there is o
   await shot(page, 'structure-none');
   assert.equal(await menu(page), 0); await page.goto(`${site.url}#/structure/artist`); await press('Add a field'); await dialog.getByRole('radio', { name: 'A link' }).check();
   assert.deepEqual(await dialog.getByLabel('What it links to').locator('option').allInnerTexts(), ['Artists', 'Publications']); await close();
+  // An address from before leads nowhere near it.
+  const old = await open(), left = old.page.getByRole('navigation', { name: 'Admin' }), main = site.collections.find(c => c.main)!.id;
+  await old.page.goto(`${site.url}#/structure/${main}`); await old.page.getByText('There is no such collection here.').waitFor();
+  await old.page.goto(`${site.url}#/exhibitions`); await left.getByRole('link', { name: 'Home', exact: true }).and(old.page.locator('[aria-current]')).waitFor(); assert.equal(await old.page.getByRole('button', { name: /^New exhibition/ }).count(), 0); await old.close();
+  // And with no other collection there are none at all.
+  const all = [...site.collections], kept = { ...site.content.entries }; site.collections.splice(0, Infinity, ...all.filter(c => c.main || c.part)); for (const [id, e] of Object.entries(kept)) if (!site.collections.some(c => c.id === e.collection)) delete site.content.entries[id];
+  const none = await open(); await none.page.getByText('This site has no collections yet.').waitFor(); await shot(none.page, 'structure-no-collections'); await none.close(); site.collections.splice(0, Infinity, ...all); Object.assign(site.content.entries, kept);
   site.content.entries[own[0]!] = one!;
   const now = await open(); await now.row('Exhibitions').waitFor(); assert.equal(await menu(now.page), 1); await now.close();
 });

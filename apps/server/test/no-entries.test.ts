@@ -59,9 +59,9 @@ test('an installation says so until the project has entries of its own, and then
   // Nobody can make the first, as no page would show it and it could never go again. An agent with a key to the whole site isn’t told of it.
   const place = one.id as string, post = (path: string, body: object, as: object = { cookie: owner }) => on.http('POST', path, { body, ...as });
   const { token } = (await post('/api/agents', { client: 'Example agent', reach: { whole: true, saves: true, adds: true, private: false }, hours: 1 })).json, bot = { origin: null, authorization: `Bearer ${token}` };
-  const lists = async () => (await post('/api/agent/site', {}, bot)).json.collections.filter((c: { mayAdd: boolean }) => c.mayAdd).map((c: { id: string }) => c.id);
+  const told = async () => (await post('/api/agent/site', {}, bot)).json.collections as { id: string; mayAdd: boolean }[], lists = async () => (await told()).filter(c => c.mayAdd).map(c => c.id);
   assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
-  assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
+  assert.deepEqual((await told()).map(c => c.id), ['site_pages'], 'all that it is told of'); assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
   assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
   assert.doesNotMatch(await describeContent(state.database), /Site entries/);
   const folder = join(work, 'content'); mkdirSync(folder); writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'a/1', fields: { entry_title: 'Stray' } }] }));

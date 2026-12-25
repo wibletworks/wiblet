@@ -53,6 +53,8 @@ The types of React come inside the package. pnpm keeps a package’s own depende
 
 For each later version: raise the version in the root `package.json` and in the address in `starter/blank/package.json`, make the release, then copy the project out again.
 
+**Only what is on a list goes out,** in `copy-out.mts` for the project and in `build.mts` for the package. A new file in `starter/blank` needs its place there, and the test says so. Whatever else lies in those folders, such as a key of yours, stays, and a link stops it.
+
 **The project names an address and not just `wiblet`, on purpose.** Nobody had the name `wiblet` on npm on 25 December 2026. Until the owner has it, someone else could take it, and whoever installs a project that asks npm for it would run their code. Only this repository’s owner can put a file on its releases. If the package goes to npm one day, take the name first, then change the project.
 
 ## What was tried
