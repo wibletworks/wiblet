@@ -48,7 +48,7 @@ tsc --strict --noEmit --module nodenext --target es2022 internal/plugin/form-pol
 node --check apps/bridge/test/form-policy-stage.check.mjs
 ```
 
-Five [scripted adapter checks](../../internal/plugin/form-policy-stage.test.mjs) and five model checks pass. The adapter checks use scripted rows. They cannot verify SQL parsing, privileges, transaction isolation or persistence. Type checking and fixture syntax passed. The fixture refused to run without allocation before loading the driver. No database run is claimed.
+Five [scripted adapter checks](../../internal/plugin/form-policy-stage.test.mjs) and five model checks pass. The adapter checks use scripted rows. They cannot verify SQL parsing, privileges, transaction isolation or persistence. Type checking and fixture syntax passed. The fixture refused to run without allocation before loading the driver. See the independent database result below.
 
 **Only the allocated independent reviewer** should run the [disposable fixture](../../apps/bridge/test/form-policy-stage.check.mjs) with the repository’s pg dependency available to apps/bridge, local Git objects 90549fb4 and 62505d55, Apple Silicon OrbStack and the reviewed PostgreSQL 17.11 image already present. Do not supply database, remote, proxy or Docker environment overrides.
 
@@ -59,3 +59,11 @@ WIBLET_FORM_POLICY_TRIAL=allocated-local-test node --test apps/bridge/test/form-
 The pinned registry guard checks the local socket, listener, image, ownership labels, private network, loopback port and temporary storage. It removes only its own verified resources. A guard failure stops the exercise. If cleanup is interrupted, record the fixture identity and verify ownership before recovery. Never use global cleanup.
 
 Expect one test covering restricted writes, expired authority, two racing saves, a winning visitor journal, rejected replay, interrupted migration, retirement, reintroduction and unchanged receipt references. It uses synthetic pairing, release, registry and visitor evidence. Before activation separately exercise actual scoped roles, grant revocation under contention, both forms, lost replies, job reservation, cross-stage refusal, full storage migration and sealed restore with no replay.
+
+## Independent result for the policy adapter
+
+On commit `1607b9e3dc2107e256eb8cd097342239037af3a3`, tree `e735deadb057ce69dc0950f5e424947874268ce0`, an independent reviewer reported one passing PostgreSQL 17.11 exercise in 4.497 seconds. The reviewer restored the baseline and reported 17 passing focused checks and a successful documentation audit.
+
+The database refused DELETE and expired owner evidence. Exactly one competing save succeeded. Field grants narrowed the result and stale routes failed. A fresh receipt, journal entry and queued marker committed together. The fixture rejected replay. An interrupted migration rolled back and preserved pending eligibility. Retirement, a schema change and reintroduction returned the form at revision 4 with alerts off and no fields. A stale approval failed. A higher generation applied to future entries only. The earlier pending check stayed false and the original receipt, journal reference and row identity remained unchanged.
+
+The reviewer used synthetic parent metadata and owner approval. The queued marker exercised no real job, worker, HTTP request or delivery. Named UPDATE columns supported row locks on synthetic parents only. This result grants no production metadata privileges and does not cover any later composition.
