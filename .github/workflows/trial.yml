@@ -15,7 +15,6 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - run: .github/prepare.sh browser
       - run: |
-          cd apps/admin; node --import tsx --test --test-reporter=spec browser/empty.check.ts || code=1
-          node --import tsx ../../walk/looks.mts ../.. /tmp/looks after; git checkout -q 30d5d062ceb0476b0779056ba953f30a48b38ea3 -- .; node --import tsx ../../walk/looks.mts ../.. /tmp/looks before
-          node ../../walk/say.mts /tmp/looks; exit ${code:-0}
+          cd apps/admin; node --import tsx --test --test-reporter=spec browser/empty.check.ts browser/pages.check.ts browser/entries.check.ts || code=1
+          exit ${code:-0}
         shell: bash
