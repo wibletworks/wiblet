@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { Fragment, jsx as make, jsxs as makes } from 'react/jsx-runtime';
 import type { ReactNode } from 'react';
 import { Editable, Field, forStyle, InDrawing, marked, words } from './fields.ts';

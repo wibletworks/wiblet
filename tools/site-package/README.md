@@ -1,0 +1,59 @@
+# The developer package and the empty project
+
+Makes the `wiblet` package that [a site project](../../docs/site-project.md) installs, and copies the empty project out. **Neither command publishes anything.**
+
+```sh
+pnpm site-package [folder]                      # makes wiblet-<version>.tgz, in .wiblet-local/package unless you name a folder
+pnpm site-project <new folder> [where npm finds wiblet]   # copies starter/blank there
+pnpm test:site-project                          # the whole way, from a clone to an update. Needs Docker and the npm registry
+```
+
+To try it before anything is published, name the file that the first command printed:
+
+```sh
+pnpm site-package /tmp/wiblet
+pnpm site-project ~/lighthouse file:/tmp/wiblet/wiblet-0.1.0.tgz
+cd ~/lighthouse && npm install && npm run dev
+```
+
+## What is in the package
+
+| | |
+| --- | --- |
+| `lib/start.js` | `wiblet preview`, `check` and `name`. It looks at the version of Node first |
+| `lib/cli.js`, `lib/inside.js` | The same code as `pnpm wiblet preview` and `check`, in two files. The second is where a site’s own code runs, [apart from everything](../../apps/server/README.md) |
+| `lib/react/` | What `wiblet` and JSX are in a page. Pages are compiled with it, and an editor reads its types |
+| `tsconfig.json` | What a project’s own one extends: [`apps/server/site.json`](../../apps/server/site.json), with its paths moved |
+
+It is about 320 kB. With what it needs, a project’s `node_modules` is about 60 MB, nearly all of it TypeScript. `build.mts` stops if anything else gets in, such as the database, or if a file that it changes no longer reads as it did.
+
+## Why a package
+
+A developer has to get a preview, a check and types without Wiblet’s repository. Tried or weighed on 25 December 2026:
+
+| Way | For | Against |
+| --- | --- | --- |
+| **An npm package,** chosen | What every React project does. One download. The version is pinned in `package.json`, and an editor finds the types by itself | Someone has to put it on a release for each version |
+| The Docker image | It is there already | 1 GB, no types for an editor, no TypeScript, and Docker is one thing more to install. It stays for people who run Wiblet |
+| A script that fetches this repository at a commit | Nothing to publish | Git, pnpm and Wiblet’s whole install for a preview, and a script of our own in each site to look after |
+| The package as a file in the project | Nothing to publish, works offline | AGPL code in everyone’s repository, and a binary file in its history |
+
+The types of React come inside the package. pnpm keeps a package’s own dependencies out of a project’s sight, and an editor wouldn’t find them there.
+
+## To publish it
+
+**Not done, and only the owner decides it.** It takes three steps:
+
+1. **The package.** A release on GitHub in this repository, with the tag `v0.1.0` and the file `wiblet-0.1.0.tgz` attached. That is the address in [`starter/blank/package.json`](../../starter/blank/package.json), so nothing else has to change, and no account elsewhere is needed.
+2. **The project.** `pnpm site-project <folder>`, pushed to a new public repository. Mark it as a template on GitHub, so that **Use this template** works beside `git clone`.
+3. Take “not public yet” out of [the guide](../../docs/site-project.md), and put the repository’s address there.
+
+For each later version: raise the version in the root `package.json` and in the address in `starter/blank/package.json`, make the release, then copy the project out again.
+
+**The project names an address and not just `wiblet`, on purpose.** Nobody had the name `wiblet` on npm on 25 December 2026. Until the owner has it, someone else could take it, and whoever installs a project that asks npm for it would run their code. Only this repository’s owner can put a file on its releases. If the package goes to npm one day, take the name first, then change the project.
+
+## What was tried
+
+- Linux, with Node 22.15, 24 and 26, npm 10 and pnpm 10. `alone.test.mts` runs in CI with Node 24.
+- An agent that had never seen Wiblet, with only the project to read, on 25 December 2026. It built a site of seven pages with a collection. Its check failed three times before the first clean one, and what it stumbled over is mended in the project’s guide and in two messages. The site went into an empty Docker installation as it was.
+- Not tried: a Mac, Windows, Yarn and Bun. Nothing in it is made for one system, and esbuild and TypeScript bring a program for each.

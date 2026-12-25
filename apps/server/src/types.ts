@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { inReact } from './react/name.ts';
 import type { Project } from './project.ts';
 
@@ -46,7 +48,7 @@ export function wrongTypes(p: Project, permission?: 'trusted-local'): string[] |
     const [, file, row, column, words] = /^(.+?)\((\d+),(\d+)\): error TS\d+: (.*)$/.exec(line) ?? [];
     if (more && /^ +\S/.test(line)) { said[said.length - 1] += `\n    ${line.trim()}`; continue; } // Why, one step further in on each line.
     more = false;
-    if (file && relative(at, resolve(at, file)).startsWith('..')) continue; // Wiblet’s own files are for its own check.
+    if (file && /^\.\.|^node_modules\b/.test(relative(at, resolve(at, file)))) continue; // Wiblet’s own files are for its own check.
     if (file) {
       if (!source.has(file)) source.set(file, readFileSync(resolve(at, file), 'utf8').split('\n'));
       said.push(`${join(p.at, file)}:${row}:${column}: ${words}\n    ${(source.get(file)![Number(row) - 1] ?? '').trim().slice(0, 300)}`); more = true;
