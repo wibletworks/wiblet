@@ -9,7 +9,7 @@ wiblet bridge
 ```
 
 ```text
-Development: runs, and nothing is open to visitors yet.
+Development: isn’t set up here, so nothing of it has to run.
 Test site: runs, and nothing is open to visitors yet.
 Production: isn’t set up here, so nothing of it has to run.
 ```

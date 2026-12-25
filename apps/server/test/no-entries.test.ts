@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newPeer, peerFile } from '../../bridge/src/folder.ts';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COLLEAGUE } from '../src/checkout.ts';
 import { addContent, CONTENT, describeContent } from '../src/content.ts';
 import { importSite } from '../src/import.ts';
 import { keepInstallation, newClaimCode, type Installation } from '../src/installation.ts';
@@ -124,5 +125,10 @@ test('what Wiblet says of such a site is about its pages, and a stage that was n
   assert.match(wiblet('bridge'), /^Development: isn’t set up here, so nothing of it has to run\.\nTest site: doesn’t run\.\nProduction: isn’t set up here, so nothing of it has to run\.\n$/);
   assert.match(wiblet('bridge', 'go-on', 'dev'), /^Development isn’t waiting for that\. It isn’t set up here\. Nothing was changed\./);
   mkdirSync(join(work, 'private/bridge/dev'), { recursive: true }); peerFile.keep(join(work, 'private/bridge/dev'), newPeer('dev')); assert.match(wiblet('bridge'), /^Development: doesn’t run\./, 'one that was there before is missed');
-  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can sign in\. This site has no entries of its own, so an owner says under Settings, People, what they may do\./);
+  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can change the site’s pages and menus, and add pages\./);
+  const again = await run(other, entry);
+  try {
+    const login = JSON.parse(readFileSync(join(work, 'private', COLLEAGUE), 'utf8')), cookie = await again.signIn(login), { draft: now } = (await again.http('GET', '/api/entries/home/draft', { cookie })).json;
+    assert.equal((await again.http('POST', '/api/entries/home/draft', { cookie, body: { draftId: 'home', operationId: randomUUID(), baseRevision: now.revision, body: { ...now.body, lead: 'Kit was here.' } } })).json.status, 'saved', 'as it says');
+  } finally { await again.stop(); }
 });

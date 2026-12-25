@@ -182,7 +182,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site.id, colleagueLogin(dir));
     const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
-    const may = site.schema.none && !n ? 'can sign in. This site has no entries of its own, so an owner says under Settings, People, what they may do' : `can create ${called(site.schema).several}. ${now}`;
+    const may = site.schema.none && !n ? 'can change the site’s pages and menus, and add pages' : `can create ${called(site.schema).several}. ${now}`;
     console.log(`Kit Example, an invented second person, ${may}.\n${signIn(dir)}`);
   } },
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
