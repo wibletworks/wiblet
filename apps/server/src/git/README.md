@@ -2,9 +2,9 @@
 
 For whoever changes how Wiblet reaches a repository. [The first launch](../../../../docs/architecture/22a-first-launch.md) has the design and its reasons.
 
-**Not in use yet.** [`../origin/`](../origin/origin.ts) asks them, and keeps where a site comes from. Nothing in Wiblet starts that yet. The Docker image gets the files with the rest of the server, but no container runs them, and it has neither Git nor OpenSSH.
+**Not in use yet.** [`../origin/`](../origin/origin.ts) asks them, and keeps where a site comes from. With Docker each has its container. Nothing in Wiblet asks them yet.
 
-Three programs answer the admin, each at a socket of its own once they are in Docker. With Node each is started for one question. None has a port.
+Three programs answer the admin, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
 
 | Program | Is asked for | Never has |
 | --- | --- | --- |

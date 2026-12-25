@@ -111,8 +111,9 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByText('docker compose exec wiblet wiblet claim', { exact: true }).waitFor();
   const claiming = (await main.wiblet('claim')).text, code = /^\S+/.exec(claiming)![0];
   await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
-  await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
+  await type(page, 'Code', code); await page.getByRole('button', { name: 'Go on' }).click(); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
+  await page.getByRole('heading', { name: 'Where does your site come from?' }).waitFor(); await page.goto(`${main.url}#/installation`);
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
@@ -127,7 +128,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   const said = await main.wiblet('import', 'projects/gallery');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text);
-  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.goto(main.url); await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await heading();
