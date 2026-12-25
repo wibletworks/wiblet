@@ -5,7 +5,7 @@ import { current, here, stop, use, type Now } from './now.ts';
 export interface More { label?: string; help?: string }
 export interface Picture { asset: string; alt?: string; crop?: { x: number; y: number; zoom: number } }
 export type Part = 'pages' | 'details' | 'design' | 'entries';
-export interface Kind { type: string; of?: { value: string; label: string }[]; records?: string }
+export interface Kind { type: string; of?: { value: string; label: string }[]; records?: string; target?: string }
 
 const ELEMENT = (h('i') as unknown as { $$typeof: symbol }).$$typeof;
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || Array.isArray(value) && !value.length;
@@ -26,7 +26,7 @@ export abstract class Editable {
   abstract missing(): string;
   protected now(used = true): Now { const now = current(); use(now, this, used); return now ?? stop(`${this.id} is read while the template loads, and nobody has written anything in it yet.`, 'read it inside a component.', this.at); }
   /** Whether to draw what goes round it. Visitors get nothing round an empty one, and an editor always does, to fill it in. */
-  get filled(): boolean { const now = this.now(false), { has, empty } = this.seen(now); return has && (now.purpose === 'preview' || !empty); }
+  get filled(): boolean { const now = this.now(false); now.used.add(this.id); const { has, empty } = this.seen(now); return has && (now.purpose === 'preview' || !empty); }
 }
 
 /** One field: what Wiblet keeps of it, and what it starts with. */
@@ -36,9 +36,9 @@ export class Field<V = string> extends Editable {
   protected body(now: Now): Body {
     if (!now.knows(this)) return { [this.id]: this.start };
     const { page, site } = now;
-    return this.part === 'details' || this.part === 'design' ? site[this.part] : !page ? {} : this.kind.type === 'page-title' ? { [this.id]: page.title } : page.values;
+    return this.part === 'details' || this.part === 'design' ? site[this.part] : this.kind.type === 'page-title' ? page ? { [this.id]: page.title } : now.own ? { [this.id]: now.own.title } : {} : page?.values ?? {};
   }
-  protected entry({ page }: Now): string { return this.part === 'pages' ? page?.id ?? '' : `site_${this.part}`; }
+  protected entry({ page, own }: Now): string { return this.part === 'pages' ? page?.id ?? own?.id ?? '' : `site_${this.part}`; }
   /** The same field, printed by you: day.as(d => inWords(d)). It is asked only when there is something in it, and can still be pressed. */
   as(print: (value: V extends Picture ? Shown : V) => ReactNode): Field<V> { const f = Object.create(this) as Field<V> & { print: typeof print; props: { of: Editable } }; Object.defineProperties(f, { print: { value: print }, props: { value: { of: f }, enumerable: true } }); return f; }
   protected print: ((value: never) => ReactNode) | undefined = undefined;
@@ -54,7 +54,7 @@ export class Field<V = string> extends Editable {
     if (this.kind.type === 'option' && isEmpty(v)) return (this.start ?? null) as V | null;
     return (isEmpty(v) ? null : v) as V | null;
   }
-  seen(now: Now) { const body = this.body(now), v = body[this.id]; return { has: Object.hasOwn(body, this.id), empty: isEmpty(v), entry: this.entry(now), slot: this.kind.type === 'page-title' ? 'page-title' : this.id, fieldId: this.id }; }
+  seen(now: Now) { const body = this.body(now), v = body[this.id]; return { has: Object.hasOwn(body, this.id), empty: isEmpty(v), entry: this.entry(now), slot: this.kind.type === 'page-title' ? 'page-title' : this.id, fieldId: this.kind.type === 'page-title' && !now.page && now.own ? now.own.field : this.id }; }
   missing(): string { const label = this.more.label ?? labelOf(this.id); return `No ${/^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)} yet`; }
   drawn(now: Now): ReactNode {
     if (this.print) return this.own(now);
@@ -78,9 +78,17 @@ export class Field<V = string> extends Editable {
 /** A field of an entry. The collection has it already. */
 export class EntryField<V = string> extends Field<V> {
   readonly of: string; readonly values: Body;
-  constructor(of: string, values: Body, id: string, kind: Kind, label: string, at = NOWHERE) { super('entries', id, kind, undefined, { label }, at); this.of = of; this.values = values; }
-  protected override body(): Body { return this.values; }
+  /** Whether it is the name of an entry whose collection Wiblet doesn’t know the fields of. */
+  readonly name: boolean;
+  constructor(of: string, values: Body, id: string, kind: Kind, label: string, at = NOWHERE, name = false) { super('entries', id, kind, undefined, { label }, at); this.of = of; this.values = values; this.name = name; }
+  protected override body(_now?: Now): Body { return this.values; }
   protected override entry(): string { return this.of; }
+}
+/** A field of an entry in a collection that an owner made. Wiblet knows of it only from the code. */
+export class DrawnField<V = string> extends EntryField<V> {
+  readonly home: string; readonly sample: string | undefined;
+  constructor(home: string, of: string, values: Body, id: string, kind: Kind, more: { label?: string; sample?: string }, at?: Error) { super(of, values, id, kind, more.label ?? labelOf(id), at); this.home = home; this.sample = more.sample; }
+  protected override body(now: Now = current()!): Body { return now.knows(this) ? this.values : {}; }
 }
 const NOWHERE = new Error('here');
 
@@ -170,5 +178,5 @@ export const { text, longText, date, picture, colour, option, choice } = kinds('
 export const details = kinds('details');
 /** Settings of the site’s styles: design.colour('accent', '#7a3b1d'). */
 export const design = kinds('design');
-/** The page’s own title. Every page has one. */
+/** The page’s own title. Every page has one, and on the page of an entry it is the entry’s name. */
 export const title: Field = new Field<string>('pages', 'page_title', { type: 'page-title' }, undefined, { label: 'Title' }, new Error('here'));

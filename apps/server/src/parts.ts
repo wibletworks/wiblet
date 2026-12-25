@@ -113,7 +113,7 @@ const DRAWN = ['text', 'long-text', 'date', 'choice', 'image', 'document', 'vide
 function readCollections(given: unknown[], { wrong, only }: Pick<Reader, 'wrong' | 'only'>, taken: string[]): DrawnCollection[] {
   const all: DrawnCollection[] = [], ids = new Set(taken);
   const free = (id: string, near: string[]) => { if (RESERVED.includes(id) || id in {}) wrong(`${id} is an ID of Wiblet’s own.`, 'copy the ID from Collections and fields in the admin.', id, near); else if (ids.has(id)) wrong(taken.includes(id) ? `${id} is something else on this site already.` : `${id} stands for two things.`, 'copy each ID from Collections and fields in the admin. Each is used once on a site.', id, near); ids.add(id); };
-  const odd = (x: unknown, what: string) => { const id = plain(x) ? x.id : undefined; if (typeof id !== 'string' || PLAIN.test(id)) return false; wrong(`“${id}” can’t be the ID of a ${what}.`, 'copy it from Collections and fields in the admin. It starts with a small letter and has only small letters, digits and hyphens.', id); return true; };
+  const odd = (x: unknown, what: string, near?: string[]) => { const id = plain(x) ? x.id : undefined; if (typeof id !== 'string' || PLAIN.test(id)) return false; wrong(`“${id}” can’t be the ID of a ${what}.`, 'copy it from Collections and fields in the admin. It starts with a small letter and has only small letters, digits and hyphens.', id, near); return true; };
   for (const c of given) {
     if (odd(c, 'collection')) continue;
     if (!plain(c) || typeof c.id !== 'string' || !PLAIN.test(c.id) || !isWords(c.label) || !isWords(c.plural)) { wrong('Every collection needs an "id", a "label" and a "plural".', 'copy its ID from Collections and fields in the admin.', plain(c) && typeof c.id === 'string' ? c.id : 'collections'); continue; }
@@ -121,7 +121,7 @@ function readCollections(given: unknown[], { wrong, only }: Pick<Reader, 'wrong'
     free(c.id, [c.id]);
     const fields: DrawnField[] = [], near = (f: string) => [`${c.id as string} ${f}`, f];
     for (const f of Array.isArray(c.fields) ? c.fields : []) {
-      if (odd(f, 'field')) continue;
+      if (odd(f, 'field', near(String(Object(f).id)))) continue;
       if (!plain(f) || typeof f.id !== 'string' || !PLAIN.test(f.id) || !isWords(f.label) || !DRAWN.includes(f.type as string)) { wrong(`Every field of ${c.id} needs an "id", a "label" and a "type".`, `use one of the types ${DRAWN.join(', ')}.`, plain(f) && typeof f.id === 'string' ? f.id : c.id); continue; }
       only(f, ['id', 'label', 'type', 'target', 'sample'], `The field ${f.id}`);
       free(f.id, near(f.id));

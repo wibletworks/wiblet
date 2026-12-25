@@ -1,4 +1,4 @@
-import type { Occurrence, Request } from './contract.ts';
+import type { DrawnEntry, Occurrence, Request } from './contract.ts';
 
 /** Something in the project’s code that a page goes on without. `wiblet check` tells, and nobody who looks at the site is stopped by it. */
 export interface LeftOut { says: string; fix: string; stack: string | undefined }
@@ -13,11 +13,19 @@ export interface Now extends Request {
   /** Whether Wiblet keeps what is written in this one. One that it never found has only the words of the code. */
   knows(of: { id: string }): boolean;
   addressOf(entry: string): string;
+  /** What there is of a collection made in the admin. */
+  entriesOf(collection: Named, at: () => Error): DrawnEntry[];
+  /** On the page of an entry, which one it is and which of its fields is its name. */
+  own?: { id: string; field: string; title: unknown } | undefined;
+  /** Whether the code asked for this field of that collection, as this kind, when the template loaded. */
+  has(collection: string, field: string, kind: object): boolean;
   /** Notes what the page goes on without. */
   leave(what: LeftOut): void;
 }
+/** A collection that the code names. */
+export interface Named { readonly id: string; readonly label: string; readonly plural: string; readonly at: Error }
 /** While the template loads, each page is drawn to find what people can edit in it. `used` is for one that is printed, or that decides something. */
-export interface Reading { note(of: { id: string }, used: boolean): void }
+export interface Reading { /** Whether there is something in everything this time. */ full: boolean; note(of: { id: string }, used: boolean): void; /** Someone asks for the address of an entry that has no page. */ nowhere(of: string, at: Error): void }
 
 let now: Now | undefined;
 export function use(now: Now | undefined, of: { id: string }, used: boolean): void { if (used) now?.used.add(of.id); now?.reading?.note(of, used); }

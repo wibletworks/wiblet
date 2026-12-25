@@ -125,7 +125,7 @@ export const { parts, pages, render } = site({
 - **`menu`** prints a link for each item. For your own, use `as`: `{nav.as(links => links.map(l => <li key={l.href}><a href={l.href}>{l.label}</a></li>))}`, with `l.here` on the page that is open. Then people can still press it.
 - **`pages`** is the list of pages, as a router has. `template('words', 'Words', Words)` is a design that people can choose for new pages, and `words.page('about', '/about', 'About', { lead: '…' })` a page that has it from the start.
 - **Write the pages above `site(…)`.** It draws them right away.
-- **The name of any page is `usePage().title`,** also for an entry and for “Page not found”. `{title}` is the field, on the pages that people edit.
+- **The name of any page is `usePage().title`,** also for an entry and for “Page not found”. `{title}` is the field that people can press: the title of a page that they edit, and on the page of an entry its name.
 
 ### Styles and fonts
 
@@ -170,6 +170,32 @@ return <>{manifest.records.kinds.map(k => <section key={k.id}>
 ```
 
 The heading is printed from the list and not from an entry. Otherwise someone who presses it would change that one entry.
+
+### A collection made in the admin
+
+An owner can make a collection under **Collections and fields**, such as works. Its entries have no pages by themselves. Name the collection by its ID, and write its fields where the page has them.
+
+```tsx
+import { collection, entryPages, useEntries, type CollectionEntry } from 'wiblet';
+
+const works = collection('work', { plural: 'Works' });
+
+function Work({ entry }: { entry: CollectionEntry }) {
+  const client = entry.text('client', { sample: 'Ninefold Yard' });
+  return <article><h1>{entry.title}</h1>{client.filled && <p>For {client}</p>}<div>{entry.longText('story')}</div></article>;
+}
+const Works = () => <ul>{useEntries(works).map(w => <li key={w.id}><a href={w.path}>{w.title}</a></li>)}</ul>;
+```
+
+Then add `entryPages('/work', Work, { of: works })` to the pages of `site(…)`.
+
+- **The IDs are in the admin,** beside the collection and each of its fields. They stay when someone renames it. You can write the code first: an import says which collections it still waits for.
+- **There are** `text`, `longText`, `date`, `picture` and `choice`. Nobody can add a picture field in the admin yet, so its place stays empty for now. A choice says which collection it leads to: `entry.choice('made-by', 'artist')`. Your editor can’t complete these IDs, because the project doesn’t have them. `wiblet update` says which of them the site lacks.
+- **`sample` is only for trying the pages.** Visitors never see it. Give one where a word decides what is listed: `.filter(w => w.text('state', { sample: 'Finished' }).value === 'Finished')`. Without it Wiblet finds no entry to try there, and misses the fields that come after. `check` lists those under **Worth a look**.
+- **An address ends with the entry’s name,** as in `/work/the-long-table`. `{ of: works, address: 'code' }` uses a field of one line instead. Without pages, `w.path` is empty.
+- **Only what your code asks for goes out to visitors.** Ask for a field that only chooses or orders in the same way: `useEntries(works).filter(w => w.date('done').value)`.
+- **Keep `collection(…)` in a file of its own** when several pages use it, and not in `site.tsx`, which imports them.
+- **They come by name.** Sort or cut the list as any other.
 
 ## 5. Check it
 
