@@ -9,6 +9,7 @@ import { Stop } from './installation.ts';
 import { Broken, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem } from './project.ts';
 import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
+import { inspect } from './pictures.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -226,6 +227,7 @@ function readContent(at: string, now: Now): Read {
       if (is.size > LARGEST) return refuse(`names ${said}, which is ${sized(is.size)}. A picture can be ${LARGEST / 1_000_000} MB.`, 'use a smaller copy. 1600 pixels wide is plenty for a page, and docs/import.md says how to make them all at once.');
       const bytes = readFileSync(path), really = kindOf(bytes);
       if (really !== type) return refuse(`names ${said}, which ${really ? `is really ${really === 'image/svg+xml' ? 'an SVG' : `a ${really.slice(6).toUpperCase()}`}` : 'isn’t a picture, or is damaged'}.`, really ? 'give it the ending of what it is.' : 'open it to see, and save it again.');
+      if (inspect(bytes) === 'damaged') return refuse(`names ${said}, which is damaged or cut off, so nobody could see it.`, 'open it to see, and save it again.');
       const own = basename(name).replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
       return { id: `p-${sha256(bytes).slice(0, 32)}`, label: short(label ?? (isWords(own) ? own : 'Picture'), 100), type, file: path, size: is.size };
     } catch (error) { return refuse(`names ${said}, which can’t be read (${(error as { code?: string }).code ?? 'no reason given'}).`, 'correct the path, or let Wiblet read the file.'); }

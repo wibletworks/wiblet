@@ -46,13 +46,14 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   try { text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
-  /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
-  const wrong = (says: string, fix: string, about?: string) => {
+  /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. Several are keys, each inside the one before. */
+  const wrong = (says: string, fix: string, about?: string | string[]) => {
+    if (Array.isArray(about)) { let at = 0; for (const key of about) { const next = text.slice(at).search(new RegExp(`${JSON.stringify(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`)); if (next < 0) return wrong(says, fix, about[0]); at += next; } return tell(at, says, fix); }
     const quoted = JSON.stringify(about ?? null), named = about === undefined ? -1 : text.lastIndexOf(`"id": ${quoted}`);
     const from = about === undefined || named >= 0 ? named : text.indexOf(quoted);
-    const line = from < 0 ? undefined : text.slice(0, from).split('\n').length;
-    problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix });
+    tell(from, says, fix);
   };
+  const tell = (from: number, says: string, fix: string) => { const line = from < 0 ? undefined : text.slice(0, from).split('\n').length; problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix }); };
   try { return { value: JSON.parse(text) as unknown, text, wrong, problems }; }
   catch (error) {
     const [, line, column] = /line (\d+) column (\d+)/.exec((error as Error).message) ?? [];
@@ -106,6 +107,7 @@ export async function load(at: string): Promise<Project> {
       if (!file) continue;
       const bytes = readFileSync(join(dir, file));
       if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
+      else if (typeOf(file, bytes) !== type) wrong(`The picture ${t.id} isn’t the kind of file that its name says, or it is damaged.`, 'open it to see, and save it again as that kind.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -211,12 +213,12 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   for (const [id, body] of Object.entries(value as Records)) {
     if (!/^[\w-]{1,100}$/.test(id)) wrong(`${id} can’t be an ID.`, 'use letters, digits, _ and -.', id);
     if (Object.hasOwn(startsOf(schema.parts), id)) wrong(`${id} is a page that the site starts with.`, 'give the record another ID. A menu couldn’t tell them apart.', id);
-    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, schema.ready?.some(r => r.id === k) ? 'leave it out. The pages are tried with its "sample" in wiblet.json.' : 'correct its name, or add it to the schema in wiblet.json.', k);
+    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, schema.ready?.some(r => r.id === k) ? 'leave it out. The pages are tried with its "sample" in wiblet.json.' : 'correct its name, or add it to the schema in wiblet.json.', [id, k]);
     for (const f of schema.fields) {
       const v = body[f.id], kind = links.find(l => l.field === f.id)?.kind;
       if (v === undefined) { wrong(`${id} leaves out ${f.id}.`, 'add it. Use null when it is empty.', id); continue; }
       const no = unfit(f, v, kind, targets, id);
-      if (no) wrong(no.says, no.fix, no.at ?? id);
+      if (no) wrong(no.says, no.fix, [id, f.id]);
     }
   }
   if (!Object.keys(value).length) wrong('There are no fixtures, so no page can be tried.', 'add at least one invented record.');
