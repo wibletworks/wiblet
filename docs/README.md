@@ -30,6 +30,10 @@ For people who connect an outside program, such as an AI agent, and for the agen
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
 3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tools) before you try again. Without MCP, there are [the same requests over HTTP](../apps/server/README.md#what-an-agent-can-ask-for).
 
+## Look something up
+
+- [Every command](reference/commands.md), what it changes and what it needs.
+
 ## Maintain Wiblet
 
 For people who work on Wiblet. The [delivery plan](roadmap.md), [specification](specification.md) and architecture drafts say what Wiblet should become. **They describe much that doesn’t exist yet**, so don’t follow them as instructions. Start with [how we work](../CONTRIBUTING.md).
