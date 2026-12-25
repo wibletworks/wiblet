@@ -43,7 +43,8 @@ const PLACED: Guide[] = [
   { file: 'AGENTS.md', reader: 'maintain', slug: '/maintain/agents/', label: 'Rules for coding agents' },
 ];
 
-const FOLDERS = ['*.md', '{docs,apps,internal,packages,projects,tools}/**/*.md'];
+// Any other folder in projects/ is a site of someone's own.
+const FOLDERS = ['*.md', '{docs,apps,internal,packages,tools}/**/*.md', 'projects/{gallery,quarry-steps}/**/*.md'];
 // It only points at AGENTS.md and CONTRIBUTING.md.
 const LEFT_OUT = ['CLAUDE.md'];
 const PLANS = /^docs\/(architecture|decisions|plugins)\/|^docs\/(architecture|specification|roadmap)\.md$/;

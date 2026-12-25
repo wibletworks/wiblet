@@ -13,12 +13,13 @@ import { serve } from '../start.mts';
 test('every guide has one place, and one nobody placed is still there', () => {
   const root = mkdtempSync(join(tmpdir(), 'wiblet-guides-'));
   try {
-    for (const file of ['README.md', 'CLAUDE.md', 'docs/README.md', 'docs/user-guide.md', 'docs/new.md', 'docs/architecture/99-new.md', 'packages/sdk/README.md', 'packages/sdk/node_modules/other/README.md', 'packages/sdk/dist/README.md', '.wiblet-local/secret.md', 'docs/.private/secret.md']) {
+    for (const file of ['README.md', 'CLAUDE.md', 'docs/README.md', 'docs/user-guide.md', 'docs/new.md', 'docs/architecture/99-new.md', 'packages/sdk/README.md', 'packages/sdk/node_modules/other/README.md', 'packages/sdk/dist/README.md', '.wiblet-local/secret.md', 'projects/gallery/README.md', 'projects/my-site/README.md', 'docs/.private/secret.md']) {
       mkdirSync(join(root, file, '..'), { recursive: true }); writeFileSync(join(root, file), '# A guide\n');
     }
     assert.deepEqual(guides(root).map(guide => [guide.file, guide.reader, guide.slug, guide.plan ?? false]), [
       ['docs/README.md', 'home', '/', false],
       ['docs/user-guide.md', 'use', '/use/', false],
+      ['projects/gallery/README.md', 'build', '/build/', false],
       ['README.md', 'maintain', '/maintain/', false],
       ['docs/architecture/99-new.md', 'maintain', '/maintain/architecture/99-new/', true],
       ['docs/new.md', 'maintain', '/maintain/new/', false],
