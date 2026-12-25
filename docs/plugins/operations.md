@@ -50,3 +50,36 @@ Use 1–50 distinct questions. Each value has at most 5,000 UTF-16 units. Requir
 A new attempt returns `added`. The same operation, form, digest and ordered answers with the same key return `replay`, even after deletion. Changed answers with that key fail. Independent matches within the declared window keep both records and link to the earlier one. Only a private keyed comparison survives deletion in the attempt map alongside the key. These decisions last only in this instance. They never confirm receipt.
 
 The [Bridge design](../architecture/07a-bridge-runtime.md#something-is-taken-once) still requires durable attempts, records, journal and eligible job intents in one transaction. Optional `email.transactional` needs separate stage approval and a single accepted event. No provider, credential or destination enters the call. Missing notification setup leaves intake independent. Runtime authentication, transaction-time rechecks, origin and wire limits, flood handling, retention, audit, recovery and independent isolation tests remain open.
+
+## Rehearse storage and a lost reply
+
+Run the [file-backed tests](../../internal/plugin/operation-storage.test.mts) from the repository root with Node 24.22.1. All five passed locally. The tests create private temporary SQLite files with invented rows and remove them on completion. They require no running service.
+
+```sh
+node --test internal/plugin/operation-storage.test.mts
+```
+
+The [storage adapter](../../internal/plugin/operation-storage.mts) exercises the same operation checks across close and reopen. It uses Node's embedded SQLite for this fixture. All SQL identifiers are fixed. Declared table names and validated cells are bound data. The adapter has no route, plugin code, network or provider configuration. A successful signed readiness check still leaves execution **off**.
+
+### Wire the fixture
+
+1. Pass a dedicated, trusted `DatabaseSync` connection to `operationStorage(db, destination, key, packages, forms, mode)`. Use `create` once for an empty fixture and `open` on restart. Keep the random 32-byte fixture key outside the database. Use distinct files, keys and database identities for each environment.
+2. Supply the site, stage, database identity, exact pin, candidate (`sha256:` plus 64 lowercase hex digits), positive publication generation and reviewed schema. The schema is the lowercase SHA-256 of UTF-8 `JSON.stringify(manifest.tables)` in validated declaration order. The binding covers these values and the ordered form definitions. A missing binding, changed key or changed review stops reopening. Restore the original fixture inputs or start a separate empty exercise. No migration, repair or automatic fallback.
+3. Call the returned function with a synchronous host decision callback and the same compact request as above. The callback supplies a fresh `Decision` for this request, including the destination, actor or visitor context and current grants. For a change include the approved `changeKey` matching the request. For a submission use the host's visitor `key`. Both need the authenticated original `issued` time in Unix milliseconds. Never refresh that time or reissue the key.
+4. Supply only the intersection of authorised row references and view scope. Access to an answers column also needs an explicit `answers` allowlist of form digest, column and question ID triples, already narrowed for the approved view. Without one, an existing answers array projects to an empty array. For example, permit only `day` in `more` for the reviewed question form. The private question and label stay out of the reply. An oversized reply fails as a whole above 256 KiB of UTF-8 JSON. Request a smaller page or fewer columns.
+
+### Interpret the result
+
+The adapter takes a write reservation even for reads. It checks the binding and current decision, checks the row version again in the update or delete, and records the attempt and result in the same transaction. It compares a second current host decision with the first immediately before commit. A changed grant, disabled operation or changed actor rolls back the transaction and suppresses the reply.
+
+- A committed change returns `changed`, a submission `added`. Unlike the in-memory example, an authorised retry with identical request bytes, identity, issue time and key returns that original result, including after a deletion. Reads return current pages and are never replayed. Reordering request properties changes the bytes.
+- `refused` gives no row or counts. Check access, destination, limits and current version. A refused retry does not establish whether a prior call succeeded.
+- `unknown` means commit or rollback could not be confirmed. Reopen with the same binding and reconcile using the original decision inputs, current authority, identical bytes and key. Never switch keys to resolve uncertainty. If that fails, stop for manual reconciliation. The test loses a reply immediately after commit, reopens and checks that only one row exists.
+
+The fixture stores keyed comparisons, issue time and outcome for up to 10,000 attempts. At capacity it refuses fresh writes without evicting unexpired attempts. It rejects keys 90 days old or older, future issue times and a clock earlier than the last successful transaction. Expired comparisons are removed on the next successful call. This fixture window starts at key issue. Real deletion, backup and retention policy still need separate enforcement. There is no automatic deletion of entries.
+
+### Limits before integration
+
+Trust the fixture directory, database contents, clock and host callback. The binding does not detect database rollback or tampered rows. The callback must authenticate the release and key, enforce expiry and revocation, and bind each view and operation to the current session. Two synchronous reads cannot lock an external grant authority. A stage implementation must fence concurrent policy changes through commit. The mock scans table rows and bounds returned bytes only. It has no runtime resource isolation.
+
+The [operation transaction interface](../../internal/plugin/operations.mts) uses opaque references and synchronous calls. Prepared PostgreSQL tables need a reviewed identity mapping, asynchronous transaction support and checks of the actual physical schema and roles. Durable Bridge receipts, journal, recovery, audit, jobs and atomic notification intent remain separate work. Never represent a fixture result as a visitor receipt or connect the fixture to a live stage.
