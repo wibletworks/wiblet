@@ -49,7 +49,7 @@ export async function pack(to: string): Promise<string> {
     if (strange.length) throw new Error(`The package would need ${strange.join(', ')}, and a site’s developer has no use for that.`);
 
     // What a page is compiled with, and what an editor reads the types from: the same files.
-    cpSync(join(server, 'src/react'), join(lib, 'react'), { recursive: true, filter: at => !at.endsWith('/bundle.ts') });
+    cpSync(join(server, 'src/react'), join(lib, 'react'), { recursive: true, filter: at => !/\/(?:bundle\.ts|README\.md)$/.test(at) });
     const settings = json(join(server, 'site.json')), moved = (path: string) => path.replace(/^\.\/src\/react\//, './lib/react/');
     settings.compilerOptions.paths = Object.fromEntries(Object.entries(settings.compilerOptions.paths as { [name: string]: string[] }).map(([name, at]) => [name, at.map(moved)]));
     settings.files = settings.files.map(moved);
@@ -74,7 +74,7 @@ export async function pack(to: string): Promise<string> {
     let commit = '';
     try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* Not a checkout. */ }
     writeFileSync(join(out, 'package.json'), `${JSON.stringify({
-      name: 'wiblet', version, description: 'Preview and check a website for Wiblet while you build it.', license: 'AGPL-3.0-only', type: 'module',
+      name: 'wiblet', version, description: 'Preview and check a website for Wiblet while you build it.', license: 'AGPL-3.0-only AND MIT', type: 'module',
       repository: { type: 'git', url: 'git+https://github.com/wibletworks/wiblet.git', directory: 'tools/site-package' }, ...(commit ? { gitHead: commit } : {}),
       engines: { node: '>=22.15' }, bin: { wiblet: 'lib/start.js' }, files: ['lib', 'tsconfig.json', 'NOTICE.md'],
       dependencies: { ...Object.fromEntries(NEEDS.map(name => [name, all[name]!])), ...inside }, bundleDependencies: Object.keys(inside),

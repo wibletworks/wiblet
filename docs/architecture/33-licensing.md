@@ -1,6 +1,6 @@
 # 33 · Licensing and commercial boundaries
 
-**The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026, but for [the empty site project](#the-empty-site-project).** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
+**The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026, but for [what a site’s developer gets](#what-a-sites-developer-gets).** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
 
 Every package in the repository names it in its `package.json`. A new one has to as well.
 
@@ -9,7 +9,7 @@ Every package in the repository names it in its `package.json`. A new one has to
 1. **The extension permission.** Not written and not granted. Its wording waits for the legal review. Until then, promise nobody that a closed plugin is allowed.
 2. **Apache-2.0 libraries.** No public library exists yet. When one does, it gets its own licence file, and no AGPL code is copied into it.
 3. **Legal review.** The [sign-off below](#release-policy-to-adopt-before-shipping) was meant to come before public licensing. The owner applied plain AGPL first. The review is still owed on everything it lists.
-4. **Example sites.** The empty project has [its own licence](#the-empty-site-project). For the others, people are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
+4. **Example sites.** The empty project is [under the MIT licence](#the-empty-site-project). For the others, people are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
 6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
@@ -24,19 +24,31 @@ The recommendations below are approved as design direction, not final legal term
 5. Keep the self-hosted platform complete; sell services and independent products. Rehearse offline installation, publishing and recovery without a subscription.
 6. Automate licence inventories, change review and distribution gates. Block a seeded incompatible or unidentified component; keep the Sharp native redistribution hold until resolved.
 
-## The empty site project
+## What a site’s developer gets
 
-**[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE).** The owner chose that on 25/12/2026, so that whoever makes a site from it owes nobody their code. It was written for that folder. A few lines of its layout and styles are the same as in `starter/site`, which has the same owner. Everything else in this repository stays under the AGPL, `starter/site` and the examples included.
+**Whoever makes a site for Wiblet owes nobody their code.** The owner chose the MIT licence for two things on 25/12/2026 and 26/12/2026. Everything else in this repository stays under the AGPL, `starter/site` and the examples included.
 
-What its developer tools leave behind, looked at on the same day:
+### The empty site project
 
-| Where | What of Wiblet’s is there |
+[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE), its guides too. It was written for that folder. A few lines of its layout and styles are the same as in `starter/site`, which has the same owner.
+
+### What Wiblet builds into a site
+
+These files end up in a site, so [they are under the MIT licence](../../apps/server/src/react/LICENSE) as well. Each begins with `SPDX-License-Identifier: MIT`.
+
+| Where it ends up | Files |
 | --- | --- |
-| The site’s repository | Nothing. The `wiblet` package and the file `wiblet-env.d.ts` that it writes are left out of Git |
-| A page that a visitor gets | None of Wiblet’s code: HTML, the site’s own styles, and its pictures. Only a film brings a short script of Wiblet’s |
-| What Wiblet keeps of the site, and runs to draw a page | The site’s code and `apps/server/src/react/` in one file |
+| In the site’s own code, when Wiblet compiles a project in React | `apps/server/src/react/wiblet.ts`, `apps/server/src/react/entries.ts`, `apps/server/src/react/fields.ts`, `apps/server/src/react/jsx-runtime.ts`, `apps/server/src/react/now.ts`, `apps/server/src/react/react.ts`, `apps/server/src/react/words.ts` |
+| Beside it, in what a stage keeps of the site and draws its pages with | `apps/server/src/releases/template.ts`, `apps/server/src/releases/site-design.ts`, `apps/server/src/releases/entry-design.ts`, `apps/admin/src/site.ts`, `apps/admin/src/entry-pages.ts` |
+| In a page, round a film | `internal/publishing/film-frame.ts` |
+| Nowhere. TypeScript reads them to check a site | `apps/server/src/react/contract.ts`, `apps/server/src/react/collection.d.ts`, `apps/server/src/react/files.d.ts` |
 
-**Open, for the owner.** That last one is one program made of both. Whether a site’s own code has to be offered under the AGPL when it is only ever run that way isn’t settled by the MIT licence of the project. It is the question of combined works in [the source link](#the-source-link), and it holds for every site today. Two ways would settle it: an added permission for site code, or a freer licence for `apps/server/src/react/`, which is ten small files. Either is the owner’s to give.
+- **`apps/server/test/site-licence.test.ts` keeps the list true.** It builds a site that uses all there is, and fails when a file comes along that isn’t in the list, when one in the list takes code from outside it, or when this table misses one.
+- **A new file for sites** needs the same first line and its place in the table. Copy nothing into it that someone else has given only under the AGPL.
+- **React** is in there too, under its own MIT licence, and its notice stays in the code.
+- A page that a visitor gets has no other code of Wiblet’s. It is HTML, the site’s own styles, and its pictures and fonts.
+
+**Still for the [legal review](#still-open):** Wiblet runs a site’s code beside its own to draw a page, in the server and in the editor’s frame. Nothing of the two is one file there. Wiblet’s own side of that stays under the AGPL.
 
 ## The source link
 
