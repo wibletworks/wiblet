@@ -40,7 +40,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const access = useMemo(() => agentAccess({ person, lost: () => { link.entries().catch(() => {}); } }), [person, link]);
   const [seen, setSeen] = useState<{ owner: boolean; agents: Agent[] } | null>(null);
   /** The site’s collections, for their names. Null when they can’t be read. */
-  const [kinds, setKinds] = useState<Collection[] | null>();
+  const [kinds, setKinds] = useState<Collection[] | null>(), [away, setAway] = useState<Collection[]>([]); // Those put away are only named: nobody can be let in to one.
   const [unread, setUnread] = useState(false);
   const [token, setToken] = useState<Token | null>(null);
   const [looks, setLooks] = useState(0);
@@ -52,7 +52,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
     catch { if (mine === turn.current) setUnread(true); return null; }
   }, [access]);
-  const readKinds = useCallback(() => link.structure().then(s => setKinds(s?.collections ?? []), () => setKinds(was => was ?? null)), [link]);
+  const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds(s?.collections ?? []); }, () => setKinds(was => was ?? null)), [link]);
   useEffect(() => { document.getElementById('wb-main')?.focus(); void readKinds(); }, [readKinds]);
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };
@@ -80,8 +80,8 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const how = said?.how === 'unknown' && seen?.agents.some(a => a.ended && a.id === said.agent.id) ? 'ended' : said?.how;
   const one = lower(schema.label);
   const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
-  const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
-  const unknown = (r: Agent['reach']) => r?.collections.filter(id => !kinds?.some(c => c.id === id)) ?? [];
+  const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label)) || 'Something you can’t see now';
+  const unknown = (r: Agent['reach']) => r?.collections.filter(id => ![...kinds ?? [], ...away].some(c => c.id === id)) ?? [];
   // One was let in to a collection that was made since these were read.
   const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
   useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
@@ -89,7 +89,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   /** Where one with a reach may go. A part whose name couldn’t be read is counted, so that it never looks like less. */
   const where = (r: NonNullable<Agent['reach']>) => {
     const more = unknown(r).length;
-    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
+    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...away.filter(c => r.collections.includes(c.id)).map(c => `${c.plural} (put away)`), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
   };
   const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };

@@ -324,6 +324,7 @@ Only owners of a site have this screen.
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
+| **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](architecture/24c-collections-and-fields.md#putting-something-away) |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 
 ## People
