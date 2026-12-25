@@ -75,7 +75,7 @@ In the row above the page, choose the phone-shaped button in place of the comput
 
 ## See it as a visitor
 
-Open an exhibition or a page. In the row above an exhibition, choose the sign with four corners. Its accessible name is **Full screen preview, in a new tab**. Above a page of its own, the same button also says **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
+Open an exhibition or a page. In the row above an exhibition, choose the sign with four corners. Its accessible name for a screen reader is **Full screen preview, in a new tab**; those words aren’t printed beside the icon. Above a page of its own, the same button also says **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
