@@ -132,3 +132,41 @@ export async function inspectPlugin(folder: string) {
   const digest = sha(JSON.stringify([...files.keys()].sort().map(path => [path, sha(required(path))])));
   return { ...label, contract: 1 as const, name, says, guides, needs, digest };
 }
+
+/** Inspect one proposed set, with each dependency before its users. No installed state. */
+export async function inspectPlugins(folders: readonly string[]) {
+  if (folders.length > 32) fail('Choose at most 32 plugin folders.');
+  type Plugin = Awaited<ReturnType<typeof inspectPlugin>>;
+  const chosen = new Map<string, Plugin>();
+  for (const folder of folders) {
+    const item = await inspectPlugin(folder), other = chosen.get(item.id);
+    if (other) {
+      if (other.publisher !== item.publisher) fail(`${item.id} has two publishers: ${other.publisher} and ${item.publisher}.`);
+      if (other.version !== item.version) fail(`${item.id} has two versions: ${other.version} and ${item.version}.`);
+      if (other.digest !== item.digest) fail(`${item.id} ${item.version} has different bytes under the same version.`);
+      fail(`${item.id} was supplied twice.`);
+    }
+    chosen.set(item.id, item);
+  }
+
+  const ordered: Plugin[] = [], done = new Set<string>(), chain: string[] = [];
+  function visit(item: Plugin) {
+    if (done.has(item.id)) return;
+    if (chain.includes(item.id)) fail(`Plugin dependency cycle: ${[...chain, item.id].join(' -> ')}.`);
+    chain.push(item.id);
+    for (const need of item.needs) {
+      const found = chosen.get(need.id);
+      const request = `${chain.join(' -> ')} needs ${need.publisher}/${need.id}@${need.version}`;
+      if (!found) return fail(`${request}, which is missing.`);
+      if (found.publisher !== need.publisher || found.version !== need.version) {
+        fail(`${request}, but found ${found.publisher}/${found.id}@${found.version}.`);
+      }
+      visit(found);
+    }
+    chain.pop();
+    done.add(item.id);
+    ordered.push(item);
+  }
+  for (const id of [...chosen.keys()].sort()) visit(chosen.get(id)!);
+  return ordered;
+}
