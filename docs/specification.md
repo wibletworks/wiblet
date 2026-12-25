@@ -50,6 +50,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [20A · The installation manual](architecture/20a-installation-docs.md) | Ship guides matching the installed site and permissions. |
 | [21. Who owns the site source?](architecture/21-source.md) | Separate source ownership from publication rights. |
 | [21a · Wiblet CLI: building and operating a site](architecture/21a-developer-cli.md) | Develop against fixtures without cloning the platform. |
+| [21b · Building a site: what gets in the way](architecture/21b-building-a-site.md) | What two trial sites showed, and the round that mends it. |
 | [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
 | [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
