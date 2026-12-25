@@ -63,6 +63,7 @@ test('an installation says so until the project has entries of its own, and then
   assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
   assert.deepEqual((await told()).map(c => c.id), ['site_pages'], 'all that it is told of'); assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
   assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
+  const found = async (collection: string) => (await post('/api/agent/entries', { collection }, bot)).text; assert.equal(await found(place), await found('nowhere'), 'like one that isn’t there'); assert.match(await found(place), /"denied"/);
   assert.doesNotMatch(await describeContent(state.database), /Site entries/); assert.match(await describeContent(state.database), /There is no collection to put anything in: have an owner make a collection first, or bring one back that is put away, under Settings, Collections and fields\./);
   const folder = join(work, 'content'); mkdirSync(folder); writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'a/1', fields: { entry_title: 'Stray' } }] }));
   await assert.rejects(addContent(state.database, folder), /says nothing of entries, so it has no collection of its own[^]*have an owner make a collection first/);
@@ -71,9 +72,9 @@ test('an installation says so until the project has entries of its own, and then
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
   assert.match(JSON.stringify((await update()).says), /Site entries are now called Lamps/);
   assert.deepEqual([(await main()).plural, (await main()).fields.length, 'unused' in await main()], ['Lamps', 2, false]);
-  assert.deepEqual(await lists(), [place, 'site_pages']); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
+  assert.deepEqual(await lists(), [place, 'site_pages']); assert.deepEqual(JSON.parse(await found(place)), { status: 'ok', entries: [], more: false }, 'it is there now, and empty'); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
   // Taking them out again loses nothing: the field leaves the form, as in any project.
-  put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.deepEqual(await lists(), [place, 'site_pages']);
+  put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.equal(JSON.parse(await found(place)).entries.length, 1); assert.deepEqual(await lists(), [place, 'site_pages']);
 });
 
 test('a site whose entries go by another field keeps its “schema”, and is told so', async () => {

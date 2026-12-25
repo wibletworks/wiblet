@@ -104,6 +104,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `draftId` | `schema` |
 | `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draftId`, `operationId`, `baseRevision`, `field`, `value` | `draft/set-field` |
 
+- **An empty list means that nothing fits which the agent may read.** For an agent let in to single entries there can be others in the same collection, and `core_site_read_v1` says `some` for it. A search of everything leaves out what is out of reach. `core_entries_find_v1` refuses a `collection` that the agent can't reach, in the same words as one that isn't there. So the agent never takes a closed collection for an empty one, and the refusal tells it nothing of what is there. Where a field in its reach links to a collection that it wasn't let in to, `core_schema_read_v1` still gives the names to choose from. If only owners see that collection, it gives them only to an agent that was let in to what owners see.
 - **A refusal says what to do next,** in the server's own words.
 - **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. `core_schema_read_v1`, which has names and labels, doesn't, and nor does a refusal, which can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
@@ -135,7 +136,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
 | `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |
 
-**A site whose project says nothing of entries** has no collection of its own in the answer while there is nothing in it, and `core_entry_create_v1` refuses the first: no page would show it. Pages can still be added, and what goes into collections once an owner has made one. An agent can't make a collection.
+**A site whose project says nothing of entries** has no collection of its own in the answer while there is nothing in it, `core_entries_find_v1` refuses it like one that isn't there, and `core_entry_create_v1` refuses the first entry: no page would show it. Pages can still be added, and what goes into collections once an owner has made one. An agent can't make a collection.
 
 **The site's own parts are collections too.** `core_site_read_v1` marks them with `part`:
 
