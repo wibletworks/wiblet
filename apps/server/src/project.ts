@@ -309,8 +309,14 @@ async function drawn<T>(p: Drawable & { code: string }, work: string, more: obje
 export const publicPages = (p: Project, seconds?: number) => drawn<{ path: string; label: string; html: string }[]>(p, 'public', {}, seconds);
 /** `pagesAs` in checking.ts. */
 export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnType<typeof viewing>>(p, 'view', { as }, seconds);
+/** Whether the project says of this line, on it or on the one above, that it is on purpose. A line that stops an import can’t be excused like that. */
+const meant = (p: Project, { file, line }: Problem): boolean => {
+  const [, text] = Object.entries(p.trace.sources).find(([s]) => join(p.at, s) === file) ?? []; if (text === undefined || line === undefined) return false;
+  const lines = text.split('\n'), says = (n: number, whole: string) => new RegExp(`${whole}(?:\\/\\/|\\/\\*)\\s*on purpose\\b`, 'i').test(lines[n] ?? '');
+  return says(line - 1, '') || says(line - 2, '^\\s*\\{?');
+};
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)]).catch(error => { if (error instanceof Broken) return []; throw error; });
+export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)].filter(q => !meant(p, q))).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
 export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
   const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);

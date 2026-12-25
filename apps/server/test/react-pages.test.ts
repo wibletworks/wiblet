@@ -179,7 +179,7 @@ test('messages speak of what stands in the code', async t => {
   const h1 = '<h1>{title}</h1>\n    {lead', says = async (to: string, more = '') => only(site(t, [[h1, `<h1>{title}</h1>${to}\n    {lead`]], more));
   assert.match((await says('<a href="/nowhere">x</a>')).fix, /pages of site\(/); assert.match((await says('{lead.toUpperCase()}')).fix, /lead\.as\(words => words\.toUpperCase/); assert.match((await says('{<button {...{ onClick: "go()" } as any}>x</button>}')).says, /<button> has onClick/);
   assert.match((await only(site(t, [['<h1>{entry.title}</h1>', "<h1>{entry.title}</h1>{details.text('starts', 'x')}"]]))).fix, /Those of an entry, in wiblet\.json, count too/);
-  const p = await sound(site(t, [[h1, `<h1>{title}</h1><img src="/logo.png" alt="" />\n    {lead`]])), [logo, ...no] = (await worthALook(p)); assert.match(logo!.says, /^\/logo\.png is a picture or a film on \//); assert.match(logo!.source!, /logo\.png/); assert.deepEqual(no, []);
+  const p = await sound(site(t, [[h1, `<h1>{title}</h1><img src="/logo.png" alt="" />\n    {lead`]])), [logo, ...no] = (await worthALook(p)); assert.match(logo!.says, /^\/logo\.png is a picture on \//); assert.match(logo!.source!, /logo\.png/); assert.deepEqual(no, []);
 });
 
 test('what a newcomer got wrong is told', async t => {
