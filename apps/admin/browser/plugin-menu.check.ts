@@ -92,8 +92,8 @@ test('nothing that was typed or read stays when the right ends, or for the next 
   const { page, menu, reply, close } = await open('?things=20'), find = menu.getByRole('searchbox', { name: 'Find in Each room' }), rows = menu.locator('section').nth(1).locator('li');
   await find.fill('kiln'); assert.equal(await rows.count(), 1); await reply(); assert.equal(await find.inputValue(), 'kiln', 'the same menu, read again');
   await reply({ v: 1, status: 'unavailable' }); await menu.waitFor({ state: 'detached' }); await reply(); assert.equal(await find.inputValue(), ''); assert.equal(await rows.count(), 20);
-  await find.fill('kiln'); await page.evaluate(() => (window as any).who('jo 2')); assert.equal(await find.inputValue(), ''); assert.equal(await rows.count(), 20);
-  await find.fill('kiln'); await menu.getByRole('combobox').selectOption('test'); await page.evaluate(() => (window as any).who('kit 1')); assert.equal(await menu.count(), 0, 'nor the stages of whoever was here before'); await close();
+  await find.fill('kiln'); await page.evaluate(() => (window as any).who('jo 2')); await menu.waitFor({ state: 'detached' }); assert.doesNotMatch(await page.locator('main').innerText(), /Kiln|Production/, 'not a name, nor a stage, that was read for whoever was here before'); await reply(); assert.equal(await find.inputValue(), ''); assert.equal(await rows.count(), 20);
+  await find.fill('kiln'); await menu.getByRole('combobox').selectOption('test'); await page.evaluate(() => (window as any).who('kit 1')); assert.equal(await menu.count(), 0); await close();
 });
 
 test('with many there is a field to find one, and none is left out', async () => {
@@ -105,12 +105,26 @@ test('with many there is a field to find one, and none is left out', async () =>
   const few = await open(); assert.equal(await few.menu.getByRole('searchbox').count(), 0); await few.close();
 });
 
+test('a page that no menu has is asked for by itself, stands under its own and leads back', async () => {
+  const { page, menu, title, hash, close } = await open('#/plugins/rooms/day/t2'), says = (x = {}) => page.evaluate((x: object) => (window as any).open(x), x);
+  await page.getByText('Reading Rooms…').waitFor({ state: 'attached' }); assert.equal(await menu.locator('li').count(), 6); await says(); await title('Tuesday'); assert.equal(await menu.locator('[aria-current=page]').textContent(), 'Print studio999+', 'where it is in the menu');
+  await page.getByRole('navigation', { name: 'Where you are' }).getByRole('link', { name: 'Print studio' }).click(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
+  await page.goBack(); await title('Tuesday'); await says({ under: { page: 'one', thing: 't3' } }); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await close();
+});
+
+test('all in one group has the same order and the same field, and one stage that isn’t Production is named', async () => {
+  const { menu, close } = await open('?mixed&things=20&names=Zinc|Amber'), rows = menu.locator('section li'); assert.deepEqual((await texts(rows)).slice(0, 3), ['All bookings5', 'AmberClosed', 'Room 3999+']);
+  await menu.getByRole('searchbox', { name: 'Find in Each room' }).fill('zinc'); assert.deepEqual(await texts(rows), ['Zinc']); await close();
+});
+
 test('one page about one thing has no menu, and the stage and the settings are in its head', async () => {
   for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
-    const { page, menu, title, hash, close } = await open('?things=1', { viewport: size }); await title('Kiln'); assert.equal(await menu.count(), 0); await shot(page, `plugin-menu-none-${size.width}`);
+    const { page, menu, reply, title, hash, close } = await open('?things=1', { viewport: size }); await title('Kiln'); assert.equal(await menu.count(), 0); await shot(page, `plugin-menu-none-${size.width}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('main')!.scrollWidth <= document.querySelector('main')!.clientWidth), true);
     await page.getByRole('link', { name: 'Settings of Rooms' }).click(); await title('Settings'); assert.equal(await page.getByRole('link', { name: 'Settings of Rooms' }).count(), 0, 'one is there');
-    await page.getByRole('combobox', { name: 'Stage' }).selectOption('test'); assert.equal(hash(), '#/plugins/rooms/settings?stage=test'); await close();
+    await page.getByRole('combobox', { name: 'Stage' }).selectOption('test'); assert.equal(hash(), '#/plugins/rooms/settings?stage=test');
+    await reply(); await title('Settings'); await page.goto(`${page.url().split('#')[0]}#/plugins/rooms`); await reply(); await title('Kiln'); const pick = page.getByRole('combobox', { name: 'Stage' }), was = await pick.boundingBox(); await pick.focus(); await pick.selectOption('test');
+    assert.deepEqual([(await pick.boundingBox()).x, (await pick.boundingBox()).y], [was.x, was.y], 'the choice stays where it is while another stage is read'); assert.equal(await pick.evaluate((e: Element) => e === document.activeElement), true, 'with the keyboard on it'); await reply(); await title('Kiln'); assert.equal(await pick.evaluate((e: Element) => e === document.activeElement), true); assert.equal((await pick.boundingBox()).x, was.x); await close();
   }
   const bare = await open('?things=1&stages=1'); await bare.title('Kiln'); assert.equal(await bare.page.getByRole('combobox', { name: 'Stage' }).count(), 0, 'one stage is no choice'); await bare.close();
 });
@@ -121,7 +135,9 @@ test('where there is little room the menu opens over the screen, from the name o
     assert.deepEqual(await moved(page, async () => { await button.click(); await link('Kiln').waitFor(); }), []); await shot(page, `plugin-menu-${name}`);
     assert.equal(await on(), 'Print studio999+', 'the keyboard is where someone is'); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.keyboard.press('Escape'); assert.equal(await menu.isVisible(), false); assert.equal(await on(), 'Print studio. Menu of Rooms');
-    if (name !== 'narrow') { await button.click(); for (const box of await Promise.all((await link('Kiln').all()).concat(await menu.getByRole('combobox').all()).map((l: any) => l.boundingBox()))) assert.ok(box.height >= 44); await page.keyboard.press('Escape'); }
+    await button.click(); assert.deepEqual(await moved(page, async () => { await menu.getByRole('button', { name: 'Close the menu of Rooms' }).click(); }), []); assert.equal(await menu.isVisible(), false); assert.equal(await on(), 'Print studio. Menu of Rooms', 'its own button gives the keyboard back');
+    await button.click(); await page.mouse.click((await page.evaluate(() => innerWidth)) - 12, 500); assert.equal(await menu.isVisible(), false, 'and so does a press beside it');
+    if (name !== 'narrow') { await button.click(); assert.ok((await menu.getByRole('button').boundingBox()).height >= 44); for (const box of await Promise.all((await link('Kiln').all()).concat(await menu.getByRole('combobox').all()).map((l: any) => l.boundingBox()))) assert.ok(box.height >= 44); await page.keyboard.press('Escape'); }
     await button.click(); await link('Kiln').click(); await page.getByRole('button', { name: 'Kiln. Menu of Rooms' }).waitFor(); assert.equal(await menu.isVisible(), false, 'choosing closes it'); await close();
   }
 });
@@ -145,7 +161,7 @@ test('a name in another script, or one that looks like code, is the text that so
 
 test('an action that can’t be used keeps its place and says why', async () => {
   const { page, close } = await open(), can = page.getByRole('button', { name: 'Print', exact: true }), not = page.getByRole('button', { name: 'Export. Not available yet' });
-  await not.waitFor(); assert.equal(await not.getAttribute('aria-disabled'), 'true'); assert.equal(await not.getAttribute('title'), 'Not available yet');
+  await not.waitFor(); assert.equal(await not.getAttribute('aria-disabled'), 'true'); const why = page.getByRole('button', { name: 'About Export' }); await why.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.locator('.wb-tip').getByText('Not available yet.').waitFor();
   await can.click(); await page.getByRole('status').getByText('rooms.print').waitFor(); await not.click({ force: true }); assert.equal(await page.getByRole('status').getByText('rooms.export').count(), 0);
   await close();
 });

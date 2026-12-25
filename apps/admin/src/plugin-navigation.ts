@@ -8,12 +8,14 @@ import type { Tone } from './ui/parts.tsx';
 /** In the order of a menu. The first a person has is where they begin. */
 export const STAGES = ['production', 'test', 'dev'] as const;
 export type Stage = typeof STAGES[number];
-/** One of the plugin’s operations, for whoever draws a button for it. `why` is there when it can’t be used now. */
-export interface Offer { id: string; right: string; version: number; label: string; why?: string }
+/** One of the plugin’s operations, whole, as every request for it names it. */
+export interface Operation { id: string; right: string; version: number }
+/** One that is offered, for whoever draws a button for it. `why` is there when it can’t be used now. */
+export interface Offer extends Operation { label: string; why?: string }
 /** One way to see less of a page. No `count` isn’t the same as 0: this person may not know. */
 export interface Tab { id: string; label: string; tone: Tone; count?: number }
 /** A page, or one page of many when it is about a `thing`, such as one form. */
-export interface Place { page: string; thing: string | null; label: string; count?: number; word?: string; read: string; tabs: Tab[]; actions: Offer[]; under?: { page: string; thing: string | null }; settings: boolean }
+export interface Place { page: string; thing: string | null; label: string; count?: number; word?: string; read: Operation; tabs: Tab[]; actions: Offer[]; under?: { page: string; thing: string | null }; settings: boolean }
 export interface Navigation {
   plugin: string; name: string; icon: IconName; place: 'visitors' | 'content' | 'site'; stage: Stage; stages: Stage[];
   /** What it has several of, such as form and Forms. */
@@ -79,48 +81,81 @@ function place(plugin: string, x: unknown): Place {
   const tabs = list(i.tabDetails, 6).map(tab), ids = list(i.tabs, 6), actions = list(i.actions, 2).map(a => offer(plugin, a)); once(tabs.map(t => t.id)); once(actions.map(a => a.id));
   need(ids.length === tabs.length && tabs.every((t, n) => t.id === ids[n]));
   let under: Place['under']; if ('under' in i) { const u = fields(i.under, ['page', 'thing']); need(isSegment(u.page) && u.page !== page && (u.thing === null || u.thing === thing)); under = { page: u.page, thing: u.thing as string | null }; }
-  return { page, thing, label, read: read.id as string, settings: i.settings === true, ...count(i), ...('word' in i ? { word: 'Closed' } : {}), ...(under ? { under } : {}), tabs, actions };
+  return { page, thing, label, read: { id: read.id as string, right: read.right as string, version: read.version as number }, settings: i.settings === true, ...count(i), ...('word' in i ? { word: 'Closed' } : {}), ...(under ? { under } : {}), tabs, actions };
 }
+/** Things in the order of their names, as people read numbers. A page about nothing in particular, and the first of each kind, stay where the plugin has them. */
 const byName = (a: Place, b: Place) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) || (a.thing! < b.thing! ? -1 : 1);
+
+const inOrder = (items: Place[]) => { const pages = [...new Set(items.map(i => i.page))]; return pages.flatMap(p => { const its = items.filter(i => i.page === p); return its.length > 1 ? its.sort(byName) : its; }); };
+/** All of it as agreed, or null. */
+const whole = <T,>(read: () => T): T | null => { try { return read(); } catch (e) { if (e instanceof Not) return null; throw e; } };
+const HEAD = ['v', 'status', 'stage', 'plugin', 'title', 'icon', 'place'];
+/** What both answers begin with. */
+function headOf(x: unknown, all: Fields, { plugin, stage: at }: { plugin: string; stage: Stage }): Omit<Navigation, 'groups' | 'settings'> {
+  need(all.v === 1 && all.status === 'ok' && isId(plugin) && all.plugin === plugin && new TextEncoder().encode(JSON.stringify(x)).length <= BYTES);
+  const stage = fields(all.stage, ['at', 'of']), stages = list(stage.of, STAGES.length, 1) as Stage[]; once(stages); need(stage.at === at && stages.includes(at) && stages.every(s => STAGES.includes(s)));
+  need((all.place === 'visitors' || all.place === 'content' || all.place === 'site') && typeof all.icon === 'string');
+  let things: Navigation['things'] = null; if ('things' in all) { const t = fields(all.things, ['one', 'many']); need(isText(t.one, 24) && isText(t.many, 24)); things = { one: t.one, many: t.many }; }
+  return { plugin, name: called(all.title, plugin, 40), icon: Object.hasOwn(ICONS, all.icon) ? ICONS[all.icon]! : 'extension', place: all.place, stage: at, stages: STAGES.filter(s => stages.includes(s)), things };
+}
 
 /**
  * The answer to `menu`, or null where there is nothing for this person or it isn’t exactly as agreed. What was asked for has to be what it is about, so that a
  * late answer for another stage or another plugin is never shown under this one.
  */
 export function readNavigation(x: unknown, asked: { plugin: string; stage: Stage }): Navigation | null {
-  try {
-    const { plugin, stage: at } = asked, all = fields(x, ['v', 'status', 'stage', 'plugin', 'title', 'icon', 'place', 'groups', 'settings'], ['things']);
-    need(all.v === 1 && all.status === 'ok' && isId(plugin) && all.plugin === plugin && new TextEncoder().encode(JSON.stringify(x)).length <= BYTES);
-    const stage = fields(all.stage, ['at', 'of']), stages = list(stage.of, STAGES.length, 1) as Stage[]; once(stages); need(stage.at === at && stages.includes(at) && stages.every(s => STAGES.includes(s)));
-    need((all.place === 'visitors' || all.place === 'content' || all.place === 'site') && typeof all.icon === 'string' && typeof all.settings === 'boolean');
-    let things: Navigation['things'] = null; if ('things' in all) { const t = fields(all.things, ['one', 'many']); need(isText(t.one, 24) && isText(t.many, 24)); things = { one: t.one, many: t.many }; }
+  return whole(() => {
+    const all = fields(x, [...HEAD, 'groups', 'settings'], ['things']), head = headOf(x, all, asked), { plugin } = asked, { things } = head; need(typeof all.settings === 'boolean');
     // Three groups are the plugin’s. A fourth, the last, is what the site’s own project adds.
     const groups = list(all.groups, 4, 1).map((g, n, { length }) => {
       const group = fields(g, ['items'], ['label']), items = list(group.items, 12 * MOST, 1).map(i => place(plugin, i)), own = items.every(i => isSegment(i.page));
       need((!('label' in group) || isText(group.label, 24)) && (own ? n < 3 : n === length - 1 && 'label' in group && items.length <= 8 && !items.some(i => isSegment(i.page))));
-      return { ...('label' in group ? { label: group.label as string } : {}), items: items.every(i => i.thing) ? items.sort(byName) : items };
+      return { ...('label' in group ? { label: group.label as string } : {}), items: inOrder(items) };
     });
     const items = groups.flatMap(g => g.items), names = items.map(i => `${i.page} ${i.thing}`), of = new Set(items.flatMap(i => i.thing ?? [])), about = new Set(items.filter(i => i.thing).map(i => i.page));
     once(names); need(of.size <= MOST && (things || !of.size) && items.every(i => (i.thing !== null) === about.has(i.page) && (!i.under || names.includes(`${i.under.page} ${i.under.thing}`))));
-    return { plugin, name: called(all.title, plugin, 40), icon: Object.hasOwn(ICONS, all.icon) ? ICONS[all.icon]! : 'extension', place: all.place, stage: at, stages: STAGES.filter(s => stages.includes(s)), things, groups, settings: all.settings };
-  } catch (e) { if (e instanceof Not) return null; throw e; }
+    return { ...head, groups, settings: all.settings };
+  });
+}
+/**
+ * The answer to `open`, for a page that isn’t in the menu: one that is under another, such as the bookings of one day. Null as above. A page in the menu needs no asking,
+ * because the menu has the same of it.
+ */
+export function readPage(x: unknown, asked: { plugin: string; stage: Stage; page: string; thing: string | null }): Place | null {
+  return whole(() => {
+    const all = fields(x, [...HEAD, 'item'], ['things']), { things } = headOf(x, all, asked), item = place(asked.plugin, all.item);
+    need(item.page === asked.page && item.thing === asked.thing && (things || !item.thing)); return item;
+  });
 }
 
 const every = (nav: Navigation) => nav.groups.flatMap(g => g.items);
 /** Where someone is in it, or null when there is nothing for them there: it is gone, was never there or isn’t theirs, and nobody is told which. */
 export const placeOf = (nav: Navigation, at: Pick<Route, 'page' | 'thing'>): Place | null => every(nav).find(i => i.page === at.page && i.thing === at.thing) ?? null;
-/** One page about one thing, or about nothing in particular, needs no menu. What the menu has besides stands in the head of that page then. */
-export const hasMenu = (nav: Navigation) => { const all = every(nav); return all.length > 2 || new Set(all.flatMap(i => i.thing ?? [])).size > 1 || all.filter(i => !i.thing).length > 1; };
+const alike = (a: Place, b: Place) => a.read.id === b.read.id && [a.tabs, a.actions].every((l, n) => l.map(x => x.id).join() === [b.tabs, b.actions][n]!.map(x => x.id).join());
+/**
+ * One page needs no menu, and neither does one thing with the page of all beside it, which shows the same then. What the menu has besides stands in the head of that
+ * page. Any other page has to be in a menu, or nobody would find it.
+ */
+export const hasMenu = (nav: Navigation) => { const all = every(nav), [one, both] = [all.find(i => i.thing), all.find(i => !i.thing)]; return !(all.length === 1 || all.length === 2 && one && both && isSegment(both.page) && alike(one, both)); };
 /** Where one begins: the first page, or the thing itself where there is only one of it, which has the same in it and a name. */
 export const firstOf = (nav: Navigation): Place => { const all = every(nav); return (hasMenu(nav) ? undefined : all.find(i => i.thing)) ?? all[0]!; };
 
-/** What an address comes to for this person: where it is and the page there, or null when they have nothing at it, a menu of another plugin or another stage among that. An address of the plugin alone is where one begins. */
-export function viewOf(nav: Navigation, at: Route): { at: Route; place: Place | null } | null {
+/**
+ * What an address comes to for this person: where it is and the page there, or null when they have nothing at it, a menu of another plugin or another stage among that.
+ * An address of the plugin alone is where one begins. `sub` is the answer of `readPage`, for a page that the menu doesn’t have.
+ */
+export function viewOf(nav: Navigation, at: Route, sub?: Place | null): { at: Route; place: Place | null } | null {
   if (nav.plugin !== at.plugin || nav.stage !== at.stage) return null;
   const has = (place: Place) => !at.tab || place.tabs.some(t => t.id === at.tab);
   if (!at.page) { if (at.settings) return nav.settings ? { at, place: null } : null; const first = firstOf(nav); return !has(first) ? null : { at: { ...at, page: first.page, thing: first.thing }, place: first }; }
-  const place = placeOf(nav, at);
+  const place = placeOf(nav, at) ?? (sub && sub.page === at.page && sub.thing === at.thing && above(nav, sub) ? sub : null);
   return place && has(place) && (!at.settings || place.settings) ? { at, place } : null;
+}
+/** The page that this one is under. */
+const above = (nav: Navigation, place: Place) => place.under ? placeOf(nav, place.under) : null;
+/** The way back that stands before the title: from the settings of one thing to that thing, and from a page to the one it is under. */
+export function trailOf(nav: Navigation, at: Route, place: Place | null): { label: string; href: string; place: Place } | null {
+  const to = place && (at.settings ? place : above(nav, place)); return to ? { label: to.label, href: addressOf({ plugin: at.plugin, page: to.page, thing: to.thing, stage: at.stage }), place: to } : null;
 }
 
 const ROOT = '#/plugins/';
