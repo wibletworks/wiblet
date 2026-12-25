@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../src/git/address.ts';
-import { fetched, type Fetched, type Question } from '../src/git/fetch.ts';
+import { fetched, isNewEnough, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
 import { isName } from '../src/git/objects.ts';
-import { isPublic, reach } from '../src/git/reach.ts';
+import { isBeside, isPublic, reach } from '../src/git/reach.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
 import { git, madeKey, put, repository, sshServer, webServer } from './git-kit.ts';
 
@@ -35,8 +35,14 @@ test('an address is taken apart, and nothing else than one is', () => {
 
 test('only what the public can reach is reached, unless whoever runs this computer named it', async () => {
   for (const ip of ['140.82.121.4', '1.1.1.1', '2606:50c0:8000::153']) assert.ok(isPublic(ip), ip);
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '198.18.0.1', '::1', '::', '::ffff:10.0.0.1', '::ffff:1.1.1.1', '64:ff9b::a00:1', '2002:a00:1::', '2001:0:1::', '2001:db8::1', 'fe80::1', 'fc00::1', 'fd00:ec2::254', 'ff02::1', 'nonsense']) assert.ok(!isPublic(ip), ip);
+  for (const ip of ['127.0.0.1', '168.63.129.16', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '198.18.0.1', '::1', '::', '::ffff:10.0.0.1', '::ffff:1.1.1.1', '64:ff9b::a00:1', '2002:a00:1::', '2001:0:1::', '2001:db8::1', 'fe80::1', 'fc00::1', 'fd00:ec2::254', 'ff02::1', 'nonsense']) assert.ok(!isPublic(ip), ip);
   assert.equal(await reach('localhost', 22, new Set()), 'inside'); assert.equal(await reach('127.0.0.1', 22, new Set()), 'inside'); assert.equal(await reach('localhost', 22, new Set(['localhost:23'])), 'inside'); assert.deepEqual(await reach('localhost', 22, new Set(['localhost:22'])), { ip: '127.0.0.1' }); assert.equal(await reach('nowhere.invalid', 22, new Set()), 'unreachable');
+});
+
+test('a name is looked up once, however a server spells it, and a neighbour isn’t the public', () => {
+  assert.deepEqual(pinned('git.example.org', 443, '1.1.1.1'), ['git.example.org:443:1.1.1.1', 'git.example.org.:443:1.1.1.1']); assert.ok(pinned('a.example', 443, '2606::1').every(p => p.endsWith(':[2606::1]')));
+  assert.deepEqual(['git version 2.43.0', 'git version 2.37.1 (Apple Git-137.1)', 'git version 3.0.0', 'git version 2.36.9', 'git version 1.99', ''].map(isNewEnough), [true, true, true, false, false, false]);
+  const own = ['2001:db9:1:2::5/64', '8.8.4.4/32', 'fe80::1/64']; assert.deepEqual(['2001:db9:1:2::77', '8.8.4.4', '2001:db9:1:3::77', '8.8.8.8'].map(ip => isBeside(ip, own)), [true, true, false, false]);
 });
 
 test('a private repository opens to its key alone, at the server that was agreed to', async t => {
@@ -95,7 +101,7 @@ test('what a repository can hold that a site can’t use is left out and named, 
   const got = await ask({ what: 'take', branch: 'main', at: { ssh: false, user: '', host: 'localhost', port: s.port, path: 'yard.git' } }, { allowed: new Set(['localhost']), ca: s.ca });
   assert.deepEqual(got.names, ['A.txt', 'B/c.txt', 'S.txt', 'pictures/é.svg', 'template/site.ts', 'wiblet.json']);
   assert.deepEqual(Object.fromEntries(got.left!.map(l => [l.name, l.why])), { 'a.txt': 'name', 'b': 'name', 'nul.txt': 'name', 'ſ.txt': 'name', 'big.bin': 'large', 'con:x': 'name', inside: 'link', 'odd·name.txt': 'name', 'photo.jpg': 'lfs', 'template/link.ts': 'link', theme: 'submodule', 'up/../out.txt': 'name' });
-  for (const name of ['../x', 'a/../b', '/x', 'a//b', '.git/config', 'a/.GIT/x', 'git~1/x', 'a\\b', 'a:b', 'a.', 'a ', 'x\u202ey', 'x'.repeat(251), './a']) assert.ok(!isName(name), name);
+  for (const name of ['nul .txt', 'COM¹.txt', 'conin$', '../x', 'a/../b', '/x', 'a//b', '.git/config', 'a/.GIT/x', 'git~1/x', 'a\\b', 'a:b', 'a.', 'a ', 'x\u202ey', 'x'.repeat(251), './a']) assert.ok(!isName(name), name);
 });
 
 test('one site in a folder is found, several are asked about, and too much is refused before it is read', async t => {
@@ -113,6 +119,12 @@ test('a server that says nothing, and someone who leaves, end it', async t => {
   const over = new AbortController(), at: Address = { ssh: false, user: '', host: 'localhost', port: (silent.address() as { port: number }).port, path: 'a.git' }, from = Date.now();
   setTimeout(() => over.abort(), 500); const { said } = await fetched({ said: { what: 'look', at }, over: over.signal }, { allowed: new Set(['localhost']) }); assert.ok(said); assert.ok(Date.now() - from < 3000);
   assert.ok(!readdirSync(room).length);
+});
+
+test('where nobody can see how much memory Git takes, nothing is fetched', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'wiblet-no-ps-')), was = process.env.PATH, silent = createServer(() => {}); t.after(() => { process.env.PATH = was; silent.close(); rmSync(dir, { recursive: true, force: true }); });
+  await new Promise<void>(ok => silent.listen(0, '127.0.0.1', ok)); writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; const from = Date.now();
+  assert.equal((await ask({ what: 'look', at: { ssh: false, user: '', host: 'localhost', port: (silent.address() as { port: number }).port, path: 'x.git' } }, { allowed: new Set(['localhost']) })).problem, 'failed'); assert.ok(Date.now() - from < 5000);
 });
 
 test('servers that Wiblet knows are known by what they publish, and nobody can say otherwise', () => { for (const s of ['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org']) assert.equal(keysOf(s)!.length, 3); for (const s of ['github.com:443', 'constructor', 'git.example.org']) assert.equal(keysOf(s), undefined); });

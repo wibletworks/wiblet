@@ -32,11 +32,15 @@ Two programs answer the admin, each at a socket of its own in Docker. With Node 
 
 | What | Limit |
 | --- | --- |
-| One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 to connect, and over HTTPS 20 with next to nothing coming. One at a time |
-| What it may unpack | 256 MB on disk, and with Node 600 MB of memory |
+| One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 to connect, and over HTTPS 20 with next to nothing coming. In Docker one at a time |
+| What it may unpack | 256 MB on disk. With Node also about 600 MB of memory, looked at once a second with `ps`. Without `ps` nothing is fetched |
 | Files in a repository | 20,000 |
 | Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |
-| A key that is lent | Two and a half minutes, also when `keys` was ended by force and couldn’t take it back |
+| A key that is lent | Two and a half minutes, also when `keys` was ended by force and couldn’t take it back. The agent stays then, without the key |
+
+These hold for as long as `fetch` runs. If it is ended by force, as when the computer runs out of memory, Git can go on until the server stops. In Docker it ends with the container.
+
+Over `https://` it takes Git 2.37 or newer, because an older one looks a server’s name up a second time. `ssh-add` gets a key’s passphrase in its environment, for the moment it takes to open the key: only the same account can read it there.
 
 ## What an answer means
 
@@ -49,6 +53,7 @@ Two programs answer the admin, each at a socket of its own in Docker. With Node 
 | `unknown-server`, `other-server` | Nobody said yes to this server yet, or it shows other keys than the ones that were agreed to. `shown` has their fingerprints |
 | `locked`, `refused-key`, `no-access` | It wants a key, doesn’t take this one, or has no such repository for it |
 | `too-large`, `too-long`, `busy`, `failed` | A limit, another fetch, or something else |
+| `old-git` | This computer’s Git is older than 2.37 |
 
 `keys` says `bad-key`, `bad-passphrase`, `putty`, `public-half`, `key-kind` or `lost-key`. The last means that the key’s secret isn’t here, or that the sealed text belongs to another key, server or installation. It can’t tell a damaged key with a passphrase from a wrong passphrase.
 
