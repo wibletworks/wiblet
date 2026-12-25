@@ -94,7 +94,7 @@ test('signing out and the source are one press further', async () => {
   await more.focus(); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
-  await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'");
+  await page.evaluate("window.log=[]; for (const t of ['focusin','focusout','toggle','beforetoggle','keydown']) addEventListener(t, e => window.log.push(t + ' ' + (e.newState||'') + ' ' + (e.target.outerHTML||'win').slice(0,90) + ' active ' + document.activeElement.outerHTML.slice(0,60)), true)"); await page.keyboard.press('Escape'); await page.waitForTimeout(300); console.log('DEBUG', JSON.stringify(await page.evaluate('[window.log, document.activeElement.outerHTML.slice(0,200)]'), null, 1)); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'");
   await more.click(); await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
   await close();
 });
