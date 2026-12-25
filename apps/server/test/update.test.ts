@@ -38,7 +38,10 @@ function version(change: { manifest?: (m: Manifest) => void; fixtures?: (f: Mani
   cpSync(from, at, { recursive: true });
   const json = (file: string, edit?: (v: Manifest) => void) => { if (!edit) return; const v = JSON.parse(readFileSync(join(at, file), 'utf8')); edit(v); writeFileSync(join(at, file), JSON.stringify(v, null, 2)); };
   json('wiblet.json', change.manifest); json('fixtures.json', change.fixtures);
-  if (change.template) { const file = join(at, 'template/site.ts'), was = readFileSync(file, 'utf8'), now = change.template(was); assert.notEqual(now, was); writeFileSync(file, now); }
+  if (change.template) {
+    const files = ['site.ts', 'exhibitions.ts', 'pages.ts'].map(f => join(at, 'template', f)), was = files.map(f => readFileSync(f, 'utf8')), now = was.map(change.template);
+    assert.notDeepEqual(now, was); files.forEach((f, i) => writeFileSync(f, now[i]!));
+  }
   return at;
 }
 const field = (m: Manifest, id: string) => m.schema.fields.find((f: Manifest) => f.id === id);
@@ -346,7 +349,7 @@ test('the code stands for the pages it showed too, and dates in the wrong order 
   await save(owner, slow, { opens: '2027-08-01' }); // Closes is 9 July, which this version allows while someone is writing.
   const loose = version({ manifest: m => { delete field(m, 'closes').notBefore; } });
   await bring(loose);
-  const next = version({ template: t => t.replace('const own = shown', "if (shown.some(([, b]) => b.summary === 'Say more')) title = 'More';\n  const own = shown").replace("title = String(", "title = title === 'More' ? title : String(").replace("let title = 'Page not found', main", "main").replace('const shown =', "let title = 'Page not found', main = '';\n  const shown =").replace("  main = '<h1>Page not found</h1>';", "  main = '<h1>Page not found</h1>';") });
+  const next = version({ template: t => t.replace('const own = shown', 'let title = "Page not found", main = "";\n' + "  if (shown.some(([, b]) => b.summary === 'Say more')) title = 'More';\n  const own = shown").replace("title = String(", "title = title === 'More' ? title : String(").replace("let title = 'Page not found', main", "main") });
   const first = shown(await update(next));
   assert.match(first.text, /Closes can’t come before Opens any more\./);
   assert.match(first.text, /Closes comes before Opens in 1 exhibition: Slower granite\. Nothing is changed there, but it has to be put right before it can go out\./);
@@ -441,7 +444,7 @@ test('the first pictures a site gets go to whoever makes entries, and to who app
   const own = await bare(), here = await run(own, entry, { publishing: installedPublishing(folders) });
   try {
     assert.equal((await here.http('POST', '/api/claim', { body: { code: await newClaimCode(own.database), ...ada } })).status, 201);
-    const plain = version({ manifest: m => { delete m.pictures; m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'cover'); const { pages } = m.parts; pages.fields = pages.fields.filter((f: Manifest) => f.id !== 'photo'); for (const t of pages.templates) t.fields = t.fields.filter((f: string) => f !== 'photo'); for (const s of pages.start) delete s.values.photo; }, fixtures: f => each(f, body => { delete body.cover; }), template: t => t.replace("${part('div', 'cover', id, body, 'cover', 'No cover yet', picture('cover', 'cover'), ' class=\"cover\"')}", '') });
+    const plain = version({ manifest: m => { delete m.pictures; m.schema.fields = m.schema.fields.filter((f: Manifest) => f.id !== 'cover'); }, fixtures: f => each(f, body => { delete body.cover; }), template: t => t.replace("${part('div', 'cover', id, body, 'cover', 'No cover yet', picture('cover', 'cover'), ' class=\"cover\"')}", '').replace(/ *\$\{picture\('photo'.*\n/, '') });
     await importSite(own.database, plain);
     const accounts = identityPool(own.database); let reviewer: string;
     try { reviewer = await addPerson(accounts, own.secret, kit); } finally { await accounts.end(); }
@@ -471,7 +474,7 @@ test('someone’s save just before the lock counts: it does nothing, and shows a
 });
 
 test('a field that is only ready for now keeps out of the way of the others', async () => {
-  const smith = { id: 'smith', label: 'Smith', type: 'choice' }, forge = (t: string) => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'smith') ? part('p', 'smith', id, body, 'smith', 'No smith yet', named('smith')) : ''}${dates('page', id, body)}");
+  const smith = { id: 'smith', label: 'Smith', type: 'choice' }, forge = (t: string) => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'smith') ? part('p', 'smith', id, body, 'smith', 'No smith yet', exhibitions({ ...request, occurrences }).named('smith')) : ''}${dates('page', id, body)}");
   const waits = (label: string, more?: Manifest) => version({ manifest: m => { m.schema.ready.push({ ...smith, label, sample: 'Someone' }); if (more) m.schema.fields.push(more); }, fixtures: f => { if (more) each(f, body => { body[more.id] = 'x'; }); }, template: forge });
   // First only ready for it, then in the form with a list of the same name, and back.
   await bring(waits('Smith')); await bring(version({ manifest: m => { m.records = { smith: [{ id: 'wren', label: 'Wren Example' }] }; m.schema.fields.push({ ...smith, records: 'smith' }); }, fixtures: f => each(f, body => { body.smith = 'wren'; }), template: forge }));

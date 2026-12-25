@@ -4,7 +4,8 @@ import { isWords, plain, unfit, type Records, type Target } from './shapes.ts';
 
 /** What a manifest’s reader lends this one. `wrong` is told where to look. `field` reads one field and says what is wrong with it. */
 export interface Reader {
-  wrong(says: string, fix: string, about?: string): void;
+  /** `near` are IDs to look for first where the parts are in code. There a value of a page goes by both, as in “home lead”. */
+  wrong(says: string, fix: string, about?: string, near?: string[]): void;
   only(value: { [key: string]: unknown }, keys: string[], about: string): void;
   field(given: unknown): Field | undefined;
   /** What a field links to, once it is read. */
@@ -29,7 +30,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
     if (!plain(value)) { wrong(`What ${about} starts with isn’t an object.`, 'write { <field ID>: <value> }.', at); return {}; }
     return Object.fromEntries(Object.entries(value).filter(([id, v]) => {
       const f = of.find(x => x.id === id), no = f ? unfit(f, v, kind(id), targets, about) : { says: `${about.replace(/^the /, 'The ')} has a value for ${id}, which it doesn’t show.`, fix: `use one of ${of.map(x => x.id).join(', ') || 'its fields once it has any'}, or remove it.`, at: id };
-      if (no) wrong(no.says, no.fix, no.at ?? at);
+      if (no) wrong(no.says, no.fix, no.at ?? at, [`${at} ${id}`, at === 'details' || at === 'design' ? id : at]);
       return !no;
     })) as Values;
   };
@@ -76,12 +77,12 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
       const items: MenuItem[] = [];
       for (const i of list(m.start ?? [], `What the menu ${m.id} starts with`, m.id)) {
         const at = plain(i) && typeof i.label === 'string' ? i.label : m.id;
-        if (!plain(i) || !isWords(i.label) || (i.entry === undefined) === (i.href === undefined)) { wrong(`An item of the menu ${m.id} needs a "label", and one of "entry" and "href".`, 'write { "label": "About", "entry": "about" } for a page here, or { "label": "Write", "href": "mailto:hello@example.test" }.', at); continue; }
+        if (!plain(i) || !isWords(i.label) || (i.entry === undefined) === (i.href === undefined)) { wrong(`An item of the menu ${m.id} needs a "label", and one of "entry" and "href".`, 'write { "label": "About", "entry": "about" } for a page here, or { "label": "Write", "href": "mailto:hello@example.test" }.', at, [m.id]); continue; }
         only(i, ['label', 'entry', 'href'], `An item of the menu ${m.id}`);
         if (i.entry !== undefined) {
-          if (!parts.pages?.start.some(p => p.id === i.entry)) wrong(`The menu ${m.id} goes to ${String(i.entry)}, which isn’t a page in "start".`, `use one of ${parts.pages?.start.map(p => p.id).join(', ') || 'them once there are any'}. Nothing else is there yet when a site is imported.`, at);
+          if (!parts.pages?.start.some(p => p.id === i.entry)) wrong(`The menu ${m.id} goes to ${String(i.entry)}, which isn’t a page in "start".`, `use one of ${parts.pages?.start.map(p => p.id).join(', ') || 'them once there are any'}. Nothing else is there yet when a site is imported.`, at, [m.id]);
           else items.push({ label: i.label, entry: i.entry as string });
-        } else if (typeof i.href !== 'string' || !HREF.test(i.href) || i.href.length > 1000) wrong(`The menu ${m.id} goes to ${String(i.href).slice(0, 100)}, which isn’t an address a link can have.`, 'start it with https://, http://, mailto:, tel: or /, and keep it to 1000 characters.', at);
+        } else if (typeof i.href !== 'string' || !HREF.test(i.href) || i.href.length > 1000) wrong(`The menu ${m.id} goes to ${String(i.href).slice(0, 100)}, which isn’t an address a link can have.`, 'start it with https://, http://, mailto:, tel: or /, and keep it to 1000 characters.', at, [m.id]);
         else items.push({ label: i.label, href: i.href });
       }
       if (items.length > 50) wrong(`The menu ${m.id} has more than 50 items.`, 'take some out.', m.id);
@@ -101,9 +102,18 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
   return parts;
 }
 
+/** What people can edit of the site itself, for whoever wrote it: each template with its fields, and what is on every page. */
+export function editable({ schema: { parts } }: { schema: { parts?: SiteParts } }): string {
+  if (!parts) return '';
+  const names = (fields: { id: string; label: string }[]) => fields.map(f => `${f.label} (${f.id})`).join(', ') || 'its title alone', { fields = [], templates = [], start = [] } = parts.pages ?? {};
+  const lines = [...templates.map(t => { const at = start.filter(p => p.template === t.id).map(p => p.path); return `${t.label}${at.length ? `, at ${at.join(' and ')}` : ', for new pages'}: ${names(t.fields.flatMap(id => fields.find(f => f.id === id) ?? []))}`; }),
+    ...(parts.menus?.length ? [`Menus: ${names(parts.menus)}`] : []), ...(parts.details ? [`Site details: ${names(parts.details.fields)}`] : []), ...(parts.design ? [`Design: ${names(parts.design.fields)}`] : [])];
+  return `People can edit:\n${lines.map(l => `  ${l}`).join('\n')}\n`;
+}
+
 /** Every field of the parts, Wiblet’s own first. */
 export const partFields = (parts: SiteParts | undefined): Field[] => [...parts?.pages?.fields ?? [], ...parts?.details?.fields ?? [], ...parts?.design?.fields ?? []];
-const full = (fields: Field[], values: Values): Values => Object.fromEntries(fields.map(f => [f.id, values[f.id] ?? null]));
+const full = (fields: Field[], values: Values): Values => Object.fromEntries(fields.map(f => [f.id, Object.hasOwn(values, f.id) ? values[f.id] ?? null : null]));
 /** What an import writes for each part, by entry, as drafts.part_starts does. */
 export const startsOf = (parts: SiteParts | undefined): Records => ({
   ...Object.fromEntries((parts?.pages?.start ?? []).map(p => [p.id, { [PAGE.title]: p.title, [PAGE.path]: p.path, [PAGE.template]: p.template, ...full(parts!.pages!.fields, p.values) }])),

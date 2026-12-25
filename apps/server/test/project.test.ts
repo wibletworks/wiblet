@@ -234,10 +234,10 @@ test('a project can be ready for a field its site doesn’t have, and is tried w
 
 const READY = '{ "id": "artist", "label": "Artist", "type": "choice", "sample": "Iris Calloway" }';
 for (const [what, file, from, to, says, fix] of [
-  ['that stops once the site has the field', 'template/site.ts', "'No artist yet', named('artist')", "'No artist yet', () => { throw new Error('no artist'); }", /could not be drawn for an editor on a site with artist: no artist/, /correct this line/],
-  ['that no page shows', 'template/site.ts', "Object.hasOwn(body, 'artist') ?", "Object.hasOwn(body, 'nobody') ?", /^No page shows artist/, /take it out of "ready"/],
-  ['that is marked on a site without it', 'template/site.ts', "Object.hasOwn(body, 'artist') ?", "'artist' ?", /leads to no field in the schema/, /only when the record has it/],
-  ['that draws two different pages', 'template/site.ts', "named('artist'), ' class", "v => preview ? 'Someone' : named('artist')(v), ' class", /isn’t the same page for an editor and for visitors\. That is on a site with artist\./, /same way/],
+  ['that stops once the site has the field', 'template/exhibitions.ts', "'No artist yet', named('artist')", "'No artist yet', () => { throw new Error('no artist'); }", /could not be drawn for an editor on a site with artist: no artist/, /correct this line/],
+  ['that no page shows', 'template/exhibitions.ts', "Object.hasOwn(body, 'artist') ?", "Object.hasOwn(body, 'nobody') ?", /^No page shows artist/, /take it out of "ready"/],
+  ['that is marked on a site without it', 'template/exhibitions.ts', "Object.hasOwn(body, 'artist') ?", "'artist' ?", /leads to no field in the schema/, /only when the record has it/],
+  ['that draws two different pages', 'template/exhibitions.ts', "named('artist'), ' class", "v => preview ? 'Someone' : named('artist')(v), ' class", /isn’t the same page for an editor and for visitors\. That is on a site with artist\./, /same way/],
   ['listed twice', 'wiblet.json', READY, `${READY}, ${READY}`, /^artist is a field already, or is in "ready" twice/, /ID of its own/],
   ['the project brings already', 'wiblet.json', READY, READY.replace('"artist"', '"summary"'), /^summary is a field already/, /don’t list it as ready too/],
   ['with the ID of the collection', 'wiblet.json', READY, READY.replace('"artist"', '"exhibition"'), /can’t have the ID exhibition/, /used once on a site/],

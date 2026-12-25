@@ -48,6 +48,19 @@ test('a projectâ€™s parts are entries like any other, written once as the ownerâ
   assert.deepEqual(await rows("SELECT DISTINCT e.actor FROM edits e JOIN site_drafts m USING (draft) WHERE m.site = 'parts'"), [['ada']]);
 });
 
+test('a field that is new to a page starts with its words there, once, and on no other page', async () => {
+  await made('words'); await save('words', 'home', 'ada', 'one', { lead: 'Mind the first step.' });
+  const next = structuredClone(PARTS); next.pages.fields.push(field('hint', 'text'), field('aside', 'text')); next.pages.templates[0]!.fields.push('hint', 'aside'); Object.assign(next.pages.start[0]!.values, { lead: 'Mind every step.', hint: 'Lamps are by the gate.' });
+  const before = (await everything('words')).length; await put('words', next);
+  assert.deepEqual((await body('words', 'home', 'ada')).body, { page_title: 'Visit', page_path: '/', page_template: 'front', lead: 'Mind the first step.', words: null, poster: { asset: 'wall', alt: 'A wet wall' }, hint: 'Lamps are by the gate.', aside: null });
+  assert.equal((await body('words', 'about', 'ada')).body.hint, null); assert.equal((await everything('words')).length, before + 1, 'one edit, of one page');
+  await save('words', 'home', 'ada', 'two', { hint: null }); await put('words', next); next.pages.start[0]!.values.lead = 'x'; await put('words', next);
+  assert.deepEqual([(await body('words', 'home', 'ada')).body.hint, (await everything('words')).length], [null, before + 2]);
+  // About shows it from now on too, and never had anything in it. Home had, and what someone took out stays out.
+  next.pages.templates[1]!.fields.push('hint'); Object.assign(next.pages.start[1]!, { values: { hint: 'Two lamps and a door.', words: 'Too late for this one.' } }); await put('words', next); await put('words', next);
+  assert.deepEqual([(await body('words', 'home', 'ada')).body.hint, (await body('words', 'about', 'ada')).body.hint, (await body('words', 'about', 'ada')).body.words, (await everything('words')).length], [null, 'Two lamps and a door.', null, before + 3]);
+});
+
 test('people who can make things keep the pages and menus, and only owners the details and the design', async () => {
   await made('keepers');
   const kit = async (name: string) => (await body('keepers', name, 'kit')).readOnly;

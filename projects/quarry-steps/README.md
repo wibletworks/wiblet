@@ -18,31 +18,32 @@ pnpm wiblet check projects/quarry-steps
 
 ## Pages, a menu and settings
 
-`parts` in [`wiblet.json`](wiblet.json) says what of the site itself is kept in Wiblet. [Pages, menus and site settings](../../docs/architecture/01b-site-parts.md#in-the-project) has the whole shape and every type of field.
+[`pages.ts`](template/pages.ts) has everything of the site itself that is kept in Wiblet, each field where the page has it. [`wiblet.ts`](template/wiblet.ts) is what it is written with. [The guide](../../docs/editable-pages.md) has the steps for a page of your own, and [the design](../../docs/architecture/01c-fields-in-code.md) the reasons.
 
 | Part | Here |
 | --- | --- |
-| `pages` | Three to begin with: the front page, **Visit** and **About the quarry**. Someone can add more, from three templates: **Words**, **Visit** and **Front page** |
-| `menus` | **Main menu**, on every page |
-| `details` | Name, address, phone and email, at the top and the foot of every page |
-| `design` | Two colours, and book or plain letters |
+| Pages | Three to begin with: the front page, **Visit** and **About the quarry**. Someone can add more, with three designs: **Front page**, **Visit** and **Words** |
+| Menu | **Main menu**, on every page |
+| Details | Name, address, phone and email, at the top and the foot of every page |
+| Design | Two colours, and book or plain letters |
 
-- **`start` is what an import writes once.** From then on it belongs to the site, and a later version of this project never writes over it.
-- **A template draws a kept page from `page`,** and the rest from `site`. [`contract.ts`](template/contract.ts) has both. In [`site.ts`](template/site.ts), every kept page but the front one is drawn by the same lines: a field is there if its template lists it, so a template is only a list of fields in the manifest until it needs a layout of its own.
+- **What a field starts with is written once, by an import.** From then on it belongs to the site, and a later version of this project never writes over it.
+- **`export const parts` in [`site.ts`](template/site.ts)** is where Wiblet finds them. `kept.show` prints a page, or a piece that is on every page.
 - **`pages()` leaves the kept pages out,** because Wiblet lists them. The front page is given there only on a site that has none at `/`.
-- **A setting is checked before it goes into a style.** An empty one, or one that isn’t a colour, leaves the site as it came.
-- **Mark every value where the page prints it,** with whose it is at the end of the mark’s ID: `phone:site_details`, `menu:menu_main`, `lead:about`. Choosing one in the editor of a page then opens its field, or offers to open the entry it belongs to. A colour has no mark, and needs none.
+- **The exhibitions are in [`exhibitions.ts`](template/exhibitions.ts).** Their fields are in `wiblet.json`, because each exhibition has the same, and the template marks each value where it prints it, with whose it is at the end of the mark’s ID: `cover:slow-granite`. For the site’s own fields `show` does that.
 
 ### Give pages a field of their own
 
 Say you want a line about the way in, on pages that use **Words**:
 
-1. In `wiblet.json`, add `{ "id": "way", "label": "Way in", "type": "text" }` to the `fields` of `pages`, and `"way"` to the `fields` of the template `words`.
-2. In `site.ts`, print it where the other fields of a page are, as `${words('p', 'way', 'No way in yet')}`. `words` marks it, prints nothing for a template without that field, and gives an editor the last words while it is empty.
-3. Run `check`. It draws every page with the field filled in, empty and out of sight, and says so if a template lists it and no page shows it.
-4. On a site that has this project already, [bring the new version in](../../docs/setup.md#update-a-site). The field starts empty, and visitors see the page as before until someone fills it in and publishes it with the new page design.
+1. In `pages.ts`, write it in the design, where it should be. To start About with one, add `way: 'Through the lower gate.'` to its words.
 
-A template, a menu, a detail or a setting is added in the same way, each in its own list in `parts`.
+   ```ts
+   ${text('way', undefined, { label: 'Way in' }).unlessEmpty(way => html`<p>${way}</p>`)}
+   ```
+
+2. Run `check`. It draws every page with the field filled in, empty and out of sight, and lists **Way in (way)** among what people can edit.
+3. On a site that has this project already, [bring the new version in](../../docs/setup.md#update-a-site). The field has its words on About and is empty on the others, and visitors see it once someone publishes with the new page design.
 
 A project without `parts`, such as [Ninefold Yard](../gallery/README.md), works as before. Its pages can be seen under **Pages**, and only a developer changes them.
 
@@ -65,7 +66,7 @@ An owner can add collections and fields to a site after its design was written. 
 | `sample` | What to try the pages with. For a `choice`, the name of something it could link to. A `date` is written as `2027-03-06` |
 
 - **An import adds no field.** The site starts without it, and visitors see nothing about it.
-- **The field has to be missing without harm.** A record then has no such key at all. [`site.ts`](template/site.ts) draws the artist only when the record has the key, for editors too. Once an owner has added the field, every record in the admin has it, empty or not.
+- **The field has to be missing without harm.** A record then has no such key at all. [`exhibitions.ts`](template/exhibitions.ts) draws the artist only when the record has the key, for editors too. Once an owner has added the field, every record in the admin has it, empty or not.
 - **A template asks `look` for an artist’s name** as it does for a list that came with the project. It can’t tell which of the two it got.
 - **`ready` is optional, and so is `plural`,** what several entries are called. Without it that is the label and an s. A project that has neither is the same project as before they existed.
 
