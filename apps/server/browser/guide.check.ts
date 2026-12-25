@@ -25,6 +25,7 @@ let server: ChildProcess | undefined, site: ChildProcess | undefined, browser: a
 // It holds the words and the steps. Whether each sentence is true, and clear, still takes a reader.
 /** Bold in the guide, but not met below. Each needs something this walk doesn’t arrange, and is shown by the check named, for another release than t-1. */
 const ELSEWHERE: { [words: string]: string } = {
+  'The site’s code asks for': 'apps/admin/browser/structure.check.ts',
   ...Object.fromEntries(['Full screen preview', 'Back to', 'Also on this page', 'Open it in the editor'].map(words => [words, 'apps/server/browser/full-screen.check.ts'])),
   'Fill in Opens': 'apps/admin/browser/pages.check.ts',
   'Use the new page design': 'apps/admin/browser/releases.check.ts',

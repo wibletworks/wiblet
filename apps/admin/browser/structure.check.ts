@@ -74,7 +74,7 @@ test('adding a field says what each kind is for and what stays for good, and a r
   const { page, close, press, dialog, said, notice, focus, whole } = await open('/artist');
   await press('Add a field'); await dialog.getByText('or put it away.').waitFor();
   assert.deepEqual(await dialog.getByRole('radio').evaluateAll((all: any[]) => all.map(r => [r.getAttribute('aria-label'), document.getElementById(r.getAttribute('aria-describedby'))!.textContent])),
-    [['One line of text', 'A name, place or price.'], ['Longer text', 'Sentences and paragraphs.'], ['A date', 'One day, from a calendar.'], ['A link', 'An entry of a collection.']]);
+    [['One line of text', 'A name, place or price.'], ['Longer text', 'Sentences and paragraphs.'], ['A date', 'One day, from a calendar.'], ['A link', 'An entry of a collection.'], ['A picture', 'One picture, with a description of its own.']]);
   await dialog.getByText('Visitors won’t see it. Only an artist’s name goes to the site, where exhibitions link to it.').waitFor();
   // Refused twice, for no name and for one that is taken. The words have their own room.
   assert.deepEqual(await moved(page, async () => { await press('Add the field'); await dialog.getByRole('alert').getByText('Give this a name.').waitFor(); }), []);
@@ -212,6 +212,26 @@ test('names and help can be put right, and a new collection opens on its own scr
   await dialog.getByLabel('Who can see and choose them').selectOption('owners'); assert.deepEqual([await dialog.getByLabel('Who can add and correct them').inputValue(), await dialog.getByLabel('Who can add and correct them').isDisabled()], ['owners', true]);
   await press('Make the collection'); await page.getByRole('heading', { name: 'Venues', level: 1 }).waitFor(); await said('Venues is made'); await page.getByText('Each venue has only a name so far.').waitFor();
   await page.goto(`${site.url}#/structure`); await row('Venues').waitFor();
+  await close();
+});
+
+test('what the site’s code asks for is one press away, with the IDs it has there', async () => {
+  const text = (id: string, label: string) => ({ id, label, type: 'text' as const });
+  site.draws = [{ id: 'piece', label: 'Work', plural: 'Works', path: '/work', fields: [text('client', 'Client'), { id: 'front', label: 'Front', type: 'image' }, { id: 'made-by', label: 'Made by', type: 'choice', target: 'artist' }, { id: 'sold-by', label: 'Sold by', type: 'choice', target: 'shop' }] },
+    { id: 'artist', label: 'Artist', plural: 'Artists', path: '/artists', fields: [text('born-in', 'Born in'), text('studio', 'Studio'), { id: 'first-shown', label: 'First shown', type: 'date' }] }, { id: 'shop', label: 'Shop', plural: 'Shops', fields: [text('town', 'Town')] }];
+  const { page, close, press, dialog, said, row, focus, whole } = await open(), all = page.locator('.wb-rows');
+  await all.getByText('Not here yet, with a page for each at /work/…').waitFor(); assert.deepEqual((await rows(page)).slice(-2), ['Works | Not here yet, with a page for each at /work/…', 'Shops | Not here yet']); await shot(page, 'structure-asked');
+  await press('Make works'); await dialog.getByRole('heading', { name: 'Make works' }).waitFor(); await shot(page, 'structure-make-asked'); await whole('the window for one that the code asks for');
+  assert.deepEqual([await dialog.getByLabel('What one is called').inputValue(), await dialog.getByLabel('What several are called').inputValue(), await dialog.getByLabel('Who can see and choose them').count()], ['Work', 'Works', 0]);
+  assert.deepEqual(await dialog.locator('.wb-rows li').allInnerTexts().then((t: string[]) => t.map(x => x.replace(/\s*\n\s*/g, ' | '))), ['Client | One line of text', 'Front | A picture', 'Made by | A link to artists'], 'and not the link to shops, which aren’t here'); await dialog.getByText('Sold by can be added later, once there is something to link to.').waitFor();
+  await dialog.getByLabel('What several are called').fill('Pieces'); await press('Make the collection'); await said('Pieces are made'); await page.getByRole('heading', { name: 'Pieces', level: 1 }).waitFor();
+  assert.deepEqual([kind('piece').label, kind('piece').fields.map(f => [f.id, f.type])], ['Work', [['piece-name', 'text'], ['client', 'text'], ['front', 'image'], ['made-by', 'choice']]]);
+  await all.getByText('A link to shops, which aren’t here yet').waitFor(); assert.equal(await page.getByRole('button', { name: 'Add it', exact: true }).count(), 0, 'nothing that can’t be done is offered');
+
+  await page.goto(`${site.url}#/structure/artist`); await page.getByRole('button', { name: 'Add them' }).waitFor(); await shot(page, 'structure-fields-asked');
+  await press('Add a field'); await dialog.getByText('It asks for Studio and First shown already.', { exact: false }).waitFor(); await dialog.getByRole('radio', { name: 'A picture' }).waitFor(); await press('Cancel');
+  await press('Add them'); await dialog.getByRole('heading', { name: 'Add 2 fields to artists' }).waitFor(); await whole('the window for its fields'); await dialog.getByRole('button', { name: 'Add them' }).click(); await said('Studio and First shown are now fields of artists.');
+  assert.deepEqual(kind('artist').fields.map(f => f.id), ['name', 'born-in', 'biography', 'website', 'studio', 'first-shown']); assert.equal(await page.getByText('The site’s code asks for').count(), 0); assert.equal(asked().at(-1)!.change.make, 'fields'); assert.ok(await focus());
   await close();
 });
 

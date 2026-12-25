@@ -73,7 +73,7 @@ Say so, rather than build round it:
 - **Removing an entry, a page or a picture for good.** A page can be taken off the site. An entry stays on it. An owner can [put away](user-guide.md#put-one-away) a field or a collection that was made in the admin.
 - **Plugins,** and packages from npm in a template.
 - **Some kinds of field,** such as a number, a file or bold words. [What to use instead](reference/project-files.md#types-and-values).
-- **Pages of their own for a collection that an owner made in the admin.** Those of the site’s own collection have them.
+- **Making a collection from a command.** Write [the page’s code](editable-pages.md#7-pages-for-a-collection-made-in-the-admin) first. An owner then makes what it asks for with one press, under **Collections and fields**.
 - **Putting a site on the web.** Everything runs on one computer, and nobody else can open it. If someone calls their site live, say so. There is no hosting, HTTPS, mail or backup.
 - **Publishing or approving from a command.**
 

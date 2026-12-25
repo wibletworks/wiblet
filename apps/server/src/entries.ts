@@ -11,7 +11,7 @@ const readable = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/[\p
  * The entries of one site's collections, and the collections themselves, for one person. Without a collection's ID this is
  * the one the site's project brought. Who may do what is decided in the database, never here.
  */
-export function entriesOf(host: Host, actor: string, site: string) {
+export function entriesOf(host: Host, actor: string, site: string, /** The site came with a project, whose code can ask for something. A server for one given site has none. */ imported = false) {
   return {
     /** Those this person may open at an address here. A title they may not see is empty, like one that is not set. A collection they can't see has none, and neither has one that an owner put away. */
     entries: (collection = ''): Promise<Entry[]> => host.transact(async value => JSON.parse((await value(`
@@ -33,8 +33,11 @@ export function entriesOf(host: Host, actor: string, site: string) {
       let asked = !Object.keys(more).length && typeof change === 'object' && change && !hasUnstorable(change) ? change as { [part: string]: unknown } : {};
       // A label nobody could see is no label. The rest of what a label needs is checked there.
       for (const part of ['label', 'plural', 'nameLabel']) if (typeof asked[part] === 'string' && !/[\p{L}\p{N}\p{P}\p{S}]/u.test(asked[part])) asked = { ...asked, [part]: '' };
+      if (Array.isArray(asked.fields)) asked = { ...asked, fields: asked.fields.map(f => typeof f?.label === 'string' && !/[\p{L}\p{N}\p{P}\p{S}]/u.test(f.label) ? { ...f, label: '' } : f) };
       return host.transact(async value => {
+        // An ID that is made up from a name must not be one that the site’s code means for something else.
         await value("SELECT set_config('transaction_timeout', '6s', true)", []);
+        if (imported) await value("SELECT set_config('wiblet.asks', coalesce(installation.asks()::text, ''), true)", []);
         return JSON.parse((await value('SELECT change_structure($1, $2, $3, $4::jsonb)', [site, actor, usable(operationId) ?? '', JSON.stringify(asked)]))!);
       });
     },

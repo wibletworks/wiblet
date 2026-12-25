@@ -286,8 +286,9 @@ Choose **Settings**, then **Collections and fields**. Each line is a collection,
 3. Choose **Make the collection**. It opens, with one field for the name. Its place is on the left, under **Content**, when you go back to the site.
 4. To use it in exhibitions, choose **Collections and fields** at the top, open **Exhibitions**, and choose **Add a field**. Fill in **Name of the field**, choose **A link** under **What it holds**, and **Venues** under **What it links to**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
-6. If the site’s code draws this collection and waits for a field, the window names it and says what it has to hold, such as “Finished (a date)”. Give the field exactly that name, and choose that under **What it holds**: the code finds it by an ID made from its first name, and neither can be changed later.
-7. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
+6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
+
+If a developer has written pages for a collection that isn’t here yet, it is in the list under **The site’s code asks for**. Its button makes it with the fields that the pages need. You can change its names first, and those of its fields afterwards. A collection that lacks some of those fields has the same list on its own screen, with one button for all of them. A field that links to a collection that isn’t here yet comes last: make that collection first.
 
 To look at a field or change it, press it. Beside the list you see **What it holds**, **What visitors see**, and in how many entries it is **Filled in**. A field that was added here has **Change its name or help**, and arrows that move it up or down. The three dots at its line have the same.
 

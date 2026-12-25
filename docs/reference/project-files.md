@@ -29,7 +29,7 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 
 ### `schema`
 
-Every site has one collection of its own, whose fields are written here. An owner can add others in the admin.
+Every site has one collection of its own, whose fields are written here. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
 
 | Key | Needed | What to write |
 | --- | --- | --- |

@@ -234,7 +234,7 @@ It draws every page with what is really on your site, and lists what is new. Run
 
 An owner can make a collection under **Collections and fields**, such as works, and its entries have no pages by themselves. Your code can give each of them one, and list them anywhere. Again there is nothing to declare: you name the collection and write its fields where the page has them.
 
-**Take the IDs from the admin.** Open the collection under **Collections and fields**. Its ID is under **Names**, at **ID in code**, and each field has one too. They stay the same when someone renames it. You can also write the code first. The ID of a collection is made from **What one is called**, so **Work** gets `work`, and a field called **Client** gets `client`, if nothing else on the site has it. `wiblet import` and `wiblet update` say which collections your code still waits for.
+**Write the code first, or start from what is there.** What your code asks for and the site hasn’t is offered under **Collections and fields**: one press makes the collection with your IDs and its fields, or adds the fields that a collection lacks. A choice waits until the collection that it leads to is there. `wiblet import` and `wiblet update` say what your code still waits for. If the collection is there already, take its IDs from the same place. Its own is under **Names**, at **ID in code**, and each field has one too. They stay the same when someone renames it.
 
 In `template/pages.ts`:
 
@@ -269,7 +269,7 @@ Print it where you print a page that is kept. In `template/site.ts`:
 
 - **`title` and `address`** are the entry’s own in there: its name, and where its page is. The address is made from the name, in small letters, digits and hyphens. A name mostly in other letters, such as Japanese, gets the entry’s ID instead. `{ address: works.text('code') }` after the page’s HTML makes it from a field instead, and ``{ head: html`…` }`` is for its `<head>`. Print that with `show(request.entry, 'head')`, as for a page that is kept.
 - **The words after an ID are an example here,** for `check` and `preview`. A page never begins with them, because these entries belong to whoever wrote them.
-- **There are** `text`, `longText`, `date`, `picture` and `choice`, and no `option` or `colour`. A picture takes no example: `works.picture('photo', { attributes: 'class="wide"' })`. Nobody can add a picture field to such a collection in the admin yet, so for now its place stays empty.
+- **There are** `text`, `longText`, `date`, `picture` and `choice`, and no `option` or `colour`. A picture takes no example: `works.picture('photo', { attributes: 'class="wide"' })`.
 - **A choice says which collection it leads to:** `works.choice('made-by', 'artist')` prints the artist’s name. Its value is the ID of that entry. If your code asks for artists too, that makes a link to the artist’s page:
 
   ```ts
@@ -285,7 +285,7 @@ Print it where you print a page that is kept. In `template/site.ts`:
 - **Don’t write the address of an entry in your code,** such as `/work/the-long-table`. It changes with the name, so `check` refuses it. In `each`, and on the entry’s own page, `${address}` is always right.
 - **Only what your code asks for goes out.** A field that no page shows stays in the admin, and so does one that only owners can see, whatever the code says.
 
-`wiblet update` says what it found: which collection gets pages and where, and which field isn’t there yet. A field of another kind is refused, with its line, and so is a choice that leads somewhere else there. If the collection doesn’t exist, the site simply has none of these pages until an owner makes it. **Then someone publishes,** with **Use the new page design**. Each entry is ticked like any other change, and so is each new one after that. When your code stops asking for a field, the next copy takes what is in it off the site and lists that. Everything stays in the admin.
+`wiblet update` says what it found: which collection gets pages and where, and which field isn’t there yet. A field of another kind is refused, with its line, and so is a choice that leads somewhere else there. If the collection doesn’t exist, the site simply has none of these pages until an owner makes it, which is one press under **Collections and fields**. **Then someone publishes,** with **Use the new page design**. Each entry is ticked like any other change, and so is each new one after that. When your code stops asking for a field, the next copy takes what is in it off the site and lists that. Everything stays in the admin.
 
 When someone changes a name, the page moves with it, and whoever publishes is asked to agree that the old address goes. Two entries that would have one address are refused, with both names. [Why it works like this](architecture/01d-pages-for-any-collection.md).
 

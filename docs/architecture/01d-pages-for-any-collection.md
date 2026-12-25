@@ -24,8 +24,8 @@ It becomes `parts.collections` in the stored schema, as the other parts do: an I
 
 | On an installation | What happens |
 | --- | --- |
-| The collection isn’t there | No pages, and empty lists. `wiblet update` says so. As soon as an owner makes it with that ID, it has its pages, without another import. The admin makes the ID from what one is called at first: **Work** gets `work`. An import names those that are still to be made |
-| It is there without one of the fields | Nothing shows in that place. `wiblet update` says which. The same goes for a field that is empty |
+| The collection isn’t there | No pages, and empty lists. `wiblet update` says so. **Collections and fields** offers to make it, with that ID and the fields that the code asks for, in one go. Then it has its pages, without another import. An import names those that are still to be made |
+| It is there without one of the fields | Nothing shows in that place. `wiblet update` says which, and the collection’s own screen offers to add them all, with the IDs in the code. A field that is empty shows nothing either |
 | A field is of another kind, belongs to something else or leads to another collection | `wiblet update` refuses it, with the line in the code. An ID is used once on a site, so that holds for the fields of a collection that isn’t there yet too. Should somebody make a field of another kind later, a copy refuses it. One that belongs to something else then is like one that isn’t there |
 | Two entries come to one address | The update says so and goes on, because only one of them can be out |
 | Somebody renamed it | Nothing. The ID is the same |
@@ -60,9 +60,10 @@ An entry of such a collection is worked on like an exhibition: its page is besid
 
 The site’s code gets `site.collections` and, on such a page, `entry`. A preview and a release make both in one place, [`entry-pages.ts`](../../apps/admin/src/entry-pages.ts), so they can’t differ.
 
+**An owner makes what the code asks for, and nothing makes itself.** Bringing in a project is a developer’s act, and who can use a collection is for its owner to choose. So the admin says what is missing, and one press makes it. The IDs come from the code, because it finds everything by them. The names come from there too, and can be changed before and after. Whoever could see less than that couldn’t see the page either, so all of these fields are for everyone who can see the collection. A link waits until what it goes to is there. An ID that something else on the site has is refused with a reason, and has to change in the code. So that this stays rare, a name that somebody gives never gets an ID that the code means for something else.
+
 ## Limits
 
-- **Nobody can add a picture field to a collection of their own yet,** so the place of `picture` stays empty.
 - **A menu item can’t lead to such an entry** by choosing it. An address does.
 - **One entry can’t be taken off the site** by itself, as an exhibition can’t.
 - **The site’s own collection stays with `records`.** Its pages are listed in the site’s code as before.

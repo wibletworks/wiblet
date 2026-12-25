@@ -302,7 +302,9 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **Something here has that name already** | Two collections, or two fields of one, can’t have the same name | Choose another |
 | **Not on the site** at a collection | No page shows any of them. Beside its fields, **What visitors see** says why | Do what it says there. **Link to them from exhibitions**, or whatever your site calls those, opens the form for the field that is missing |
-| **The code asks for … already, and that isn’t here yet** in **Add a field** | The site’s code is ready for a field that this collection doesn’t have. In brackets is what it has to hold | Give the new field exactly that name, and choose that kind. With another name or kind, the page doesn’t show it. Where it says that this can’t be added here yet, nothing can be done in the admin |
+| **The site’s code asks for** above some lines | A developer has written pages for a collection, or for fields of one, that aren’t here yet | Press the button there. It makes them with the IDs that the code has. You can change their names |
+| **…, which aren’t here yet**, or **which are put away**, at a field there | The field links to a collection that isn’t there | Make that collection, or bring it back. Then add this field |
+| **Something on this site has the ID … already, so the site’s code has to use another one** | Every ID is used once on a site, also by something that was put away | Tell the developer. The code needs another ID for it |
 | **Not on the site** at a field | No page seems to show what is in it. Press it, and **What visitors see** says more | Nothing, if it is only for you and your colleagues. Otherwise ask a developer. Of a collection you made, only the name can go to the site, and what the site’s code asks for |
 | **That can’t be told now** | What is on the site couldn’t be read, or its template stopped | Go on. The rest works, and it is tried again by itself |
 | **That can’t be told from the site’s pages** | Wiblet drew the pages, and they don’t show clearly whether this field is on them | Look at a page that has it, or ask a developer |

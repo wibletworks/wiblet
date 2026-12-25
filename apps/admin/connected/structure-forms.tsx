@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Dialog, Icon, Said, Words, type IconName, type Json } from '../src/index.ts';
-import type { DrawnField } from '../src/contracts.ts';
+import { Dialog, Icon, Row, Rows, Said, Words, type IconName, type Json } from '../src/index.ts';
+import type { DrawnCollection, DrawnField } from '../src/contracts.ts';
 import type { StillServed } from '../src/release-contracts.ts';
-import type { AwayField, Changed, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
+import type { AskedField, AwayField, Changed, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
 import { inOrder } from './places.ts';
 import { a, and, lower, several } from './words.ts';
 
-/** What a field can hold, in the order they are offered. A picture can’t be added here yet. */
+/** What a field can hold, in the order they are offered. */
 export const HOLDS = {
   text: { label: 'One line of text', help: 'A name, place or price.', icon: 'text' },
   'long-text': { label: 'Longer text', help: 'Sentences and paragraphs.', icon: 'lines' },
@@ -18,9 +18,9 @@ export const filled = (v: Json | undefined) => v !== null && v !== undefined && 
 export const holdsOf = (f: Pick<CollectionField, 'type'>) => HOLDS[f.type as keyof typeof HOLDS] ?? HOLDS.text;
 
 /** One change someone asked to make, in a window of its own. What was typed in it stays while the screen does, also when it is closed. */
-export type Asked = { key: string } & ({ what: 'collection' } | { what: 'field'; collection: string; /** The collection it should link to. */ target?: string } | { what: 'names'; collection: string } | { what: 'field-words'; collection: string; field: string } | { what: 'away' | 'back'; collection: string; /** Left out for the whole collection. */ field?: string });
+export type Asked = { key: string } & ({ what: 'collection'; /** The one that the site’s code asks for, by its ID there. */ drawn?: string } | { what: 'asked'; collection: string } | { what: 'field'; collection: string; /** The collection it should link to. */ target?: string } | { what: 'names'; collection: string } | { what: 'field-words'; collection: string; field: string } | { what: 'away' | 'back'; collection: string; /** Left out for the whole collection. */ field?: string });
 interface Host {
-  link: Pick<Connection, 'change'>; collections: Collection[]; /** All of it, with what was put away. */ structure: Structure; onRead(): Promise<unknown>;
+  link: Pick<Connection, 'change'>; collections: Collection[]; /** What the site’s code asks for of collections made here. */ draws?: DrawnCollection[] | undefined; /** All of it, with what was put away. */ structure: Structure; onRead(): Promise<unknown>;
   /** What visitors have of something, which is told before it is put away. */
   shown: Shown; count(c: Collection): number | undefined; content?: SiteContent | null | undefined;
   open: boolean; onOpen(open: boolean): void;
@@ -77,7 +77,11 @@ function Text({ label, about, hint, ...more }: { label: string; about?: string; 
 /** The window of one request. It stays, unseen, while it is closed. */
 export function StructureForm({ asked, ...host }: Host & { asked: Asked }) {
   const { structure: { away = [] } } = host, id = 'collection' in asked ? asked.collection : undefined, c = host.collections.find(c => c.id === id), gone = away.find(c => c.id === id);
-  if (asked.what === 'collection') return <NewCollection {...host} />;
+  if (asked.what === 'collection') {
+    const { drawn } = asked, d = host.draws?.find(d => d.id === drawn);
+    if (drawn !== undefined && host.structure.collections.concat(away).some(c => c.id === drawn)) return <Over {...host} title="They are here now">There is nothing left to do here.</Over>;
+    return drawn !== undefined && !d ? null : <NewCollection {...host} drawn={d} />;
+  }
   if (asked.what === 'away' || asked.what === 'back') {
     const whole = c ?? gone, in_ = whole?.fields.find(f => f.id === asked.field), out = whole?.away?.find(f => f.id === asked.field);
     if (!whole || asked.field && !in_ && !out) return null;
@@ -88,6 +92,7 @@ export function StructureForm({ asked, ...host }: Host & { asked: Asked }) {
   }
   if (gone || c && asked.what === 'field-words' && c.away?.some(f => f.id === asked.field)) return <Over {...host} title={`${gone ? gone.plural : c!.away!.find(f => 'field' in asked && f.id === asked.field)!.label} ${gone ? 'were' : 'was'} put away meanwhile`}>Nothing more can be saved here. To change {gone ? 'them' : 'it'}, bring {gone ? 'them' : 'it'} back first.</Over>;
   if (!c) return null;
+  if (asked.what === 'asked') return <AddAsked {...host} c={c} />;
   if (asked.what === 'field') return <AddField {...host} c={c} target={asked.target} />;
   const f = asked.what === 'field-words' ? c.fields.find(f => f.id === asked.field) : undefined;
   return asked.what === 'names' ? <Names {...host} c={c} /> : f ? <FieldWords {...host} c={c} f={f} /> : null;
@@ -126,20 +131,34 @@ function FieldWords({ c, f, ...host }: Host & { c: Collection; f: CollectionFiel
     <Text {...HELP} value={words.of('help')} onChange={e => words.type('help', e.currentTarget.value)} {...change.wrong('help')} /></Ask>;
 }
 
-/** The ID that a new field gets from its name, as the server makes it. */
-const idFrom = (name: string) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
-/** What the site’s code asks for that isn’t here: the name that gives each its ID, and what it holds, because neither can be changed later. */
-export function waitsFor(waits: DrawnField[], collections: Collection[]): string {
-  if (!waits.length) return '';
-  const all = waits.map(f => { const own = f.id.replace(/[-_]+/g, ' ').trim(), name = [f.label, own.charAt(0).toUpperCase() + own.slice(1)].find(n => idFrom(n) === f.id), to = collections.find(c => c.id === f.target);
-    return { name, says: `${name ?? f.label} (${f.type === 'choice' && to ? `a link to ${lower(to.plural)}` : lower(holdsOf(f as CollectionField).label)}${f.type === 'image' ? ', which can’t be added here yet' : ''})` }; });
-  const some = all.flatMap((x, n) => x.name !== undefined && waits[n]!.type !== 'image' ? x.name : []);
-  return ` The code asks for ${and(all.map(x => x.says))} already, and ${all.length > 1 ? 'those aren’t' : 'that isn’t'} here yet.${some.length ? ` ${some.length < all.length ? `Give ${and(some)}` : some.length > 1 ? 'Give each' : 'Give it'} exactly that name, because the code finds it by the ID that is made from its first name.` : ''}`;
+/** The fields that the site’s code asks for of a collection made here, and that it hasn’t. One that is put away isn’t waited for. */
+export const waitedFor = (c: Pick<Collection, 'drawn' | 'fields' | 'away'>): DrawnField[] => c.drawn?.fields.filter(d => ![...c.fields, ...c.away ?? []].some(f => f.id === d.id)) ?? [];
+/** Those that can be made now. A link needs what it goes to, which can be the very collection that is being made. */
+export const makeable = (fields: DrawnField[], collections: Collection[], itself: string) => fields.filter(f => f.type !== 'choice' || f.target === itself || collections.some(c => c.id === f.target));
+/** As the server takes them: with the ID that the code has, and a name that nothing beside them has. Names can be changed later, and IDs can’t. */
+export function withNames(fields: DrawnField[], there: string[]): AskedField[] {
+  const taken = new Set(there.map(t => t.toLowerCase())), cut = (words: string, most: number) => { const all = [...words.trim()]; return all.length > most ? `${all.slice(0, most - 1).join('').trim()}…` : all.join(''); };
+  return fields.map(({ id, label, type, target }) => {
+    let name = cut(label, 60); for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${cut(label, 50)} (${n})`;
+    taken.add(name.toLowerCase());
+    return { id, label: name, type, ...(type === 'choice' ? { target: target! } : {}) };
+  });
 }
+/** What each holds, in words. `draws` has the names of collections that aren’t here yet either. */
+export const holdsWhat = (f: DrawnField, all: { id: string; plural: string }[]) => f.type === 'choice' ? `A link to ${lower(all.find(c => c.id === f.target)?.plural ?? f.target ?? 'an entry')}` : holdsOf(f as CollectionField).label;
+
+/** Adds what the code asks for, with the IDs it has there. */
+function AddAsked({ c, ...host }: Host & { c: Collection }) {
+  const fields = makeable(waitedFor(c), host.collections, c.id), many = fields.length > 1, change = useChange(host, now => { const n = (now as { fields: AskedField[] }).fields; return `${and(n.map(f => f.label))} ${n.length > 1 ? 'are now fields' : 'is now a field'} of ${lower(c.plural)}.`; });
+  if (!fields.length) return <Over {...host} title="Nothing is missing here now">{c.plural} have every field that the site’s code asks for and that can be made.</Over>;
+  return <Ask {...{ host, change }} title={many ? `Add ${fields.length} fields to ${lower(c.plural)}` : `Add ${fields[0]!.label} to ${lower(c.plural)}`} detail={`The site’s code asks for ${many ? 'them' : 'it'}, so visitors see what is written there once it is published. You can change ${many ? 'their names' : 'its name'} later, but not what ${many ? 'they hold' : 'it holds'}.`} does={many ? 'Add them' : 'Add it'} doing="Adding…" onSubmit={() =>
+    void change.send({ make: 'fields', collection: c.id, base: c.revision!, fields: withNames(fields, c.fields.map(f => f.label)) })}><Asks fields={fields} all={host.collections} /></Ask>;
+}
+const Asks = ({ fields, all }: { fields: DrawnField[]; all: { id: string; plural: string }[] }) => <Rows>{fields.map(f => <Row key={f.id} title={f.label} icon={holdsOf(f as CollectionField).icon} detail={holdsWhat(f, all)} />)}</Rows>;
 
 function AddField({ c, target: wanted, ...host }: Host & { c: Collection; target: string | undefined }) {
-  const { collections } = host, main = collections.find(c => c.main), { ready = [] } = c, name_ = c.fields.find(f => f.id === c.nameField), waits = c.drawn?.fields.filter(d => ![...c.fields, ...c.away ?? []].some(f => f.id === d.id)) ?? [];
-  const [name, setName] = useState(''), [help, setHelp] = useState(''), [type, setType] = useState<'text' | 'long-text' | 'date' | 'choice'>(wanted ? 'choice' : 'text'), [to, setTo] = useState(wanted ?? collections.find(x => x.id !== c.id)?.id ?? c.id), [chosen, setChosen] = useState<string | null>(null), [who, setWho] = useState<'everyone' | 'owners'>('everyone');
+  const { collections } = host, main = collections.find(c => c.main), { ready = [] } = c, name_ = c.fields.find(f => f.id === c.nameField), waits = makeable(waitedFor(c), collections, c.id);
+  const [name, setName] = useState(''), [help, setHelp] = useState(''), [type, setType] = useState<keyof typeof HOLDS>(wanted ? 'choice' : 'text'), [to, setTo] = useState(wanted ?? collections.find(x => x.id !== c.id)?.id ?? c.id), [chosen, setChosen] = useState<string | null>(null), [who, setWho] = useState<'everyone' | 'owners'>('everyone');
   // What it was to link to can be put away while this window waits. What they chose themselves is never changed without a word.
   const [chose, setChose] = useState(!!wanted), target = collections.some(x => x.id === to) ? to : chose ? '' : collections.find(x => x.id !== c.id)?.id ?? c.id, places = ready.filter(r => r.type === type), id = useId();
   // A place is used up for good, so it is offered by itself only to a field with its name.
@@ -149,30 +168,32 @@ function AddField({ c, target: wanted, ...host }: Host & { c: Collection; target
     void change.send({ make: 'field', collection: c.id, base: c.revision!, label: name.trim(), ...(help.trim() ? { help: help.trim() } : {}), type, ...(type === 'choice' ? { target } : {}), ...(place ? { ready: place } : {}), shared: who === 'everyone' })}>
     <Text label="Name of the field" value={name} onChange={e => setName(e.currentTarget.value)} {...wrong('label')} autoFocus />
     <fieldset className="wb-holds"><legend>What it holds <small>You can’t change this later.</small></legend>
-      {(['text', 'long-text', 'date', 'choice'] as const).map(t => <label key={t} className="wb-pick"><input type="radio" name={id} value={t} checked={type === t} aria-describedby={`${id}-${t}`} aria-label={HOLDS[t].label} onChange={() => { setType(t); setChosen(null); }} />
-        <span><b>{HOLDS[t].label}</b><small id={`${id}-${t}`}>{HOLDS[t].help}</small></span><Icon name={HOLDS[t].icon} /></label>)}<small>A picture field comes only with the site’s project.</small></fieldset>
+      {(Object.keys(HOLDS) as (keyof typeof HOLDS)[]).filter(t => t !== 'image' || !c.main).map(t => <label key={t} className="wb-pick"><input type="radio" name={id} value={t} checked={type === t} aria-describedby={`${id}-${t}`} aria-label={HOLDS[t].label} onChange={() => { setType(t); setChosen(null); }} />
+        <span><b>{HOLDS[t].label}</b><small id={`${id}-${t}`}>{HOLDS[t].help}</small></span><Icon name={HOLDS[t].icon} /></label>)}{c.main && <small>A picture field here comes only with the site’s project.</small>}</fieldset>
     {type === 'choice' && <label>What it links to<select value={target} onChange={e => { setTo(e.currentTarget.value); setChose(true); }}>{!target && <option value="">Choose one</option>}{collections.map(t => <option key={t.id} value={t.id}>{t.plural}</option>)}</select>{!target && <small role="alert">What was chosen here was put away meanwhile.</small>}</label>}
     {c.main ? <label>Where the page shows it<select value={place} disabled={!places.length} onChange={e => setChosen(e.currentTarget.value)}><option value="">Nowhere yet</option>{places.map(r => <option key={r.id} value={r.id}>As “{r.label}”</option>)}</select>
       <small className="wb-two">{places.length ? 'The page has one place for each of these. The field that gets it keeps it.' : 'The page design has no place for this, so visitors won’t see it. A developer can add one.'}</small></label>
-      : c.drawn ? <p>Visitors see it if the site’s code asks for it, unless only owners get it.{waitsFor(waits, collections)}</p>
+      : c.drawn ? <p>Visitors see it if the site’s code asks for it, unless only owners get it.{waits.length > 0 && ` It asks for ${and(waits.map(f => f.label))} already. To add ${waits.length > 1 ? 'those' : 'that'}, close this and choose ${waits.length > 1 ? 'Add them' : 'Add it'}.`}</p>
       : <p>Visitors won’t see it. Only {a(c.label)}’s {lower(name_?.label ?? 'name')} goes to the site{main ? `, where ${lower(main.plural)} link to it` : ''}.</p>}
     <label>Who gets it<select value={who} onChange={e => setWho(e.currentTarget.value as typeof who)}><option value="everyone">Everyone who can see {a(c.label)}</option><option value="owners">Only owners</option></select><small>You can’t change this later.</small></label>
     <Text {...HELP} value={help} onChange={e => setHelp(e.currentTarget.value)} {...wrong('help')} /></Ask>;
 }
 
-function NewCollection(host: Host) {
-  const main = host.collections.find(c => c.main);
-  const [one, setOne] = useState(''), [several, setSeveral] = useState<string | null>(null), [nameLabel, setNameLabel] = useState('Name'), [seenBy, setSeenBy] = useState<'everyone' | 'owners'>('everyone'), [keptBy, setKeptBy] = useState<'creators' | 'owners'>('creators');
-  const change = useChange(host, now => `${'plural' in now ? now.plural : 'It'} is made, and is under Content back at the site. Add the fields that each one needs.`), { wrong } = change, id = useId();
+function NewCollection({ drawn, ...host }: Host & { /** The site’s code asks for this one. */ drawn?: DrawnCollection | undefined }) {
+  const main = host.collections.find(c => c.main), fields = drawn ? makeable(drawn.fields, host.collections, drawn.id) : [];
+  const [one, setOne] = useState(drawn?.label ?? ''), [several, setSeveral] = useState<string | null>(drawn?.plural ?? null), [nameLabel, setNameLabel] = useState('Name'), [seenBy, setSeenBy] = useState<'everyone' | 'owners'>('everyone'), [keptBy, setKeptBy] = useState<'creators' | 'owners'>('creators');
+  const change = useChange(host, now => drawn ? `${(now as { plural: string }).plural} are made, and are under Content back at the site.` : `${'plural' in now ? now.plural : 'It'} is made, and is under Content back at the site. Add the fields that each one needs.`), { wrong } = change, id = useId();
   const plural = (several ?? (one.trim() && `${one.trim()}s`)).trim();
-  return <Ask {...{ host, change }} long title="New collection" detail={`For something this site has several of, such as artists or venues. Visitors see one’s name where ${main ? a(main.label) : 'a page'} links to it. For more than that, the site’s code can give each a page of its own. You can put a collection away later.`} does="Make the collection" doing="Making it…" onSubmit={() =>
-    void change.send({ make: 'collection', label: one.trim(), plural, nameLabel: nameLabel.trim(), seenBy, keptBy: seenBy === 'owners' ? 'owners' : keptBy })}>
+  return <Ask {...{ host, change }} long title={drawn ? `Make ${lower(drawn.plural)}` : 'New collection'} detail={drawn ? `The site’s code asks for ${drawn.path === undefined ? 'them' : 'them, and gives each a page'}. Visitors see what is written there once it is published.` : `For something this site has several of, such as artists or venues. Visitors see one’s name where ${main ? a(main.label) : 'a page'} links to it. For more than that, the site’s code can give each a page of its own. You can put a collection away later.`} does="Make the collection" doing="Making it…" onSubmit={() =>
+    void change.send({ make: 'collection', label: one.trim(), plural, nameLabel: nameLabel.trim(), seenBy, keptBy: seenBy === 'owners' ? 'owners' : keptBy, ...(drawn ? { id: drawn.id, fields: withNames(fields, [nameLabel.trim()]) } : {}) })}>
     <Text label="What one is called" value={one} onChange={e => setOne(e.currentTarget.value)} {...wrong('label')} hint="Such as Artist" autoFocus />
     <Text label="What several are called" value={several ?? (one.trim() && `${one.trim()}s`)} onChange={e => setSeveral(e.currentTarget.value)} {...wrong('plural')} />
     <Text label="What its first field is called" value={nameLabel} onChange={e => setNameLabel(e.currentTarget.value)} {...wrong('nameLabel')} hint="The name of each one goes here. The site can show it." />
+    {fields.length > 0 && <fieldset><legend>What the code asks for <small>You can change these names later.</small></legend><Asks fields={fields} all={[...host.collections, ...drawn ? [drawn] : []]} /></fieldset>}
+    {drawn && fields.length < drawn.fields.length && <p>{and(drawn.fields.filter(f => !fields.includes(f)).map(f => f.label))} can be added later, once there is something to link to.</p>}
     <fieldset className="wb-who"><legend>Who can use them <small id={id}>You can’t change this later. Someone who can’t see one can’t approve a page that has it.</small></legend>
-    <label>Who can see and choose them<select value={seenBy} aria-describedby={id} onChange={e => setSeenBy(e.currentTarget.value as typeof seenBy)}>
-      <option value="everyone">Everyone who can see {main ? a(main.label) : 'the site’s entries'}</option><option value="owners">Only owners</option></select></label>
+    {!drawn && <label>Who can see and choose them<select value={seenBy} aria-describedby={id} onChange={e => setSeenBy(e.currentTarget.value as typeof seenBy)}>
+      <option value="everyone">Everyone who can see {main ? a(main.label) : 'the site’s entries'}</option><option value="owners">Only owners</option></select></label>}
     <label>Who can add and correct them<select value={seenBy === 'owners' ? 'owners' : keptBy} disabled={seenBy === 'owners'} aria-describedby={id} onChange={e => setKeptBy(e.currentTarget.value as typeof keptBy)}>
       <option value="creators">Everyone who can create {main ? lower(main.plural) : 'entries'}</option><option value="owners">Only owners</option></select></label></fieldset></Ask>;
 }
