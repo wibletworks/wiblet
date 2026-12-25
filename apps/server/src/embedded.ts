@@ -16,7 +16,17 @@ export function embedded(html: string): Set<'picture' | 'font'> {
 
 /** What a page asks a browser for that the published site’s policy refuses, though it looks right in the code. `name` is an address, or else how it is written. */
 export interface Refused { what: 'picture' | 'font' | 'style sheet' | 'film or sound' | 'form' | 'script'; name: string }
-const EVENT = /^on(?:abort|animation|auxclick|before|blur|cancel|canplay|change|click|close|contextmenu|copy|cut|dblclick|drag|drop|ended|error|focus|form|hashchange|input|invalid|key|load|message|mouse|page|paste|pause|play|pointer|popstate|progress|reset|resize|scroll|select|submit|toggle|touch|transition|unload|wheel)/;
+// Only whole event handler names count. A site can have attributes like onload-note of its own.
+const EVENT = new Set(`abort afterprint animationcancel animationend animationiteration animationstart auxclick beforeinput
+  beforematch beforeprint beforetoggle beforeunload blur cancel canplay canplaythrough change click close command contextlost
+  contextmenu contextrestored copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange
+  emptied ended error focus focusin focusout formdata fullscreenchange fullscreenerror gotpointercapture hashchange input invalid
+  keydown keypress keyup languagechange load loadeddata loadedmetadata loadstart lostpointercapture message messageerror mousedown
+  mouseenter mouseleave mousemove mouseout mouseover mouseup offline online pagehide pageshow paste pause play playing pointercancel
+  pointerdown pointerenter pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange
+  rejectionhandled reset resize scroll scrollend securitypolicyviolation seeked seeking select selectionchange selectstart slotchange
+  stalled storage submit suspend timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend
+  transitionrun transitionstart unhandledrejection unload volumechange waiting wheel`.split(/\s+/).map(name => 'on' + name));
 export function refused(html: string): Refused[] {
   const found = new Map<string, Refused>(), add = (what: Refused['what'], name: string) => found.set(`${what} ${name}`, { what, name }), away = /^(?:https?:)?\/\//i;
   asks(html, (written, font) => { if (away.test(plain(written))) add(font ? 'font' : 'picture', plain(written)); }, (tag, has) => {
@@ -24,9 +34,9 @@ export function refused(html: string): Refused[] {
     else if (/^(?:video|audio)$/.test(tag)) add('film or sound', `<${tag}`);
     else if (tag === 'link' && /(?:^|\s)stylesheet(?:\s|$)/i.test(has.get('rel') ?? '')) add('style sheet', has.get('href') ?? '<link');
     else if (tag === '@import') add('style sheet', tag);
-    else if (tag === 'use') { const to = has.get('href') ?? has.get('xlink:href') ?? ''; if (away.test(to)) add('picture', to); }
+    else if (tag === 'use') { const to = plain(has.get('href') ?? has.get('xlink:href') ?? ''); if (away.test(to)) add('picture', to); }
     if (/^\s*javascript:/i.test(has.get('href') ?? '')) add('script', 'javascript:');
-    for (const [name, value] of has) if (value && EVENT.test(name)) add('script', name);
+    for (const [name, value] of has) if (value && EVENT.has(name)) add('script', name);
   });
   return [...found.values()];
 }

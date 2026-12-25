@@ -244,7 +244,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const away = new Set<string>();
   for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '')) {
     if (away.has(`${what} ${name}`)) continue; away.add(`${what} ${name}`);
-    problems.push({ ...wordsIn(...name.startsWith('on') ? [new RegExp(`\\b${name}\\s*=`, 'i')] : [name, name.replaceAll('&', '&amp;'), ...(/\/\//.test(name) ? [name.replace(/[?#].*/s, ''), name.replace(/[?#].*/s, '').split('/').at(-1)!, name.split('/')[2]!] : [])].filter(Boolean).map(words => new RegExp(`${words.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i'))) ?? { file: main }, ...REFUSED[what](name, path) });
+    problems.push({ ...wordsIn(...name.startsWith('on') ? [new RegExp(`\\b${name.replace(/[^\w]/g, '\\$&')}\\s*=`, 'i')] : [name, name.replaceAll('&', '&amp;'), ...(/\/\//.test(name) ? [name.replace(/[?#].*/s, ''), name.replace(/[?#].*/s, '').split('/').at(-1)!, name.split('/')[2]!] : [])].filter(Boolean).map(words => new RegExp(`${words.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i'))) ?? { file: main }, ...REFUSED[what](name, path) });
   }
   problems.push(...never, ...unusedIn(p).filter(u => !never.some(n => n.line === u.line && n.file === u.file)), ...unsafe, ...unmarked, ...lost);
 
