@@ -91,7 +91,12 @@ test('Forms and its site view in an offline, synthetic shell', async t => {
     await mode(state);
     await page.getByText('Page unavailable').waitFor();
     assert.equal(await page.getByText(/workshop open/i).count(), 0);
-    assert.equal(await page.locator('.wb-side a').count(), 0);
+    // Revocation removes every plugin destination, not the permanent Workbench home.
+    // Check the hidden mobile sidebar's DOM too, so a stale link cannot survive off-screen.
+    assert.equal(await page.locator('.wb-side nav a').count(), 0);
+    assert.deepEqual(await page.locator('.wb-side a').evaluateAll(links => links.map(link => ({
+      href: link.getAttribute('href'), name: link.getAttribute('aria-label')
+    }))), [{ href: '#/', name: 'Wiblet, home' }]);
     await mode('full');
     await role('heading', 'By form').waitFor();
   }
