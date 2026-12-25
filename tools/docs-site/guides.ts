@@ -31,6 +31,7 @@ const PLACED: Guide[] = [
   { file: 'docs/plugins/offline-store.md', reader: 'use', slug: '/use/plugins/offline-store/', label: 'Inspect and keep a plugin off (offline preview)', preview: true },
 
   { file: 'docs/react-pages.md', reader: 'build', slug: '/build/', label: 'Build a site' },
+  { file: 'docs/site-project.md', reader: 'build', slug: '/build/project/', label: 'An empty project' },
   { file: 'projects/gallery/README.md', reader: 'build', slug: '/build/plain/', label: 'A site without React' },
   { file: 'docs/editable-pages.md', reader: 'build', slug: '/build/pages/', label: 'Its editable pages' },
   { file: 'docs/change-a-site.md', reader: 'build', slug: '/build/change/', label: 'Change a site in use' },
