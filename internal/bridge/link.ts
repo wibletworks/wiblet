@@ -1,6 +1,7 @@
 import { createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto';
-import { request } from 'node:http';
 import { canonical } from '../publishing/delivery.ts';
+import { MOST, NoAnswer, post, SIGNATURE } from './post.ts';
+export { HURRY, MOST, NoAnswer, post, SIGNATURE } from './post.ts';
 
 // How the admin and one stage's Bridge talk. The admin asks, always. Each side has a key pair of its own (Ed25519) and the
 // other's public half, so whatever carries the words between them can neither change nor invent any.
@@ -28,31 +29,12 @@ export const proves = (given: unknown, wants: string) => typeof given === 'strin
 
 export interface Ask { format: 1; stage: string; epoch: number; /** From the Bridge, so that only its own clock counts. */ moment: string; once: string; call: string; given: unknown }
 export type Answer = { format: 1; once: string; moment: string } & ({ value: unknown } | { refused: string; says: string });
-export const SIGNATURE = 'x-wiblet-signature', MOST = 1_000_000;
 
 /** `refused` is a word for a program. The message is for a person. */
 export class Refusal extends Error {
   refused: string;
   constructor(refused: string, says: string) { super(says); this.refused = refused; }
 }
-/** Nobody answered, or what answered isn't this Bridge. What was asked may have happened all the same. */
-export class NoAnswer extends Error {}
-
-/** One request to a socket in a folder. No port, so nothing but those who share the folder can get there. */
-export function post(socket: string, path: string, text: string, headers: Record<string, string> = {}, wait = 5000): Promise<{ status: number; text: string; signature: string | undefined }> {
-  return new Promise((ok, no) => {
-    const failed = (why: string) => no(new NoAnswer(why));
-    const asked = request({ socketPath: socket, path, method: 'POST', headers: { ...headers, 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } }, answer => {
-      const parts: Buffer[] = []; let size = 0;
-      answer.on('data', (part: Buffer) => { if ((size += part.length) > 32 * MOST) asked.destroy(new Error('too long')); else parts.push(part); });
-      answer.on('end', () => ok({ status: answer.statusCode!, text: Buffer.concat(parts).toString(), signature: answer.headers[SIGNATURE] as string | undefined }));
-      answer.on('error', error => failed(error.message));
-    });
-    const timer = setTimeout(() => asked.destroy(new Error('no answer in time')), wait);
-    asked.on('close', () => clearTimeout(timer)).on('error', (error: NodeJS.ErrnoException) => failed(error.code ?? error.message)).end(text);
-  });
-}
-
 /** What the admin knows of the Bridge it is paired with. */
 export interface Paired { stage: string; epoch: number; key: Pair; bridge: string }
 /** Asks one paired Bridge. Nothing it says counts unless it is signed, and answers this very question. */

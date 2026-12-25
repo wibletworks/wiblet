@@ -24,7 +24,7 @@ const enquiry = form('enquiry', {
 **The address in the page is `/-/forms/enquiry/<digest>`,** on the site’s own address. [Today’s policy for pages](../../apps/site/src/serve.ts) forbids forms altogether, and has browsers hide which page a form came from. So a page with a form gets a policy of its own:
 
 - It may send to its own address, and to those the project lists.
-- It tells its own site, and nobody else, where a request came from. **Live takes a form only from the site itself,** and refuses one that another site had someone’s browser send, or that doesn’t say.
+- It tells its own site, and nobody else, where a request came from. **A form is taken only from the site itself,** and refuses one that another site had someone’s browser send, or that doesn’t say.
 
 **A new `<form>` that sends somewhere else stops the copy,** unless the project lists that address. Otherwise a visitor would write into nothing. One that was there already is said and doesn’t stop anything, [as with other findings](08a-stages.md#findings-and-reports).
 
@@ -42,7 +42,7 @@ These come from the Bridge, are kept by no browser and work without a script. Th
 
 **The same words twice from the first page,** which everyone gets alike and so has no key of its own: both are kept, and the second says **Maybe the same as** the first. Throwing one away could lose a real one. “Never there twice” is a promise for one attempt, and this is two.
 
-**Too much:** 32 KB in all and 5,000 characters in a field are the most. Files are refused, with words that say so, and nothing is kept of them.
+**Too much:** 200 KB in all, as a browser sends it, and 5,000 characters in a field are the most. Files are refused, with words that say so, and nothing is kept of them.
 
 **A flood doesn’t close the form,** or one person could shut it for everyone. After five in a minute from one address, where addresses [can be told apart](07a-bridge-runtime.md#limits), or sixty for the whole form, the rest is still taken, but set aside.
 
@@ -67,7 +67,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 | --- | --- | --- |
 | 1 | **The server’s wall around a site’s code.** Loading, checking and drawing in a process for each call, with Docker in a service without a network. One call for a copy | A page can’t read Wiblet’s passwords or start anything. It stands without the rest. [Built](../../internal/publishing/README.md#where-it-runs) |
 | 2 | **The Bridge has a live side:** Live, Keeper and their database beside the pages. Paired, with a policy, and nothing open. [Built](../../apps/bridge/README.md) | Pages go on, whatever is wrong with the rest. An emptied database is noticed |
-| 3 | **Taking something once, jobs** with their timer and **Unknown,** and **backup** with a lost Bridge. With made-up forms, as `apps/intake` has now, which then goes | Cases A to F. What can be missing after a loss, measured |
+| 3 | **Taking something once, jobs** with their timer and **Unknown,** and **backup** with a lost Bridge. With made-up forms, as `apps/intake` has now, which then goes. [Taking once](../../apps/bridge/README.md#taking-something-once) is built | Cases A to F. What can be missing after a loss, measured |
 | 4 | **Secrets.** Needs 5 before a real one is typed | A value can’t be read back, moved or left out |
 | 5 | **The browser’s wall around a site’s code** | A page can’t act as the person who looks at it |
 | 6 | **Plugins:** look, install, turn on and off, update, remove. Declared tables and operations, rights, Wiblet’s own screens | What a plugin can’t do. No code yet |

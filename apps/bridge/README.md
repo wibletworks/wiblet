@@ -1,6 +1,6 @@
 # The Bridge’s live side
 
-Everything on a published site that isn’t a page will come here: forms first, then plugins. **So far it runs, is paired with the admin and has nothing open to visitors.** It has a database of its own, apart from the admin’s. [What the Bridge is made of](../../docs/architecture/07a-bridge-runtime.md) has the whole design, and [what G3 builds](../../docs/architecture/07d-what-g3-builds.md#order-of-work) the order. This is its second piece.
+Everything on a published site that isn’t a page will come here: forms first, then plugins. **So far it runs, is paired with the admin and can take what a visitor sends, exactly once. No form leads there yet, so nothing is open.** It has a database of its own, apart from the admin’s. [What the Bridge is made of](../../docs/architecture/07a-bridge-runtime.md) has the whole design, and [what G3 builds](../../docs/architecture/07d-what-g3-builds.md#order-of-work) the order. This is its second piece and the beginning of the third.
 
 It starts by itself with [Docker](../../docs/setup.md#start-it-with-docker) and with `pnpm wiblet site`. To see how it is:
 
@@ -20,11 +20,11 @@ Production: doesn’t run.
 
 | | Does | Has |
 | --- | --- | --- |
-| **Live,** one for each stage. [`src/main.ts`](src/main.ts) and [`live.ts`](src/live.ts) | Answers the admin that it is paired with | Its stage’s private folder, and a login that opens only its stage’s database |
+| **Live,** one for each stage. [`src/main.ts`](src/main.ts) and [`live.ts`](src/live.ts) | Answers the admin that it is paired with, and takes what the stage’s pages pass on | Its stage’s private folder, and a login that opens only its stage’s database |
 | **Keeper,** one for all. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Makes a database and a login for each stage, and brings them up to date at each start | The database server’s own password, and every stage’s private folder, because it puts the login there. Nobody can ask it for anything |
 | The admin’s part. [`bridge.ts`](../server/src/bridge.ts) | Pairs, and says every ten seconds what is open | Its own folder for each stage |
 
-**The pages need none of them.** [`apps/site`](../site/README.md) is as it was, and goes on when all of this has stopped.
+**The pages need none of them.** [`apps/site`](../site/README.md) serves them from its folder, and goes on when all of this has stopped. Only a form that someone sends waits for Live, for five seconds.
 
 With Docker each is a container. With Node, `wiblet site` starts one program beside itself ([`bridge-local.ts`](../server/src/bridge-local.ts)) that runs the others and the database, which needs Docker as before. Without Docker the pages are served all the same, and it says what is missing. The last `wiblet site` that stops stops the database too.
 
@@ -47,7 +47,7 @@ At a socket in a folder that the admin and that stage’s Live share. Neither ha
 ```ts
 const ask = asking(socket, { stage, epoch, key, bridge });
 await ask('status');                                              // { state: 'ready', policy: 41, open: true, … }
-await ask('policy.publish', { number: 42, fresh: 30, open: {} }); // nothing can be open yet
+await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'forms.send', low: 3600 } } });
 ```
 
 - **Every question is signed** (Ed25519), with the stage, the pairing’s number and an ID that is good once. The answer is signed too, with that ID. What isn’t signed by the other side is refused without a reason.
@@ -56,9 +56,34 @@ await ask('policy.publish', { number: 42, fresh: 30, open: {} }); // nothing can
 
 **Pairing.** Both folders get the same token at the first start, and only then. Each side proves that it has it, without sending it, and they exchange public keys. If the answer is lost, the same admin may ask again. After the first signed question both forget the token. **An emptied folder gets no new one,** because that is a loss, which a person has to know of.
 
-**The policy** is what visitors may do now, for thirty seconds. It has a number that the admin’s database counts and that only grows. A Bridge takes no older one. If a Bridge has seen a higher number than the admin remembers, the admin’s database was put back from an earlier copy. Then nothing is sent until someone has looked at who may do what and run `wiblet bridge go-on <stage>`.
+**The policy** is what visitors may do now, for thirty seconds: which forms are open, what each leads to, and with `low` for how many seconds one goes on without the admin. So far the admin always says `{}`. It has a number that the admin’s database counts and that only grows. A Bridge takes no older one. If a Bridge has seen a higher number than the admin remembers, the admin’s database was put back from an earlier copy. Then nothing is sent until someone has looked at who may do what and run `wiblet bridge go-on <stage>`.
 
 **How old it is** goes by two clocks, the one on the wall and the time since the computer started. The longer one counts. After a restart of the computer, or if the clock was put back, it is too old.
+
+## Taking something once
+
+[`forms.ts`](../site/src/forms.ts) in the pages’ program takes the request, and [`visits.ts`](src/visits.ts) keeps it. They meet at a socket of their own, in a folder with nothing else in it. **What a form leads to is an *act*,** [two functions](src/acts.ts): one looks at what was sent, one keeps it. Plugins will bring them. The tests have [a made-up one](test/trial.ts).
+
+1. A browser sends a form to `/-/forms/<form>/<digest>`. The pages’ program refuses what doesn’t say that it comes from this very site, what has files, and more than 200 KB as the browser sends it. That is 5,000 letters in one answer whatever the script, which takes up to nine bytes for a letter. If there is no *key* in it, it makes one.
+2. Live looks whether it has this key. If so, the first answer counts, also when the form has closed since.
+3. In **one transaction** it asks for the policy and holds it, writes the attempt, and has the act keep its own rows. Then it commits, and only then says so.
+4. The browser is sent on to `/-/received/<number>`. Loading that again sends nothing.
+
+| It is | The visitor sees | Status |
+| --- | --- | --- |
+| Kept, now or before | **We have received it,** with the time and a number | `303`, then `200` |
+| Not filled in right | The form with what they wrote, and what to correct beside each field | `422` |
+| Closed, too slow, stopped, broken | **We can’t confirm that this was received,** what they wrote, and a button to try again | `503` |
+| Other words with a key that was used | That something was received already and stays, and a button to send this as well | `409` |
+| From another site, too long, with files | Why, and that nothing was kept | `403`, `413`, `415` |
+| Sent to a private stage after the visit has ended | That nothing was sent, what they wrote, and a button to send it once they have opened the site again. It never gets as far as Live | `401` |
+
+- **Each page with a button carries the key,** so pressing it any number of times leaves one. None has a script, and no browser keeps them.
+- **A policy that closes a form waits for what is under way,** and nothing is taken after it. So once the admin has its answer, the form is closed. Everyone waits for the policy in one line, and the admin has two connections of its own, so a crowd can’t keep that word out. If what was open runs out while something is under way, that isn’t kept either.
+- **What stays of an attempt** is its key, number, time and a mark of the words, made with a key from the private folder. Without that nobody can guess the words from the database. If the folder is lost, the same attempt sent again gets the answer for other words.
+- **More than five in a minute from one address, or sixty for one form,** are taken and marked. Behind Docker or another program everyone has the same address, so there only the second counts. Pressing again while a form is closed doesn’t. Of an IPv6 address the first half counts, which is one home or office. When many arrive in the same instant a few more go unmarked.
+- **If the connection breaks before any page comes back,** nobody has the key, and sending it again makes a second one. When the pages’ program is stopped, it gives what is under way seven seconds for its answer.
+- **There is no limit yet for what a stage keeps in all.**
 
 ## The database
 
@@ -73,6 +98,7 @@ A PostgreSQL server of its own, from the same image as the admin’s, with one d
 ```sh
 node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens. No database
 node --test apps/server/test/bridge.test.ts      # the real programs and two PostgreSQL servers
+node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
 ```
@@ -90,11 +116,20 @@ pnpm test:container                              # in Docker, after docker compo
 | Two of the same stage at once | The second waits until the first is gone |
 | One of its files damaged, or not readable | Said. Wiblet, its database and the pages start all the same |
 | Its folder lost | A stranger to the admin. The database keeps its name |
+| Live killed before, in the middle of and after its transaction | “Can’t confirm”. The button on that page leaves exactly one |
+| An answer that comes after five seconds | “Can’t confirm”, though it is kept. The button finds it |
+| The same twenty times at once | One, and all twenty hear its number |
+| Fifty different ones at once | 0.15 s for all. Every one that was confirmed is there |
+| The admin stopped ([A to C](../../docs/architecture/07-bridge.md#scope-and-proof)) | A form closes by itself, a low-risk one after its own time. What was confirmed is still confirmed |
+| An owner closes a form (D) | From the moment that this arrives nothing is taken, also not what was under way |
+| The database stopped, or only to be read (E) | Nothing is confirmed. The pages go on |
+| Live hangs, or something else answers in its place | Pages are there as fast as before. A form says that it can’t confirm |
+| Test and Production with the same form and key (F) | Two, each in its own database |
 
 On one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
 
 ## Limits
 
-- **There is no way back yet from a lost folder or database.** Nothing is kept there that could be missed. Pairing again and restoring come with the next piece, before the first form.
+- **There is no way back yet from a lost folder or database.** Nothing is open, so nothing is kept there that could be missed. Copies, pairing again and restoring come before the first form.
 - With Node, the admin and all of this run as the same person on the computer. Each could read the other’s files.
 - Two installations can’t share a database server: the names of the databases are fixed.

@@ -1,62 +1,22 @@
 // One stage's Bridge, and then three: its real programs in processes of their own, a real PostgreSQL for it and another for the admin.
-import { after, before, test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Client, Pool } from 'pg';
-import { introduce, peerFile, reachFile, selfFile, STAGES, tokenFile, type Reach, type Stage } from '../../bridge/src/folder.ts';
-import { keepAll, keepStage, type Server } from '../../bridge/src/keeper.ts';
+import { introduce, peerFile, reachFile, selfFile, STAGES, tokenFile } from '../../bridge/src/folder.ts';
+import { keepAll, keepStage } from '../../bridge/src/keeper.ts';
 import { runLive } from '../../bridge/src/live.ts';
 import { instant } from '../../bridge/src/clock.ts';
 import { asking, newOnce, newPair, post, Refusal, signed, SIGNATURE } from '../../../internal/bridge/link.ts';
-import { goOnFrom, keepBridges, standing, type Bridges } from '../src/bridge.ts';
-import { compose, localState, startDatabase, type State } from '../src/checkout.ts';
-import { adminPool, draftsPool, setUp, type DatabaseSettings } from '../src/database.ts';
-import { setUpPublishing } from '../src/releases/setup.ts';
+import { goOnFrom, keepBridges, standing } from '../src/bridge.ts';
+import { compose, startDatabase } from '../src/checkout.ts';
+import { adminPool } from '../src/database.ts';
+import { as, bridgeWorld, here, until, wait } from './bridge-kit.ts';
 
-const root = mkdtempSync(join(tmpdir(), 'wb-')), here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const admins = (stage: string) => join(root, 'admin', stage), lives = (stage: string) => join(root, 'live', stage);
-const sockets = Object.fromEntries(STAGES.map(s => [s, join(root, `${s}.sock`)])) as Record<Stage, string>;
-const bridges: Bridges = { folder: join(root, 'admin'), sockets, every: 100, fresh: 1 };
-let adminState: State, bridgeState: State, server: Server, database: DatabaseSettings, pool: Pool;
-const programs = new Set<ChildProcess>();
-const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-async function until(what: string, is: () => Promise<boolean> | boolean) { for (let n = 0; n < 200; n++) { if (await is()) return; await wait(50); } assert.fail(`never: ${what}`); }
-
-async function live(stage: Stage) {
-  const child = spawn(process.execPath, [here('../../bridge/src/main.ts'), stage, lives(stage), sockets[stage]], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { PATH: process.env.PATH } });
-  programs.add(child); let said = ''; child.stdout!.on('data', d => { said += d; }); child.stderr!.on('data', d => { said += d; });
-  await until(`${stage} runs`, () => /runs/.test(said) || child.exitCode !== null); assert.equal(child.exitCode, null, said);
-  return { child, said: () => said, async stop(signal: NodeJS.Signals = 'SIGTERM') { if (child.exitCode === null && !child.signalCode) { const gone = once(child, 'exit'); child.kill(signal); await gone; } programs.delete(child); } };
-}
-const now = async (stage: Stage) => (await standing(pool, bridges, stage)).now;
-/** As the one who is paired. */
-const ask = (stage: Stage) => { const peer = peerFile.read(admins(stage))!; return asking(sockets[stage], { ...peer, bridge: peer.bridge! }); };
-const as = async (reach: Reach, other: Partial<Reach> = {}) => { const c = new Client({ ...reach, ...other }); c.on('error', () => {}); await c.connect(); return c; };
-/** As the server’s administrator, on a connection of its own, because some tests stop the server. */
-const top = { async query(sql: string, database = 'postgres') { const c = new Client({ ...server, user: 'postgres', database }); c.on('error', () => {}); await c.connect(); try { return await c.query(sql); } finally { await c.end(); } } };
-/** What becomes of everything in one stage’s database, and its folder, when a volume is put back or lost. */
-const dropped = async (stage: Stage) => { await top.query(`DROP DATABASE wiblet_${stage} WITH (FORCE)`); };
-
-before(async () => {
-  [adminState, bridgeState] = [await localState(here('../../../.wiblet-local/test/')), await localState(here('../../../.wiblet-local/test-bridge/'))];
-  startDatabase(adminState); startDatabase(bridgeState);
-  database = { ...adminState.database, database: `bridge_${Date.now()}` };
-  const first = adminPool(adminState.database); try { await first.query(`CREATE DATABASE ${database.database}`); } finally { await first.end(); }
-  await setUp(database, adminState.secret); await setUpPublishing(database); await setUpPublishing(database);
-  pool = draftsPool(database);
-  server = { host: '127.0.0.1', port: bridgeState.database.port, password: bridgeState.database.adminPassword };
-  for (const stage of STAGES) await top.query(`DROP DATABASE IF EXISTS wiblet_${stage} WITH (FORCE)`);
-});
-after(async () => {
-  for (const child of programs) child.kill('SIGKILL');
-  await pool?.end(); rmSync(root, { recursive: true, force: true });
-  if (bridgeState) compose(bridgeState, 'stop', 'db');
-});
+const w = await bridgeWorld(), { root, admins, lives, sockets, bridges, database, pool, server, live, top, bridgeState, now, ask, dropped } = w;
+after(() => w.stop());
 
 test('three databases from nothing, each open to its own login only', async () => {
   // Two at once, as when two programs start together.
@@ -192,7 +152,7 @@ test('its database from an earlier day is a lost one too', async () => {
 
 test('a second one for the same stage leaves the first alone', async () => {
   const one = await live('production');
-  const two = spawn(process.execPath, [here('../../bridge/src/main.ts'), 'production', lives('production'), sockets.production], { stdio: 'ignore' }), [code] = await once(two, 'exit');
+  const two = spawn(process.execPath, [here('../../bridge/src/main.ts'), 'production', lives('production'), sockets.production, w.fronts.production], { stdio: 'ignore' }), [code] = await once(two, 'exit');
   assert.equal(code, 3); await ask('production')('status'); await one.stop();
 });
 

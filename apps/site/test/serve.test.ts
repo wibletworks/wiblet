@@ -1,10 +1,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digestOf, sha256, writeDelivery, type Bundle, type Manifest } from '../../../internal/publishing/delivery.ts';
+import { writeStage } from '../../../internal/publishing/access.ts';
 import { serveSite } from '../src/serve.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'wiblet-site-'));
@@ -49,6 +50,16 @@ test('it takes no changes and no other name', async () => {
   assert.equal((await get('/', { host: 'example.test' })).status, 403);
 });
 
+test('a private stage whose visit ended gives back what someone wrote, and says nothing else', async t => {
+  const other = mkdtempSync(join(tmpdir(), 'wiblet-private-')); cpSync(folder, other, { recursive: true });
+  await writeStage(other, { id: 'test', access: 'private', search: false });
+  const shut = await serveSite(other, 0, { live: join(other, 'nobody.sock') }); t.after(async () => { await shut.stop(); rmSync(other, { recursive: true }); });
+  const send = (path: string, origin = shut.origin) => fetch(shut.origin + path, { method: 'POST', headers: { origin }, body: new URLSearchParams({ message: 'a <long> story' }) }).then(async r => [r.status, await r.text()] as const);
+  const [status, page] = await send(`/-/forms/anything/${'ab'.repeat(8)}`); assert.equal(status, 401);
+  assert.match(page, /your visit has ended. Nothing was sent/); assert.match(page, /<dd>a &#60;long&#62; story<\/dd>/); assert.match(page, /name="wiblet-key"/);
+  for (const [path, from] of [['/-/forms/anything', undefined], ['/-/received/x', undefined], [`/-/forms/anything/${'ab'.repeat(8)}`, 'http://elsewhere.test']] as const) { const [code, words] = await send(path, from); assert.equal(code, 401); assert.match(words, /<p>This site is private\. Open it from Wiblet\.<\/p>/); }
+});
+
 test('a damaged release is an error, never an older one or part of one', async () => {
   const pointer = readFileSync(join(folder, 'pointer.json'));
   writeFileSync(join(folder, 'pointer.json'), '{"record"');
@@ -74,5 +85,5 @@ test('nothing it loads can reach a database or the drafts', () => {
     }
   };
   for (const program of ['../src/serve.ts', '../src/copies.ts']) look(new URL(program, import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/serve.ts']);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
 });

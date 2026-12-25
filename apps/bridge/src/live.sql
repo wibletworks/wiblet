@@ -20,4 +20,18 @@ DO $setup$ BEGIN
     wall bigint NOT NULL, up bigint NOT NULL, boot text NOT NULL, -- that moment, by this computer's two clocks, in milliseconds. src/clock.ts
     open jsonb NOT NULL
   );
+
+  -- One row for each time that a visitor sent something, whatever it led to. The same key again finds it, also after what was sent is
+  -- deleted. It has none of the words, only a mark of them, made with a key that isn't in this database.
+  CREATE TABLE IF NOT EXISTS live.attempts (
+    form text NOT NULL CHECK (form <> ''),
+    key text NOT NULL CHECK (length(key) BETWEEN 16 AND 64),
+    receipt uuid NOT NULL UNIQUE,
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    seal bytea NOT NULL CHECK (octet_length(seal) = 32), sealed_by text NOT NULL,
+    act text NOT NULL,
+    rush boolean NOT NULL,
+    PRIMARY KEY (form, key)
+  );
+  CREATE INDEX IF NOT EXISTS attempts_by_time ON live.attempts (form, at);
 END $setup$;
