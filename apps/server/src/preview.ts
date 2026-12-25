@@ -52,7 +52,7 @@ export async function preview(at: string, o: { port: number; publicPort?: number
 
   const server = createServer(async (req, res) => {
     const send = (status: number, type: string, body: string) => { res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }).end(body); };
-    if (`http://${req.headers.host}` !== origin) return send(403, 'text/plain', 'wrong-host');
+    if (`http://${req.headers.host}` !== origin) return send(403, 'text/plain', `wrong-host. The preview is at ${origin}`);
     const [path = '/', query] = req.url!.split('?', 2);
     if (req.method !== 'GET') return send(405, 'text/plain', 'only GET');
     if (path === '/_wiblet/version') return send(200, 'text/plain', `${run}-${version}`);

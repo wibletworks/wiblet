@@ -321,9 +321,16 @@ test('the preview shows the pages as an editor has them, with nothing in them, a
   const visitors = await get('/'); assert.doesNotMatch(visitors.body, /data-wb-|outline:2px dashed/); assert.match(visitors.text, /<b>as visitors<\/b>/);
   const lost = await get('/nowhere/<b>'); assert.equal(lost.status, 404); assert.match(lost.body, /<h1>There is no page here<\/h1>/); assert.match(lost.text, /There is no page \/nowhere\/(%3Cb%3E|&#60;b&#62;)\./);
   const editor = await get('/about?as=editor'); assert.match(editor.text, /<b>as an editor<\/b>/); assert.match(editor.body, /outline:2px dashed/); assert.match(editor.body, /data-wb-occurrence="body:about"/);
-  assert.match((await get('/')).body, /data-wb-occurrence="lead:home"[^>]*>Come and make/, 'and it stays while someone follows links');
+  assert.match((await get('/')).body, /data-wb-occurrence="heading:home"[^>]*>Make something/, 'and it stays while someone follows links');
   assert.match((await get('/?as=empty')).body, /No opening line yet/); assert.match((await get('/?as=__proto__')).text, /<b>before anything is written<\/b>/);
   assert.doesNotMatch((await get('/?as=visitors')).body, /No opening line yet|data-wb-/);
+});
+
+test('a page that stops when nothing is written says so in the preview, which goes on', async t => {
+  const at = copy(t); change(at, 'template/site.ts', 'const { path, records } = request,', 'Object.values(request.records).sort((a, b) => (a.title as string).localeCompare(b.title as string)); const { path, records } = request,');
+  const shown = await preview(at, { port: 0, tell() {} }); t.after(() => shown.stop());
+  const empty = await fetch(`${shown.origin}/?as=empty`); assert.equal(empty.status, 500); assert.match(await empty.text(), /This page stops.*before anything is written: .*localeCompare/s);
+  assert.equal((await fetch(`${shown.origin}/?as=visitors`)).status, 200);
 });
 
 test('a preview of a project that never worked says why, and shows it once it does', async t => {
