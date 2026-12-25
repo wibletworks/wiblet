@@ -15,7 +15,9 @@ const alike = (name: string) => name.normalize('NFC').replaceAll('ẞ', 'ß').to
 /** Not a part of a site, and not worth a word: what begins with a dot, and packages, which a site can’t use. */
 const quiet = (name: string) => /(?:^|\/)(?:\.(?!\.)|node_modules(?:\/|$))/.test(name);
 /** How a name is said to people when it can’t be used. */
-const said = (name: string) => name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '·').slice(0, 200);
+const said = (name: string) => name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '·').slice(0, 200).replace(/[\ud800-\udbff]$/, ''); // Never half a character.
+/** How many folders a file can be in, with its own name. */
+const DEEP = 40;
 const POINTER = 'version https://git-lfs.github.com/spec/';
 
 /** The programs that were started and haven’t ended. Each leads a group, so that what it starts ends with it. */
@@ -65,10 +67,11 @@ export function ask(objects: string, env: NodeJS.ProcessEnv, over: AbortSignal) 
     const left: Left[] = [], take: Listed[] = [], files = new Set<string>(), folders = new Set<string>(); let sum = 0;
     for (const f of all) {
       if (quiet(f.name)) continue;
-      if (f.why) { left.push({ name: said(f.name), why: f.why }); continue; } // Before any work on its name: there can be 20,000 of these.
+      // Before any work on its name: there can be 20,000 of these, each as deep as a name is long.
+      const no = f.why ?? (!f.file ? 'name' : f.size > limits.each ? 'large' : f.name.split('/', DEEP + 1).length > DEEP ? 'name' : undefined); if (no) { left.push({ name: said(f.name), why: no }); continue; }
       // Two that a Mac or Windows would take for one can’t both be written.
-      const same = alike(f.name), above = same.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/')), clash = files.has(same) || folders.has(same) || above.some(a => files.has(a)), why = !f.file ? 'name' : f.size > limits.each ? 'large' : clash ? 'name' : undefined;
-      if (why) { left.push({ name: said(f.name), why }); continue; }
+      const same = alike(f.name), above = same.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/')), clash = files.has(same) || folders.has(same) || above.some(a => files.has(a));
+      if (clash) { left.push({ name: said(f.name), why: 'name' }); continue; }
       files.add(same); for (const a of above) folders.add(a); take.push(f); if (take.length > limits.files || (sum += f.size) > limits.bytes) throw new RangeError('files');
     }
     const child = lines(['cat-file', '--batch'], objects, env, over), names: string[] = [], bytes: Buffer[] = [];

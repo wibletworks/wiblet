@@ -129,7 +129,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
     // A server can tell Git to get a part from another address, and no setting turns that off. So everything goes by way of nowhere, but for the one server that was looked at.
     'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
   const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...pinned(host, port, ip).flatMap(pin => ['-c', `http.curloptResolve=${pin}`]), ...args], env, over, most);
-  if (!ssh && !isNewEnough((await program('git', ['--version'], env, over, 1000)).out.toString('latin1'))) { over.throwIfAborted(); throw new Stop('old-git'); }
+  const version = (await program('git', ['--version'], env, over, 1000)).out.toString('latin1'); if (ssh ? !version : !isNewEnough(version)) { over.throwIfAborted(); throw new Stop('old-git'); }
   if (!ssh && !await speaks(host, ip, port, over, LIMITS.connect)) { over.throwIfAborted(); throw new Stop('unreachable'); }
   /** An address without `.git` is sent on by some hosts. That one step is tried by ourselves. */
   const asked = async (args: (url: string) => string[], most?: number): Promise<{ out: Buffer; url: string }> => {
