@@ -22,6 +22,7 @@ export const ICONS = {
   more: ['', 'M5 10.2a1.8 1.8 0 1 0 .01 0zM12 10.2a1.8 1.8 0 1 0 .01 0zM19 10.2a1.8 1.8 0 1 0 .01 0z'],
   full: ['M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'],
   close: ['M6 6l12 12M18 6L6 18'],
+  sidebar: ['M3 5h18v14H3z', 'M3 5h6v14H3z'],
   previous: ['M15 5l-7 7 7 7'],
   next: ['M9 5l7 7-7 7'],
   down: ['M5 9l7 7 7-7'],

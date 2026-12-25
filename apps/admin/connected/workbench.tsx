@@ -427,7 +427,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   ];
   /** What someone may set, beginning with their own account, which everyone has. */
   const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];
-  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ role: person.email }}
+  const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ id: person.id, role: person.email }}
     account={<><button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); forgetRecent(person.id); onSignOut();
