@@ -195,7 +195,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | `The template … is gone, and … use it` | Pages would have no design. Keep it, or have someone give those pages another template first |
 | **With what is on this site:** `Two pages have the address …` | People gave a page the address of another. It is nothing in your files. Have someone move one of the two under **Pages** |
 | `… is …, and this version has no such option` | Keep the option, or have someone choose another first |
-| `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Structure** |
+| `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Settings**, **Collections and fields** |
 | `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
 | `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
 | `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
