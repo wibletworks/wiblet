@@ -55,14 +55,14 @@ test('what a terminal begins, a browser goes on with, and no private half is in 
   const secret = readFileSync(own.file, 'utf8'); s = await settled({ do: 'connect', address }); assert.equal(s.trouble?.code, 'needs-key'); s = await settled({ do: 'add-key', address: s.repository!.address, name: 'Mine', key: secret, passphrase: '' }); assert.equal(s.trouble, undefined); assert.deepEqual(s.repository!.branches, ['main']);
   const all = await asked(); for (const line of secret.split('\n').slice(1, -2)) assert.ok(!all.text.includes(line));
   assert.match(await typed('keys'), /Mine, in use/); said = await typed('pull'); const mark = /pull ([0-9a-f]{48})/.exec(said)!; assert.ok(mark, said); assert.match(said, /only bring in a site that you trust/);
-  assert.match(await typed('pull', '0'.repeat(12)), /isn’t for what is there now/); assert.match(await typed('pull', mark[1]!), /Ninefold Yard is in\. Nothing is published/); s = (await asked()).state; assert.deepEqual(s.site, { name: 'Ninefold Yard' });
+  assert.match(await typed('pull', '0'.repeat(12)), /isn’t for what is there now/); assert.match(await typed('pull', mark[1]!), /“Ninefold Yard” is in\. Nothing is published/); s = (await asked()).state; assert.deepEqual(s.site, { name: 'Ninefold Yard' });
   assert.match(await typed('pull'), /is here already/); assert.match(await typed('connect'), /comes from ssh:/); assert.match(await typed('keys', 'remove', 'Mine'), /comes in with this key/);
   assert.match(await typed('new', 'Side Room'), /projects\/side-room is there now/); assert.match(await typed('new', 'Side Room'), /Nothing was made/); process.exitCode = 0;
 });
 
 test('an agent that was let in gets nothing here, with its token or as a session', async () => {
   const r = await on.http('POST', '/api/agents', { cookie: owner, body: { client: 'Example agent', reach: { whole: true, saves: true, adds: true, private: true }, hours: 24 } }); assert.equal(r.status, 201, r.text); const { token } = r.json as { token: string }, authorization = `Bearer ${token}`; assert.ok(token);
-  assert.equal((await on.http('GET', '/api/agent/site', { authorization })).status, 200, 'it works where it should');
+  assert.equal((await on.http('POST', '/api/agent/site', { origin: null, authorization, body: {} })).status, 200, 'it works where it should');
   for (const more of [{ authorization }, { cookie: `better-auth.session_token=${token}` }]) for (const body of [undefined, { do: 'look' }, { do: 'back' }]) { const { status, text } = await on.http(body ? 'POST' : 'GET', '/api/source', { ...more, ...(body ? { body } : {}) }); assert.ok([401, 403].includes(status), `${status}`); assert.ok(!text.includes('yard')); }
-  const seen = (await on.http('GET', '/api/agent/site', { authorization })).text; assert.ok(!seen.includes('localhost:') && !seen.includes('Mine'), 'nor where the site comes from');
+  const seen = (await on.http('POST', '/api/agent/site', { origin: null, authorization, body: {} })).text; assert.ok(!seen.includes('localhost:') && !seen.includes('Mine'), 'nor where the site comes from');
 });

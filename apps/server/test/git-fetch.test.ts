@@ -131,9 +131,9 @@ test('a server that says nothing, and someone who leaves, end it', async t => {
 });
 
 test('where nobody can see how much memory Git takes, nothing is fetched', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'wiblet-no-ps-')), was = process.env.PATH, silent = createServer(() => {}); t.after(() => { process.env.PATH = was; silent.close(); rmSync(dir, { recursive: true, force: true }); });
-  await new Promise<void>(ok => silent.listen(0, '127.0.0.1', ok)); writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; const from = Date.now();
-  assert.equal((await ask({ what: 'look', at: { ssh: false, user: '', host: 'localhost', port: (silent.address() as { port: number }).port, path: 'x.git' } }, { allowed: new Set(['localhost']) })).problem, 'failed'); assert.ok(Date.now() - from < 5000);
+  const dir = mkdtempSync(join(tmpdir(), 'wiblet-no-ps-')), was = process.env.PATH, r = repository(SITE), slow = await webServer(r.dir, { answer: () => ({ status: 200, endless: '' }) }); t.after(() => { process.env.PATH = was; slow.stop(); r.done(); rmSync(dir, { recursive: true, force: true }); });
+  writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; const from = Date.now();
+  assert.equal((await ask({ what: 'look', at: { ssh: false, user: '', host: 'localhost', port: slow.port, path: 'x.git' } }, { allowed: new Set(['localhost']), ca: slow.ca })).problem, 'failed'); assert.ok(Date.now() - from < 5000);
 });
 
 test('servers that Wiblet knows are known by what they publish, and nobody can say otherwise', () => { for (const s of ['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org']) assert.equal(keysOf(s)!.length, 3); for (const s of ['github.com:443', 'constructor', 'git.example.org']) assert.equal(keysOf(s), undefined); });
