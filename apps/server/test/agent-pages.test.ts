@@ -40,7 +40,7 @@ export const pages = (records: Records, site: Site): Page[] => {
   const odd = titles.find(t => t.startsWith('Odd '))?.slice(4);
   if (odd === 'none') return null as never;
   if (odd === 'flood') return Array.from({ length: 1_500_000 }, (_, i) => ({ path: '/f/' + i, label: '' }));
-  return [...own(records, site), { path: '/archive', label: 'Archive', entry: 'made up' } as Page,
+  return [...own(records, site), { path: '/archive', label: 'Archive', entry: 'visit' } as Page,
     ...[...new Set(values(records).flatMap(r => r.opens ? [String(r.opens).slice(0, 4)] : []))].map(year => ({ path: '/years/' + year, label: 'Shown in ' + year })),
     ...values(records).flatMap(r => r.fee ? [{ path: '/fees/' + String(r.fee), label: 'Private fee' }] : []),
     ...(titles.includes('Many') ? Array.from({ length: 150 }, (_, i) => ({ path: '/many/' + String(i).padStart(3, '0'), label: 'One of many' })) : []),

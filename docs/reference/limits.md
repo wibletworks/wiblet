@@ -55,7 +55,7 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | --- | --- |
 | How long an owner lets one in | 1 hour to 30 days at a time. **More time** starts it again |
 | New entries | 100 in 24 hours, for each agent |
-| Listing the pages that the site’s code makes | 100 pages at a time. 5 seconds for the code, for one agent at a time, and 20,000 pages in all |
+| Listing the pages that the site’s code makes | 100 pages at a time. 5 seconds for the code, for one agent at a time, and 20,000 pages in all, each with an address of up to 1,000 characters |
 | Single entries it may be given | 500. Give it a whole part for more |
 | A list of entries | 50 at a time |
 | Requests that wait | 20 for each agent. It does one at a time, and the server does two for all agents |

@@ -24,11 +24,12 @@ export const works: { [work: string]: Work } = {
   seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
   /** Its pages, without drawing one. Too many or too long to be a site’s would hold up the program that asks. */
   listed: ([site], { parts, records, kept, held }: Pick<Parameters<typeof seen>[1], 'parts' | 'records' | 'kept' | 'held'>) => {
-    const { pages } = wholeOf(site as unknown as Template, parts, records, kept, held);
+    const template = site as unknown as Template;
+    // Which page is whose is for Wiblet to say. What else the code puts on its own pages is left behind, or it could hide one.
+    const plainly = { ...template, pages: (...of: Parameters<Template['pages']>) => template.pages(...of).map(({ path, label }) => ({ path, label })) } as Template;
+    const { pages } = wholeOf(plainly, parts, records, kept, held);
     if (!Array.isArray(pages) || pages.length > 20_000 || !pages.every(p => typeof p?.path === 'string' && p.path.length <= 1000)) throw new Error('This is no list of pages.');
-    // The code’s own pages have no `entry` that means anything: only one that is somebody’s draft counts.
-    const drafts = new Set([...Object.keys(kept), ...Object.values(held ?? {}).flatMap(c => Object.keys(c.entries))]);
-    return { value: pages.map(({ path, label, entry }) => ({ path, label: typeof label === 'string' ? label.slice(0, 200) : '', theirs: typeof entry === 'string' && drafts.has(entry) })) };
+    return { value: pages.map(({ path, label, entry }) => ({ path, label: typeof label === 'string' ? label.slice(0, 200) : '', theirs: entry !== undefined })) };
   },
 
   // ---- Of a page design, which is a template built for publishing ----
