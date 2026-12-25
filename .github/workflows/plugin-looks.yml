@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sidebar, plugin-menu, admin]
+        part: [sidebar, plugin-menu, editor, admin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

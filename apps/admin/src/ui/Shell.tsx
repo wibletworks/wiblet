@@ -28,7 +28,7 @@ const GENERAL: { [icon in IconName]?: true } = { entries: true, extension: true 
 /** On a phone the places are in a menu, with their names. */
 const beside = () => matchMedia('(min-width:821px)').matches;
 
-const seen = (e: Element | null) => !!e?.isConnected && e.checkVisibility({ visibilityProperty: true });
+const seen = (e: Element | null) => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
 const WRITES = 'textarea,select,[contenteditable],input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=button],[type=submit])';
 /** Someone writes there, or has something open above the page: a dialog, a box, or a plugin’s menu where it has no column. Then the key for the sidebar isn’t for it. */
 const busy = (at: EventTarget | null) => at instanceof Element && !!at.closest(WRITES) || !!document.querySelector('dialog[open],[role=dialog],:popover-open:not(.wb-tip)') || seen(document.querySelector('.wb-second-shut'));
