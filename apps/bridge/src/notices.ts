@@ -1,6 +1,7 @@
 // Synthetic transaction exercise. No live registrations, provider imports, key access or transport.
 import { randomUUID } from 'node:crypto';
 import { decide, notice, request, type DispatchRequest, type Pin, type Registry } from '../../../internal/plugin/providers.mts';
+import type { Outbox } from './notice-dispatch.ts';
 import type { Act } from './acts.ts';
 import type { Stage } from './folder.ts';
 import { enqueueExternalIn } from './job-store.ts';
@@ -8,6 +9,8 @@ import { enqueueExternalIn } from './job-store.ts';
 type Context = Readonly<{
   site: string; stage: Stage; name: string; epoch: number;
   consumer: Pin;
+  // Opt-in for the mock only. A ticket failure must roll back the original operation.
+  reserve?: (client: Parameters<Act['run']>[0], outbox: Outbox) => Promise<void>;
   // Trusted host snapshot for the generation locked below. Never from a visitor.
   registry: Registry;
   render: (selected: DispatchRequest) => string | undefined;
@@ -48,6 +51,10 @@ export function withNotice(act: Act, context: Context): Act {
       const stored = queued ? decision : { event: event.event, status: enabled ? 'unavailable' : 'off' };
       await client.query(`INSERT INTO notice_trial.decisions(receipt,status,job,decision)
         VALUES ($1,$2,$3,$4)`, [taken.receipt, stored.status, queued ? event.job : null, stored]);
+      if (queued && context.reserve) {
+        await context.reserve(client, { source: { site, stage, database: name, epoch },
+          event, decision, created: Date.parse(taken.at), payload });
+      }
     },
   };
 }

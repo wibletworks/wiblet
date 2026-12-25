@@ -1,4 +1,5 @@
 // Disconnected mock worker. No package loader, credential value, timer, transport or active registration.
+import type { PoolClient } from 'pg';
 import { createHash } from 'node:crypto';
 import { request, type Decision, type DispatchRequest, type Event, type Pin, type Registry } from '../../../internal/plugin/providers.mts';
 import { inspectSnapshot } from '../../../internal/plugin/validate.mts';
@@ -69,6 +70,12 @@ export async function admitDispatch(one: Statement, outbox: Outbox) {
     [outbox.event.job, outbox.event.event, proof, outbox.created, identity(outbox.source)]);
   if (!row) throw Error('Missing dispatch reservation');
   return true;
+}
+
+// Use the operation's existing client without committing or opening a second connection.
+export async function reserveMockIn(client: PoolClient, outbox: Outbox) {
+  if (!await admitDispatch(async (sql, args) => (await client.query(sql, args)).rows[0], outbox))
+    throw Error('Missing queued decision');
 }
 
 async function reviewed(host: MockHost, row: Row) {

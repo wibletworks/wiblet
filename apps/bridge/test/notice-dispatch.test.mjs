@@ -6,11 +6,12 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { decide, request } from '../../../internal/plugin/providers.mts';
 import { mockProvider, provider, submission } from '../../../tools/email-check/fixtures.mjs';
-import { admitDispatch, dispatch } from '../src/notice-dispatch.ts';
+import { withNotice } from '../src/notices.ts';
+import { admitDispatch, dispatch, reserveMockIn } from '../src/notice-dispatch.ts';
 
 const accepted = { status: 200, body: { id: '11111111-aaaa-4222-8000-000000000000' } };
 const rate = { status: 429, body: { name: 'rate_limit_exceeded' }, retryAfter: '7' };
-const source = { site: 'example', stage: 'test', database: 'stage-test', epoch: 1 };
+const source = { site: 'example', stage: 'test', database: '22222222-aaaa-4222-8000-000000000000', epoch: 1 };
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'notice-worker-'));
@@ -37,7 +38,7 @@ function fixture(t) {
   const approval = { source, registry, external: true, sender: 'sender@example.invalid',
     office: 'desk@example.invalid', files: new Map(provider) };
   const calls = [], referrals = [];
-  const f = { one, outbox, approval, calls, referrals, now: 100, response: () => accepted };
+  const f = { path, one, outbox, approval, calls, referrals, now: 100, response: () => accepted };
   const host = {
     source, clock: () => f.now, adapter: mockProvider, read: async () => ({ outbox, approval }),
     resolve: async ref => {
@@ -256,5 +257,48 @@ test('authority failures after lease expiry are Unknown on either read and durin
     else f.host.read = job => (f.referrals.length ? 'last' : 'first') === where ? fail() : read(job);
     assert.equal(await f.run(), 'unknown');
     assert.equal(f.calls.length, 0);
+  }
+});
+
+test('only a fresh queued admission reserves in the winning transaction', async t => {
+  for (const mode of ['off', 'unavailable', 'abort', 'commit']) {
+    const f = fixture(t);
+    const model = submission('Q');
+    const db = new DatabaseSync(f.path);
+    let marker, job, stored = false;
+    // Script only the existing PostgreSQL policy and outbox calls. Execute the ticket SQL verbatim.
+    const client = { async query(sql, args) {
+      if (sql.startsWith('SELECT p.generation')) return { rows: [{ generation: 1, external: mode !== 'off' }] };
+      assert.ok(stored);
+      if (sql.startsWith('SELECT restored_from')) return { rowCount: 1, rows: [{ restored_from: null }] };
+      if (sql.startsWith('INSERT INTO job_trial.jobs')) { job = args; return { rowCount: 1 }; }
+      if (sql.startsWith('INSERT INTO notice_trial.decisions')) { marker = args; return { rowCount: 1 }; }
+      assert.match(sql, /^INSERT INTO notice_dispatch/);
+      assert.equal(marker[1], 'queued');
+      assert.equal(job[0], marker[2]);
+      return { rows: [db.prepare(sql).get(Object.fromEntries(args.map((v, i) => ['$' + (i + 1), v])))] };
+    } };
+    const wrapped = withNotice({ run: async c => { assert.equal(c, client); stored = true; } }, {
+      ...source, name: source.database, consumer: model.event.consumer, registry: model.registry,
+      render: mode === 'unavailable' ? () => undefined : model.render, reserve: reserveMockIn,
+    });
+    try {
+      db.exec('BEGIN');
+      await wrapped.run(client, {}, { receipt: 'Q', at: new Date(100).toISOString(), rush: false });
+      assert.equal(await f.one('SELECT * FROM notice_dispatch', []), undefined);
+      db.exec(mode === 'abort' ? 'ROLLBACK' : 'COMMIT');
+    } finally { db.close(); }
+    assert.ok(stored);
+    if (mode !== 'commit') {
+      assert.equal(marker[1], mode === 'abort' ? 'queued' : mode);
+      assert.equal(await f.one('SELECT * FROM notice_dispatch', []), undefined);
+      assert.equal(f.calls.length, 0);
+      continue;
+    }
+    const [key, , payload, created] = job;
+    const outbox = { source, event: { ...model.event, job: key }, decision: marker[3], created, payload };
+    f.host.read = async () => ({ outbox, approval: f.approval });
+    assert.equal(await dispatch(f.one, key, f.host), 'accepted');
+    assert.deepEqual(f.calls, [payload]);
   }
 });

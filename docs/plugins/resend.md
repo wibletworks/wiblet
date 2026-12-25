@@ -10,6 +10,8 @@ An operator can now [check a private copy and keep it switched off](offline-stor
 
 ## What happens to an earlier enquiry
 
+In the [local worker check](email-dispatch.md), only a newly saved request with alerts allowed could reach the simulated mailbox. Cancelling the save left nothing for the worker. No email left the computer.
+
 The [combined offline exercise](email-admission.md) saved four invented enquiries and requested just one alert. The first two had alerts off. The third had an unavailable service. Reconnecting later left those three alone, even after restarting the check’s database. Only the fourth, new enquiry requested a notice. Opening its receipt again requested nothing more.
 
 The [PostgreSQL check](email-admission.md#try-postgresql-with-the-forms-examples) confirmed that the enquiry and its alert decision save together. Even when the reply was lost, submitting the same request again left just one alert request. Removing the example answers leaves the original receipt and alert status in place so the same request cannot trigger a new notice. A waiting job means **Alert requested**. It gives no delivery confirmation. If a visitor already has a receipt, look up the enquiry instead of asking them to start again.

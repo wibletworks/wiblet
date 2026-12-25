@@ -6,13 +6,13 @@ This is a local worker exercise for `email.transactional` major 1. It uses [the 
 
 ## Try it
 
-Use Node 24 in a trusted checkout and run from the repository root
+Use Node 24 in a trusted checkout with Bridge dependencies installed and run from the repository root
 
 ```sh
 node --test apps/bridge/test/notice-dispatch.test.mjs
 ```
 
-The [twelve tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
+The [thirteen tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
 
 ## Host API
 
@@ -25,6 +25,21 @@ Only the trusted host calls [the dispatcher](../../apps/bridge/src/notice-dispat
 5. `resolve(ref)` receives only scope, provider pin, generation, job, secret name and exact method and URL. It returns an opaque host operation bound to this request or refuses. It never returns a key. The mock rechecks authority after resolution and the committed sending reservation. No second provider is consulted. Never expose the host operation or the provider response to the consumer.
 
 The table records scope, identifiers, a request fingerprint, timing, revision, attempts and status. Protect it as private operational data. Keep the exact bytes in protected outbox storage. Do not log the payload, provider answer, address or credential. The operation owner retains the relation between the receipt and the original form key.
+
+## Join the winning receipt
+
+The optional hook in [withNotice](../../apps/bridge/src/notices.ts) runs after the job and decision inserts on the same client. The local test exercises this hook, the actual enqueue function and the SQL ticket insert. It scripts the policy and job tables and uses SQLite for the ticket only. An uncommitted ticket is invisible from another connection. Rollback leaves no ticket. A committed job reaches the injected mock once.
+
+The intended host composition for the operation interface at `aee5ee20` and registry interface at `90549fb4` is
+
+```ts
+const admit = registry.noticeAdmission(
+  (store, context) => withNotice(store, { ...context, reserve: reserveMockIn }),
+  render,
+)
+```
+
+Supply this as the operation’s winning receipt callback only in a combined test. The registry must lock the same scope and generation as the notice policy. A ticket insert failure propagates to the outer transaction. At dispatch, require a successful `registry.recheckIn(client, event, enabled, decision)` before returning evidence from the same locked host review. Include the original job bytes and receipt from the operation store, never a new address supplied by the worker. This branch has no running composition of those parallel revisions. A combined PostgreSQL check must still exercise the join, revocation and rollback under concurrent sessions. Leave the hook absent outside that exercise.
 
 ## Failures and replay
 
