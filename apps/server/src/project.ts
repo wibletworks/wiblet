@@ -1,20 +1,19 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { build as bundle, type Message, type Plugin } from 'esbuild';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import type { Message } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
+import { bundled } from './bundle.ts';
 import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
-import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
+import { inside, isLink, matchesPicture, near, NOT_LINKED } from './own-files.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inspect } from './pictures.ts';
-import { projectPicture } from './project-picture.ts';
-import { styles, unused } from './styles.ts';
-import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
-import { inReact, OWN } from './react/name.ts';
+import { neverAsked, type forReact } from './react/bundle.ts';
+import { inReact } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
+export { inside, NOT_LINKED };
 export type { Problem, View };
 export class Broken extends Stop {
   problems: Problem[];
@@ -71,9 +70,10 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   }
 }
 
-/** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
+/** Reads and bundles a project without changing anything. It reads only that folder, whoever wrote what is in it. Whether its pages may go in is for whoever asks. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
+  if (isLink(join(dir, 'wiblet.json'))) throw new Broken([{ file: join(at, 'wiblet.json'), says: 'This is a link.', fix: NOT_LINKED }]); // What is wrong in it would be told with its line.
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
   /** Set once the template is there: what it exports as its parts, and where each of their IDs is written. */
   let code: InCode | undefined;
@@ -238,57 +238,6 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (problems.length) throw new Broken(problems);
   return value as Records;
 }
-export const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
-const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
-export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
-
-/** The likeliest file someone meant, in the folder they named. */
-function near(dir: string, file: string): string {
-  const folder = dirname(file);
-  if (!existsSync(folder)) return ` There is no folder ${relative(dir, folder) || '.'}.`;
-  const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
-  return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
-}
-
-/** Files a template can import beside code: a font, or a picture that belongs to no record. */
-const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
-function matchesPicture(type: string, bytes: Buffer): boolean {
-  const picture = projectPicture(bytes);
-  return picture?.type === type && picture.whole;
-}
-function typeOf(file: string, bytes: Buffer): string | undefined {
-  const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
-  if (named?.startsWith('font/') || font) return font === named ? font : undefined;
-  if (named === 'image/gif') return bytes.toString('latin1', 0, 4) === 'GIF8' ? named : undefined;
-  if (named === 'image/svg+xml') return matchesPicture(named, bytes) ? named : undefined;
-  // Unlike pictures listed in the manifest, direct raster imports also have a pixel limit.
-  const seen = inspect(bytes);
-  return typeof seen === 'object' && seen.type === named ? named : undefined;
-}
-
-/** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
-const ownFiles = (dir: string, at: string): Plugin => ({
-  name: 'own-files',
-  setup(b) {
-    b.onResolve({ filter: /.*/ }, ({ path, importer, resolveDir, kind }) => {
-      if (kind === 'entry-point') return;
-      const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
-      if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
-      const file = resolve(resolveDir, path), found = existsSync(file) && lstatSync(file).isFile();
-      if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
-      if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
-      if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
-      if (BROUGHT.test(file)) {
-        const bytes = readFileSync(file);
-        if (bytes.length > LARGEST_FILE) return refuse(`${path} is larger than 1 MB.`, 'make it smaller. Every page is drawn with it. For a font, WOFF2 with only the letters that you need is the smallest.');
-        if (!typeOf(file, bytes)) return refuse(`${path} isn’t the kind of file its name says.`, 'save it again as that kind, or give it the right ending.');
-      }
-      return { path: file };
-    });
-    // The template gets its address. That is the file itself while someone edits, and a file of its own on the published site.
-    b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
-  },
-});
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
@@ -297,15 +246,12 @@ async function compile(dir: string, at: string, entry: string, collection: Param
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles, metafile } = await bundle({ metafile: true,  ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [styles(dir, inReact(entry)), ...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
-    const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
-    code = file('.js');
-    const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
-    // So that a message can show the line. Fonts and pictures have none, and nor does what Wiblet brings to a site in React.
-    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name) && !name.startsWith(`${OWN}:`)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
-    const lost = unused(dir, metafile!, inReact(entry)); if (lost.length) throw { errors: lost };
+    // The lines are for messages. Fonts and pictures have none.
+    const made = await bundled(dir, { at, entry, collection });
+    code = made.code; trace = { map: made.map as Trace['map'], sources: made.sources };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
+    if (error instanceof NoAnswer) throw new Broken([{ file: join(at, entry), says: `The project’s code couldn’t be put together: ${error.message}.`, fix: 'look for a file that is very large, or that isn’t code.' }]);
     throw errors?.length ? new Broken(errors.map(problem)) : error;
   }
   const stopped = (error: unknown) => error instanceof NoAnswer ? new Broken([{ file: join(at, entry), says: `The template didn’t finish loading: ${error.message}.`, fix: ENDLESS }]) : new Broken([thrown({ at, entry, trace }, 'The template stopped while loading', error)]);

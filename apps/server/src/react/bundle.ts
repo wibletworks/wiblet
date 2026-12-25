@@ -16,7 +16,8 @@ const OURS: { [name: string]: string } = { wiblet: 'wiblet.ts', 'wiblet/jsx-runt
 /** One of React’s renderers, by its file. The package’s own names bring a second, or want what isn’t there where a release is drawn. */
 const RENDERER = 'cjs/react-dom-server-legacy.browser.production.js';
 interface Collection { titleField: string; fields: { id: string; label: string; type: string }[]; ready?: { id: string; label: string; type: string }[] }
-const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+/** What this program may not look at is none of the project’s. */
+const isFile = (path: string): boolean => { try { return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false; } catch { return false; } };
 const only = ({ id, label, type }: { id: string; label: string; type: string }) => ({ id, label, type });
 
 /** Gives a project `wiblet` and React, which come with Wiblet. Goes before the plugin that keeps a project to its own files. */
