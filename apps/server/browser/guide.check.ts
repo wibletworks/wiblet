@@ -27,6 +27,7 @@ let server: ChildProcess | undefined, site: ChildProcess | undefined, browser: a
 const ELSEWHERE: { [words: string]: string } = {
   'The site’s code asks for': 'apps/admin/browser/structure.check.ts',
   ...Object.fromEntries(['Full screen preview', 'Full screen preview, in a new tab', 'Back to', 'Also on this page', 'Open it in the editor'].map(words => [words, 'apps/server/browser/full-screen.check.ts'])),
+  ...Object.fromEntries(['Expand sidebar', 'Sign out and source code'].map(words => [words, 'apps/admin/browser/sidebar.check.ts'])),
   'Fill in Opens': 'apps/admin/browser/pages.check.ts',
   'Use the new page design': 'apps/admin/browser/releases.check.ts',
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',

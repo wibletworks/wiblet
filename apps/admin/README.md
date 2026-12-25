@@ -218,7 +218,7 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 `failing` replaces the words for a page that can’t be drawn, where there are no fields to go on with.
 
-The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
+The frame can only say which listed areas it marks, what was chosen, typed or followed there, and that Escape or P was pressed. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
 
 ### The whole site around one draft
 
@@ -466,7 +466,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 ### The source link
 
-[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is. Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
+[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is, which is behind the three dots while [the sidebar is collapsed](ui-guide.md#a-screen). Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
 
 It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost. On a phone the menu stays open behind it.
 
@@ -479,7 +479,7 @@ It reads the address from [the page the server sends](../server/README.md#claimi
 | First | **Home**, for a site with a template. For someone who may prepare a release, also **Changes**, with how many entries differ from what visitors have | |
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Media** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
-| At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
+| At the foot | **Settings**, and the person’s own name, which opens **Your account**. Under them the person’s address and **Sign out**, then **Collapse sidebar**. [How that works](ui-guide.md#a-screen) | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
 
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
