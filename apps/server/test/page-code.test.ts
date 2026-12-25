@@ -1,0 +1,141 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PAGE } from '../../admin/src/site.ts';
+import { Broken, check, load, publicPages, sound, type Problem, type Project } from '../src/project.ts';
+import { project, remove } from './parts-project.ts';
+
+// Fields that a page’s own code brings, with no database: docs/architecture/01c-fields-in-code.md.
+const root = fileURLToPath(new URL('../../../', import.meta.url)), helper = join(root, 'projects/quarry-steps/template');
+/** The invented site of parts-project.ts with nothing in its wiblet.json, and `code` as the file that says what people edit. It has to export `kept`. */
+function site(t: TestContext, code: string, { parts = undefined as unknown, file = 'pages.ts' } = {}): string {
+  const at = project({ change: m => { (m as { parts?: unknown }).parts = parts; }, template: SITE }); t.after(() => remove(at));
+  for (const name of ['wiblet.ts', 'contract.ts']) cpSync(join(helper, name), join(at, name));
+  writeFileSync(join(at, file), `import { choice, colour, css, date, declare, design, details, html, longText, menu, option, page, picture, raw, template, text, title, when } from './wiblet.ts';\n${code}`);
+  return at;
+}
+const SITE = `
+import { kept } from './pages.ts';
+export const parts = kept.parts;
+export const pages = (records: any) => Object.keys(records).map(id => ({ path: '/walks/' + id, label: 'A walk' }));
+export function render(request: any) {
+  const occurrences: any[] = [], show = kept.show(request, occurrences), id = request.path.split('/')[2], all = kept as any;
+  const main = request.page ? show(request.page) : request.records[id] ? '<h1>A walk</h1>' : '<h1>There is nothing here</h1>';
+  return { occurrences, html: '<!doctype html><html lang="en"><head><title>x</title><style>' + (all.look ? show(all.look) : '') + '</style></head><body>' + (all.top ? show(all.top) : '') + '<main>' + main + '</main></body></html>' };
+}
+`;
+const HOME = `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', 'Bring a coat.')}</h1>\`));`;
+const draw = (p: Project, path = '/', purpose: 'preview' | 'public' = 'public', change: { [fieldId: string]: unknown } = {}, site = {}) => {
+  const home = Object.entries(p.kept).find(([, body]) => body[PAGE.path] === path)!, { [PAGE.path]: _, [PAGE.title]: title, [PAGE.template]: template, ...values } = { ...home[1], ...change } as { [id: string]: any };
+  return p.template.render({ path, records: p.fixtures, purpose, look: (f, v) => v === 'lamp' ? { label: 'Lamp', src: 'data:image/svg+xml,lamp' } : `This ${f} isn’t available to you`, page: { id: home[0], path, title, template, values }, site: { pages: {}, menus: {}, details: p.kept.site_details ?? {}, design: p.kept.site_design ?? {}, ...site } as any });
+};
+const main = ({ html }: { html: string }) => /<main>(.*)<\/main>/s.exec(html)![1]!;
+async function wrong(at: string): Promise<Problem[]> { try { await sound(at); } catch (error) { if (error instanceof Broken) return error.problems; throw error; } return []; }
+
+test('one line names a field, says what it starts with, prints it and lets people press it', async t => {
+  const p = await sound(site(t, HOME));
+  assert.deepEqual(p.schema.parts, { pages: { fields: [{ id: 'lead', label: 'Lead', type: 'text' }], templates: [{ id: 'home', label: 'Tonight', fields: ['lead'] }], start: [{ id: 'home', path: '/', title: 'Tonight', template: 'home', values: { lead: 'Bring a coat.' } }] } });
+  assert.deepEqual(p.kept.home, { [PAGE.title]: 'Tonight', [PAGE.path]: '/', [PAGE.template]: 'home', lead: 'Bring a coat.' });
+  assert.equal(main(draw(p)), '<h1>Bring a coat.</h1>', 'what a page of plain HTML would have');
+  assert.equal(main(draw(p, '/', 'public', { lead: 'Two <b>coats</b> & "gloves"' })), '<h1>Two &#60;b&#62;coats&#60;/b&#62; &#38; &#34;gloves&#34;</h1>');
+  const seen = draw(p, '/', 'preview'); assert.equal(main(seen), '<h1 data-wb-occurrence="lead:home">Bring a coat.</h1>'); assert.deepEqual(seen.occurrences, [{ id: 'lead:home', fieldIds: ['lead'] }]);
+  assert.equal(main(draw(p, '/', 'preview', { lead: null })), '<h1 data-wb-occurrence="lead:home">No lead yet</h1>'); assert.equal(main(draw(p, '/', 'public', { lead: null })), '<h1></h1>');
+});
+
+test('a project with the same parts in its code is the same to everything that reads it', async t => {
+  const said = await sound(project({ change: m => { m.parts.menus.pop(); } })), at = site(t, `
+const home = page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\${text('lead', 'Bring a coat.', { label: 'Opening line' })}\${picture('poster', { asset: 'lamp', alt: 'A paper lamp' })}\`, { template: 'front', label: 'Front page' });
+const plain = template('plain', 'Words', html\`<h1>\${title}</h1>\${text('lead')}<div>\${longText('words')}</div>\`, { help: 'A heading and text.' }), about = plain.page('about', '/about', 'About');
+const top = html\`<nav>\${menu('main', 'Main menu', [home, about, { label: 'Write', href: 'mailto:hello@example.test' }])}</nav><p>\${details.text('phone', '01 234')}</p>\`;
+const look = css\`:root{--accent:\${design.colour('accent', '#1d2526')};--corners:\${design.option('corners', { round: 'Round', square: 'Square' }, 'square').as(c => c === 'round' ? '9px' : '0')}}\`;
+export const kept = Object.assign(declare(home, about, top, look), { top, look });`), p = await sound(at);
+  const order = (s: Project) => ({ ...s.schema.parts!, pages: { ...s.schema.parts!.pages!, fields: [...s.schema.parts!.pages!.fields].sort((a, b) => a.id < b.id ? -1 : 1) } });
+  assert.deepEqual(order(p), order(said)); assert.deepEqual(p.kept, said.kept); assert.deepEqual(p.links, said.links);
+  assert.match(draw(p).html, /:root\{--accent:#1d2526;--corners:0\}/);
+  assert.equal(JSON.stringify(p.schema).includes('where'), false, 'the lines they are on stay out of it');
+  assert.equal((await load(at)).digest, p.digest);
+});
+
+test('a field that isn’t drawn now is known all the same', async t => {
+  const p = await sound(site(t, `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>
+\${when(now => Object.keys(now.records).length > 50, html\`<p>\${text('crowded', 'We are full.')}</p>\`, html\`<p>\${text('quiet', 'There is room.')}</p>\`)}
+\${when(option('shape', { low: 'Low', high: 'High' }, 'low').is('high'), html\`<p>\${text('view', 'Mind your head.')}</p>\`)}
+\${longText('notes').unlessEmpty(notes => html\`<p class="n">\${notes}</p>\`)}\`));`));
+  assert.deepEqual(p.schema.parts!.pages!.templates[0]!.fields, ['crowded', 'quiet', 'shape', 'view', 'notes']); assert.equal(p.kept.home!.crowded, 'We are full.');
+  assert.doesNotMatch(JSON.stringify(p.schema), /sometimes/); assert.doesNotMatch(draw(p).html, /We are full|Mind your|"n"/); assert.match(draw(p).html, /There is room/); assert.match(draw(p, '/', 'public', { shape: 'high' }).html, /Mind your head/);
+  assert.match(draw(p, '/', 'preview').html, /<p class="n" data-wb-occurrence="notes:home">No notes yet<\/p>/);
+  assert.deepEqual(check(p), { problems: [], pages: ['/', '/walks/dusk', '/walks/dawn'] });
+});
+
+test('a field is printed for the place it stands in', async t => {
+  const p = await sound(site(t, `export const kept = declare(page('home', '/', 'Tonight', html\`<p class="a \${option('tone', { warm: 'Warm', cold: 'Cold' }, 'warm')}">Come at \${text('time', 'six')}, or \${text('time')}</p><br>\${text('last', 'late')}
+<a href="\${text('way', '/walks/dusk')}" title='\${text('hint', "It's here")}'>\${text('go', 'Go')}</a><p>\${longText('more', 'One\\nTwo')}</p><p>\${longText('raw', 'One\\nTwo').as(v => v)}</p><p>\${date('day', '2027-03-06').as(d => html\`<b>\${d.slice(0, 4)}</b>\`)}</p>
+<div style="color:\${colour('ink', '#102030')}">\${picture('poster', { asset: 'lamp', alt: 'A "lamp"', crop: { x: 10, y: 20, zoom: 150 } })}</div>\${picture('poster')}<title>\${title}</title><!-- a > b --><em>\${['a', 1, false, null, html\`<i>\${'<'}</i>\`]}</em>\`));`));
+  const LAMP = '<img src="data:image/svg+xml,lamp" alt="A &#34;lamp&#34;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)">';
+  assert.equal(main(draw(p)), `<p class="a warm">Come at <span>six</span>, or <span>six</span></p><br><span>late</span>
+<a href="/walks/dusk" title='It&#39;s here'>Go</a><p>One<br>Two</p><p>One\nTwo</p><p><b>2027</b></p>
+<div style="color:#102030"><img src="data:image/svg+xml,lamp" alt="A &#34;lamp&#34;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)"></div>${LAMP}<title>Tonight</title><!-- a > b --><em>a1<i>&#60;</i></em>`);
+  const { html, occurrences } = draw(p, '/', 'preview'); assert.deepEqual(occurrences.map(o => o.id), ['time:home', 'time-2:home', 'last:home', 'go:home', 'more:home', 'raw:home', 'day:home', 'poster:home', 'poster-2:home']);
+  assert.match(html, /<a href="\/walks\/dusk" title='It&#39;s here' data-wb-occurrence="go:home">Go<\/a>/); assert.match(html, /Come at <span data-wb-occurrence="time:home">six<\/span>/); assert.match(html, /<div style="color:#102030" data-wb-occurrence="poster:home"><img src.*<img data-wb-occurrence="poster-2:home" src/);
+  assert.equal(html.replace(/ data-wb-occurrence="[^"]*"/g, ''), draw(p).html);
+  // What people type can’t become a script, an attribute or another rule.
+  for (const way of ['javascript:alert(1)', ' java\nscript:alert(1)', 'vbscript:x', 'data:text/html,x']) assert.match(draw(p, '/', 'public', { way }).html, /<a href="" /, way);
+  for (const way of ['mailto:a@example.test', 'https://example.test/?a=1', 'visit us']) assert.ok(draw(p, '/', 'public', { way }).html.includes(`<a href="${way}" `), way);
+  assert.match(draw(p, '/', 'public', { ink: 'red;}body{display:none' }).html, /<div style="color:">/); assert.match(draw(p, '/', 'public', { tone: '" onclick="x' }).html, /class="a &#34; onclick=&#34;x"/);
+});
+
+test('without the menu, the details and the design a page is still a page', async t => {
+  const p = await sound(site(t, `const top = html\`\${menu('main', 'Main menu', [{ label: 'Walks', href: '/walks/dusk' }]).unlessEmpty(m => html\`<nav>\${m}</nav>\`)}<p>\${details.text('phone', '01 234')}</p>\`, look = css\`a{color:\${design.colour('accent', '#7a3b1d')};background:\${design.colour('paper')}}\`;
+export const kept = Object.assign(declare(${HOME.slice(HOME.indexOf('page('), -2)}, top, look), { top, look });`));
+  const link = { main: [{ label: 'Walks & talks', href: '/walks/dusk', here: true }] };
+  assert.match(draw(p, '/', 'preview', {}, { menus: link }).html, /<nav data-wb-occurrence="menu:menu_main"><a href="\/walks\/dusk" aria-current="page">Walks &#38; talks<\/a><\/nav><p data-wb-occurrence="phone:site_details">01 234<\/p>/);
+  for (const purpose of ['preview', 'public'] as const) assert.match(draw(p, '/', purpose, {}, { menus: {}, details: {}, design: {} }).html, /a\{color:#7a3b1d;background:inherit\}<\/style><\/head><body><p><\/p><main>/);
+  assert.match(draw(p, '/', 'public', {}, { menus: link, design: { accent: 'red;}' } }).html, /color:#7a3b1d/);
+});
+
+for (const [what, code, says, line, fix] of [
+  ['a field made while a page is drawn', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${() => html\`<p>\${text('late', 'x')}</p>\`}\`));`, /^late is a field that Wiblet doesn’t know of, because it is made while a page is drawn/, 3, /use when\(…\)/],
+  ['a field of two kinds', `const a = page('home', '/', 'Tonight', html\`<h1>\${text('lead', 'x')}</h1>\`);\nconst b = page('about', '/about', 'About', html\`<h1>\${longText('lead', 'y')}</h1>\`);\nexport const kept = declare(a, b);`, /^lead is a field of two kinds\. The other is at .*pages\.ts:2\.$/, 3, /another ID/],
+  ['a field with two labels', `const a = html\`\${text('lead', 'x', { label: 'One' })}\`, b = html\`\${text('lead', 'y', { label: 'Two' })}\`;\nexport const kept = declare(page('home', '/', 'Tonight', a), page('about', '/about', 'About', b));`, /^lead has two different labels: One, and Two\./, 2, /write it in one place/],
+  ['a field that starts as two things on one page', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('lead', 'x')}\n\${text('lead', 'y')}\`));`, /^lead starts as two different things on one page\. The other is at .*:2\.$/, 3, /once/],
+  ['a detail that starts as two things', `export const kept = declare(html\`\${details.text('phone', '1')}\${details.text('phone', '2')}\`);`, /^phone starts as two different things, and the whole site has it once/, 2, /one place/],
+  ['a field of a page and of the details', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('phone', '1')}\n\${details.text('phone', '1')}\`));`, /^phone is in the pages and in the details\./, 3, /another ID/],
+  ['a field of pages that is on none', `export const kept = declare(html\`<p>\${text('phone', '1')}</p>\`);`, /^phone is a field of pages, and this isn’t on one\.$/, 2, /details\.text\('phone', …\)/],
+  ['two pages with one address', `export const kept = declare(page('home', '/', 'Tonight', html\`a\`),\npage('about', '/', 'About', html\`b\`));`, /^home and about have the same address, \/\.$/, 3, /its own/],
+  ['two designs with one ID', `export const kept = declare(page('home', '/', 'Tonight', html\`a\`, { template: 'front' }),\npage('about', '/about', 'About', html\`b\`, { template: 'front' }));`, /^Two templates have the ID front\.$/, 3, /its own/],
+  ['two menus with one ID', `export const kept = declare(menu('main', 'One', []),\nmenu('main', 'Two', []));`, /^There are two menus with the ID main\. The other/, 3, /another ID/],
+  ['a menu to a page that isn’t given', `const about = page('about', '/about', 'About', html\`x\`);\nexport const kept = declare(menu('main', 'Main', [about]));`, /^The menu main goes to about, which isn’t a page/, 3, /use one of/],
+  ['an ID that isn’t one', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('Opening words', 'x')}\`));`, /^Every field needs an "id" and a "label"\.$/, 2, /lower-case letter/],
+  ['an ID of Wiblet’s own', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('page_path', 'x')}\`));`, /^page_path is a field of Wiblet’s own\.$/, 2, /another ID/],
+  ['the ID of a record’s field', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('starts', 'x')}\`));`, /^Two fields have the ID starts\.$/, 2, /its own/],
+  ['a picture that isn’t listed', `export const kept = declare(page('home', '/', 'Tonight', html\`\n\${picture('poster', { asset: 'moon' })}\`));`, /^The page home names moon, which isn’t among this project’s pictures\.$/, 2, /use one of lamp/],
+  ['words for a field that a page hasn’t', `const plain = template('plain', 'Words', html\`\${text('lead')}\`);\nexport const kept = declare(plain.page('home', '/', 'Tonight', { led: 'x' }));`, /^The page home has a value for led, which it doesn’t show\.$/, 3, /use one of lead/],
+  ['a field that is printed as nothing', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${text('lead', 'x').as(() => '')}\`));`, /^The template home has lead, and its page is the same without it\.$/, 3, /print what is in it/],
+  ['an attribute without quotes', `export const kept = declare(page('home', '/', 'Tonight', html\`<p class=\${text('lead', 'x')}>a</p>\`));`, /^class has no quotes round what stands in it\.$/, 2, /write class="\$\{…\}"/],
+  ['an attribute that is a script', `export const kept = declare(page('home', '/', 'Tonight', html\`<p onclick="\${text('lead', 'x')}">a</p>\`));`, /^Something stands in onclick, which is a script\.$/, 2, /take it out/],
+  ['a field in a comment', `export const kept = declare(page('home', '/', 'Tonight', html\`<!-- \${text('lead', 'x')} -->\`));`, /^Something stands in a comment/, 2, /take it out/],
+  ['words that change by themselves', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', String(Math.random()))}</h1>\`));`, /^What people can edit isn’t the same each time the template is loaded\.$/, undefined, /can’t depend on the time/],
+  ['a mistake of the code’s own', `const nobody: any = null;\nexport const kept = declare(nobody.page);`, /^The template stopped while loading: Cannot read properties of null/, 3, /correct this line/],
+] as [string, string, RegExp, number | undefined, RegExp][]) test(`page code is refused with its line for ${what}`, async t => {
+  const at = site(t, code), [p] = await wrong(at); assert.ok(p, 'nothing is wrong');
+  assert.match(p.says, says); assert.match(p.fix, fix); assert.deepEqual([p.file, p.line], [join(at, line ? 'pages.ts' : 'site.ts'), line], p.says);
+});
+
+test('each part is in one place, and a project can move them one by one', async t => {
+  const phone = { fields: [{ id: 'phone', label: 'Phone', type: 'text' }], start: { phone: '01 234' } }, menus = [{ id: 'main', label: 'Main', start: [{ label: 'Tonight', entry: 'home' }] }];
+  const p = await sound(site(t, HOME, { parts: { details: phone, menus } })); assert.deepEqual(Object.keys(p.schema.parts!), ['pages', 'menus', 'details']); assert.equal(p.kept.home!.lead, 'Bring a coat.');
+  const at = site(t, HOME, { parts: { pages: { templates: [] } } }), [both] = await wrong(at); assert.match(both!.says, /^"pages" is in wiblet\.json and in the template’s code\.$/); assert.match(both!.fix, /everything people wrote stays/);
+  // What is wrong in the file is still told with the file’s line.
+  const [odd] = await wrong(site(t, HOME, { parts: { details: { ...phone, start: { fax: '1' } } } })); assert.match(`${odd!.file}:${odd!.line} ${odd!.says}`, /wiblet\.json:\d+ The details has a value for fax/);
+});
+
+test('a page brought in for one that a record has is refused, wherever it is written', async t => {
+  const [p] = await wrong(site(t, `export const kept = declare(page('dusk', '/', 'Dusk', html\`<h1>\${text('lead', 'x')}</h1>\`));`)); assert.match(p!.says, /^dusk is a page that the site starts with\.$/); assert.match(p!.file, /fixtures\.json$/);
+});
+
+test('the helper is a file of the project’s own: it uses nothing of Wiblet, and the guide’s copy works in any folder', async t => {
+  assert.doesNotMatch(readFileSync(join(helper, 'wiblet.ts'), 'utf8'), /from '(?!\.\/contract\.ts')/); assert.deepEqual(readdirSync(helper).filter(f => f === 'wiblet.ts'), ['wiblet.ts']);
+  const at = site(t, HOME); mkdirSync(join(at, 'template')); const p = await sound(at); assert.deepEqual(publicPages(p).map(x => x.path), ['/', '/walks/dusk', '/walks/dawn']);
+});

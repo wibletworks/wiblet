@@ -27,6 +27,8 @@ interface Template {
   pages(records: Records, site?: Site): { path: string; label: string }[];
   /** `site` and `page` are there for a project with `parts`. */
   render(request: { path: string; records: Records; purpose: 'preview' | 'public'; look: Look; site?: Site; page?: KeptPage | null }): { html: string; occurrences: { id: string; fieldIds: string[]; entry?: string }[] };
+  /** What people edit of the site itself, for a project that says so in its code. The same as "parts" in wiblet.json. */
+  parts?: unknown;
 }
 export interface Project {
   /** As it was named on the command line, for messages. */
@@ -41,6 +43,10 @@ export interface Project {
   fixtures: Records;
   /** The site’s own pages, menus and settings, by entry. In a project, what it starts them with. */
   kept: Records;
+  /** Where an ID of the parts is written, if that is in the template’s code. */
+  written(id: string): { file: string; line?: number | undefined; column?: number | undefined; source?: string | undefined } | undefined;
+  /** “template field” for each field that a template draws under a condition of its own, as its code says. */
+  sometimes: Set<string>;
   /** The template’s own file, from the project’s folder. */
   entry: string;
   /** The template and its own files as one JavaScript module. */
@@ -79,7 +85,17 @@ export function readJson(dir: string, at: string, name: string, missing?: string
 /** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
-  const { value: m, wrong, problems } = readJson(dir, at, 'wiblet.json');
+  const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
+  /** Set once the template is there: what it exports as its parts, and where each of their IDs is written. */
+  let code: InCode | undefined;
+  const wrong: typeof inManifest = (says, fix, about) => {
+    const inJson = about !== undefined && json.includes(JSON.stringify(about));
+    // A value has no line of its own in the code. What it was given to has, and the message names that.
+    const found = code && (about === undefined ? undefined : code.written(about)) || (code && !inJson ? says.split(/[^\w-]+/).flatMap(word => code!.written(word) ?? [])[0] : undefined);
+    if (found) problems.push({ ...found, says, fix });
+    else if (code && !inJson) problems.push({ file: join(at, entry!), says, fix });
+    else inManifest(says, fix, about);
+  };
   const stop = () => { if (problems.length) throw new Broken(problems); };
   const only = (value: { [key: string]: unknown }, keys: string[], about: string) => {
     for (const k of Object.keys(value)) if (!keys.includes(k)) wrong(`${about} can’t have “${k}”.`, `remove it. ${about} takes ${keys.join(', ')}.`, k);
@@ -130,7 +146,7 @@ export async function load(at: string): Promise<Project> {
     if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); return undefined; }
     const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
     if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, 'give each its own. A field keeps its ID when its label or place changes.', id);
-    else if (m.parts !== undefined && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
+    else if ((m.parts !== undefined || code) && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
     else if (part && (id === 'asset' || plain(m.records) && Object.hasOwn(m.records, id))) wrong(`A field can’t have the ID ${id}, which is that of a list here.`, 'choose another. Each ID is used once on a site.', id);
     taken.add(id);
     if (help !== undefined && !isWords(help)) wrong(`The help of ${id} isn’t one line of text.`, 'shorten it or remove it.', id);
@@ -169,7 +185,7 @@ export async function load(at: string): Promise<Project> {
       const { id, label, type, sample } = r as { id: string; label: string; type: unknown; sample: unknown };
       only(r, ['id', 'label', 'type', 'sample'], `The ready field ${id}`);
       if (taken.has(id)) wrong(`${id} is a field already, or is in "ready" twice.`, 'give it an ID of its own. A site has a field once it is in "fields", so don’t list it as ready too.', id);
-      else if (m.parts !== undefined && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
+      else if ((m.parts !== undefined || code) && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
       else if (id === 'asset' || id === itself || !/^[a-z]/.test(itself) && id === 'entry' || plain(m.records) && Object.hasOwn(m.records, id)) wrong(`A ready field can’t have the ID ${id}.`, 'choose another. A list in "records", the collection itself and pictures have IDs of their own, and each is used once on a site.', id);
       taken.add(id);
       if (type !== 'text' && type !== 'long-text' && type !== 'date' && type !== 'choice') wrong(`The ready field ${id} has no type an owner can add.`, 'use text, long-text, date or choice.', id);
@@ -178,15 +194,35 @@ export async function load(at: string): Promise<Project> {
     }
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
-  const parts = m.parts === undefined ? undefined : readParts(m.parts, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets });
+  // Compiled before the parts are read, because they can be in there. What is wrong with the code is told after what is wrong here.
+  const made = entry ? await compile(dir, at, entry).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
+  let given: unknown = m.parts;
+  if (made && !(made instanceof Broken) && made.template.parts !== undefined) {
+    if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
+    code = inCode({ at, entry: entry!, map: made.map }, made.template.parts);
+    const here = plain(m.parts) ? m.parts : {};
+    for (const part of Object.keys(code.parts)) if (Object.hasOwn(here, part)) wrong(`"${part}" is in wiblet.json and in the template’s code.`, `take it out of "parts" in wiblet.json. With the same IDs in the code, everything people wrote stays where it is.`);
+    given = { ...here, ...code.parts };
+  }
+  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets });
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
   const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}) };
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
-  const { code, map, template } = await compile(dir, at, entry!);
-  const id = m.id as string, name = m.name as string;
-  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), entry: entry!, code, map, template, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, code])) };
+  if (made instanceof Broken) throw made;
+  const { code: bundled, map, template } = made!, id = m.id as string, name = m.name as string;
+  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), written: code?.written ?? (() => undefined), sometimes: code?.sometimes ?? new Set(), entry: entry!, code: bundled, map, template, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
+}
+
+/** The parts as a template exports them. `where` beside them is for messages: a trace for each ID, from when the template was loaded. */
+interface InCode { parts: { [part: string]: unknown }; written: Project['written']; sometimes: Set<string> }
+function inCode(p: Pick<Project, 'at' | 'entry' | 'map'>, given: unknown): InCode {
+  const where = Object(given).where as unknown, traces = Array.isArray(where) ? where.filter((w): w is { id: string; stack: string } => plain(w) && typeof w.id === 'string' && typeof w.stack === 'string') : [];
+  const { where: _, ...parts } = (JSON.parse(JSON.stringify(given) ?? 'null') ?? {}) as { [part: string]: unknown }, sometimes = new Set<string>();
+  // Only the check asks for this, so it isn’t kept with the site.
+  if (plain(parts.pages) && Array.isArray(parts.pages.templates)) for (const t of parts.pages.templates) if (plain(t) && Array.isArray(t.sometimes)) { for (const f of t.sometimes) sometimes.add(`${t.id} ${f}`); delete t.sometimes; }
+  return { parts, sometimes, written: id => { const last = traces.findLast(w => w.id === id); return last && origin(p, last.stack); } };
 }
 
 function readFixtures(dir: string, at: string, name: string, schema: RecordSchema, links: Project['links'], targets: Project['targets']): Records {
@@ -270,21 +306,29 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
     const { errors } = error as { errors?: Message[] };
     throw errors?.length ? new Broken(errors.map(problem)) : error;
   }
-  try { template = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`); }
-  catch (error) { throw new Broken([thrown({ at, entry, map }, 'The template stopped while loading', error)]); }
+  const module = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+  try {
+    template = await import(module);
+    // Every server and every update loads it again, and has to find the same.
+    if (template.parts !== undefined && JSON.stringify(template.parts) !== JSON.stringify((await import(`${module}#again`)).parts)) throw Object.assign(new Error('What people can edit isn’t the same each time the template is loaded'), { fix: 'write IDs, labels and what a field starts with as they are. They can’t depend on the time, on chance or on anything outside the project.', stack: '' });
+  } catch (error) { throw new Broken([thrown({ at, entry, map }, 'The template stopped while loading', error)]); }
   if (typeof template.pages !== 'function' || typeof template.render !== 'function') throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
   return { code, map, template: template as Template };
 }
-/** What was thrown, and the project's own line it came from if its trace says. */
-function thrown({ at, entry, map }: Pick<Project, 'at' | 'entry' | 'map'>, what: string, error: unknown): Problem {
-  const { message = String(error), stack = '' } = Object(error) as Error;
-  const says = `${what}: ${message}.`, fix = 'correct this line. A field can be missing, null or empty while someone is still writing.';
+/** The project's own line that a trace leads to, or nothing. */
+function origin({ at, map }: Pick<Project, 'at' | 'map'>, stack: string): { file: string; line: number; column: number; source: string | undefined } | undefined {
   for (const [, line, column] of stack.matchAll(/data:text\/javascript\S*?:(\d+):(\d+)/g)) {
     const from = map.findOrigin(Number(line), Number(column));
-    if (!('fileName' in from)) continue;
-    return { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: readFileSync(join(resolve(at), from.fileName), 'utf8').split('\n')[from.lineNumber - 1], says, fix };
+    if ('fileName' in from) return { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: readFileSync(join(resolve(at), from.fileName), 'utf8').split('\n')[from.lineNumber - 1] };
   }
-  return { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
+  return undefined;
+}
+/** What was thrown, and the project's own line it came from if its trace says. An error can bring its own `fix`, and as its `cause` another line that it is about. */
+function thrown({ at, entry, map }: Pick<Project, 'at' | 'entry' | 'map'>, what: string, error: unknown): Problem {
+  const { message = String(error), stack = '', fix: own, cause } = Object(error) as Error & { fix?: unknown }, from = origin({ at, map }, stack);
+  if (typeof own === 'string') { const other = cause instanceof Error ? origin({ at, map }, cause.stack ?? '') : undefined; return { ...(from ?? { file: join(at, entry) }), says: `${message.replace(/\.$/, '')}.${other ? ` The other is at ${other.file}:${other.line}.` : ''}`, fix: own }; }
+  const says = `${what}: ${message}.`;
+  return from ? { ...from, says, fix: 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
 }
 
 /** What a record holds in a field its site has only once an owner adds it. A choice holds an ID, as a real one would. */
@@ -407,10 +451,10 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
   // A field that a template lists and never draws would be asked for, and would show nowhere.
   if (parts && !problems.length && !pageProblems.size) {
     const all = tried(parts, {}, sample, true), html = (id: string, change: Records[string]) => { const path = all[id]![PAGE.path] as string; return attempt(`${path} could not be drawn with one field changed`, () => draw(p, wholeOf(p.template, p.schema.parts, p.fixtures, { ...all, [id]: { ...all[id], ...change } }), path, p.fixtures, 'public').html); };
-    for (const t of parts.pages?.templates ?? []) for (const id of t.fields) {
+    for (const t of parts.pages?.templates ?? []) for (const id of t.fields) if (!p.sometimes.has(`${t.id} ${id}`)) {
       // The first option can well be what the page is without one, so one of them has to make a difference.
       const page = `page-from-${t.id}`, f = parts.pages!.fields.find(f => f.id === id)!, values = f.type === 'option' ? f.of.map(o => o.value) : [all[page]![id]], empty = html(page, { [id]: null });
-      if (values.some(v => v !== null) && values.every(v => html(page, { [id]: v }) === empty)) problems.push({ file, says: `The template ${t.id} doesn’t show ${id}, which wiblet.json says it does.`, fix: 'draw it from page.values, or take it out of the template’s "fields".' });
+      if (values.some(v => v !== null) && values.every(v => html(page, { [id]: v }) === empty)) problems.push(p.written(id) ? { ...p.written(id)!, says: `The template ${t.id} has ${id}, and its page is the same without it.`, fix: 'print what is in it, or take it out.' } : { file, says: `The template ${t.id} doesn’t show ${id}, which wiblet.json says it does.`, fix: 'draw it from page.values, or take it out of the template’s "fields".' });
     }
   }
   for (const [says, { paths, fix, on }] of pageProblems) problems.push({ file, says: `${[...paths][0]} ${says}${on && ` That is${on}.`}${paths.size > 1 ? ` The same is wrong on ${paths.size - 1} more.` : ''}`, fix });

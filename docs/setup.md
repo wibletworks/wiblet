@@ -147,7 +147,7 @@ To do it, run:
 
 Run the last line to do exactly that. If the project or what it would do has changed by then, it does nothing and shows you again. The server can keep running, and people can keep working. An open page has the new version within a few seconds, and what someone is typing stays.
 
-- **A field is known by its ID,** the `"id"` in `wiblet.json`. Keep the ID and you can change the label, the help, the order, and `text` to `long-text`. What people wrote stays in it.
+- **A field is known by its ID,** the `"id"` in `wiblet.json`, or the first word of a field [in the page’s code](editable-pages.md). Keep the ID and you can change the label, the help, the order, and `text` to `long-text`. What people wrote stays in it.
 - **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
 - **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it. It takes its label from there. Take it out of both to have it leave the form.
 - **What an owner made in the admin stays:** their collections, fields, names and everything in them.

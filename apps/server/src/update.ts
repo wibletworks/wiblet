@@ -55,7 +55,7 @@ function taken(now: Now, p: Project): Project {
 export function planUpdate(now: Now, given: Project): Plan {
   const p = taken(now, given);
   const file = join(p.at, 'wiblet.json'), refused: Problem[] = [], says: Plan['says'] = [];
-  const no = (reason: string, fix: string) => { refused.push({ file, says: reason, fix }); };
+  const no = (reason: string, fix: string, id?: string) => { refused.push({ ...((id === undefined ? undefined : p.written(id)) ?? { file }), says: reason, fix }); };
   const about = (heading: string, lines: string[]) => { if (lines.length) says.push({ about: heading, lines }); };
   const { schema } = p, one = lower(schema.label), several = lower(schema.plural ?? `${schema.label}s`), n = (count: number) => `${count} ${count === 1 ? one : several}`;
   const titled = (e: Now['entries'][number]) => nameIn(e.body, now.titleField) || 'one without a title';

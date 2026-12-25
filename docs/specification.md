@@ -21,6 +21,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [01 · Core, storage and runtime schemas](architecture/01-core.md) | Keep field identity stable through schema changes. |
 | [01a · Collections made in the admin](architecture/01a-collections.md) | Let an owner add linked records without code. Release a shared name only on review. |
 | [01b · Pages, menus and site settings](architecture/01b-site-parts.md) | Let people edit the whole site without a page builder. Keep one owner for each address. |
+| [01c · Fields in the page’s code](architecture/01c-fields-in-code.md) | Write a field once, where the page has it, and let Wiblet find it. |
 | [02 · Plugins and the developer kit](architecture/02-plugins.md) | Give extensions public contracts, not ambient authority. |
 | [02a · The plugin system](architecture/02a-plugin-system.md) | Let a plugin say what it brings. Run its code where it can reach nothing else. |
 | [03 · Plugins extending plugins](architecture/03-composition.md) | Resolve contributions and conflicts explicitly. |

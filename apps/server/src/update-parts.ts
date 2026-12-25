@@ -30,7 +30,7 @@ export function keptAfter(now: Now, p: Project): { [entry: string]: Body } {
 }
 
 /** What a newer project does to the pages, menus and settings, for `planUpdate`. `no` takes a reason to refuse it. */
-export function planParts(now: Now, p: Project, no: (reason: string, fix: string) => void): { says: Plan['says']; gone: Field[] } {
+export function planParts(now: Now, p: Project, no: (reason: string, fix: string, id?: string) => void): { says: Plan['says']; gone: Field[] } {
   const says: Plan['says'] = [], gone: Field[] = [], { parts } = p.schema, fresh = starts(now, p);
   const target = (field: string) => p.links.find(l => l.field === field)?.kind ?? null;
   const titled = (e: { body: Body }) => nameIn(e.body, PAGE.title) || 'one without a title';
@@ -44,7 +44,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
     const has = now.parts[part], next = parts?.[part], { heading, labels } = NAMES[part], lines: string[] = [];
     if (!next) {
       if (part === 'menus') { if (has) lines.push(...menus(now, p)); }
-      else if (has) no(`People edit the ${part === 'pages' ? 'pages' : part === 'details' ? 'site details' : 'design'} on this site, and this version has no place for ${part === 'pages' ? 'them' : part === 'details' ? 'those' : 'it'}.`, `keep "${part}" under "parts", with the fields it had.`);
+      else if (has) no(`People edit the ${part === 'pages' ? 'pages' : part === 'details' ? 'site details' : 'design'} on this site, and this version has no place for ${part === 'pages' ? 'them' : part === 'details' ? 'those' : 'it'}.`, `keep “${part}”, in the page code or under "parts" in wiblet.json, with the fields it had.`);
       if (lines.length) says.push({ about: heading, lines });
       continue;
     }
@@ -58,20 +58,20 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
       const known = now.known[f.id], was = has && [...has.fields, ...has.retired].find(x => x.id === f.id), past = now.past[f.id]?.find(t => !alike(t, f.type));
       if (!known) {
         const other = now.others.find(c => c.id === f.id)?.label ?? (f.id === now.collection ? now.label : undefined);
-        if (other) no(`The new field ${f.id} has the ID of ${other}, a collection on this site.`, 'give the field another ID. Each is used once on a site.');
-        if (past) no(`${f.id} was ${TYPES[past]} in an earlier version, and here it would be ${TYPES[f.type]}. Nobody could go back to a release made with that one.`, 'give the field another ID.');
+        if (other) no(`The new field ${f.id} has the ID of ${other}, a collection on this site.`, 'give the field another ID. Each is used once on a site.', f.id);
+        if (past) no(`${f.id} was ${TYPES[past]} in an earlier version, and here it would be ${TYPES[f.type]}. Nobody could go back to a release made with that one.`, 'give the field another ID.', f.id);
         if (has || part !== 'pages') lines.push(`New: ${f.label}, ${TYPES[f.type]}.${part === 'pages' ? ` ${begins(f.id)}` : filled(start[f.id]) ? ` It starts as ${said(start[f.id], f)}.` : ' It starts empty.'}`);
         continue;
       }
-      if (!has || known.collection !== has.collection || !was) { no(`${f.id} is a field ${known.owner === 'site' ? 'that an owner added in the admin' : `of ${known.collection === now.collection ? now.plural : Object.values(now.parts).find(x => x.collection === known.collection)?.label ?? 'another collection'}`}, so ${part === 'pages' ? 'pages' : `the ${part}`} can’t have one with that ID.`, 'give this field another ID. Each is used once on a site.'); continue; }
-      if (known.target !== target(f.id) || !alike(was.type, f.type)) { no(`${f.label} (${f.id}) was ${TYPES[was.type]}${known.target && known.target !== 'asset' ? ` from ${known.target}` : ''}, and would become ${TYPES[f.type]}${target(f.id) && target(f.id) !== 'asset' ? ` from ${target(f.id)}` : ''}. What people chose in it would mean something else.`, `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`); continue; }
+      if (!has || known.collection !== has.collection || !was) { no(`${f.id} is a field ${known.owner === 'site' ? 'that an owner added in the admin' : `of ${known.collection === now.collection ? now.plural : Object.values(now.parts).find(x => x.collection === known.collection)?.label ?? 'another collection'}`}, so ${part === 'pages' ? 'pages' : `the ${part}`} can’t have one with that ID.`, 'give this field another ID. Each is used once on a site.', f.id); continue; }
+      if (known.target !== target(f.id) || !alike(was.type, f.type)) { no(`${f.label} (${f.id}) was ${TYPES[was.type]}${known.target && known.target !== 'asset' ? ` from ${known.target}` : ''}, and would become ${TYPES[f.type]}${target(f.id) && target(f.id) !== 'asset' ? ` from ${target(f.id)}` : ''}. What people chose in it would mean something else.`, `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`, f.id); continue; }
       if (was.type === 'long-text' && f.type === 'text') {
         const long = entries.filter(e => /[\r\n]/.test(String(e.body[f.id] ?? '')));
-        if (long.length) no(`${f.label} (${f.id}) would become one line of text, but it has several lines${part === 'pages' ? ` in ${count(long.length)}: ${few(long.map(titled))}` : ''}.`, 'keep "long-text", or put it on one line first.');
+        if (long.length) no(`${f.label} (${f.id}) would become one line of text, but it has several lines${part === 'pages' ? ` in ${count(long.length)}: ${few(long.map(titled))}` : ''}.`, 'keep "long-text", or put it on one line first.', f.id);
       }
       if (f.type === 'option') {
         const lost = entries.filter(e => filled(e.body[f.id]) && !f.of.some(o => o.value === e.body[f.id]));
-        if (lost.length) no(`${f.label} is ${few([...new Set(lost.map(e => said(e.body[f.id], was) || String(e.body[f.id])))])} ${part === 'pages' ? `in ${count(lost.length)}` : 'here'}, and this version has no such option.`, 'keep that option, or choose another here first.');
+        if (lost.length) no(`${f.label} is ${few([...new Set(lost.map(e => said(e.body[f.id], was) || String(e.body[f.id])))])} ${part === 'pages' ? `in ${count(lost.length)}` : 'here'}, and this version has no such option.`, 'keep that option, or choose another here first.', f.id);
         else if (!same(f.of, (was as typeof f).of)) lines.push(`${f.label} has other options: ${few(f.of.map(o => o.label), 8)}.`);
       }
       if (has.retired.some(x => x.id === f.id)) lines.push(`Back again: ${f.label}, with what was in it${holding(f.id).length ? '' : ', which is nothing'}.`);
@@ -104,7 +104,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
         else lines.push(`Nobody can make a page with ${t.label} any more. None uses it.`);
       }
       for (const s of parts!.pages!.start) {
-        if (now.entries.some(e => e.id === s.id) || now.others.some(c => c.entries.some(e => e.id === s.id))) no(`The page ${s.id} has the ID of something else on this site.`, 'give the page another ID.');
+        if (now.entries.some(e => e.id === s.id) || now.others.some(c => c.entries.some(e => e.id === s.id))) no(`The page ${s.id} has the ID of something else on this site.`, 'give the page another ID.', s.id);
         if (!fresh[s.id]) continue;
         const holder = fresh[s.id]![PAGE.path] === null ? pages.find(e => e.body[PAGE.path] === s.path) : undefined;
         lines.push(`New page: ${s.title}, ${holder ? `without an address, because ${titled(holder)} has ${s.path}. Someone can give it another under Pages` : `at ${s.path}`}.`);
