@@ -2,6 +2,8 @@
 
 This is preparation for [Bridge backup](../../../docs/architecture/07a-bridge-runtime.md#backup). **Nothing installs this at startup. There is no usable backup yet.** The exercise covers rows in the current policy and attempts tables only. It runs without an admin, another stage or a shared Keeper.
 
+Both checks require a trusted local Docker socket. They reject TCP and SSH endpoints before starting any container and pin the selected Unix socket through cleanup. A local socket that forwards elsewhere is outside this check.
+
 From the repository root with Python 3, Docker and the local image `postgres:17.11` run
 
 ```sh
