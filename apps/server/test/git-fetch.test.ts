@@ -58,7 +58,6 @@ test('a private repository opens to its key alone, at the server that was agreed
   assert.equal((await ask(look, { allowed })).problem, 'locked');
   const good = await agent(t, r.dir, right.file), key = { public: right.public, agent: good.name }, has = { allowed, agents: good.agents };
   assert.equal((await ask({ ...look, key: { ...key, public: wrong.public } }, has)).problem, 'refused-key', 'the agent has another');
-  { const raw = await ask({ ...look, key }, has); console.log('TRIAL', JSON.stringify(raw), server.said().slice(-3000)); console.log('AGENTS', JSON.stringify(has.agents), execFileSync('ls', ['-la', has.agents!], { encoding: 'utf8' })); }
   assert.deepEqual((await ask({ ...look, key }, has)).branches, ['main']);
   assert.equal((await ask({ ...look, key, at: { ...at, path: `${r.dir}/none.git` } }, has)).problem, 'no-access');
   assert.equal((await ask({ what: 'take', at, agreed, key, branch: 'other' }, has)).problem, 'no-branch');

@@ -65,8 +65,10 @@ async function agent(at: string, key: string, passphrase: string, over: AbortSig
   const child = spawn('ssh-agent', ['-D', '-P', 'none', '-a', at], { stdio: 'ignore', env: env(), cwd: '/' }); let gone = false; child.once('error', () => { gone = true; }).once('exit', () => { gone = true; });
   try {
     for (let n = 0; !existsSync(at); n++) { if (gone || over.aborted || n > 200) no('failed'); await new Promise(ok => setTimeout(ok, 10)); }
-    const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LIMITS.lent), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase }, over); if (over.aborted) no('failed');
-    if (added.code === null) no('failed'); // It took too long. That says nothing about the passphrase.
+    const has = { SSH_AUTH_SOCK: at }, add = () => printed('ssh-add', ['-q', '-t', String(LIMITS.lent), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase }, over); let added = await add();
+    // With 2 it says that no agent answers. The socket is there a moment before one listens at it.
+    for (let n = 0; added.code === 2 && n < 50 && !gone && !over.aborted; n++) { await new Promise(ok => setTimeout(ok, 20)); added = await add(); }
+    if (over.aborted || added.code === null || added.code === 2) no('failed'); // Nobody waits any more, it took too long, or there is no agent. None of it says anything about the passphrase.
     // It says nothing about a passphrase that it stopped asking for.
     if (added.code !== 0) no(isLocked(key) && !/invalid format/i.test(added.said) ? 'bad-passphrase' : 'bad-key');
     const [kind = '', blob = ''] = (await printed('ssh-add', ['-L'], '', has, over)).out.split('\n')[0]!.split(' ');
