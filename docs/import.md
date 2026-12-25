@@ -72,6 +72,8 @@ Put it under `projects/`, where the container can read it. It holds `content.jso
 | Document | Can’t come from a file yet. Leave it out, add the document in **Media** and choose it in the entry |
 | Picture | `{ "file": "pictures/steps.jpg", "alt": "…" }`, with the path from `content.json`. `alt` says what it shows, for people who can’t see it. `label` is its name in **Media**; otherwise that is the file’s name. For one that is here already, `{ "asset": "<its ID>", "alt": "…" }` |
 
+A picture can include `"crop": { "x": 50, "y": 20, "zoom": 150 }` alongside either `file` or `asset`. The two positions are whole percentages from 0 to 100; the zoom is a whole number from 100 to 400. This is the picture’s crop for that field, not a different picture file.
+
 **A picture is a JPEG, PNG, WebP or SVG file of at most 1 MB.** Wiblet doesn’t make it smaller, because that needs another program inside it that reads files from anywhere. A copy 1600 pixels wide is nearly always small enough, and loads faster for visitors. **These replace the files, so work on a copy of your folder.** They take only the ones that are too large, in folders inside it too:
 
 ```sh
@@ -111,14 +113,14 @@ projects/my-site/content/content.json:88: entry 12 (post/142): Cover image (cove
   To fix it: use a smaller copy. …
 ```
 
-Under **Worth a look first** it names what is allowed but probably wrong: HTML in a text, a picture with no `alt`, dates in the wrong order, and a name that is here already under another `from`.
+Under **Worth a look first** it names what is allowed but probably wrong: HTML in a text, a picture with no `alt`, dates in the wrong order, and a name that is here already under another `from`. A picture without its description, or a date earlier than another date it must follow, can come into a draft but has to be put right before it goes out. The warnings aren’t permission to publish those values.
 
 - **It is all or nothing.** If it stops half-way, or the computer does, nothing of it is there. Run it again.
 - **Run it as often as you like.** An entry that came from the same `from` before is left alone, with everything people changed in it since. Its fields and pictures aren’t checked again, so its picture may be gone from the folder. So add to the file and run it again to bring in only what is new. If the file says something else for one that is here, it says so and changes nothing: change that one in the admin.
 - **The code stands for what it showed.** If the files or the site have changed since, it does nothing and shows you again.
 - **The owner of the installation is the author** of each first version. The history of the entry says so.
 - **The owner can open the new entries.** Everyone who was given [a job](user-guide.md#people) has them too, with their pictures, as their job says. For anyone else it is the same as for one the owner made by hand.
-- **An entry can hold 150 kB.** Nobody could save a change to a longer one.
+- **Each imported entry can hold 150 kB.** When you publish many entries together, the [publishing limits](reference/limits.md#publishing) count the changed fields and the size of the whole request. If a copy is too large, select fewer entries for each copy.
 - **Thousands take a while.** Here 1,000 entries with 200 pictures took 12 seconds, and 3,000 with 1,500 pictures took a minute. It says nothing until it is done.
 - **People can go on working.** While it runs, a change to the structure or an update of the site is refused or waits. Try that again when it is done.
 
