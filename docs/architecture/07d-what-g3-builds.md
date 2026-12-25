@@ -83,16 +83,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 
 **After 12:** website accounts and a bookings plugin, the second test of the design. The owner [said yes to both](../decisions/direction.md#four-choices-for-g3--25122026).
 
-**Moving an installation over (piece 2):**
-
-| It has | After the update |
-| --- | --- |
-| Docker | `docker compose build` and `docker compose up -d`, as for any update. The page services keep their names, ports and volumes, and stay as closed off as they are. New for each stage: a container for Live and a volume that only it has. New for all: the Bridge’s database and its volume, Keeper, and with piece 1 the service that draws |
-| Node | The same commands and addresses. `wiblet site` looks after its stage’s live side, and the first of them starts Keeper and the Bridge’s database, with a lock so that two don’t. They go on until the last of these sites stops. Stopping the admin with Ctrl+C stops nothing of this, so forms go on. `wiblet site copies` has none of it, because [a copy is only pages](08a-stages.md#a-copy-for-a-limited-time) |
-| A site program that still runs the old version | It keeps serving. What is live waits until it is started again, and the screen says that |
-| Receipts from trying `apps/intake` | They stay in the admin’s database as they are. They were made up, and nothing reads them |
-
-No table is altered.
+**Moving an installation over.** The original piece 2 shared a server and Keeper. Follow the [transition plan](07a-bridge-runtime.md#the-database) before upgrading. Docker should start a separate stack for each enabled stage. With Node, each `wiblet site` should start only its selected Bridges and stop a stage’s database when its last site stops. Copies still serve pages alone. The old intake experiment stays separate.
 
 ## Budgets
 
@@ -116,7 +107,7 @@ Set before any code, on the kind of computer G2 was measured on. A miss is repor
 | What a form adds to a page | 5 KB of HTML and no script |
 | React for a page with an island | 60 KB, compressed, once for the whole site. A page without one gets none |
 | One stage’s Bridge with nothing to do | 200 MB for Pages and Live together, and 60 MB more for Code |
-| The Bridge’s database and Keeper with nothing to do | 160 MB, for all stages |
+| The Bridge’s database and Keeper with nothing to do | 160 MB per active stage (revised target, unmeasured) |
 
 ## What has to be shown
 

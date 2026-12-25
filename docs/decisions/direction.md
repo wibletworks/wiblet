@@ -101,6 +101,12 @@ The owner was asked four things with a suggestion for each, and answered: “Yes
 
 **Not asked, so still proposed:** spam kept for a month, and an enquiry form that goes on for an hour while the admin is away. Both can be changed by an owner.
 
+## Separate Bridges per stage · 25/12/2026
+
+**Decided by the owner at 22:31 Sydney time.** “Seperate bridges per stage”. A bug or upgrade in Development must leave Production running on its own data and software. This supersedes the single Bridge, shared PostgreSQL server and shared Keeper in the earlier G3 plan.
+
+Keep one authoring space, separate approvals and release bindings, and the owner's choices for secrets and approved site changes. Provision in the background. Publishing a site or plugin uses the running stage without building an image. [The runtime design](../architecture/07a-bridge-runtime.md#the-database) gives the cost, shared risks and transition checks. Remote hosting is future work.
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.
