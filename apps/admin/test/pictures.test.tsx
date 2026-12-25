@@ -74,7 +74,13 @@ test('without WebP it is a JPEG, or a PNG if it has transparent parts', async ()
   const jpeg = browser(['image/jpeg'], () => 10); assert.equal((await fit({ width: 10, height: 10 }, jpeg.draw, () => false)).type, 'image/jpeg'); assert.deepEqual(jpeg.drawn, ['10x10 webp 0.86', '10x10 jpeg 0.86']);
   const png = browser(['image/jpeg'], w => w > 1500 ? 1_000_001 : 10); assert.equal((await fit({ width: 2000, height: 10 }, png.draw, () => true)).type, 'image/png'); assert.deepEqual(png.drawn.filter(d => /png/.test(d)), ['2000x10 png', '1500x8 png']);
   await assert.rejects(fit({ width: 9, height: 9 }, async () => null, () => false), Unusable);
-  await assert.rejects(prepare(new File(['<svg/>'], 'plan.SVG')), /can hold a program/);
+});
+test('a drawing goes to the server as it is, and what is to know about it is said beside it', async () => {
+  const plan = new File(['<svg/>'], 'plan.SVG'); assert.equal(await prepare(plan), plan);
+  await assert.rejects(prepare(new File([new Uint8Array(4_000_001)], 'map.svg')), /larger than 4 MB/); await assert.rejects(prepare(new File(['x'], 'map.svgz')), /compressed/);
+  const uploads = new Uploads({ prepare, pictures: { add: async () => ({ status: 'added', id: 'plan', words: true }) } }); uploads.add([plan]);
+  while (uploads.get()[0]!.state !== 'added') await settle();
+  assert.match(uploads.get()[0]!.note!, /turn the text into outlines/);
 });
 test('files go one after another, and one with no answer is asked about again with the same ID', async () => {
   const sent: string[][] = [], answers: Added[] = [{ status: 'added', id: 'one' }, { status: 'unknown' }, { status: 'denied' }, { status: 'added', id: 'two' }]; let preparing = 0, most = 0;

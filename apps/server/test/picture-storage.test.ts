@@ -55,8 +55,8 @@ test('nobody else adds one, and what they try leaves nothing', async () => {
     assert.equal(await add(id, 'own', 'wrong', wrong), 'invalid', JSON.stringify(wrong).slice(0, 60));
   assert.equal(await add(id, 'own', ''), 'invalid');
   assert.deepEqual(await rows('SELECT id FROM link_targets WHERE site = $1', id), [['sea']]);
-  await added(id, 'own', 'yes');
-  assert.deepEqual((await rows("SELECT actor FROM link_grants WHERE site = $1 AND id <> 'sea' ORDER BY 1", id)).flat(), ['jo', 'kit', 'own'], 'an agent and a right that ran out get nothing');
+  await added(id, 'own', 'yes'); await added(id, 'own', 'drawing', { picture: `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}` });
+  assert.deepEqual((await rows("SELECT actor FROM link_grants WHERE site = $1 AND id <> 'sea' GROUP BY 1 ORDER BY 1", id)).flat(), ['jo', 'kit', 'own'], 'an agent and a right that ran out get nothing');
   assert.deepEqual(await labels(id, 'lea'), []);
 });
 

@@ -94,7 +94,7 @@ export const useDrop = (take: (files: File[]) => void) => {
   return { 'data-over': over ? '' : undefined, onDragOver: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
     onDrop: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(false); take([...e.dataTransfer.files]); } } };
 };
-const HOW = 'Pictures, such as PNG, JPEG or WebP. A large one is made smaller. The camera’s own details, such as where it was taken, are left out.';
+const HOW = 'Pictures: PNG, JPEG, WebP or SVG. A large photograph is made smaller, and the camera’s own details, such as where it was taken, are left out.';
 
 /** Chooses files, or takes them when they are dropped, and says how each is getting on. Closing it stops nothing. */
 export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose(): void }) {
@@ -107,6 +107,7 @@ export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose():
       {list.length ? <ul className="wb-uploads" aria-label="What is being added">{list.map(u => <li key={u.key}><b>{u.name}</b> <Status tone={STATES[u.state][0]}>{STATES[u.state][1]}</Status>
         {u.state === 'refused' && <span role="alert">{u.problem}</span>}
         {u.state === 'unclear' && <span role="alert">The server didn’t give a clear answer, so this may or may not have been added. Trying again can’t add it twice. <button type="button" className="wb-button" onClick={() => uploads.again(u.key)}>Try again</button></span>}
+        {u.state === 'added' && u.note && <span role="note">{u.note}</span>}
         {u.state === 'added' && <a href={`${MEDIA}/${u.id}`} onClick={shut}>Describe it<span className="wb-vh"> {u.name}</span></a>}</li>)}</ul> : <p>Drop files here, or choose them.</p>}</div>
     <p role="status" className="wb-said">{!list.length ? '' : open ? `Adding ${now} of ${list.length}. Keep this tab open. You can close this and go on.` : `${added} of ${list.length} added.${added < list.length ? ' The rest say why.' : ''}`}</p>
     <div className="wb-actions"><button type="button" className="wb-button" onClick={shut}>Close</button><button type="button" className="wb-button" data-main="" autoFocus onClick={() => input.current!.click()}>Choose files</button></div>

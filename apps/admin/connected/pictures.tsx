@@ -75,9 +75,9 @@ interface About { link: Connection; pictures: Pictures; picture: Picture; place:
 function One({ link, pictures, typed, picture, place, read, base, heading, mayCorrect, onState, onKept }: About & { typed: Map<string, Typed>; onKept(): void; base: string; heading: React.RefObject<HTMLHeadingElement | null>; mayCorrect: boolean; onState(s: State): void }) {
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(0), [seen, setSeen] = useState<{ width: number; height: number } | null>(null), [choosing, setChoosing] = useState(false), [plan, setPlan] = useState<{ to: Picked; uses: PictureUse[] } | null>(null);
   useEffect(() => { let here = true; pictures.read(picture.id).then(s => { if (here) setSrc(s); }, () => { if (here) setSrc(''); }); return () => { here = false; }; }, [pictures, picture.id, failed]);
-  // One that came with the project has no facts of its own, so measure what is on screen. A drawing has no size in pixels.
-  const { width, height } = picture.width ? picture : picture.type !== 'image/svg+xml' && seen || {}, bytes = picture.bytes ?? (src && src.includes(';base64,') ? Math.floor((src.length - src.indexOf(',') - 1) * 3 / 4) : undefined);
-  const facts = [width && `${width} × ${height} pixels`, bytes && `${Math.max(1, Math.round(bytes / 1000))} kB`, KINDS[picture.type ?? '']].filter(Boolean).join(', ');
+  // One that came with the project has no facts of its own, so measure what is on screen. A drawing has a shape and no size in pixels.
+  const drawing = picture.type === 'image/svg+xml', { width, height } = drawing ? {} : picture.width ? picture : seen ?? {}, bytes = picture.bytes ?? (src && src.includes(';base64,') ? Math.floor((src.length - src.indexOf(',') - 1) * 3 / 4) : undefined);
+  const facts = [drawing ? 'A drawing, sharp at any size' : width && `${width} × ${height} pixels`, bytes && `${Math.max(1, Math.round(bytes / 1000))} kB`, KINDS[picture.type ?? '']].filter(Boolean).join(', ');
   return <>
     <header><h2 ref={heading} tabIndex={-1}>{picture.label}</h2><a className="wb-square" href={base} aria-label={`Close ${picture.label}`}><Icon name="close" /></a></header>
     <div className="wb-picture">{src ? <img src={src} alt={picture.alt} onLoad={e => setSeen({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
