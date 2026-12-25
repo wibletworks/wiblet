@@ -37,7 +37,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
         if (loaded.current === site.digest || !here_.current) return; // Another try was sooner, or they left.
         loaded.current = site.digest;
         code.current?.end();
-        setProject({ name: site.name, address: 'On this computer', code: code.current = new WalledCode(text, inFrame, {}, site.draws) });
+        setProject({ name: site.name, address: 'On this computer', ...(site.none ? { none: true as const } : {}), code: code.current = new WalledCode(text, inFrame, {}, site.draws) });
       }
       setHere(was => JSON.stringify(was) === JSON.stringify(now) ? was : now); setOld(false);
     } catch { setOld(true); }
