@@ -267,7 +267,20 @@ test('each stage has a live side of its own, which nothing on a network leads to
   console.log((await stands()).trim());
   for (const [service, stage] of [['live', 'test'], ['live-dev', 'dev'], ['live-production', 'production']] as const) {
     const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /var/lib/wiblet-bridge /var/lib/wiblet-links /var/lib/wiblet-visits /database -type f -o -type s | sort; for n in db wiblet site; do getent hosts $n; done; cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A"' | grep -v 0B00007F | wc -l`);
-    assert.equal(has.text, `/var/lib/wiblet-bridge/live/${stage}/bridge.json\n/var/lib/wiblet-bridge/live/${stage}/database.json\n/var/lib/wiblet-links/${stage}/live.sock\n/var/lib/wiblet-visits/${stage}/visits.sock\n0\n`, 'its own two files and its own two sockets, and it listens nowhere');
+    assert.equal(has.code, 0);
+    assert.equal(has.text, `/var/lib/wiblet-bridge/live/${stage}/bridge.json\n/var/lib/wiblet-bridge/live/${stage}/database.json\n/var/lib/wiblet-bridge/live/${stage}/secrets.json\n/var/lib/wiblet-links/${stage}/live.sock\n/var/lib/wiblet-visits/${stage}/visits.sock\n0\n`, 'its own three files and its own two sockets, and it listens nowhere');
+    const sealing = `/var/lib/wiblet-bridge/live/${stage}/secrets.json`;
+    // Check the metadata inside this disposable stage. Never print its private key or file contents.
+    const own = await main.compose('exec', '-T', service, 'node', '-e', `try {
+      const fs = require('node:fs'), [path, stage] = process.argv.slice(1), stat = fs.lstatSync(path);
+      const seal = JSON.parse(fs.readFileSync(path, 'utf8'));
+      if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid() || seal.format !== 1 || seal.stage !== stage) process.exitCode = 1;
+    } catch { process.exitCode = 1; }`, sealing, stage);
+    assert.equal(own.code, 0, `${stage} owns a private sealing file for that stage`);
+    const pages = stage === 'test' ? 'site' : `site-${stage}`;
+    for (const outsider of ['wiblet', pages]) {
+      assert.equal((await main.compose('exec', '-T', outsider, 'sh', '-c', 'test ! -r "$1"', 'check', sealing)).code, 0, `${outsider} cannot read the ${stage} sealing file`);
+    }
   }
   for (const [service, no] of [['wiblet', 'bridge-db'], ['wiblet', 'live'], ['site', 'bridge-db'], ['site', 'live'], ['keeper', 'db'], ['keeper', 'wiblet']] as const) assert.notEqual((await main.compose('exec', '-T', service, 'getent', 'hosts', no)).code, 0, `${service} finds no ${no}`);
   assert.match((await main.compose('exec', '-T', 'wiblet', 'sh', '-c', 'ls /var/lib/wiblet-bridge/live/test; touch /var/lib/wiblet-links/test/x')).text, /Read-only file system/);
@@ -284,7 +297,7 @@ test('each stage has a live side of its own, which nothing on a network leads to
   const processes = async () => (await docker('inspect', '--format', '{{.Id}} {{.Image}} {{.State.StartedAt}}', ...production.map(s => `${main.name}-${s}-1`))).text;
   const sql = (query: string) => main.good('exec', '-T', 'bridge-db-production', 'psql', '-U', 'postgres', '-d', 'wiblet_production', '-Atc', query);
   const pages = async () => (await fetch(main.production)).text();
-  const pairing = async () => main.good('exec', '-T', 'live-production', 'sha256sum', '/var/lib/wiblet-bridge/live/production/bridge.json');
+  const pairing = async () => main.good('exec', '-T', 'live-production', 'sha256sum', '/var/lib/wiblet-bridge/live/production/bridge.json', '/var/lib/wiblet-bridge/live/production/secrets.json');
   const before = await processes(), release = await pages(), keys = await pairing();
   assert.equal(before.trim().split('\n').length, 4);
   await sql("INSERT INTO live.attempts VALUES ('synthetic','abcdefghijklmnop',gen_random_uuid(),now(),decode(repeat('00',32),'hex'),'fixture','test',false)");
@@ -292,7 +305,7 @@ test('each stage has a live side of its own, which nothing on a network leads to
   const receipt = await records(); assert.match(receipt, /production/);
   for (const action of ['stop', 'build', 'up']) {
     const result = await main.stage(action); assert.equal(result.code, 0, result.text);
-    assert.equal(await processes(), before); assert.equal(await pages(), release); assert.equal(await pairing(), keys); assert.equal(await records(), receipt);
+    assert.equal(await processes(), before); assert.equal(await pages(), release); assert.ok(await pairing() === keys, 'Production pairing and sealing files are unchanged'); assert.equal(await records(), receipt);
     assert.match(await stands(), /Production: runs/);
   }
   for (let i = 0; i < 40 && !/Development: runs/.test(await stands()); i++) await delay(500);
