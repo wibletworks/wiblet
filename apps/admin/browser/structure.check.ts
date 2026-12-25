@@ -28,6 +28,8 @@ async function open(at = '', size = WIDE) {
 }
 const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); } };
 const rows = (page: Page): Promise<string[]> => page.locator('.wb-rows li').evaluateAll((all: any[]) => all.map(li => [...li.querySelectorAll('b, small, .wb-slot')].map((e: any) => e.textContent.trim()).filter(Boolean).join(' | ')));
+/** Whether each field there says if the site shows it. Before the list is there, none does. */
+const told = async (page: Page) => { const all = await rows(page); return all.length > 0 && all.every(r => / site$/.test(r)); };
 const until = async (is: () => boolean | Promise<boolean>, what: string) => { for (let n = 0; !await is(); n++) { assert.ok(n < 50, what); await new Promise(ok => setTimeout(ok, 100)); } };
 const asked = () => site.posts.filter(p => p.path === '/api/schema').map(p => p.body as { operationId: string; change: any });
 const kind = (id: string) => site.collections.find(c => c.id === id)!;
@@ -38,7 +40,7 @@ test('the list has every collection, with what visitors have of it, and a collec
   assert.deepEqual(await rows(page), ['Exhibitions | 8 fields, 3 entries | Has pages', 'Artists | 4 fields, 14 entries | In exhibitions', 'Publications | 4 fields, 3 entries | Not on the site']);
   await shot(page, 'structure-list'); await whole('the list');
   await row('Exhibitions').click(); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
-  await until(async () => (await rows(page)).every(r => / site$/.test(r)), 'every field says whether the site shows it');
+  await until(() => told(page), 'every field says whether the site shows it');
   assert.deepEqual(await rows(page), ['Title | One line of text | On the site', 'Opens | A date | On the site', 'Closes | A date | On the site', 'Cover image | A picture | On the site', 'Description | Longer text | On the site',
     'Artist | A link to artists | On the site', 'Lender | One line of text | Not on the site', 'Notes for the hang | Longer text | Not on the site']);
   assert.equal(await page.getByRole('button', { name: 'More for Title' }).count(), 0, 'the project’s own fields can’t be changed here');
@@ -52,7 +54,7 @@ test('the list has every collection, with what visitors have of it, and a collec
 
 for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a field says what it is and where it shows, and nothing moves for it`, async () => {
   const { page, about, close, row, focus, whole } = await open('/exhibition', size);
-  await until(async () => (await rows(page)).every(r => / site$/.test(r)), 'the fields are known');
+  await until(() => told(page), 'the fields are known');
   assert.deepEqual(await moved(page, async () => { await row('Title').click(); await about.getByRole('heading', { name: 'Title' }).waitFor(); }), [], 'opening a field moves nothing');
   await until(async () => await focus() === 'Title', 'the keyboard is at the field’s details'); await about.getByText('It came with the site’s project').waitFor();
   await page.goto(`${site.url}#/structure/exhibition/lender`); await about.getByRole('heading', { name: 'Lender' }).waitFor();
@@ -193,7 +195,7 @@ test('what comes late pushes nothing, and making a collection never pulls someon
 
 test('when the site’s template stops, nothing is said of what visitors see', async () => {
   const context = await browser.newContext({ viewport: WIDE }), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
-  await page.route('**/workbench/site/example.js*', (route: any) => route.fulfill({ contentType: 'text/javascript', body: 'export const pages = () => { throw new Error("stopped"); }, render = pages;' }));
+  await page.route('**/workbench/site/example.js*', (route: any) => route.fulfill({ contentType: 'text/plain', body: 'export const pages = () => { throw new Error("stopped"); }, render = pages;' }));
   await page.goto(`${site.url}#/structure`); await page.locator('.wb-rows li').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(400);
   assert.deepEqual(await rows(page), ['Exhibitions | 8 fields, 3 entries', 'Artists | 4 fields, 14 entries', 'Publications | 4 fields, 3 entries']);
   await page.goto(`${site.url}#/structure/exhibition/lender`); await page.getByRole('complementary', { name: 'The chosen field' }).getByText('That can’t be told now.').waitFor();

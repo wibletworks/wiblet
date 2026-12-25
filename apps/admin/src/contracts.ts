@@ -159,9 +159,10 @@ export interface PreviewAdapter {
   pages(recordId: string): PageLink[];
   /** Another page of the site that a link on one leads to. Leave it out if only the pages above can be drawn. */
   reach?(path: string): PageLink | undefined;
-  render(request: { recordId: string; path: string; source: PreviewSource }): Promise<RenderedPage>;
+  /** `still` says whether anyone waits for it. A page that nobody waits for any more needn’t be drawn: that is an error like any other. One with `stuck: true` says that the drawing had to be stopped, which is told at once, because a newer one may take as long. */
+  render(request: { recordId: string; path: string; source: PreviewSource; still?(): boolean }): Promise<RenderedPage>;
   /** Pages that actually show this field in the given draft. */
-  showing(request: { recordId: string; fieldId: string; body: Body }): Promise<PageLink[]>;
+  showing(request: { recordId: string; fieldId: string; body: Body; still?(): boolean }): Promise<PageLink[]>;
 }
 
 /** What one destination serves now, read from the destination rather than from the draft. */

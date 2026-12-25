@@ -6,7 +6,8 @@ import type { Collection, Connection, SiteContent } from '../connected/connectio
 import { columnsOf, found, lately, sorted, span, usedIn, type Line } from '../connected/collection-list.ts';
 import { EntryList, type Around } from '../connected/entry-list.tsx';
 import { SiteStore } from '../connected/site-content.ts';
-import { everything, type Template } from '../connected/site-preview.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
+import { directly } from './directly.ts';
 import { troubles, troublesOf } from '../connected/trouble.ts';
 import { exampleSite } from './example-site.ts';
 import { gallery } from './example-template.ts';
@@ -91,7 +92,7 @@ const nothing = () => {};
 const draw = (id: string, c: SiteContent | null = content(), more: object = {}, over: Partial<Around> = {}) => {
   const collection = collections.find(x => x.id === id)!, link = { keep: () => ({ load: () => null, store: nothing, clear: nothing }), lastChanges: async () => null } as unknown as Connection;
   const entries = Object.entries((c ?? content()).entries).filter(([, e]) => e.collection === id).map(([id, e]) => ({ id, title: String(e.body[collection.nameField!] ?? '') || 'Untitled', href: `#to/${id}` }));
-  const around: Around = { template, collections, store: new SiteStore({ site: async () => null, picture: async () => null }), state: { content: c ?? undefined, failed: false }, address: id => `#to/${id}`, collection, settings: id => `#/structure/${id}`, ...over };
+  const around: Around = { code: directly(template), collections, store: new SiteStore({ site: async () => null, picture: async () => null }), state: { content: c ?? undefined, failed: false }, address: id => `#to/${id}`, collection, settings: id => `#/structure/${id}`, ...over };
   return renderToStaticMarkup(<EntryList kind={{ id: collection.main ? null : id, label: collection.label, plural: collection.plural, schema: { label: collection.label, titleField: collection.nameField!, fields: collection.fields as never } }} mayAdd entries={entries} unread={false} onRead={nothing} around={around} href="#here" show="" seen={{ words: '', all: false }} changes={new Map()} link={link} busy="" onBusy={nothing} unclear={new Map()} onUnclear={nothing} onCreated={nothing} {...more} />);
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -102,6 +103,11 @@ test('a collection says what shows it and where, how many it has, and where its 
   assert.match(text(html), /Template The site’s own, for exhibitions Address \/exhibitions\/[\w-]+ Entries 3, 1 not published, 1 changed Fields .*No page seems to show Venue, so visitors don’t see it\..* \d+, 1 on no page Settings Each exhibition has a page of its own\./);
   assert.match(html, /href="#\/structure\/exhibition"/); assert.doesNotMatch(html, /What to do/);
   assert.equal(rows(html).length, 3); assert.match(rows(html).join('\n'), /Long hall.*Not published yet/); assert.match(rows(html).join('\n'), /Changed/); assert.match(rows(html).join('\n'), /Published/);
+});
+
+test('a count that comes later has its room from the start', () => {
+  const many = Array.from({ length: 120 }, (_, n) => ({ id: `e${n}`, title: `Show ${n}`, href: '#' })), filter = (html: string) => /<a [^>]*>Needs a look.*?<\/a>/.exec(html)![0];
+  assert.match(filter(draw(main.id, null, { entries: many })), /Needs a look <span style="min-width:3ch"><\/span>/); assert.doesNotMatch(filter(draw(main.id, null)), /<span/, 'the styles keep the room of two digits');
 });
 
 test('a collection without a page says so, and who can do what about it', () => {
@@ -124,7 +130,7 @@ test('a state never says more than is known', () => {
   assert.match(of(content({ [one]: { venue: 'hall' } }, { hall: ['venue', { venue_name: '' }] })).join(), /Name is empty\..*Not published yet/, 'one without a name was never out, if it doesn’t differ');
   const several = draw(main.id, content(), { stage: 'Test site', changes: new Map([[one, 'new']]) }); assert.match(text(several), /Entries 3, 1 not on Test site /); assert.doesNotMatch(several, /[Pp]ublished/); assert.match(text(draw(main.id, content(), { stage: 'Test site' })), /3, all on Test site/);
   const others = collections.map(({ owner: _, ...c }) => c), none = { ...template, pages: (r: never, s: never) => template.pages(r, s).filter(p => !p.path.startsWith('/exhibitions/')) } as Template;
-  const said = text(draw(main.id, content(), {}, { template: none, collections: others, collection: others[0]!, settings: undefined as never })); assert.match(said, /You can’t see a page for any exhibition\./); assert.doesNotMatch(said, /None|No page/);
+  const said = text(draw(main.id, content(), {}, { code: directly(none), collections: others, collection: others[0]!, settings: undefined as never })); assert.match(said, /You can’t see a page for any exhibition\./); assert.doesNotMatch(said, /None|No page/);
 });
 
 test('rows wait for what they are put in order by', () => {
@@ -141,7 +147,7 @@ test('each state of the list has its own words, and nothing is called empty or r
   assert.match(text(draw(main.id, null, {}, { state: { content: undefined, failed: true } })), /Can’t read what is in the exhibitions\. Their names are here/);
   assert.match(text(draw(main.id, content(), { seen: { words: 'zebra', all: false } })), /No exhibitions have “zebra”\..*Clear the search/);
   assert.match(text(draw(main.id, content(), { show: 'attention' })), /None of the exhibitions needs a look\..*See all exhibitions/); assert.match(text(draw(main.id, content(), { show: 'changed', stage: 'Production' })), /Nothing here differs from Production\./);
-  assert.match(text(draw(main.id, content(), {}, { template: { ...template, pages() { throw new Error('stopped'); } } as Template })), /Can’t be shown.*The site’s template stopped.*What to do/);
+  assert.match(text(draw(main.id, content(), {}, { code: directly({ ...template, pages() { throw new Error('stopped'); } }) })), /Can’t be shown.*The site’s template stopped.*What to do/);
   assert.match(text(draw(main.id, content({ [one]: { title: null } }))), /Title is empty\. Give it a title\./);
   assert.match(text(draw(main.id, null, { show: 'attention' })), /Looking through them…/); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined })), /Can’t tell now what visitors have\./); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined, comparing: true })), /Looking through them…/); assert.doesNotMatch(text(draw(main.id, content(), { show: 'changed', changes: undefined, comparing: true })), /To publish 0/, 'a count isn’t none before it is known');
   const plain = draw(main.id, null, { around: undefined, changes: undefined }); assert.doesNotMatch(plain, /wb-about|wb-sift|Last change/); assert.equal(rows(plain).length, 3, 'a server that gives only names still has its list');

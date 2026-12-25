@@ -137,7 +137,7 @@ function Rest({ field, near, ...p }: FieldSheetProps & { field: Field; /** Someo
   useEffect(() => {
     if (!near) return;
     let live = true; // Nothing is set before the answer: that would draw this again for every letter, and React stops at fifty in one go.
-    p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body }).then(r => { if (live) { setPages(r); setFailed(false); } }, () => { if (live) { setPages(null); setFailed(true); } });
+    p.preview.showing({ recordId: p.recordId, fieldId: id, body: state.body, still: () => live }).then(r => { if (live) { setPages(r); setFailed(false); } }, () => { if (live) { setPages(null); setFailed(true); } });
     return () => { live = false; };
   }, [near, p.preview, p.recordId, id, state.body]);
   // What a menu is called here never goes out, so visitors have nothing to compare it with.

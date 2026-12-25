@@ -10,7 +10,15 @@ import { addressesOf, templateOf } from '../connected/drawn-by.ts';
 import { needsOf } from '../connected/home.ts';
 import { onSite, pagesByEntry, showsField } from '../connected/on-site.ts';
 import { Pictures, SiteStore } from '../connected/site-content.ts';
-import { asVisitor, drawnOn, everything, listed, madeAddress, sitePreview, type Template } from '../connected/site-preview.ts';
+import { drawnOn, listed, madeAddress, sitePreview as previewFor, lookAt, type SitePreviewOptions, type Everything } from '../connected/site-preview.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
+import { directly } from './directly.ts';
+function sitePreview({ template, ...o }: Omit<SitePreviewOptions, 'code'> & { template: Template }) {
+  const code = directly(template);
+  return previewFor({ ...o, code }, code.around(o.collections, o.content, o.entry)!);
+}
+const asVisitor = (all: Everything, content: SitePreviewOptions['content'], pictures: Pictures, path: string, of?: string) =>
+  lookAt({ code: directly(template), collections: all.collections, content, pictures }, path, 'visitor', { of });
 import { movedFrom, servedAtOf } from '../connected/served-at.ts';
 import { goesOut, troubles } from '../connected/trouble.ts';
 import { inAddress } from '../src/entry-pages.ts';
@@ -104,7 +112,7 @@ test('a collection without pages is on the site where one with pages links to it
 
 test('the pages are listed by collection, each with where it is and what is wrong with it', () => {
   const twice = { ...content, entries: { ...content.entries, oona: entry('maker', { 'maker-name': 'Iris Calloway' }) } };
-  const html = renderToStaticMarkup(createElement(PagesScreen, { template, collections: known, store: new SiteStore({ site: async () => null, picture: async () => null } as never), state: { content: twice, failed: false }, address: (id: string, c?: string) => `#to/${c ?? ''}${id}`, link: {} as never, changes: undefined, at: '#/pages' } as never));
+  const html = renderToStaticMarkup(createElement(PagesScreen, { code: directly(template), collections: known, store: new SiteStore({ site: async () => null, picture: async () => null } as never), state: { content: twice, failed: false }, address: (id: string, c?: string) => `#to/${c ?? ''}${id}`, link: {} as never, changes: undefined, at: '#/pages' } as never));
   const words = html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
   assert.match(words, /\|Shows\| 1\|.*Dusk\|\/shows\/dusk.*\|Makers\| 2\|Iris Calloway\|\/makers\/iris-calloway\|Address used twice\|Maker\|Iris Calloway\|\/makers\/iris-calloway\|Address used twice\|Maker\|/); assert.doesNotMatch(words, /Dusk\|\/shows\/dusk\|Address/);
   assert.match(html, /href="#to\/iris".*href="#to\/oona"/s);

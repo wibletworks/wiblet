@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Body } from '../src/contracts.ts';
 import { pageFields } from '../src/site.ts';
-import { everything, listed, ownerOf, type Everything, type Look, type Template } from '../connected/site-preview.ts';
+import { everything, type Drawable, type Look, type Template } from '../connected/site-code/template.ts';
+import { listed, ownerOf } from '../connected/site-preview.ts';
 import { gallery, quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const QUARRY = quarry as unknown as Template, steps = exampleSite('quarry-steps');
 const look: Look = (_, value) => ({ label: `called ${value}`, src: `data:image/svg+xml,${value}` });
 const site = (change: (entries: { [id: string]: { collection: string; body: Body } }) => void = () => {}) => { const entries = structuredClone(steps.content.entries); change(entries); return everything(QUARRY, steps.collections, { entries }); };
-const draw = (all: Everything, path: string, purpose = 'preview') => all.template.render({ path, records: all.records, purpose: purpose as 'preview', look, ...all.at(path) });
+const draw = (all: Drawable, path: string, purpose = 'preview') => all.template.render({ path, records: all.records, purpose: purpose as 'preview', look, ...all.at(path) });
 /** What a page looks like without the marks that only an editor gets. */
 const plain = (html: string) => html.replace(/ data-wb-occurrence="[^"]*"/g, '');
 
