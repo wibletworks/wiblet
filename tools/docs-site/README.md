@@ -12,7 +12,7 @@ node tools/docs-site/start.mts   # then open http://127.0.0.1:4330/
 
 After the first time it needs no network. It builds the site from the guides as they are in this copy, which takes under a minute, and opens it in your browser. Stop it with Ctrl+C. It uses pnpm if you have it, and otherwise gets it through `npx`. If you have installed Wiblet’s own packages too, `pnpm local:docs` is the same command.
 
-- **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. It shows the best 30 and says how many there are. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. In Maintain Wiblet it is ticked already. Up and down move through the results, and Escape closes it.
+- **Search:** press `/`, or Ctrl+K or ⌘K. Try a task, a word on your screen or an error message. It shows the best 30 and says how many there are. Results from the part you are in come first, and otherwise those for using Wiblet. Plans and records for maintainers are left out unless you tick the box, because many describe what doesn’t exist yet. In Maintain Wiblet it is ticked already. A result marked **Offline preview** explains a public example, contract or local check, not a feature you can use on a running site. Such guides remain searchable without the box. Up and down move through the results, and Escape closes it.
 - **After you change a guide:** stop it and run it again. It has no live reload.
 - **Another port:** `DOCS_PORT=4400 node tools/docs-site/start.mts`. 4330 is this site’s own: Wiblet uses 4320 for an installation’s Workbench, 4340 for the local example’s, 4310 and 4311 for the admin’s own example, 4321 and 4322 for its previews and test sites, 4323 and 4324 for two more stages, and 4328 for whole copies.
 - **Only build it,** into `tools/docs-site/dist/`: add `--build-only`. **Without opening a browser:** add `--no-open`.
@@ -37,9 +37,9 @@ After the first time it needs no network. It builds the site from the guides as 
 | Connect an agent | People connecting a program, and the program | The MCP guide, with links to the parts of other guides it needs |
 | Maintain Wiblet | People working on Wiblet | The rules, plan, specification, drafts, decisions and evidence |
 
-Everyone can open every part. This isn’t access control, and there is nothing private in the repository to control. Plans say so at the top of the page.
+Everyone can open every part. This isn’t access control, and there is nothing private in the repository to control. Plans say so at the top of the page. Offline previews have a different note, and are named as previews in the menu and search results.
 
-**A new guide appears by itself** under Maintain Wiblet, as soon as it is a `.md` file in `docs/`, `apps/`, `internal/`, `packages/`, `tools/` or one of the two examples in `projects/`. A site of someone’s own there is left out. To put it somewhere better, add a line to [`guides.ts`](guides.ts). Lines there are in reading order. A guide’s address is set there too, so moving the file doesn’t change it. `CLAUDE.md` is left out because it only points at two others.
+**A new guide appears by itself** under Maintain Wiblet, as soon as it is a `.md` file in `docs/`, `apps/`, `internal/`, `packages/`, `tools/` or one of the two examples in `projects/`. A site of someone’s own there is left out. The two built-in Forms guides, `plugins/forms/guides/use.md` and `plugins/forms/guides/build.md`, are an explicit exception when present. They must be regular files in real directories, not symbolic links to another package. No other installed plugin’s guides are included. To put a guide somewhere better, add a line to [`guides.ts`](guides.ts). Lines there are in reading order. A guide’s address is set there too, so moving the file doesn’t change it. The catalogue places the built-in Forms walkthrough and Resend notices under Use, and the Forms developer guide, plugin declarations, build contract, provider registry and Resend API under Build, as offline previews only when their files are present. Keep the preview marking until the running feature has been integrated and verified; unimplemented architecture remains a plan for maintainers. `CLAUDE.md` is left out because it only points at two others.
 
 ## How it works
 
@@ -48,9 +48,9 @@ Everyone can open every part. This isn’t access control, and there is nothing 
 | [`guides.ts`](guides.ts) | Finds the guides and gives each a reader, an address and a name in the menu |
 | [`sidebars.ts`](sidebars.ts) | The menus |
 | [`links.ts`](links.ts) | Sends a link to a source file to GitHub’s `main`, and stops the build at one to nothing, at raw HTML and at pictures from other servers |
-| [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading, with what is bold under it |
+| [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading, with what is bold under it and whether it is an offline preview |
 | [`src/search.ts`](src/search.ts) | Finds and orders results, in the browser |
-| [`src/theme/`](src/theme) | The search box, what stands above a guide, and the page for an address without one |
+| [`src/theme/`](src/theme) | The search box, the notes above plans and offline previews, and the page for an address without one |
 | [`src/Worker.tsx`](src/Worker.tsx) | The worker at the start of each part and on that page. One to a page, and only there |
 | [`docusaurus.config.ts`](docusaurus.config.ts) | Puts it together. The logo, the tab’s icon and the workers are [The Wiblet Works’ own](../../apps/admin/src/brand/NOTICE.md), which the software licence doesn’t cover |
 | [`start.mts`](start.mts) | Installs, builds, then serves the files to this computer only |
