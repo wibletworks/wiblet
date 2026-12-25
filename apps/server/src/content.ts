@@ -9,6 +9,7 @@ import { Stop } from './installation.ts';
 import { Broken, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem } from './project.ts';
 import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
+import { drawing, SVG_REASONS } from './svg.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -226,6 +227,9 @@ function readContent(at: string, now: Now): Read {
       if (is.size > LARGEST) return refuse(`names ${said}, which is ${sized(is.size)}. A picture can be ${LARGEST / 1_000_000} MB.`, 'use a smaller copy. 1600 pixels wide is plenty for a page, and docs/import.md says how to make them all at once.');
       const bytes = readFileSync(path), really = kindOf(bytes);
       if (really !== type) return refuse(`names ${said}, which ${really ? `is really ${really === 'image/svg+xml' ? 'an SVG' : `a ${really.slice(6).toUpperCase()}`}` : 'isn’t a picture, or is damaged'}.`, really ? 'give it the ending of what it is.' : 'open it to see, and save it again.');
+      const drawn = type === 'image/svg+xml' ? drawing(bytes) : null;
+      if (typeof drawn === 'string') { const [says, fix = 'open it to see, and save it again.'] = SVG_REASONS[drawn].split(/(?<=\.) /); return refuse(`names ${said}, which can’t be used. ${says}`, fix[0]!.toLowerCase() + fix.slice(1)); }
+      if (drawn && drawn.bytes.length > LARGEST) return refuse(`names ${said}, which is ${sized(drawn.bytes.length)} once it is written out. A picture can be ${LARGEST / 1_000_000} MB.`, 'make it simpler, or save it as a PNG.');
       const own = basename(name).replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
       return { id: `p-${sha256(bytes).slice(0, 32)}`, label: short(label ?? (isWords(own) ? own : 'Picture'), 100), type, file: path, size: is.size };
     } catch (error) { return refuse(`names ${said}, which can’t be read (${(error as { code?: string }).code ?? 'no reason given'}).`, 'correct the path, or let Wiblet read the file.'); }
@@ -293,7 +297,9 @@ async function store(client: PoolClient, now: Now, { rows, pictures }: Read): Pr
   for (const x of pictures) {
     const bytes = readFileSync(x.file);
     if (`p-${sha256(bytes).slice(0, 32)}` !== x.id) throw new Stop(`${x.file} changed while this ran. Nothing was changed. Try again.`);
-    await addTargets(client, now.id, [{ kind: 'asset', id: x.id, label: x.label, src: `data:${x.type};base64,${bytes.toString('base64')}` }]);
+    // Of an SVG the drawing alone, as Media keeps it. The ID is of the file, so that the same one is known again.
+    const drawn = x.type === 'image/svg+xml' ? drawing(bytes) : null;
+    await addTargets(client, now.id, [{ kind: 'asset', id: x.id, label: x.label, src: `data:${x.type};base64,${(drawn && typeof drawn !== 'string' ? drawn.bytes : bytes).toString('base64')}` }]);
   }
   // All of them first, because one can link to another that comes later in the file, and that one back to it.
   for (const r of fresh) {
