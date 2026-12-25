@@ -148,6 +148,35 @@ test('a manifest must be a regular file before opening it', { skip: process.plat
   assert.match(run.stdout + run.stderr, /manifest isn’t a regular file/);
 });
 
+test('a very long missing manifest name needs no spelling comparison', t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/' + 'x'.repeat(12_000));
+  const result = spawnSync(process.execPath, ['apps/server/src/wiblet.ts', 'check', at], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /isn’t a file here/);
+});
+
+test('the end of an unfinished source is where the author left it', async t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/x.js');
+  writeFileSync(join(at, 'template/x.js'), 'export const a = 1;\nexport const f = () => {');
+  const [error] = await wrong(at);
+  assert.deepEqual([error?.file, error?.line, error?.column], ['template/x.js', 2, 25]);
+});
+
+test('a source name quoted in a map still points at the actual file and line', async t => {
+  const at = copy(t), entry = join(at, 'template/site.ts'), was = readFileSync(entry, 'utf8');
+  mkdirSync(join(at, 'template/(group)'));
+  for (const name of ['[slug].js', 'é.js', 'a#b.js', '(group)/x.js', '100%.js', '%2e%2e.js']) {
+    const file = 'template/' + name, source = '  missingFunction();';
+    writeFileSync(join(at, file), '// first line\n' + source);
+    writeFileSync(entry, `import './${name}';\n${was}`);
+    const [error] = await wrong(at);
+    assert.deepEqual([error?.file, error?.line, error?.column, error?.source], [file, 2, 3, source]);
+  }
+});
+
 test('an inline map cannot rename a project error or replace its line', async t => {
   const at = copy(t), file = 'template/components/dates.ts', path = join(at, file);
   change(at, file, 'return `<p', 'retrun `<p');
