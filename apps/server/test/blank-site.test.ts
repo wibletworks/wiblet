@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,14 +102,21 @@ test('it leaves a project alone that it can’t name without a doubt', t => {
   assert.equal(settle(at)!.id, 'tin-roof');
   assert.deepEqual([JSON.parse(readFileSync(file, 'utf8')).id, JSON.parse(readFileSync(file, 'utf8')).pictures[0].id], ['tin-roof', '']);
   for (const text of ['not JSON', '[]', 'null', '{ "id": 3 }', '{ "id": "UPPER" }']) { writeFileSync(file, text); assert.equal(settle(at), undefined); assert.equal(readFileSync(file, 'utf8'), text); }
+  for (const text of ['{ "id": "", "name": null }', '{ "id": "", "name": {} }']) { writeFileSync(file, text); assert.equal(settle(at), undefined); }
+  // However a program wrote the name, there is one of it afterwards.
+  writeFileSync(file, '{"id":"","name":"Caf\\u00e9 \\/ Bar","format":1}'); assert.equal(settle(at)!.name, 'Café / Bar'); assert.equal(readFileSync(file, 'utf8'), '{"id":"cafe-bar","name":"Caf\\u00e9 \\/ Bar","format":1}');
+  writeFileSync(file, '\ufeff{\r\n  "id": "",\r\n  "name": "My site"\r\n}\r\n'); assert.equal(settle(at, { name: '$& "x" \\ y' })!.id, 'x-y'); assert.equal(readFileSync(file, 'utf8'), '\ufeff{\r\n  "id": "x-y",\r\n  "name": "$& \\"x\\" \\\\ y"\r\n}\r\n');
+  // What a link leads to isn’t this project’s.
+  const other = join(at, 'other.json'); writeFileSync(other, '{ "id": "", "name": "Tin Roof" }'); rmSync(file); symlinkSync(other, file); assert.equal(settle(at), undefined); assert.equal(readFileSync(other, 'utf8'), '{ "id": "", "name": "Tin Roof" }');
   assert.equal(settle(join(at, 'nowhere')), undefined);
 });
 
 test('it says once which Wiblet it is for, and another one says so and goes on', async t => {
-  assert.equal(JSON.parse(read(BLANK, 'package.json')).devDependencies.wiblet, VERSION, 'starter/blank is for this Wiblet: change both together');
+  assert.equal(JSON.parse(read(BLANK, 'package.json')).devDependencies.wiblet, `https://github.com/wibletworks/wiblet/releases/download/v${VERSION}/wiblet-${VERSION}.tgz`, 'starter/blank is for this Wiblet: change both together');
   const at = copy(t), said = (wiblet: unknown, mine: string) => { writeFileSync(join(at, 'package.json'), JSON.stringify({ devDependencies: { wiblet } })); return madeFor(at, mine); };
-  for (const same of ['0.3.0', '^0.3.1', '~0.3', 'https://example.test/wiblet-0.3.2.tgz', 'file:../wiblet-0.3.0.tgz', 'latest', '*', undefined, 7]) assert.equal(said(same, '0.3.4'), '', String(same));
+  for (const same of ['0.3.0', '^0.3.1', '~0.3', 'https://example.test/wiblet-0.3.2.tgz', 'file:../wiblet-0.3.0.tgz', 'file:/home/me/v2.1/wiblet-0.3.0.tgz', 'https://192.168.1.5/wiblet-0.3.0.tgz', 'link:../../node-22.15/wiblet', 'github:wibletworks/wiblet#v0.3.0', '0.3.0-beta.1', '>0.0.9', 'workspace:*', 'latest', '*', undefined, 7]) assert.equal(said(same, '0.3.4'), '', String(same));
   assert.equal(said('0.3.0', '0.2.9'), 'This project was made with Wiblet 0.3, and this is 0.2, which is older. If something in it isn’t known here, bring Wiblet up to date first.');
+  for (const other of ['https://example.test/wiblet-0.3.0.tgz', 'github:wibletworks/wiblet#v0.3.0']) assert.match(said(other, '0.4.0'), /with Wiblet 0\.3, and this is 0\.4, which is newer/);
   assert.match(said('^0.3.0', '1.0.0'), /made with Wiblet 0\.3, and this is 1\.0, which is newer\. .* to 1\.0\.0 and run npm install/);
   for (const text of ['not JSON', 'null', '[]', '{ "devDependencies": null }']) { writeFileSync(join(at, 'package.json'), text); assert.equal(madeFor(at), ''); }
   rmSync(join(at, 'package.json')); assert.equal(madeFor(at), '');

@@ -31,6 +31,8 @@ export interface Stand extends ExampleSite {
   silent: string | null;
   /** Copies that wait for someone, as the server lists them, for Test site unless `on` says another stage. */
   waiting: { on?: string; [k: string]: unknown }[];
+  /** The site’s project says nothing of entries. */
+  none: boolean;
   /** The site’s code has a newer page design than any stage serves. */
   redesigned: boolean;
   /** When each entry last changed, by its ID, and who did it. */
@@ -57,9 +59,9 @@ export async function stand(name: string): Promise<Stand> {
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
   const behind = await siteCodePage(build);
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {}, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {}, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -73,7 +75,7 @@ export async function stand(name: string): Promise<Stand> {
     const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1], lately = /^\/api\/collections\/([\w-]+)\/changes$/.exec(path)?.[1];
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
-    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
+    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example', ...(here.none ? { none: true } : {}), ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
     if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
     if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify([here.collections, here.away]) : '1', ...(here.away.length ? { away: here.away } : {}), collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
     if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : { mayChange: Object.keys(entries), ...here.content }];

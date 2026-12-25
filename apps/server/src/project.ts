@@ -40,8 +40,8 @@ export interface Project extends Drawable {
 
 export const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 export const LARGEST = 1_000_000;
-/** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. No page shows it. */
-const NONE = { schema: { label: 'Entry', plural: 'Entries', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry': { title: 'An entry' } } };
+/** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. Its IDs are none that anyone would choose for something else. */
+const NONE = { schema: { label: 'Site entry', plural: 'Site entries', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry-of-none': { entry_title: 'An entry' } } };
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */
@@ -346,6 +346,8 @@ export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p
 /** `check` in checking.ts. */
 export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
   const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+  const entry = p.schema.none && more.pages.find(path => path.split('/').includes(Object.keys(NONE.fixtures)[0]!));
+  if (entry) problems.push({ file: join(p.at, p.entry), says: `There is a page for each entry, under ${entry.slice(0, entry.lastIndexOf('/')) || '/'}, and wiblet.json says nothing of what an entry is.`, fix: inReact(p.entry) ? "say which collection they are of: entryPages('/events', EventPage, { of: collection('event') }). Or write its fields under \"schema\" in wiblet.json." : 'write what one is called and its fields under "schema" in wiblet.json.' });
   return { problems: real ? problems : [...problems, ...p.loose.filter(l => !l.perhaps && !problems.some(q => q.says === l.says)).map(({ perhaps: _, ...l }) => l)], ...more };
 }
 /** `seen` in checking.ts, for any template that was bundled once. */

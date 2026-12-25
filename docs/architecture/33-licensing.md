@@ -26,7 +26,7 @@ The recommendations below are approved as design direction, not final legal term
 
 ## The empty site project
 
-**[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE).** The owner chose that on 25/12/2026, so that whoever makes a site from it owes nobody their code. It was written for that folder, and no file of Wiblet’s is copied into it. Everything else in this repository stays under the AGPL, `starter/site` and the examples included.
+**[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE).** The owner chose that on 25/12/2026, so that whoever makes a site from it owes nobody their code. It was written for that folder. A few lines of its layout and styles are the same as in `starter/site`, which has the same owner. Everything else in this repository stays under the AGPL, `starter/site` and the examples included.
 
 What its developer tools leave behind, looked at on the same day:
 
