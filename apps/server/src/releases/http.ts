@@ -18,8 +18,20 @@ const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'bo
   || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
 /** How many things are in there, counted no further than needed. Each takes far more memory than its two characters say. */
 function parts(v: unknown): number {
-  let n = 0;
-  for (const left = [v]; left.length && n <= PARTS;) { const x = left.pop(); n++; if (typeof x === 'object' && x !== null) for (const y of Object.values(x)) left.push(y); }
+  let n = 1; // Count on discovery, including the request itself.
+  for (const left = [v]; left.length;) {
+    const x = left.pop();
+    if (Array.isArray(x)) {
+      n += x.length;
+      if (n > PARTS) return n;
+      for (const item of x) left.push(item);
+    } else if (plain(x)) {
+      for (const key in x) if (Object.hasOwn(x, key)) {
+        if (++n > PARTS) return n;
+        left.push(x[key]);
+      }
+    }
+  }
   return n;
 }
 const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces', 'away') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces)) && (v.away === undefined || v.away === true);
@@ -60,6 +72,6 @@ export async function askReleases(people: People, path: string, input: unknown):
   const name = path.slice(RELEASES.length), found = path.startsWith(RELEASES) && Object.hasOwn(ADDRESSES, name) ? ADDRESSES[name] : undefined;
   if (!found) return null;
   const [fits, ask] = found;
-  if (plain(input) && (Object.values(input).some(v => Array.isArray(v) && v.length > MANY) || parts(input) > PARTS)) return 'too-large';
+  if (plain(input) && (parts(input) > PARTS || Object.values(input).some(v => Array.isArray(v) && v.length > MANY))) return 'too-large';
   return plain(input) && fits(input) ? { answer: await ask(people, input) } : 'invalid';
 }
