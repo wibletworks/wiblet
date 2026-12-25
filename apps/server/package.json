@@ -6,6 +6,7 @@
   "dependencies": {
     "better-auth": "1.7.31",
     "esbuild": "0.28.2",
+    "esbuild-wasm": "0.28.2",
     "pg": "8.23.1"
   },
   "devDependencies": {

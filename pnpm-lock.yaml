@@ -211,12 +211,17 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  apps/intake: {}
+
   apps/server:
     dependencies:
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      esbuild-wasm:
         specifier: 0.28.2
         version: 0.28.2
       pg:
@@ -232,8 +237,6 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
-
-  apps/intake: {}
 
   apps/site: {}
 
@@ -692,6 +695,11 @@ packages:
   defu@6.1.7:
     resolution: {integrity: sha512-7z22QmUWiQ/2d0KkdYmANbRUVABpZ9SNYyH5vx6PZ+nE5bcC0l7uFvEfHlyld/HcGBFTL536ClDt3DEcSlEJAQ==}
 
+  esbuild-wasm@0.28.2:
+    resolution: {integrity: sha512-GccVwhv3mmOUVQHCQm2Ox/rby8n/EqUwvZxE6Pjfikrq/lWw9g9WX/u9EykWnpot3Ko6j426DgQdea2xWKIAQA==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
     engines: {node: '>=18'}
@@ -1050,6 +1058,8 @@ snapshots:
       zod: 4.6.7
 
   defu@6.1.7: {}
+
+  esbuild-wasm@0.28.2: {}
 
   esbuild@0.28.2:
     optionalDependencies:

@@ -1,18 +1,17 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
-import type { Message, Plugin } from 'esbuild';
+import type { Message } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
-import { bundleOwn, inside, isLink } from './bundle.ts';
+import { bundled } from './bundle.ts';
 import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
-import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inspect } from './pictures.ts';
+import { inside, isLink, near, NOT_LINKED } from './own-files.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
-export { inside };
+export { inside, NOT_LINKED };
 export type { Problem };
 export class Broken extends Stop {
   problems: Problem[];
@@ -223,49 +222,6 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (problems.length) throw new Broken(problems);
   return value as Records;
 }
-export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
-
-/** The likeliest file someone meant, in the folder they named. */
-function near(dir: string, file: string): string {
-  const folder = dirname(file);
-  if (relative(dir, folder).startsWith('..')) return ''; // What is there is nobody’s business here.
-  if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return ` There is no folder ${relative(dir, folder) || '.'}.`;
-  const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
-  return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
-}
-
-/** Files a template can import beside code: a font, or a picture that belongs to no record. */
-const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
-function typeOf(file: string, bytes: Buffer): string | undefined {
-  const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
-  if (named?.startsWith('font/') || font) return font === named ? font : undefined;
-  const seen = inspect(bytes), is = typeof seen === 'object' ? seen.type : seen === 'svg' ? 'image/svg+xml' : bytes.toString('latin1', 0, 4) === 'GIF8' ? 'image/gif' : undefined;
-  return is === named ? is : undefined;
-}
-
-/** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
-const ownFiles = (dir: string, at: string): Plugin => ({
-  name: 'own-files',
-  setup(b) {
-    b.onResolve({ filter: /.*/ }, ({ path, importer, resolveDir, kind }) => {
-      if (kind === 'entry-point') return;
-      const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
-      if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
-      const file = resolve(resolveDir, path), found = existsSync(file) && lstatSync(file).isFile();
-      if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
-      if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
-      if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
-      if (BROUGHT.test(file)) {
-        const bytes = readFileSync(file);
-        if (bytes.length > LARGEST_FILE) return refuse(`${path} is larger than 1 MB.`, 'make it smaller. Every page is drawn with it. For a font, WOFF2 with only the letters that you need is the smallest.');
-        if (!typeOf(file, bytes)) return refuse(`${path} isn’t the kind of file its name says.`, 'save it again as that kind, or give it the right ending.');
-      }
-      return { path: file };
-    });
-    // The template gets its address. That is the file itself while someone edits, and a file of its own on the published site.
-    b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
-  },
-});
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
@@ -274,14 +230,12 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles, metafile } = await bundleOwn(dir, entry, { outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, plugins: [ownFiles(dir, at)] });
-    const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
-    code = file('.js');
-    const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
-    // So that a message can show the line. Fonts and pictures have none. A file can bring a map of its own, which can name any other.
-    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name) && Object.hasOwn(metafile.inputs, name)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
+    // The lines are for messages. Fonts and pictures have none.
+    const made = await bundled(dir, { at, entry });
+    code = made.code; trace = { map: made.map as Trace['map'], sources: made.sources };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
+    if (error instanceof NoAnswer) throw new Broken([{ file: join(at, entry), says: `The project’s code couldn’t be put together: ${error.message}.`, fix: 'look for a file that is very large, or that isn’t code.' }]);
     throw errors?.length ? new Broken(errors.map(problem)) : error;
   }
   const stopped = (error: unknown) => error instanceof NoAnswer ? new Broken([{ file: join(at, entry), says: `The template didn’t finish loading: ${error.message}.`, fix: ENDLESS }]) : new Broken([thrown({ at, entry, trace }, 'The template stopped while loading', error)]);

@@ -64,6 +64,8 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
 | `An import takes in a file that isn’t of this project` | Its path is put together from several strings. Write out one import for each file |
+| `Nothing here can read .xyz` | Import code, JSON, text, a style sheet, a picture or a font, under its usual ending |
+| `The project’s code couldn’t be put together` | One of its files is very large, or isn’t code at all |
 | `… is a link` | The same. Put the file itself there |
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |
