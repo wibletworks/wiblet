@@ -31,6 +31,7 @@ export function readInstallation<T extends Installation>(dir: string): T | null 
 export const keepInstallation = (dir: string, state: Installation, replace = false) => keepPrivate(stateFile(dir), JSON.stringify(state, null, 2) + '\n', replace);
 
 const installationSql = readFileSync(new URL('./installation.sql', import.meta.url), 'utf8');
+const originSql = readFileSync(new URL('./origin/origin.sql', import.meta.url), 'utf8');
 const peopleSql = readFileSync(new URL('./people.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat, also after stopping part-way. Refuses a database that belongs elsewhere before changing anything in it. */
@@ -59,6 +60,7 @@ async function inTurn(admin: Pool, state: Installation): Promise<void> {
   await setUpPublishing(state.database);
   await admin.query(installationSql);
   await admin.query(peopleSql);
+  await admin.query(originSql);
   await admin.query('INSERT INTO installation.installation (id) VALUES ($1) ON CONFLICT DO NOTHING', [state.id]);
   await admin.query('SELECT record_project(id, schema) FROM installation.sites'); // For a site imported before this was recorded.
 }

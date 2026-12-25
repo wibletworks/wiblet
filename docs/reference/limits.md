@@ -9,6 +9,9 @@ The bundler checks the size before reading each file, including the template nam
 | What | Limit |
 | --- | --- |
 | A picture in a project, in a file of content or imported by the code | 1 MB, which is 1,000,000 bytes |
+| All pictures that `wiblet.json` names, together | 40 MB. One that is named several times counts each time |
+| `wiblet.json` itself | 1 MB |
+| Mistakes that a check lists at once | 100 |
 | A font imported by the code | 1 MB |
 | Any other file imported by the code, such as code, a style sheet, JSON or text | 5 MB |
 | A PNG, JPEG or WebP picture imported directly by template code | At most 50,000,000 pixels as well as the file size limit above, even if its file is small. This pixel check on direct imports is not the check for a picture named in the manifest or for a GIF |
