@@ -25,10 +25,12 @@ The rehearsal resolves a single local Unix-socket endpoint, refuses competing `D
 Run the guard-only checks without starting Docker containers:
 
 ```sh
-node --test tools/upgrade-rehearsal/guards.test.mjs
+node --test tools/upgrade-rehearsal/guards.test.mjs tools/upgrade-rehearsal/transition.test.mjs
 ```
 
 These also exercise refusal of wrong names, non-local endpoints/builders, driver mounts, escaped project-directory symlinks, unsafe port bindings and existing unlabelled or labelled resources.
+
+The separate [shared layout refusal rehearsal](../../apps/bridge/README.md) reuses these guards. Its tests simulate conflicting volume names, image tags, project labels and changed configuration. They also check that caller arguments and Docker host overrides fail before invoking Docker.
 
 ## What it exercises
 
