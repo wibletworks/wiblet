@@ -1,6 +1,6 @@
 # 02b · Menus and pages for plugins
 
-G3 · **Design, 26 December. The parts that draw a menu are built and drawn with made-up answers. Nothing in an installation uses them yet.** [Plugin system](02a-plugin-system.md) · [Admin](24-admin.md) · [Screens for plugins](../../apps/admin/plugin-parts.md) · [How the admin looks](../../apps/admin/ui-guide.md)
+G3 · **Design, 26 December. The parts that draw menus, lists and settings are built and drawn with made-up answers. Nothing in an installation uses them yet.** [Plugin system](02a-plugin-system.md) · [Admin](24-admin.md) · [Screens for plugins](../../apps/admin/plugin-parts.md) · [How the admin looks](../../apps/admin/ui-guide.md)
 
 What checks the file and answers the browser is built beside this. Read against `docs/plugins/admin-pages.md` and `plugin-pages.ts` at 28cd6a1c, `declarations.md` and `record-view-v1.md` at c35ea95c, `plugin-instances.md` at 61909552.
 
