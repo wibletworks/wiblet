@@ -48,6 +48,7 @@ const PLACED: Guide[] = [
   { file: 'docs/reference/project-files.md', reader: 'build', slug: '/build/files/', label: 'What a site’s files take' },
   { file: 'docs/reference/limits.md', reader: 'build', slug: '/build/limits/', label: 'Limits' },
   { file: 'docs/plugins/declarations.md', reader: 'build', slug: '/build/plugins/declarations/', label: 'Plugin declarations (offline preview)', preview: true },
+  { file: 'docs/plugins/operations.md', reader: 'build', slug: '/build/plugins/operations/', label: 'Plugin operations (offline preview)', preview: true },
   { file: 'docs/plugins/admin-pages.md', reader: 'build', slug: '/build/plugins/admin-pages/', label: 'Plugin admin pages (offline preview)', preview: true },
   { file: 'plugins/forms/guides/build.md', reader: 'build', slug: '/build/forms/', label: 'Build with Forms (offline preview)', preview: true },
   { file: 'docs/plugins/forms-dashboard.md', reader: 'build', slug: '/build/forms/dashboard/', label: 'Project enquiry dashboard (offline preview)', preview: true },

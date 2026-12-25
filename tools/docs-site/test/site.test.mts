@@ -37,6 +37,7 @@ test('the curated plugin guides are discoverable as offline previews, never as i
     ['docs/plugins/resend.md', 'use', '/use/resend/', 'Synthetic mail operator'],
     ['docs/plugins/offline-store.md', 'use', '/use/plugins/offline-store/', 'Synthetic offline store operator'],
     ['docs/plugins/declarations.md', 'build', '/build/plugins/declarations/', 'Synthetic plugin declarations'],
+    ['docs/plugins/operations.md', 'build', '/build/plugins/operations/', 'Synthetic plugin operations'],
     ['docs/plugins/admin-pages.md', 'build', '/build/plugins/admin-pages/', 'Synthetic plugin admin pages'],
     ['plugins/forms/guides/build.md', 'build', '/build/forms/', 'Synthetic forms developer'],
     ['docs/plugins/forms-dashboard.md', 'build', '/build/forms/dashboard/', 'Synthetic project dashboard'],
@@ -47,6 +48,7 @@ test('the curated plugin guides are discoverable as offline previews, never as i
     ['docs/plugins/email-admission.md', 'maintain', '/maintain/plugins/email-admission/', 'Synthetic notification admission'],
   ] as const;
   const absent = 'plugins/forms/guides/build.md';
+  const optional = [absent, 'docs/plugins/operations.md'];
   const ordinaryPlan = 'docs/plugins/unbuilt-integration.md';
   const hidden = ['plugins/installed/guide.md', 'plugins/resend/guides/setup.md', 'plugins/forms/guides/note.md', 'plugins/forms/node_modules/dependency/README.md', 'plugins/forms/.private/key.md'];
   const put = (file: string) => {
@@ -54,9 +56,9 @@ test('the curated plugin guides are discoverable as offline previews, never as i
     writeFileSync(join(root, file), '# Synthetic guide\n');
   };
   try {
-    for (const file of [...catalogue.map(([file]) => file).filter(file => file !== absent), ordinaryPlan, ...hidden]) put(file);
-    assert.ok(!guides(root).some(guide => guide.file === absent), 'optional guide appears only when present');
-    put(absent);
+    for (const file of [...catalogue.map(([file]) => file).filter(file => !optional.includes(file)), ordinaryPlan, ...hidden]) put(file);
+    assert.ok(!guides(root).some(guide => optional.includes(guide.file)), 'optional guides appear only when present');
+    for (const file of optional) put(file);
     const all = guides(root);
     assert.deepEqual(all.filter(guide => guide.preview).map(guide => [guide.file, guide.reader, guide.slug, guide.plan ?? false]), catalogue.map(([file, reader, slug]) => [file, reader, slug, false]));
     assert.ok(all.filter(guide => guide.preview).every(guide => /offline preview/i.test(guide.label ?? '')));
@@ -190,7 +192,7 @@ test('site authors can find current choices and public offline previews from the
   assert.ok(pages('React starter', { near: 'build' }).some(url => url.split('#', 1)[0] === '/build/'));
   assert.ok(pages('site without React', { near: 'build' }).some(url => url.startsWith('/build/plain/')));
   assert.ok(pages('put a document or a film on a page', { near: 'use' }).some(url => url.startsWith('/use/#put-a-document-or-a-film-on-a-page')));
-  for (const [query, route] of [['plugin admin pages', '/build/plugins/admin-pages/'], ['project enquiry dashboard', '/build/forms/dashboard/'], ['declare a form', '/build/forms/declaration/']]) {
+  for (const [query, route] of [['plugin operations', '/build/plugins/operations/'], ['plugin admin pages', '/build/plugins/admin-pages/'], ['project enquiry dashboard', '/build/forms/dashboard/'], ['declare a form', '/build/forms/declaration/']]) {
     const found = search(index, query!, { near: 'build' }).found;
     assert.ok(found.some(section => section.preview && section.url.startsWith(route!)), `${query}: ${found.map(s => s.url).slice(0, 5)}`);
   }

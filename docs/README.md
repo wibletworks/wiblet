@@ -29,7 +29,7 @@ For developers. You own the pages. Editors fill in the fields you allow.
 These are public contracts, examples and local checks, not features of a running installation. No plugin activation, live forms or real email is offered by these previews. Use invented addresses and data; the guides say what is still owed before runtime integration.
 
 - For owners and operators: [the Forms walkthrough](../plugins/forms/guides/use.md), [Resend notices](plugins/resend.md), and [inspect and keep a package off](plugins/offline-store.md).
-- For developers and coding agents: [plugin declarations](plugins/declarations.md), [Build with Forms](../plugins/forms/guides/build.md), [declare a form](../internal/publishing/form.md), [a project enquiry dashboard](plugins/forms-dashboard.md), [admin-page registration and extensions](plugins/admin-pages.md), and [the reviewed build contract](../internal/publishing/build.md).
+- For developers and coding agents: [plugin declarations](plugins/declarations.md), [try plugin operations with synthetic records](plugins/operations.md), [Build with Forms](../plugins/forms/guides/build.md), [declare a form](../internal/publishing/form.md), [a project enquiry dashboard](plugins/forms-dashboard.md), [admin-page registration and extensions](plugins/admin-pages.md), and [the reviewed build contract](../internal/publishing/build.md).
 - For transactional email providers: [the provider registry contract](plugins/provider-registry.md) and [Resend adapter](plugins/resend-api.md). The provider is selected by the host with the owner’s permission; a visitor or a page cannot choose a service key or destination.
 - For maintainers only: [the notification admission exercise](plugins/email-admission.md), with its pinned synthetic packages.
 

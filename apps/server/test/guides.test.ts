@@ -123,7 +123,7 @@ test('agent manuals find current site helpers and offline previews without grant
   assert.match(agents, /not instructions for activating a running plugin/);
   assert.doesNotMatch(agents, /Leave out[^\n]*`docs\/plugins\/`/);
   assert.match(index, /No plugin activation, live forms or real email is offered by these previews/);
-  for (const file of ['../plugins/forms/guides/use.md', '../plugins/forms/guides/build.md', 'plugins/resend.md', 'plugins/offline-store.md', 'plugins/declarations.md', '../internal/publishing/form.md', 'plugins/forms-dashboard.md', 'plugins/admin-pages.md', '../internal/publishing/build.md', 'plugins/provider-registry.md', 'plugins/resend-api.md', 'plugins/email-admission.md']) {
+  for (const file of ['../plugins/forms/guides/use.md', '../plugins/forms/guides/build.md', 'plugins/resend.md', 'plugins/offline-store.md', 'plugins/declarations.md', 'plugins/operations.md', '../internal/publishing/form.md', 'plugins/forms-dashboard.md', 'plugins/admin-pages.md', '../internal/publishing/build.md', 'plugins/provider-registry.md', 'plugins/resend-api.md', 'plugins/email-admission.md']) {
     assert.ok(index.includes(`](${file})`), file);
     assert.ok(guide(`docs/${file}`).trim().length > 0, file);
   }
