@@ -542,7 +542,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **A collection that this person can’t see, or that isn’t there, has none.**
 - **It is asked for by itself,** so that a list with a thousand entries doesn’t wait for it. `last_changes` in `src/activity.sql` goes back from the newest edit of each to one that changed something they may read, and `test/many.test.ts` counts what it reads.
 
-**Not recorded:** a save sent without a session, reads (only when each agent last came with its token, as `lastUsed`), creating that a person was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
+**Not recorded:** a save sent without a session, reads (only when each agent last came with its token, as `lastUsed`, or for one from before that was kept its last stored save), creating that a person was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 
 `test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
 

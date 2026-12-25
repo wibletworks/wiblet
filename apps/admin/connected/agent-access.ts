@@ -5,6 +5,7 @@ export interface Reach { whole: boolean; collections: string[]; entries: string[
 /**
  * `reach`, `lent` and `choices` hold only what this person may see. Nothing says that something was left out. One from before there
  * was a reach was lent single fields, and has none. `lastUsed` is when it last came with its token, which it may never have done.
+ * For one from before that was kept it is its last stored save, until it comes again.
  */
 export interface Agent { id: string; client: string; yours: boolean; by: string; reach?: Omit<Reach, 'entries'> & { entries: { id: string; title: string }[] }; lastUsed?: string; lent: { draftId: string; fields: string[] }[]; choices: string[]; expiresAt: string; ended: boolean }
 /** With `agent`, that agent did it and `person` stands behind it. For `issued`, `renewed` and `ended`, `person` did it to the agent. */
