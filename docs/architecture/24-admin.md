@@ -8,7 +8,7 @@ The owner approved one design for every screen on 25/12/2026. The sidebar lies o
 
 ## Find the right field
 
-Use a single-site workbench. Home starts with work needing attention. Keep workspace and destination distinct. Give navigation text labels, one clear primary action, and status in words in Day and Ink. The site retains its own theme. Use semantic controls and visible keyboard focus. Show read-only, saving, pending, rejected and disconnected states without relying on colour.
+Use a single-site workbench. Home starts with work needing attention. Keep workspace and destination distinct. Give navigation text labels, which a person may [collapse to icons](../../apps/admin/ui-guide.md#a-screen), one clear primary action, and status in words in Day and Ink. The site retains its own theme. Use semantic controls and visible keyboard focus. Show read-only, saving, pending, rejected and disconnected states without relying on colour.
 
 Show the side field sheet on first use, then remember the person’s preference. Provide a visible toggle and P. In lists, Space selects and P peeks. Do not steal shortcuts from text input, composition, assistive navigation or site controls. Escape returns focus to the initiating control. Keep a full field sheet usable without a preview adapter. Offer a choice for multiple routes and no fake page for a record without one.
 
