@@ -31,7 +31,10 @@ async function did({ do: does, at, builds, database, site, mark, by }: Work): Pr
     if (!site) { await importSite(database, at, { shown: mark!, ...(by === undefined ? {} : { by }) }); return { done: true }; }
     const said = await updateSite(database, at, { builds, agreed: mark!.slice(FILES), shown: mark!.slice(0, FILES), ...(by === undefined ? {} : { by }) });
     return 'plan' in said ? { changed: true, seen: await seen(said.project, { mark: markOf(said.project, said.mark), plan: planned(said.plan) }, false) } : { done: true };
-  } catch (error) { if (error instanceof NotAsShown) return { changed: true }; if (error instanceof Broken) return { faults: error.problems.slice(0, 100) }; if (error instanceof Stop) return { stop: error.message }; throw error; }
+  } catch (error) {
+    // Someone wrote in the folder while they looked at it.
+    if (error instanceof NotAsShown) { const now = await did({ do: 'look', at, builds, database, site }); return 'seen' in now ? { changed: true, seen: now.seen! } : now; }
+    if (error instanceof Broken) return { faults: error.problems.slice(0, 100) }; if (error instanceof Stop) return { stop: error.message }; throw error; }
 }
 
 /** Null if it took too long or too much, or was called off. `log` is the kind of error, for whoever looks after Wiblet. */

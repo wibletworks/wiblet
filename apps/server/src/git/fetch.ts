@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import { connect as tls } from 'node:tls';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serverOf, isAddress, urlOf, type Address } from './address.ts';
@@ -77,6 +79,11 @@ export function problemOf(said: string, keyed: boolean): Problem {
 
 /** For curl: this name leads to this address and is never looked up again. Git takes a name with a dot after it for the same server, and curl doesn’t, so that one is there too. */
 export const pinned = (host: string, port: number, ip: string): string[] => [host, `${host}.`].map(name => `${name}:${port}:${ip.includes(':') ? `[${ip}]` : ip}`);
+/** Whether anything speaks there at all. Git has no limit for that part. Who it is, Git looks at. */
+const speaks = (host: string, ip: string, port: number, over: AbortSignal, seconds: number) => new Promise<boolean>(done => {
+  const line = tls({ host: ip, port, ...(isIP(host) ? {} : { servername: host }), rejectUnauthorized: false }), end = (yes: boolean) => { clearTimeout(timer); over.removeEventListener('abort', no); line.destroy(); done(yes); }, no = () => end(false), timer = setTimeout(no, seconds * 1000);
+  over.addEventListener('abort', no, { once: true }); line.once('secureConnect', () => end(true)).on('error', error => end(!['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'ECONNRESET'].includes((error as { code?: string }).code ?? '')));
+});
 /** Git 2.37 was the first that listens to `http.curloptResolve`. An older one says nothing and looks the name up itself. */
 export const isNewEnough = (said: string): boolean => { const [, major, minor] = /^git version (\d+)\.(\d+)/.exec(said) ?? []; return Number(major) > 2 || Number(major) === 2 && Number(minor) >= 37; };
 
@@ -122,6 +129,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
     'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
   const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...pinned(host, port, ip).flatMap(pin => ['-c', `http.curloptResolve=${pin}`]), ...args], env, over, most);
   if (!ssh && !isNewEnough((await program('git', ['--version'], env, over, 1000)).out.toString('latin1'))) { over.throwIfAborted(); throw new Stop('old-git'); }
+  if (!ssh && !await speaks(host, ip, port, over, LIMITS.connect)) { over.throwIfAborted(); throw new Stop('unreachable'); }
   /** An address without `.git` is sent on by some hosts. That one step is tried by ourselves. */
   const asked = async (args: (url: string) => string[], most?: number): Promise<{ out: Buffer; url: string }> => {
     for (const path of ssh || at.path.endsWith('.git') ? [at.path] : [at.path, `${at.path}.git`]) {

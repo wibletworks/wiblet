@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS installation.origin (
   folders jsonb,     -- where there are several sites in it
   part text,         -- which of those, or null
   commit text,       -- what came in last
+  before jsonb,      -- what was here until someone named another repository, for as long as that one hasn't been read
   changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 INSERT INTO installation.origin DEFAULT VALUES ON CONFLICT DO NOTHING;

@@ -24,7 +24,7 @@ export class Broken extends Stop {
   constructor(problems: Problem[], also?: string) { super([...problems.map(told), ...(also ? [also] : [])].join('\n\n')); this.problems = problems; }
 }
 /** A project’s own words can have characters in them that a terminal obeys. */
-export const tidy = (words: string) => words.replace(/\p{C}+/gu, ' ');
+export const tidy = (words: string) => words.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ');
 export const told = (p: Problem) => `${tidy(p.file)}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${tidy(p.says)}${p.source ? `\n    ${tidy(p.source).trim().slice(0, 300)}` : ''}\n  To fix it: ${tidy(p.fix)}`;
 
 export interface Project extends Drawable {

@@ -15,20 +15,20 @@ export const addressTrouble = (why: Unread): Trouble => say('address', ...(({
 } as { [why in Unread]: [string, string] })[why]));
 
 /** `of` is the server, `ssh` how it was asked, `keyed` whether with a key. */
-export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which }: { of: string; ssh: boolean; keyed: boolean; folder?: string; which?: string | undefined }): Trouble {
+export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which, node, here }: { of: string; ssh: boolean; keyed: boolean; folder?: string; which?: string | undefined; /** Wiblet runs with Node. */ node?: boolean; /** There is a site already, so nothing on the screen chooses another branch or folder. */ here?: boolean }): Trouble {
   switch (problem) {
     case 'address': return addressTrouble('form');
     case 'unreachable': return say('unreachable', `${of} doesn’t answer.`, 'Check the address, and that this computer is online. Then try again.');
     case 'certificate': return say('unreachable', `${of} can’t show that it is who it says.`, 'Its certificate isn’t one that this computer trusts. Whoever runs Wiblet can name one in WIBLET_GIT_CA.');
-    case 'inside': return say('inside', `${of} is inside the network that Wiblet runs in, so it isn’t asked.`, `If it is yours, add WIBLET_GIT_NEARBY=${of} to the file .env in Wiblet’s folder, and start Wiblet again.`);
+    case 'inside': return say('inside', `${of} is inside the network that Wiblet runs in, so it isn’t asked.`, node ? `If it is yours, stop Wiblet and start it with WIBLET_GIT_NEARBY=${of} before the command.` : `If it is yours, add WIBLET_GIT_NEARBY=${of} to the file .env in Wiblet’s folder, and start Wiblet again.`);
     case 'moved': return say('moved', `${of} says that this repository is somewhere else now.`, 'Copy the address again, from the repository’s own page.');
     case 'unknown-server': return say('unknown-server', `Wiblet hasn’t met ${of} before.`, 'Compare its fingerprints with what the people who run it give out.');
     case 'other-server': return say('other-server', `${of} isn’t the server you said yes to, or it has new keys.`, 'Nothing was sent to it. Ask the people who run it. If its keys are new, forget it, and look again.');
     case 'locked': return ssh ? say('needs-key', 'This repository is private, or isn’t there.', 'Add a key that may read it.') : say('no-access', 'This repository is private, or isn’t there.', 'If it is private, use the address that starts with git@ or ssh://, and a key.');
     case 'refused-key': return say('refused-key', `${of} doesn’t take this key.`, 'Check that its public half is there, and whole. A new key can take a moment.');
     case 'no-access': return say('no-access', keyed ? `${of} knows this key, but not for this repository. Or there is none at that address.` : 'There is no repository at that address.', keyed ? 'Add the key to this repository too, or use another.' : 'Check the address.');
-    case 'no-branch': return say('no-branch', 'That branch isn’t there.', 'Choose another. A repository that nothing was pushed to yet has none.');
-    case 'no-folder': return say('no-folder', `There is no site in the folder ${folder ?? ''} any more.`, 'Look at the repository again.');
+    case 'no-branch': return say('no-branch', 'That branch isn’t there.', here ? MOVED : 'Choose another. A repository that nothing was pushed to yet has none.');
+    case 'no-folder': return say('no-folder', `There is no site in the folder ${folder ?? ''} any more.`, here ? MOVED : 'Look at the repository again.');
     case 'no-site': return say('no-site', 'This isn’t a Wiblet site.', which === 'HTML' ? 'It looks like a site of plain HTML files, and there is no wiblet.json in it.' : which ? `It looks like a ${which} project, which Wiblet can’t run. There is no wiblet.json in it.` : 'There is no wiblet.json in it, the file that every Wiblet site has.');
     case 'empty': return say('no-site', 'There is nothing in this repository yet.', 'Push your site to it first.');
     case 'old-git': return say('unavailable', 'The Git on this computer is too old to be used safely.', 'Wiblet needs 2.37 or newer for addresses that start with https://.');
@@ -38,6 +38,7 @@ export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which }
     default: return say('unavailable', `It couldn’t be read from ${of}.`, 'Try again.');
   }
 }
+const MOVED = 'If it has another name now, run wiblet connect in a terminal with the address, the branch and the folder.';
 export function keyTrouble(problem: KeyProblem): Trouble {
   switch (problem) {
     case 'bad-key': return say('bad-key', 'That isn’t a whole private key.', 'Paste all of it, from the line with BEGIN to the line with END. Only one key.');
@@ -62,6 +63,8 @@ export const others = {
   prints: say('changed', 'The server showed something else in the meantime.', 'Compare again.'),
   gone: say('changed', 'That isn’t there any more.', 'Look again.'),
   another: say('changed', 'Another repository was chosen in the meantime, so nothing was done.', 'Look at which one it is now.'),
+  /** One of the four whose keys Wiblet has with it. Nobody agreed to it, so there is nothing to forget. */
+  imposter: (server: string) => say('unreachable', `What answers there isn’t ${server}, or it has new keys.`, 'Nothing was sent to it. Try from another network. If it stays so, look whether there is a newer Wiblet, which would know new keys.'),
   agreed: (server: string) => say('changed', `Someone agreed to ${server} already.`, 'If its keys are new, forget it first.'),
   heavy: say('too-large', 'Checking this site took too much time or memory, so it was stopped.', 'Look for very large files in it, or for many of them.'),
   taken: (folder: string, ours: boolean) => say('taken', `There is a folder called ${folder} already.`, ours ? 'Choose another name.' : 'Choose another name, or go back and use that folder.'),
