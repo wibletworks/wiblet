@@ -31,7 +31,7 @@ export function needsOf({ all, content, collections, copies, several, owns, addr
   // One that no page shows any more stops nothing.
   const shown = collections.find(c => c.part === 'menus')?.menus;
   for (const l of all?.lost ?? []) if (!shown || shown.includes(l.menu)) lost.set(l.menu, [...lost.get(l.menu) ?? [], l.label]);
-  const main = collections.find(c => c.main), empty = main?.mayAdd && !Object.values(content.entries).some(e => e.collection === main.id);
+  const main = collections.find(c => c.main), empty = main?.mayAdd && !main.unused && !Object.values(content.entries).some(e => e.collection === main.id);
   return [...waits,
     ...(empty ? [{ title: main.plural, detail: 'There are none yet. Open the list to make the first.', href: '#/exhibitions', icon: 'entries', tone: 'draft', status: 'To begin' } satisfies Need] : []),
     ...pages.site.filter(p => p.entry !== undefined && p.twice).map((p): Need => ({ title: name(p.entry!), detail: `Another page has the address ${p.path} too.`, href: address(p.entry!), icon: 'page', tone: 'stop', status: 'Stops publishing' })),

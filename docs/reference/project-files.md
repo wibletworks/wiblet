@@ -9,7 +9,7 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | `wiblet.json` | [The manifest](#wibletjson). It has to have this name |
 | The template, such as `template/site.ts` | [The code that draws the pages](#the-template), and the files it imports |
 | The fixtures, such as `fixtures.json` | [Invented entries](#the-fixtures) to try the pages with. They never reach a site |
-| Pictures and fonts | Files that the other three name, [wherever you like](#pictures-fonts-and-other-files) |
+| Pictures and fonts | Files that the others name, [wherever you like](#pictures-fonts-and-other-files) |
 
 **The folder has to be complete.** Nothing outside it can be used, no link to a file elsewhere is followed, and nothing is installed or downloaded for it. A `README.md`, `.git` or other file beside these is left alone.
 
@@ -21,15 +21,15 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | `id` | yes | The site’s ID: small letters, digits and `-`, a letter first. **It is for good** once the site is imported |
 | `name` | yes | What the site is called |
 | `template` | yes | The template’s file, from this folder |
-| `fixtures` | yes | The fixtures’ file, from this folder |
-| `schema` | yes | [The site’s own collection](#schema), such as exhibitions, and its fields |
+| `schema` | with `fixtures` | [The site’s own collection](#schema), such as exhibitions, and its fields. **Leave out both for a site with no entries,** or one whose [collections are written in the code](../react-pages.md#a-collection-made-in-the-admin) |
+| `fixtures` | with `schema` | The fixtures’ file, from this folder |
 | `records` | no | [Lists to choose from](#records), such as artists |
 | `pictures` | no | [Pictures that people can choose](#pictures) |
 | `parts` | no | Pages, menus and settings, as projects had them before those were [written in the code](../editable-pages.md#if-your-fields-are-in-wibletjson-now). It goes on working |
 
 ### `schema`
 
-Every site has one collection of its own, whose fields are written here. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
+A site has one collection of its own, whose fields are written here. Without `schema` it is called Entries and has a title. Nobody sees it in the admin while it is empty, and it takes the new name when a later version of the project has a `schema`. Keep `title` as its `titleField` then. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
 
 | Key | Needed | What to write |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ One object, with an entry for each ID:
 ```
 
 - **Every entry has every field** of `schema`. Write `null` for an empty one. A field that you add or remove there has to follow in each.
-- **There has to be one at least.** Keep one with a long title and nothing else, so that you see that page too.
+- **There has to be one at least,** if there is a `schema`. Keep one with a long title and nothing else, so that you see that page too.
 - **Leave out the fields of your pages.** They start with what your code says.
 
 ## The template

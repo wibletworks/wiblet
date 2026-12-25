@@ -129,6 +129,8 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
       return [...(part === 'pages' ? [{ id: PAGE.title, called: 'the title of a page', entry, type: 'text' as const, value: body[PAGE.title] as Json }] : []), ...of.map((f): Written => ({ id: f.id, called: f.label, entry, type: f.type, value: body[f.id] as Json }))];
     }),
   ];
+  /** Without one, the project says nothing of its entries: what stands there is Wiblet’s, as project.ts has it. */
+  const empty = (JSON.parse(manifest.replace(/^\ufeff/, '')) as { schema?: unknown }).schema === undefined;
   const own = held.filter(w => w.entry === null), full1 = Object.fromEntries(own.map(w => [w.id, w.value])), firstTwo = [first, Object.keys(p.fixtures)[1] ?? 'another-one'] as const;
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
@@ -168,7 +170,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const keyOf = (w: Written) => w.type === 'menu' ? w.entry! : `${w.entry === null ? 'record' : partOf(w.entry)} ${w.id}`;
   for (const w of held) {
     const page = w.entry !== null && partOf(w.entry) === 'pages';
-    if (w.value === null || w.value === '' || told.has(keyOf(w))) continue;
+    if (w.value === null || w.value === '' || told.has(keyOf(w)) || empty && w.entry === null) continue;
     const mine = (pages: { path: string; entry?: string | undefined }[]) => pages.filter(g => !page || g.entry === w.entry).map(g => g.path);
 
     // Whether anything is different without it. `check` asks that of a page’s own fields, and of those the design is ready for.

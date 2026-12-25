@@ -26,6 +26,7 @@ test('a new site is led to its first entry, if this person may make one', () => 
   const main = collections.find(c => c.main)!, none = { entries: Object.fromEntries(Object.entries(content.entries).filter(([, e]) => e.collection !== main.id)) };
   assert.deepEqual(needs({}, { content: none }), [`${main.plural} | There are none yet. Open the list to make the first. | #/exhibitions | draft`]);
   assert.deepEqual(needs({}, { content: none, collections: collections.map(c => c.main ? { ...c, mayAdd: false } : c) }), []);
+  assert.deepEqual(needs({}, { content: none, collections: collections.map(c => c.main ? { ...c, unused: true as const } : c) }), [], 'nobody is told to begin a list that the site has no use for');
 });
 
 test('a picture without a description is named, and one that the page doesn’t show isn’t', () => {
