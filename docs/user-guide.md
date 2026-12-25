@@ -16,7 +16,7 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
-For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. **Sign out** is then under the three dots. **Expand sidebar** brings the names back. The key `[` does both, except while you type. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
+For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. A number stays, small, above its icon. **Sign out**, **Source code** and **AGPL-3.0 licence** are then under the three dots. **Expand sidebar** brings the names back. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
@@ -422,13 +422,13 @@ Your email address can’t be changed yet. If you lost your password, ask an own
 
 ## Finish
 
-Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
+Choose **Sign out**, under your name, under the three dots at the bottom left if you collapsed the sidebar, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
 
 **Source code** and **AGPL-3.0 licence**, below that and where you sign in, are for anyone who wants to read, change or run Wiblet’s own code. Each opens in a tab of its own. You don’t need them for your work. The line under them says [whose code it is, and how sure that is](setup.md#if-you-change-wiblet).
 
 ## Without a mouse
 
-Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, and `[` collapses or expands the sidebar, except while you type.
+Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.
 
 ## If something looks wrong
 

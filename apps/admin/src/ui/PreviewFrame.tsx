@@ -133,8 +133,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
         port.current = e.ports[0];
         return setReady(true);
       }
-      // The sidebar is the frame’s neighbour, not whoever drew it. `Shell` listens for its key in the window.
-      if (m.type === 'key') return m.key === '[' ? void dispatchEvent(new KeyboardEvent('keydown', { key: '[' })) : latest.current.onKey(m.key);
+      if (m.type === 'key') return latest.current.onKey(m.key);
       if (m.type === 'write') return typist.hear(m, pages.current.get(m.generation));
       if (m.type === 'done') return typist.done(m.n);
       if (m.type === 'undone') return typist.fieldId !== null && latest.current.onRefuse?.(typist.fieldId);

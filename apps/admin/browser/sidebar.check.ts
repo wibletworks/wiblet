@@ -81,14 +81,9 @@ test('a tip says what is so now: a number that goes from its place goes from the
     await may('names'); await page.waitForFunction(() => !document.querySelector('.wb-side')!.textContent!.includes('1204')); assert.equal(await tip.textContent(), 'Forms', 'the same place, without its number');
     await may('all'); await tip.getByText('1204').waitFor(); await may('none'); await tip.waitFor({ state: 'detached' }); assert.equal(await forms.count(), 0);
   }
-  await close();
-});
-
-test('one key does it too, but never while someone types', async () => {
-  const { page, width, close } = await open();
-  await page.keyboard.press('['); assert.equal(await width(), 52); await page.keyboard.press('['); assert.equal(await width(), 232);
-  await page.keyboard.press('Control+['); await page.keyboard.press('Meta+['); assert.equal(await width(), 232, 'the browser has those');
-  await page.getByRole('searchbox').fill(''); await page.keyboard.press('['); assert.equal(await page.getByRole('searchbox').inputValue(), '['); assert.equal(await width(), 232);
+  // One that stays goes up when the one above it goes, and its tip with it.
+  await may('all'); const next = page.getByRole('link', { name: 'Exhibition enquiry forms' }), middle = (b: any) => b.y + b.height / 2, was = middle(await next.boundingBox()); await next.focus(); await tip.getByText('Exhibition enquiry forms').waitFor(); await may('none'); await forms.waitFor({ state: 'detached' });
+  const [at, of] = [await tip.boundingBox(), await next.boundingBox()].map(middle) as [number, number]; assert.ok(of < was - 10, 'it went up'); assert.ok(Math.abs(at - of) <= 1, `${at} beside ${of}`);
   await close();
 });
 
@@ -113,8 +108,8 @@ test('signing out and the source are one press further', async () => {
   await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'"); await page.locator('.wb-tip').waitFor();
   await page.keyboard.press('Enter'); await leave.waitFor(); for (let i = 0; i < 4; i++) await page.keyboard.press('Tab'); assert.equal(await leave.count(), 0, 'going on closes it'); assert.equal(await page.evaluate("document.activeElement.className"), 'wb-fold');
   await more.click(); await more.hover({ position: { x: 4, y: 4 } }); await page.waitForTimeout(100); assert.equal(await page.locator('.wb-tip').count(), 0, 'nothing lies over it');
-  await leave.focus(); await page.keyboard.press('['); assert.equal(await page.evaluate("document.activeElement.className"), 'wb-fold', 'the key keeps the keyboard’s place'); await page.keyboard.press('[');
-  await more.click(); await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
+  await turn('Expand').hover(); await page.waitForTimeout(100); assert.equal(await page.locator('.wb-tip').count(), 0, 'nor what is beside the three dots');
+  await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
   await close();
 });
 
@@ -123,6 +118,6 @@ test('on a phone the menu is as it was, whatever the sidebar is on a computer', 
   await page.getByRole('button', { name: 'Menu', exact: true }).click(); await page.getByRole('button', { name: 'Sign out', exact: true }).waitFor(); await shot(page, 'sidebar-phone');
   assert.equal(await turn('Expand').count(), 0); assert.equal(await page.getByRole('button', { name: 'Sign out and source code' }).count(), 0); assert.equal(await page.locator('.wb-letter:visible').count(), 0);
   const name = page.getByText('Exhibitions', { exact: true }).first(); assert.equal(await name.evaluate((e: Element) => getComputedStyle(e).opacity), '1'); await name.hover(); assert.equal(await tip.count(), 0);
-  await page.keyboard.press('['); await page.setViewportSize({ width: 1280, height: 800 }); await turn('Expand').waitFor(); // The key did nothing there.
+  await page.setViewportSize({ width: 1280, height: 800 }); await turn('Expand').waitFor();
   await close();
 });

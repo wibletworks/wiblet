@@ -67,14 +67,6 @@ test('P toggles the fields but never while typing', async () => {
   await close();
 });
 
-test('the key for the sidebar works from the page too, and never while typing', async () => {
-  const { page, frame, close } = await open(), width = () => page.evaluate(() => Math.round(document.querySelector('.wb-side')!.getBoundingClientRect().width));
-  await frame.locator('[data-wb-part=opens]').focus(); await page.keyboard.press('['); await page.waitForFunction(() => document.querySelector('.wb-app[data-icons]')); assert.equal(await width(), 52);
-  await page.keyboard.press('['); await page.waitForFunction(() => !document.querySelector('.wb-app[data-icons]')); assert.equal(await width(), 232);
-  const title = page.getByRole('textbox', { name: 'Title' }); await title.click(); await page.keyboard.press('End'); await page.keyboard.type('['); assert.equal(await title.inputValue(), 'Tides['); assert.equal(await width(), 232);
-  await close();
-});
-
 test('the calendar works by keyboard and returns focus', async () => {
   const { page, close } = await open();
   await opens(page).click(); await page.keyboard.press('ArrowDown');
