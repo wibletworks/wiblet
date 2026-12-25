@@ -97,7 +97,7 @@ An exhibition is an entry of the collection that the site's project brought. [An
 ```
 
 - **Each person gets their own.** It has the fields they can read in some entry now, or would get in one they make. Nothing says that something was left out. `mark` changes when their answer does.
-- **An owner also gets** each collection's `revision`, `seenBy`, `keptBy` and `owner`, each field's `owner` and `shared`, and the fields the page design is `ready` for.
+- **An owner also gets** each collection's `revision`, `seenBy`, `keptBy` and `owner`, each field's `owner` and `shared`, and the fields the page design is `ready` for. What an owner [put away](../../internal/persistence/README.md#putting-something-away) is only here for them: `away` beside `collections`, and in each collection for its fields.
 - **A field can be here and not in one entry's draft.** The draft decides what they see there.
 
 `POST /api/schema` with `{operationId, change}` makes one change. [`change_structure`](../../internal/persistence/README.md#changing-the-structure) has the changes and the answers. Every answer is `200`, as for a save, also for something that is no change at all, or lists nested thousands deep. After no answer or a `503`, repeat it exactly.
@@ -684,7 +684,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, starts three stages and looks at each as a stranger and as the owner, cuts a first start short, and takes away or swaps each volume. It also updates the site to a newer version of its project while an entry is open. At that width an entry opens on its page, so it brings the fields up first. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
-`browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
+`browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. The owner puts a field away, publishes one page without it, and brings it back with what was in it. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
 `browser/pictures.check.ts` adds pictures from files on an imported site: a wide one that has to be made smaller, a photograph on its side with a place in its details, an SVG and a program with a picture’s name, with one answer lost on its way. It corrects the words, chooses the picture in two exhibitions by keyboard, replaces it in one of them, and has a colleague add one from inside an exhibition at phone width. It uses the tests’ own copy too.
 

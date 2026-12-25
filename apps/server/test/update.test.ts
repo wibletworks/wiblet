@@ -484,6 +484,24 @@ test('a field that is only ready for now keeps out of the way of the others', as
   await assert.rejects(update(version({ manifest: m => { m.records = { patron: [{ id: 'a', label: 'A' }] }; m.schema.fields.push({ id: 'giver', label: 'Giver', type: 'choice', records: 'patron' }); }, fixtures: f => each(f, body => { body.giver = 'a'; }) })), /The list patron has the ID of a field that an earlier version was ready for/);
 });
 
+test('what an owner put away keeps its ID and not its name, and an update leaves it there', async () => {
+  const revision = async (what: string) => Number((await on.admin.query('SELECT revision FROM drafts.newest($1, $2)', [SITE, what])).rows[0].revision), schema = async () => (await on.http('GET', '/api/schema', { cookie: owner })).json;
+  await bring(quarry);
+  const kind = (await schema()).collections.find((c: any) => c.plural === 'Artists').id;
+  await structure({ make: 'away', collection: kind, base: await revision(kind), links: ['artist'] });
+  assert.doesNotMatch(await bring(version({ manifest: m => { m.name = 'Quarry Steps, renamed'; } })), /Different, with the same content/, 'what is away is no difference between two versions');
+  assert.deepEqual((await on.http('GET', `/api/collections/${kind}/entries`, { cookie: owner })).json, { entries: [] }); assert.deepEqual((await on.http('GET', `/api/collections/${kind}/changes`, { cookie: owner })).json, { changes: {} });
+  await assert.rejects(update(version({ manifest: m => { m.schema.ready = undefined; m.records = { makers: [{ id: 'a', label: 'A' }] }; m.schema.fields.push({ id: 'artist', label: 'Artist', type: 'choice', records: 'makers' }); }, fixtures: f => each(f, body => { body.artist = 'a'; }) })), /artist is a field that an owner added in the admin and put away/);
+  // Neither name is in use now.
+  const text = await bring(version({ manifest: m => { m.schema.label = 'Show'; m.schema.plural = 'Artists'; m.schema.fields.push({ id: 'maker', label: 'Artist', type: 'text' }); }, fixtures: f => each(f, body => { body.maker = 'x'; }), template: t => t.replace("${dates('page', id, body)}", "${part('p', 'maker', id, body, 'maker', 'No maker yet', text)}${dates('page', id, body)}") }));
+  assert.match(text, /New: Artist/); assert.doesNotMatch(text, /Kept as (it is|they are):[^.]*Artist/);
+  assert.deepEqual((await schema()).away.map((c: any) => c.id), [kind]); assert.deepEqual((await schema()).collections.find((c: any) => c.main).away.map((f: any) => f.id), ['artist']);
+  await bring(quarry);
+  await structure({ make: 'back', collection: kind, base: await revision(kind) });
+  assert.ok((await fieldsOf(owner)).includes('artist')); assert.equal((await read(owner, slow)).body.artist, iris);
+  await bring(version({ manifest: m => { m.name = 'Quarry Steps, again'; } }));
+});
+
 test('a site whose pages hold a picture that visitors would never see is put right by an update', async () => {
   await bring(quarry);
   // Imported before that was checked.

@@ -1,6 +1,6 @@
 import type { Body, Host } from '../../../internal/persistence/gateway.ts';
 
-/** Everything one person may read of the site, for drawing its pages. `entries` has each entry’s newest draft, without the fields they can’t see or that the project no longer has. */
+/** Everything one person may read of the site, for drawing its pages. `entries` has each entry’s newest draft, without the fields they can’t see, that the project no longer has or that an owner put away. Nothing of a collection that was put away is here. */
 export interface WholeRead {
   /** Changes whenever anything else here would. */
   mark: string;
@@ -22,7 +22,7 @@ export const readSite = (host: Host, actor: string, site: string, have: string |
       (SELECT string_agg(c.id || ' ' || n.revision, ',' ORDER BY c.id) FROM collections c CROSS JOIN LATERAL newest(c.site, c.id) n WHERE c.site = $1)))`, [site, actor]))!;
   if (mark === have) return { mark };
   return { mark, ...JSON.parse((await value(`WITH gone AS MATERIALIZED (
-      SELECT c.id, ARRAY(SELECT r ->> 'id' FROM jsonb_array_elements(n.definition -> 'retired') r) AS fields FROM collections c CROSS JOIN LATERAL newest(c.site, c.id) n WHERE c.site = $1
+      SELECT c.id, away_fields(c.site, c.id) AS fields FROM collections c WHERE c.site = $1 AND NOT is_away(c.site, c.id)
     ), may AS MATERIALIZED (
       SELECT e.name, e.collection, granted_fields($1, e.name, $2, 'read') AS fields FROM entry_collections e
       WHERE e.site = $1 AND e.name IN (SELECT a.name FROM draft_grants a WHERE a.site = $1 AND a.actor = $2 AND a.action = 'read')

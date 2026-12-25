@@ -669,6 +669,15 @@ END;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
 
+-- The fields of a collection that no form shows now, though each value in them stays: those that the project no longer has,
+-- those that an owner put away, and in a collection that was put away every one.
+CREATE OR REPLACE FUNCTION %1$I.away_fields(place text, what text)
+RETURNS text[] LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN n.definition ? 'putAway' THEN ARRAY(SELECT f.id FROM %1$I.collection_fields f WHERE f.site = place AND f.collection = what)
+    ELSE ARRAY(SELECT f ->> 'id' FROM jsonb_array_elements(coalesce(n.definition -> 'retired', '[]') || coalesce(n.definition -> 'away', '[]')) f) END
+  FROM (SELECT r.definition FROM %1$I.schema_revisions r WHERE r.site = place AND r.collection = what ORDER BY r.revision DESC LIMIT 1) n;
+$fn$;
+
 -- The one field policy. Every read and save asks here. Never answer the same question elsewhere.
 CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text, act text)
 RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -678,7 +687,7 @@ DECLARE
   changes boolean;
   private_ boolean;
   sponsored text[];
-  retired text[];
+  gone text[];
   own text[]; -- what this actor has by itself, before what a link in it may hide
   held jsonb; -- its body, read once: every field's links are looked for in it
 BEGIN
@@ -692,10 +701,9 @@ BEGIN
     SELECT r.actor, r.saves, r.private INTO reach, changes, private_ FROM %1$I.agent_reaches r WHERE r.actor = who;
     IF reach IS NOT NULL AND NOT (%1$I.reaches_entry(place, label, who) AND (act = 'read' OR act = 'save' AND changes)) THEN RETURN '{}'; END IF;
     sponsored := %1$I.granted_fields(place, label, lent.sponsor, act);
-    -- Nobody sees a field that the project no longer has, so a program must not go on writing there. What a person had typed
-    -- when it went is still stored.
-    retired := ARRAY(SELECT f ->> 'id' FROM %1$I.entry_collections e CROSS JOIN LATERAL (SELECT r.definition -> 'retired' AS fields FROM %1$I.schema_revisions r
-      WHERE r.site = place AND r.collection = e.collection ORDER BY r.revision DESC LIMIT 1) n CROSS JOIN LATERAL jsonb_array_elements(n.fields) f WHERE e.site = place AND e.name = label);
+    -- Nobody sees a field that the project no longer has, or that an owner put away, so a program must not go on writing there.
+    -- What a person had typed when it went is still stored.
+    gone := coalesce((SELECT %1$I.away_fields(place, e.collection) FROM %1$I.entry_collections e WHERE e.site = place AND e.name = label), '{}');
   END IF;
   IF act = 'read' THEN held := (SELECT d.body FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE m.site = place AND m.name = label); END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
@@ -704,7 +712,7 @@ BEGIN
     ELSE ARRAY(SELECT g.field FROM %1$I.draft_grants g WHERE g.site = place AND g.name = label AND g.actor = who AND g.action = act AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())) END;
   -- A field that links to something this actor may not see is out of sight with it.
   RETURN ARRAY(SELECT a.field FROM unnest(own) a(field)
-    WHERE (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
+    WHERE (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (gone))
       AND NOT (act = 'read' AND EXISTS (
         SELECT FROM %1$I.link_fields l CROSS JOIN LATERAL %1$I.linked(l.kind, held -> l.field) x(id)
         WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who)))
