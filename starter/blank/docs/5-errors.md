@@ -61,7 +61,7 @@ A wrong type, such as `<p tabIndex="no">`, is told with its line. It stops no im
 - **The words round an empty field show.** `notice && …` is always true. Write `notice.filled && …`.
 - **Your new words don’t show in Wiblet.** What a field starts with is only for a new site. Change the words in Wiblet.
 - **A date or a count stands still.** Pages are drawn when someone publishes. Nothing on them can follow the clock. [What to do for events](4-collections.md#what-is-coming-up).
-- **A link says `tel:undefined` for an editor.** `phone.filled` is always true for them. Ask `phone.value` for an address.
+- **A link says `tel:undefined` for an editor.** `phone.filled` is always true for them. Write `phone.value ?? ''` in an address.
 - **A picture lies over the page.** Someone zoomed in on it. [Put it in a frame](2-pages.md#pictures).
 - **How it looks, and whether everyone can use it,** no check can tell. Look at each page at the width of a phone, go through it with the Tab key, and look at it before anything is written.
 

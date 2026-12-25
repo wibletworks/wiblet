@@ -139,7 +139,7 @@ export const { parts, pages, render } = site({
 | `entry.video('film', { label: 'Film' })` | A film |
 | `entry.choice('host', 'person', { label: 'Host' })` | A link to an entry of another collection, by that collection’s ID. It prints that entry’s name. `.value` is its ID, and that is what `as` gives you too |
 
-They work like [any other field](3-fields.md#use-a-field), with `filled`, `value` and `as`. An entry has no `option` and no `colour`, and its fields take no `help`: say it in the label.
+They work like [any other field](3-fields.md#use-a-field), with `filled`, `value` and `as`. An entry has no `option` and no `colour`, and its fields take no `help`. Keep the label a short name all the same, such as `Years there`, because an editor sees “No years there yet” where it is empty. A hint, as in `State, such as Cancelled` above, is read out there too.
 
 - **The ID of an entry’s field has only small letters, digits and hyphens,** such as `front-photo`. No page and no other collection can have a field with the same ID.
 - **`sample`** is only for trying the pages. Visitors never see it. **Give one where a word decides what is listed,** as `state` does above. Otherwise the check may never get there, and Wiblet misses the fields that come after.

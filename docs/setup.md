@@ -45,7 +45,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm wiblet start
 ```
 
-It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C stops Wiblet and its database and keeps everything. Set `PORT` for another port, on the other commands too. This installation and the Docker one are separate.
+It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C stops Wiblet and its database and keeps everything. For another port, put `PORT=4400` before every command that you type, and [the other ports](reference/commands.md#ports) likewise. This installation and the Docker one are separate.
 
 **To delete this one for good,** with all its content, stop everything of Wiblet that runs, then run this in the same folder. It takes out the databases that the folder names, and then the folder. Without Docker it does nothing:
 

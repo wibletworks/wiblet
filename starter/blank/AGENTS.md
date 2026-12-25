@@ -9,6 +9,8 @@ npm run dev     # a live preview. It keeps running. Open the address it prints a
 npm run check   # what is wrong, with its line and how to mend it. It ends
 ```
 
+**Is this folder in `projects/` of a copy of Wiblet?** Then install nothing, and leave `npm` alone. Go two folders up and read `docs/agents.md`: it has the command for each of these, such as `pnpm wiblet check projects/<this folder>`. What that file says about working safely counts here too.
+
 **Run `npm run check` after each change,** and mend all it says, also under “Worth a look”. If one of those is as it should be, begin a comment on the line above it with `on purpose`. [What the messages mean](docs/5-errors.md). **It ends with 1 only for what would stop an import.** So read what it says, also when it ends with 0.
 
 **Ask whether the site is in use,** which means that it is in a Wiblet and people write there. If it is, change words in Wiblet and not here: what a field starts with doesn’t reach it. Change a label, but never an ID.

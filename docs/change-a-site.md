@@ -6,6 +6,8 @@ It writes commands as `wiblet …`. [What to type](reference/commands.md#how-to-
 
 **Does Wiblet get the site from a Git repository?** Then clone it into `projects/` here, so that `check` and `preview` find it, and work in that clone. Where this page says `wiblet update projects/my-site`, commit and push, then run `wiblet pull`, or choose **Settings → Source → Look for changes**. `wiblet connect` without anything after it says which repository that is. In step 1, `pull` has to answer `… is here already, as it is from …`.
 
+**Does the site’s template end in `.tsx`?** Then it is in React: read [its way](#in-a-site-written-in-react) first, which is shorter in steps 3 to 5.
+
 ## Add a field
 
 1. **Check that this folder is the site.** Change nothing yet, and run:

@@ -2,7 +2,7 @@
 
 For whoever starts a site, and for whoever changes how Wiblet takes one. The developer clones an empty project, works on it with nothing of Wiblet beside it, and pushes it. Wiblet brings it in from there.
 
-**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published, so `npm install` finds nothing yet. [How to try both](../tools/site-package/README.md) needs a copy of this repository.
+**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published, so `npm install` finds nothing yet. [How to try both](../tools/site-package/README.md) needs a copy of this repository. Until then, [make a site with `wiblet new`](agents.md#from-a-new-site-to-a-test-site), in a copy of Wiblet.
 
 ## For a developer
 

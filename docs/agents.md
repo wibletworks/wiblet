@@ -27,7 +27,7 @@ A developer writes a site’s pages as code, in React or in the plain template f
 
 | To | Read |
 | --- | --- |
-| Make a site, from nothing to its first page, with React | [`wiblet new`](reference/commands.md#wiblet-new-name) makes its folder, with [guides of its own](../starter/blank/docs/README.md). Inside this repository, [Build a site from the starter](react-pages.md) |
+| Make a site, from nothing to its first page, with React | [From a new site to a test site](#from-a-new-site-to-a-test-site), with [the guides of the new site](../starter/blank/docs/README.md). A fuller example to copy: [Build a site from the starter](react-pages.md) |
 | Make or change a site without React | [A plain site project](../projects/gallery/README.md) |
 | Let people change a page, a menu, the phone number or a colour | In React, [Pages](../starter/blank/docs/2-pages.md), [Fields](../starter/blank/docs/3-fields.md) and [Collections](../starter/blank/docs/4-collections.md). Otherwise [plain editable pages](editable-pages.md) |
 | Put a document link or a YouTube/Vimeo film on a page | [Document and film fields](user-guide.md#put-a-document-or-a-film-on-a-page), with [React](../starter/blank/docs/2-pages.md#films-and-files) or [plain page helpers](editable-pages.md#a-document-or-a-film) |
@@ -44,6 +44,25 @@ A developer writes a site’s pages as code, in React or in the plain template f
 | Know why something is refused for its size | [Limits](reference/limits.md) |
 
 **Leave out** the architecture drafts, decisions, specification, roadmap and unlinked plugin plans when building an everyday site. They say what Wiblet should become, and much of it isn’t there. The [public offline plugin previews](README.md#offline-plugin-previews) are an exception if the person asked you to evaluate a contract or example. Use the linked [plugin declarations](plugins/declarations.md), [Forms build guide](../plugins/forms/guides/build.md), [form declaration](../internal/publishing/form.md) and [admin page contract](plugins/admin-pages.md) with invented data only. They are not instructions for activating a running plugin, opening a form or connecting a real service. The [project enquiry dashboard](plugins/forms-dashboard.md) explains a proposed separate project view of Forms using public operations; leave the plugin’s own code and standard view alone.
+
+## From a new site to a test site
+
+The whole way, in this copy of Wiblet. `lighthouse` stands for the folder that step 3 names. The guides of the new site say `npm run dev` and `npm run check`. Those are for a computer with nothing of Wiblet: here, type steps 4 and 5 instead, and install nothing.
+
+| | With Node | With Docker |
+| --- | --- | --- |
+| 1. Start Wiblet, if it doesn’t run yet | [Once, two lines before it](setup.md#start-it-with-node). Then `pnpm wiblet start`, in a terminal of its own | `docker compose build`, then `docker compose up -d` |
+| 2. The person [claims it](setup.md#claim-it) in the browser, with the code from | `pnpm wiblet claim` | `docker compose exec wiblet wiblet claim` |
+| 3. Make the site’s folder. Ask what the site is called: its ID is made from that, and is for good once it is in | `pnpm wiblet new "Lighthouse"` | `docker compose exec wiblet wiblet new "Lighthouse"` |
+| 4. Write [the pages](../starter/blank/docs/2-pages.md), and look at them | `pnpm wiblet preview projects/lighthouse` | `PROJECT=projects/lighthouse docker compose up preview` |
+| 5. Check it, after each change | `pnpm wiblet check projects/lighthouse` | `docker compose run --rm --no-deps preview wiblet check projects/lighthouse` |
+| 6. See what would come in. Then run the line that it ends with | `pnpm wiblet pull` | `docker compose exec wiblet wiblet pull` |
+| 7. An owner makes [the collections that the code asks for](../starter/blank/docs/4-collections.md#make-it-in-wiblet) | In the browser | In the browser |
+| 8. Say who may publish to the test site | `pnpm wiblet publishing` | `docker compose exec wiblet wiblet publishing` |
+| 9. Show the test site | `pnpm wiblet site`, in a terminal of its own | It runs already |
+| 10. People write, and [someone publishes](user-guide.md#send-a-change-for-approval) | In the browser | In the browser |
+
+Steps 2, 3, 6 with a code, 7, 8 and 10 change an installation, so [ask first](#work-safely). A later change comes in with step 6 again. [What to mind once people write in the site](change-a-site.md). If another program has a port, [set another one](reference/commands.md#ports).
 
 ## Work safely
 
@@ -86,6 +105,7 @@ Say so, rather than build round it:
 - `check` says that the site is sound, and the person knows of anything left under **Worth a look**.
 - Every piece of words that someone may want to change is a field, and has a label they would understand.
 - You looked at each page with long words and with nothing in it.
+- The person knows that types weren’t checked, if the site is in TypeScript and in this repository: `check` says `Not checked: types`.
 - You told the person what changed, what you didn’t do, and which command brings it into their site.
 
 ## Point an agent here

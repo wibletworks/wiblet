@@ -113,6 +113,10 @@ test('the project reference and React guide describe current renderers, styles a
 test('agent manuals find current site helpers and offline previews without granting live authority', () => {
   const agents = guide('docs/agents.md'), index = guide('docs/README.md'), starter = guide('starter/site/AGENTS.md');
   assert.match(agents, /Build a site from the starter\]\(react-pages.md\)/);
+  // Every command on the way from a new site to a test site is one that Wiblet has, in both ways of typing it.
+  const way = agents.split('## From a new site to a test site')[1]!.split('\n## ')[0]!, known = guide('apps/server/src/wiblet.ts') + guide('apps/server/src/origin/commands.ts');
+  const typed = [...way.matchAll(/`(?:pnpm|docker compose [^`]*? wiblet) (?:wiblet )?([a-z-]+)[^`]*`/g)].map(m => m[1]!);
+  for (const name of ['start', 'claim', 'new', 'preview', 'check', 'pull', 'publishing', 'site']) { assert.ok(typed.includes(name), name); assert.match(known, new RegExp(`how: '${name}\\b`), name); }
   assert.match(agents, /A plain site project\]\(\.\.\/projects\/gallery\/README.md\)/);
   assert.match(starter, /\.\.\/\.\.\/docs\/agents.md/);
   assert.match(agents, /`documents go-on` repair/);

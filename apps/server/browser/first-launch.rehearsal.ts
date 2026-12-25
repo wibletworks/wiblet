@@ -83,3 +83,13 @@ test('without the internet a new site is made, checked and brought in, though it
   assert.match((await wiblet('check', 'projects/attic')).text, /Attic/); s = await ask({ do: 'look' }); assert.deepEqual([s.trouble, s.faults, s.found?.name], [undefined, undefined, 'Attic']);
   s = await ask({ do: 'bring-in', mark: s.found!.mark }); assert.deepEqual([s.trouble, s.site], [undefined, { name: 'Attic' }]); assert.match((await wiblet('pull')).text, /is here already/);
 });
+
+test('the way with Docker in docs/agents.md, with nothing but its commands: from a new site to one that may be published', { timeout: 240_000 }, async () => {
+  await good('down', '--volumes'); await claimed(); const said = async (...args: string[]) => { const r = await wiblet(...args); assert.equal(r.code, 0, r.text); return r.text; };
+  assert.match(await said('new', 'Point Light'), /projects\/point-light is there now/); assert.ok(existsSync(join(work, 'projects/point-light/AGENTS.md')));
+  // Without an installation, as an agent does after each change.
+  assert.match(await good('run', '--rm', '--no-deps', '-T', 'preview', 'wiblet', 'check', 'projects/point-light'), /Point Light is sound/);
+  const line = /docker compose exec wiblet wiblet pull (\w+)\s*$/.exec(await said('pull')); assert.ok(line, 'it ends with the line that brings it in');
+  assert.match(await said('pull', line[1]!), /“Point Light” is in/); assert.match(await said('pull'), /is here already/);
+  assert.match(await said('publishing'), new RegExp(`http://127.0.0.1:${SITE_PORT}/`)); assert.equal((await fetch(`http://127.0.0.1:${SITE_PORT}/`)).status, 404, 'the test site runs, and waits for someone to publish');
+});
