@@ -128,6 +128,13 @@ export function readPage(x: unknown, asked: { plugin: string; stage: Stage; page
   });
 }
 
+/** What is sent for a menu, or for one page that the menu hasn’t got. The stage is always said. */
+export const asksMenu = (stage: Stage) => ({ v: 1, action: 'menu', stage }) as const;
+export const asksPage = (stage: Stage, page: string, thing: string | null) => ({ v: 1, action: 'open', stage, page, thing }) as const;
+export type Asks = ReturnType<typeof asksMenu> | ReturnType<typeof asksPage>;
+/** The names of before, when nobody answers for the numbers any more. */
+export const withoutNumbers = (nav: Navigation): Navigation => ({ ...nav, groups: nav.groups.map(g => ({ ...g, items: g.items.map(({ count: _, ...i }) => ({ ...i, tabs: i.tabs.map(({ count: _, ...t }) => t) })) })) });
+
 const every = (nav: Navigation) => nav.groups.flatMap(g => g.items);
 /** Where someone is in it, or null when there is nothing for them there: it is gone, was never there or isn’t theirs, and nobody is told which. */
 export const placeOf = (nav: Navigation, at: Pick<Route, 'page' | 'thing'>): Place | null => every(nav).find(i => i.page === at.page && i.thing === at.thing) ?? null;
@@ -142,13 +149,14 @@ export const firstOf = (nav: Navigation): Place => { const all = every(nav); ret
 
 /**
  * What an address comes to for this person: where it is and the page there, or null when they have nothing at it, a menu of another plugin or another stage among that.
- * An address of the plugin alone is where one begins. `sub` is the answer of `readPage`, for a page that the menu doesn’t have.
+ * An address of the plugin alone is where one begins. `sub` is the answer of `readPage`, for a page that the menu doesn’t have. One that is only called as the thing it is
+ * about, like the page above it, gets the readable ID of the page, so that the two can be told apart.
  */
 export function viewOf(nav: Navigation, at: Route, sub?: Place | null): { at: Route; place: Place | null } | null {
   if (nav.plugin !== at.plugin || nav.stage !== at.stage) return null;
   const has = (place: Place) => !at.tab || place.tabs.some(t => t.id === at.tab);
   if (!at.page) { if (at.settings) return nav.settings ? { at, place: null } : null; const first = firstOf(nav); return !has(first) ? null : { at: { ...at, page: first.page, thing: first.thing }, place: first }; }
-  const place = placeOf(nav, at) ?? (sub && sub.page === at.page && sub.thing === at.thing && above(nav, sub) ? sub : null);
+  const place = placeOf(nav, at) ?? (sub && sub.page === at.page && sub.thing === at.thing && above(nav, sub) ? { ...sub, label: sub.label === above(nav, sub)!.label ? said(sub.page) : sub.label } : null);
   return place && has(place) && (!at.settings || place.settings) ? { at, place } : null;
 }
 /** The page that this one is under. */
@@ -178,4 +186,4 @@ export function routeOf(hash: string): Route | null {
 /** The same place on another stage. What was open belongs to the stage it was sent on. */
 export const onStage = (at: Route, stage: Stage): string => addressOf({ ...at, stage, open: null });
 /** Where someone goes who chose another stage and hasn’t got this view there: the same page without its tab, or else where one begins on that stage. For a choice of stage only. An address that leads nowhere is left as it is. */
-export const nearest = (nav: Navigation, at: Route): string => addressOf(viewOf(nav, { ...at, tab: null }) ? { ...at, tab: null } : { plugin: at.plugin, stage: at.stage });
+export const nearest = (nav: Navigation, at: Route, sub?: Place | null): string => addressOf(viewOf(nav, { ...at, tab: null }, sub) ? { ...at, tab: null } : { plugin: at.plugin, stage: at.stage });

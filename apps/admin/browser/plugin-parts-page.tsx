@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
 import '../connected/connected.css'; // As the installation has them, one after the other.
@@ -8,7 +8,7 @@ import '../connected/plugins.css';
 import { Card, Dialog, Empty, Filters, Icon, More, Notice, Notices, Said, SettingRow, Several, Shell, Status, Waiting, Words, type NavItem, type Tone } from '../src/index.ts';
 import { Answers, Either, Facts, Happened, HeadedCard, LongSetting, Note, NoList, OldList, OutcomeRow, OwnCard, Pane, Picked, Records, ShowMore, StageRow, Switch, ThingRow, Things, Under, type Answer, type RecordColumn, type RecordLine, type What } from '../src/ui/plugin-parts.tsx';
 import { Offers, PluginHead, STAGE_NAMES, WithMenu } from '../src/ui/plugin-menu.tsx';
-import { addressOf, readNavigation, routeOf, type Place, type Route, type Stage } from '../src/plugin-navigation.ts';
+import { addressOf, routeOf, type Asks, type Place, type Route, type Stage } from '../src/plugin-navigation.ts';
 
 /**
  * For plugin-parts.check.ts, and as an example: how Forms and Email look when they are drawn from the shared pieces. Everybody
@@ -71,6 +71,8 @@ const settings = (at: string): typeof PLACES => [
   { label: 'Plugins', items: [{ label: 'Email', href: '#/settings/email', icon: 'extension', current: at === 'email' }] },
 ];
 
+/** The right to read them has ended while someone looked. */
+const barred = look === 'refused' || look === 'forbidden';
 const partial = look === 'partial', reads = look === 'reader' || look === 'kit' || partial;
 /** An address on the stage that is shown. */
 let on: Stage = 'production';
@@ -88,24 +90,27 @@ function answer(plugin: string, stage: Stage, sent: Sent[]): unknown {
 }
 
 function Looks() {
-  const [hash, setHash] = useState(location.hash), [sent, setSent] = useState(look === 'empty' || look === 'noforms' ? [] : look === 'some' ? SENT.map(s => ['s14', 's12'].includes(s.id) ? { ...s, state: 'handled' as const } : s) : SENT), [done, setDone] = useState(''), [late, setLate] = useState<Stage | null>(null);
+  const [hash, setHash] = useState(location.hash), [sent, setSent] = useState(look === 'empty' || look === 'noforms' ? [] : look === 'some' ? SENT.map(s => ['s14', 's12'].includes(s.id) ? { ...s, state: 'handled' as const } : s) : SENT), [done, setDone] = useState(''), [again, setAgain] = useState(0);
   const go = (href: string) => { location.hash = href; };
-  window.onhashchange = () => { const next = routeOf(location.hash); if (look === 'slow' && next && next.stage !== on) { setLate(next.stage); setTimeout(() => setLate(null), 900); } setHash(location.hash); };
+  window.onhashchange = () => setHash(location.hash);
   const [, area = '', a = ''] = hash.split('/'), route = area === '' ? routeOf('#/plugins/forms') : routeOf(hash); on = route?.stage ?? 'production';
-  const fresh = SENT.filter(s => !s.stage && s.state === 'new').length, here = sent.filter(s => (s.stage ?? 'production') === on), forms = route?.plugin === 'forms', only = FORMS.length === 1;
-  const nav = route && (late || look === 'waiting' ? undefined : readNavigation(answer(route.plugin, on, sent), { plugin: route.plugin, stage: on }));
+  const fresh = barred ? 0 : SENT.filter(s => !s.stage && s.state === 'new').length, here = sent.filter(s => (s.stage ?? 'production') === on), forms = route?.plugin === 'forms', only = FORMS.length === 1;
+  /** The server. It is read again after something was moved. */
+  const now = useRef(sent); now.current = sent;
+  const ask = (what: Asks) => new Promise<unknown>(ok => { if (look !== 'waiting') setTimeout(() => ok(answer(route!.plugin, what.stage, now.current)), look === 'slow' && what.stage !== 'production' ? 900 : 0); });
   const screen = (at: Route, place: Place | null) => at.plugin === 'bookings' ? at.settings ? <Calendar /> : <Bookings place={place!} />
     : at.settings ? place ? <OneForm key={at.thing} f={of(at.thing!)} /> : only ? <OneForm key="only" f={FORMS[0]!} only /> : <FormSettings />
-    : <Submissions key={`${at.page} ${at.thing} ${on}`} {...{ sent: here, setDone, go }} place={place!} setSent={now => setSent(sent.map(s => now.find(x => x.id === s.id) ?? s))} show={(at.tab ?? 'new') as State} open={at.open} />;
+    : <Submissions key={`${at.page} ${at.thing} ${on}`} {...{ sent: here, setDone, go }} place={place!} setSent={now => { setSent(sent.map(s => now.find(x => x.id === s.id) ?? s)); setAgain(again + 1); }} show={(at.tab ?? 'new') as State} open={at.open} />;
+  /** What was done names people, so it is given to the menu, which lets it go with the right to see them. */
+  const said = forms && !barred && (look === 'off' ? <Notices><Notice actions={<button type="button" className="wb-button">Turn it on</button>}><strong>Forms is off.</strong> Visitors can’t send anything. What they sent before is still here.</Notice></Notices>
+      : look === 'some' ? <Notices><Notice actions={<button type="button" className="wb-button">Undo</button>}><strong>2 are handled, 1 isn’t.</strong> Kit changed the one from Wren Castellan just before, so it stayed as it was.</Notice></Notices>
+      : look === 'stale' ? <Notices><OldList what={WHAT} changed={false} onAgain={() => {}} /></Notices> : look === 'changed' ? <Notices><OldList what={WHAT} changed onAgain={() => {}} /></Notices> : <Notices done={done} onClose={() => setDone('')} />);
   const visitors = { label: 'From visitors', items: [{ label: 'Forms', href: '#/plugins/forms', icon: 'extension' as const, count: fresh || undefined, current: forms }, ...(route?.plugin === 'bookings' ? [{ label: 'Bookings', href: '#/plugins/bookings', icon: 'extension' as const, count: 2, current: true }] : [])] };
   const pages = PLACES.map(g => ({ ...g, items: g.items.map(i => ({ ...i, current: area === 'pages' && i.label === 'Pages' })) }));
   return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ role: 'jo@example.test' }} foot={area === 'settings' ? [] : FOOT}
     account={<button type="button" className="wb-button">Sign out</button>} status={<span>{area === 'settings' ? 'Settings' : fresh ? several(fresh, 'new submission', 'new submissions') : 'Nothing new'}</span>}
     sections={area === 'settings' ? settings(a) : [...pages, visitors, SITE]}>
-    {area === 'settings' ? <Email /> : area === 'pages' ? <Pages /> : <WithMenu who="jo" nav={nav} at={route ?? routeOf('#/plugins/forms')!} name={route?.plugin === 'bookings' ? 'Bookings' : 'Forms'} onGo={go} onAgain={() => {}} start={asked.has('open')}>{screen}</WithMenu>}
-    {/* What was done names people, so it goes with the right to see them. */ forms && nav && (look === 'off' ? <Notices><Notice actions={<button type="button" className="wb-button">Turn it on</button>}><strong>Forms is off.</strong> Visitors can’t send anything. What they sent before is still here.</Notice></Notices>
-      : look === 'some' ? <Notices><Notice actions={<button type="button" className="wb-button">Undo</button>}><strong>2 are handled, 1 isn’t.</strong> Kit changed the one from Wren Castellan just before, so it stayed as it was.</Notice></Notices>
-      : look === 'stale' ? <Notices><OldList what={WHAT} changed={false} onAgain={() => {}} /></Notices> : look === 'changed' ? <Notices><OldList what={WHAT} changed onAgain={() => {}} /></Notices> : <Notices done={done} onClose={() => setDone('')} />)}</Shell>;
+    {area === 'settings' ? <Email /> : area === 'pages' ? <Pages /> : <WithMenu who="jo" ask={ask} again={again} at={route ?? routeOf('#/plugins/forms')!} name={route?.plugin === 'bookings' ? 'Bookings' : 'Forms'} onGo={go} start={asked.has('open')} notices={said}>{screen}</WithMenu>}</Shell>;
 }
 
 /** To the settings of the one that is looked at. Those of all are in the menu. */
@@ -132,9 +137,9 @@ function Submissions({ sent, setSent, setDone, go, place, show, open }: { sent: 
   const lines = list.map((s): RecordLine => ({ id: s.id, href: view(show, s.id), name: s.name ?? (partial ? 'Name not shown' : 'No name'), under: s.from ?? (partial ? 'You can’t see who sent it' : 'The form doesn’t ask'), cells: form === 'all' ? [words(s) || 'You can’t see the message', of(s.form).name] : [words(s) || 'You can’t see the message'], state: <Status tone={STATES[s.state].tone}>{STATES[s.state].label}</Status>, at: s.at, when: s.when, fresh: s.state === 'new', caution: s.like && 'Maybe the same as the one after it. Both are kept, because one could be real.' }));
   const count = (s: State) => here.filter(x => x.state === s).length;
   return <><PluginHead title={title} {...(look === 'off' ? { state: 'Off' } : {})} actions={<><Gear plugin="forms" place={place} /><Offers of={place.actions} onDo={() => setExporting(true)} /></>} />
-    <div className="wb-sift"><Filters label="Which submissions" items={place.tabs.map(t => ({ label: t.label, href: view(t.id), current: t.id === show, ...(look === 'reading' ? {} : { count: count(t.id as State) }) }))} />
+    <div className="wb-sift"><Filters label="Which submissions" items={place.tabs.map(t => ({ label: t.label, href: view(t.id), current: t.id === show, ...(look === 'reading' || barred ? {} : { count: count(t.id as State) }) }))} />
       <span className="wb-find"><input type="search" className="wb-search" aria-label="Search submissions" placeholder="Search" value={text} onChange={e => setText(e.currentTarget.value)} /></span></div>
-    <Under open={now ? <One key={now.id} s={now} reads={reads} close={() => { go(view(show)); }} previous={at > 0 ? lines[at - 1]!.href : undefined} next={at >= 0 && at < lines.length - 1 ? lines[at + 1]!.href : undefined} onMove={(to, said) => move([now.id], to, said)} />
+    <Under open={barred ? null : now ? <One key={now.id} s={now} reads={reads} close={() => { go(view(show)); }} previous={at > 0 ? lines[at - 1]!.href : undefined} next={at >= 0 && at < lines.length - 1 ? lines[at + 1]!.href : undefined} onMove={(to, said) => move([now.id], to, said)} />
       : <Picked count={picked.size} what={WHAT} onNone={() => setPicked(new Set())}><button type="button" className="wb-button" onClick={() => move([...picked], 'handled', `${several(picked.size, 'submission is', 'submissions are')} handled.`)}>Mark handled</button><button type="button" className="wb-button" onClick={() => move([...picked], 'spam', `${several(picked.size, 'submission', 'submissions')} moved to spam.`)}>Spam</button><Offers of={place.actions} onDo={() => setExporting(true)} /></Picked>}>
       {look === 'reading' ? <Waiting label="Reading the submissions…" rows={5} />
         : look === 'failed' ? <NoList why="failed" what={WHAT} onAgain={() => {}} /> : look === 'forbidden' ? <NoList why="forbidden" what={WHAT} />
