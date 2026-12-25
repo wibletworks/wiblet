@@ -375,7 +375,7 @@ test('a right that ends while an update waits ends for what is new too', async (
   assert.ok(rows.length && !rows.some(r => r.actor === cy));
 });
 
-test('everyone with a job gets a new field and picture, pictures people added are left alone, and nothing reaches someone whose access was taken away', async () => {
+test('everyone with a job gets a new field and picture, pictures and documents people added are left alone, and nothing reaches someone whose access was taken away', async () => {
   const accounts = identityPool(state.database); let di: string, eli: string;
   try { di = await addPerson(accounts, state.secret, { name: 'Di Example', email: 'di@example.test', password: 'synthetic password 5' }); eli = await addPerson(accounts, state.secret, { name: 'Eli Example', email: 'eli@example.test', password: 'synthetic password 6' }); } finally { await accounts.end(); }
   const { rows: [{ boss }] } = await on.admin.query('SELECT owner AS boss FROM installation.installation');
@@ -383,6 +383,7 @@ test('everyone with a job gets a new field and picture, pictures people added ar
   await give(di, 'editor'); await give(eli, 'reviewer');
   const { rows: [{ said: added }] } = await on.admin.query("SELECT drafts.add_picture($1, $2, 'harbour', 'Harbour', $3, 4, 3) AS said", [SITE, boss, `data:image/png;base64,${png(4, 3).toString('base64')}`]);
   assert.match(added, /^new /);
+  const { rows: [{ said: listed }] } = await on.admin.query("SELECT drafts.add_document($1, $2, 'prices', 'Price list', 'pdf', 100, repeat('a', 64), 1000) AS said", [SITE, boss]); assert.match(listed, /^new /);
   /** What someone has beside what their job opens, and what they lack of it. The new field and the new ones of every kind included. */
   const differs = async (who: string) => (await on.admin.query(`WITH due AS (SELECT name, action, field FROM drafts.due($1, drafts.jobs_of($1, $2))), has AS (SELECT name, action, field FROM drafts.draft_grants WHERE site = $1 AND actor = $2 AND expires_at IS NULL)
     (TABLE due EXCEPT TABLE has) UNION ALL (TABLE has EXCEPT TABLE due)
@@ -399,7 +400,7 @@ test('everyone with a job gets a new field and picture, pictures people added ar
 
   await give(di);
   const lamp = await bring(floor('stair', 'rope'));
-  assert.match(lamp, /Gone from the form: floor\./); assert.match(lamp, /Not in the project any more, and kept here because drafts and releases may use (?:it|them): [^\n]*lamp/); assert.doesNotMatch(lamp, /Harbour/);
+  assert.match(lamp, /Gone from the form: floor\./); assert.match(lamp, /Not in the project any more, and kept here because drafts and releases may use (?:it|them): [^\n]*lamp/); assert.doesNotMatch(lamp, /Harbour|Price list/);
   assert.equal((await on.admin.query('SELECT (SELECT count(*) FROM drafts.draft_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.link_grants WHERE actor = $1) + (SELECT count(*) FROM drafts.draft_creators WHERE actor = $1) AS n', [di])).rows[0].n, '0');
   assert.deepEqual(await differs(eli), []);
   // An owner’s access is being changed while an update starts. Neither ends the other.

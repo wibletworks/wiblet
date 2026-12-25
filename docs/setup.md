@@ -338,7 +338,7 @@ An owner [lets it in on the **Agents** screen](user-guide.md#let-an-agent-work-o
 
 ## If a volume is missing
 
-With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and the ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
 
 | `docker compose logs prepare` says | What happened |
 | --- | --- |
@@ -350,6 +350,20 @@ With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_data
 Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes them all. **There is no backup command yet,** and nothing here has been tested as one.
 
 A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
+
+## Documents
+
+[Documents that people add](user-guide.md#documents) aren’t in the database. They are files in a folder of their own: the volume `wiblet_media` with Docker, and `.wiblet-local/installation/media/` with Node. An installation from before 25 December 2026 gets an empty one at its next start.
+
+| To | Run |
+| --- | --- |
+| Read each one, and see whether all are there and whole | `wiblet documents` |
+| Allow larger files, or more in all | Set `DOCUMENT_MB=50` or `DOCUMENTS_MB=10000`, in megabytes. With Docker as a line each in `.env` beside `compose.yaml`, then `docker compose up -d`. With Node, before `pnpm wiblet start`. Without them it is 20 for one and 2000 for all. One can be 200 at most. A file has to arrive at 50 kB a second or faster |
+
+- **It stops before the disk is full.** Nothing is added once less than 1 GB would be free, because the database needs room too.
+- **If the folder is missing, empty or another installation’s,** Wiblet starts without it and says so. No document can be added or opened. Everything else goes on, also what is published. Put the folder back and restart. If it is lost for good, `wiblet documents go-on` begins a new one. Then add the same files again: that mends the documents that were here, and makes a second entry for each, which you can remove.
+- **Copy the database first, and the folder after it.** A file that nobody uses any more stays for a week, so none is missing in a copy made that way. A document added in between is in the folder and not in the database, which does no harm.
+- **Put both back together.** With an earlier database alone, documents added since are gone from Media, and their files are deleted a week after Wiblet first starts that way. Until then, putting the right database back brings them back too.
 
 ## If a Bridge is lost
 
