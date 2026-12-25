@@ -1,0 +1,24 @@
+name: Pages trial
+on:
+  push:
+    branches: ['walk/site-pages']
+permissions:
+  contents: read
+concurrency: { group: trial-site-pages, cancel-in-progress: true }
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a-pages, run: 'cd apps/admin && node --import tsx --test --test-reporter=spec browser/pages.check.ts' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - env: { WIBLET_SHOTS: /tmp/s }
+        run: mkdir -p /tmp/s; set -o pipefail; (${{ matrix.run }}) > out.txt 2>&1; s=$?; grep -E '^(ℹ (tests|pass|fail)|✖)' out.txt | sed 's/^/## /'; sed -n '/failing tests/,$p' out.txt | sed 's/^/## /' | cut -c1-900 | head -150; for f in /tmp/s/*.png; do [ -e $f ] || continue; echo "@@ $(basename $f .png) 1"; base64 -w4000 $f | sed 's/^/@@+/'; echo '@@ end'; done; exit $s
+        shell: bash {0}
