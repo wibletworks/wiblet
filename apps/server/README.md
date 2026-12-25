@@ -735,7 +735,7 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 
 ### Two people, one description
 
-[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together).
+[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together). The date undo journey selects all with Playwright’s `ControlOrMeta+a` before typing, and checks the replacement before pressing Enter. On Linux this is Ctrl+A; on a Mac Ctrl+A moves the caret to the start, which can leave the old date after the new one instead. The journey must exercise native keyboard behaviour and assert every resulting stored edit, rather than substituting a value at the server.
 
 | What happens | What is stored | What they see |
 | --- | --- | --- |
