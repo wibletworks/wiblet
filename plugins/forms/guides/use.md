@@ -31,4 +31,12 @@ Two decisions still need an owner. After reopening a handled enquiry, which date
 
 ## Optional alerts are planned
 
-When the inbox becomes available, check **Enquiries** yourself. A future owner setting could select one email provider and an office recipient separately for each stage. Approve each stage explicitly and keep tests local. The alert would contain no visitor answers. If sending is uncertain, ask the operator to check what happened before trying again. Never ask the visitor to resubmit just because an alert is missing.
+The owner would choose email under **Settings → Services → Email**, select the office recipient and approve Forms alerts separately for each stage. Development and Test should capture messages locally. Alerts include no visitor answers.
+
+Check **Enquiries** even when alerts are off. The proposed status beside a saved enquiry explains what happened when it arrived.
+
+- **Alerts off** means no email service was selected or approved for this stage.
+- **Alerts unavailable** means the selected service was unavailable. The enquiry is still saved.
+- **Alert requested** means an alert was requested. Delivery is unconfirmed.
+
+Turning alerts on later only affects new enquiries. No backlog is sent. If sending is uncertain, ask the operator to check what happened before trying again. Never ask a visitor to resubmit because an alert is missing.

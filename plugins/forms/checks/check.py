@@ -30,7 +30,7 @@ class Package(unittest.TestCase):
         self.assertEqual(set(p), set("id publisher version contract name says needs "
                                      "tables operations rights site guides".split()))
         self.assertEqual((p["id"], p["publisher"], p["contract"], p["version"], p["needs"]),
-                         ("forms", "wiblet-works", 1, "1.0.3", []))
+                         ("forms", "wiblet-works", 1, "1.0.4", []))
         self.assertEqual(p["site"], "site/")
         self.assertEqual(p["guides"], ["guides/use.md", "guides/build.md"])
         for guide in p["guides"]:
@@ -135,6 +135,26 @@ class Workflows(unittest.TestCase):
             "consumer": dict(shared, plugin=self.plugin["id"], requiredFor="notify"),
             "input": dict(shared, recipient="office", template="submission.notice.v1"),
         })
+
+    def test_notice_availability(self):
+        # An event's original outcome survives later setup and receipt retries.
+        history = {}
+        cases = read("checks/availability.json")
+        self.assertEqual([case["event"] for case in cases], list("ABCACDD"))
+        for case in cases:
+            event = (case["stage"], case["event"])
+            first = event not in history
+            if first:
+                if case["approvedFor"] != case["stage"]:
+                    history[event] = "Alerts off"
+                elif not case["ready"]:
+                    history[event] = "Alerts unavailable"
+                else:
+                    history[event] = "Alert requested"
+            self.assertIs(case["stored"], True)
+            self.assertEqual(case["status"], history[event])
+            self.assertIs(case["intent"], first and history[event] == "Alert requested")
+        self.assertEqual([c["event"] for c in cases if c["intent"]], ["D"])
 
     def test_preview(self):
         source = (ROOT / "site/question.ts.example").read_text(encoding="utf8")
