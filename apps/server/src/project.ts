@@ -6,7 +6,7 @@ import { bundled } from './bundle.ts';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
 import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
-import { Stop } from './installation.ts';
+import { Stop } from '../../../internal/bridge/private.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
 import { projectPicture } from './project-picture.ts';
 import { type forReact, neverAsked } from './react/bundle.ts';
