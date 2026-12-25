@@ -6,7 +6,7 @@
 
 | Work | Pull request | How far |
 | --- | --- | --- |
-| The brand in the admin and on the guides’ site | 116, 118 and 120 | Merged. Four more drawings follow |
+| The brand in the admin and on the guides’ site | 116, 118 and 120 | Merged. The last four drawings came after 119 |
 | A project’s check stays inside its own folder | 117 | Merged |
 | [An empty project for a site](../site-project.md) in a repository of its own, with its guides | 119 | On top of `main`, with 111 to 115 in it. It goes in after the first layers of G3 |
 | Bringing in a site from Git | 127 | A draft |
