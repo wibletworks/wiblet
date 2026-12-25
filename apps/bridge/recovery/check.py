@@ -1,4 +1,5 @@
 """Run only against a new, disconnected PostgreSQL container."""
+from os import environ
 from pathlib import Path
 from select import select
 from subprocess import PIPE, Popen, check_output, run
@@ -8,10 +9,17 @@ from uuid import uuid4
 if not __debug__:
     raise RuntimeError('Enable Python assertions')
 
+endpoint = environ.get('DOCKER_HOST') or check_output(
+    ['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], text=True, timeout=10
+).strip()
+if not endpoint.startswith('unix:///'):
+    raise RuntimeError('Use a local Docker socket')
+docker = ['docker', '--host', endpoint]
+
 here = Path(__file__).resolve().parent
 name = str(uuid4())
 container = check_output([
-    'docker', 'run', '--rm', '--detach', '--pull=never', '--network=none',
+    *docker, 'run', '--rm', '--detach', '--pull=never', '--network=none',
     '--name', 'journal-' + name, '--env', 'POSTGRES_HOST_AUTH_METHOD=trust',
     'postgres:17.11',
 ], text=True).strip()
@@ -44,7 +52,7 @@ attempt = """INSERT INTO live.attempts(form,key,receipt,seal,sealed_by,act,rush)
     VALUES ('sample','abcdefghijklmnop',gen_random_uuid(),decode(repeat('ab',32),'hex'),'sample','send',false);"""
 
 try:
-    inside = ['docker', 'exec', '-i', container]
+    inside = [*docker, 'exec', '-i', container]
     psql = inside + ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres']
     for _ in range(60):
         if not run(inside + ['pg_isready', '-q', '-h', '127.0.0.1', '-U', 'postgres']).returncode:
@@ -106,4 +114,4 @@ try:
     query(copy(token(last)), 'Wrong stage or database')
     print('Stage journal checks passed')
 finally:
-    run(['docker', 'stop', '--timeout', '3', container], check=True)
+    run([*docker, 'stop', '--timeout', '3', container], check=True)
