@@ -131,7 +131,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | A choice, a picture's `asset`, a menu's `entry` | An ID, from `choices` of `core_schema_read_v1` | A name is refused |
 | An option | One of the values under `of`, such as `book` | Its label is refused |
 | Text | `First thought.\n\nSecond thought.` | It is plain. HTML and Markdown in it aren't refused, and visitors see the characters. In a `longText` an empty line begins a new paragraph. Send a `text` as one line: a line break in it isn't refused |
-| A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Without `crop` it loses the framing it had. To keep that, send the one you read |
+| A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Two can have the same name. `about` and `alt` in its `choices` then tell them apart, where Wiblet knows more of them. If they don't, leave it out and ask. Without `crop` it loses the framing it had. To keep that, send the one you read |
 | `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu. Publish a new page before its menu, or together |
 | `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
 | `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |

@@ -444,3 +444,12 @@ test('it hears what to send in place of a name, and when a revision was never th
   assert.deepEqual((await post(owner, `/api/entries/${id.dusk}/draft`, { draftId: id.dusk, operationId: op(), baseRevision: at + 1, body: { ...(await draft(id.dusk)).body, [id.artist]: 'x' } })).json.issues, { [id.artist]: 'This isn’t available to you. Choose another.' }, 'a person hears what they did');
   await bot.end();
 });
+
+test('pictures with the same name can be told apart by what else is known of them', async () => {
+  const put = async (name: string, width: number) => { const r = await w.http('POST', `/api/pictures?${new URLSearchParams({ name, operationId: op() })}`, { cookie: owner, 'content-type': 'application/octet-stream', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 20"><path d="M0 0H9V9Z"/></svg>` }); assert.equal(r.status, 201, r.text); return r.json.id as string; };
+  const narrow = await put('Barge', 30), wide = await put('Barge', 90), alone = await put('Lock gate', 30);
+  assert.equal((await post(owner, `/api/pictures/${wide}`, { base: 0, label: 'Barge', credit: '', alt: 'A long red barge.' })).json.status, 'saved');
+  const bot = await agent(ALL), choices = (await bot.schema({ draftId: id.rain })).json.fields.find((f: any) => f.id === 'cover').choices as any[], of = (which: string) => choices.find(c => c.value === which);
+  assert.match(of(narrow).about, /^30 by 20 pixels, added \d{4}-\d\d-\d\d \d\d:\d\d UTC$/); assert.match(of(wide).about, /^90 by 20 pixels/); assert.deepEqual([of(narrow).alt, of(wide).alt], [undefined, 'A long red barge.']);
+  assert.deepEqual(of(alone), { value: alone, label: 'Lock gate' }, 'one name is enough'); assert.ok(choices.every(c => Object.keys(c).every(k => ['value', 'label', 'about', 'alt'].includes(k)))); await bot.end();
+});

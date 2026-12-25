@@ -13,7 +13,7 @@ export type SetFieldResult =
 /** Trusted. It decides nothing from its argument but what to set: who is calling is its own affair. */
 export type SetField = (request: SetFieldRequest) => Promise<SetFieldResult>;
 /** One field of a draft, as the site calls it. A field that links to something says what it may hold. */
-export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string }[]; /** What an option field may hold. */ of?: { value: string; label: string }[]; /** The date it can’t be before. */ notBefore?: string }
+export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string; /** What a document is, or a picture with the name of another. */ about?: string; alt?: string }[]; /** What an option field may hold. */ of?: { value: string; label: string }[]; /** The date it can’t be before. */ notBefore?: string }
 export type SchemaResult =
   | { status: 'ok'; collection: { id: string; label: string }; fields: SchemaField[] }
   | { status: 'denied' } | { status: 'invalid' } | { status: 'invalid-proof' }
@@ -39,7 +39,7 @@ const TOOL = {
 };
 const READ = {
   name: 'core_schema_read_v1',
-  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that takes one of a few things, the values you may choose: `choices` for a picture, an entry or a page, and `of` for an option. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
+  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that takes one of a few things, the values you may choose: `choices` for a picture, an entry or a page, and `of` for an option. Pictures with the same name have `about` and `alt` to tell them apart, where Wiblet knows those. If you still can’t, ask the person. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft’s ID.' } } },
   annotations: { readOnlyHint: true },
 };

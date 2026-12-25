@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { draftGateway, NOT_THEIRS, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
+import { aboutFile } from '../../../internal/files/kinds.ts';
 import { draftsHost } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { isDate } from '../../admin/src/dates.ts';
@@ -125,6 +126,13 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     const found = await host.transact(value => value(statement, values));
     return found ? { status: 'ok', ...JSON.parse(found) } : await kind() === 'fields' ? { status: 'fields-only', next: FIELDS } : { status: 'denied', next: OUTSIDE };
   }
+  /** For pictures that have the same name as another: what else is known of each, because an agent can’t look at them. */
+  async function alike(all: { value: string; label: string }[]): Promise<Map<string, { about?: string; alt?: string }>> {
+    const known = new Map(all.map(c => [c.value, c.label])), names = [...known.values()], twice = new Set([...known].flatMap(([id, label]) => names.indexOf(label) !== names.lastIndexOf(label) ? [id] : []));
+    if (!twice.size) return new Map();
+    const { pictures } = JSON.parse((await host.transact(value => value('SELECT list_pictures($1, $2)', [site, agent])))!) as { pictures: { id: string; alt: string; width?: number; height?: number; at?: string }[] };
+    return new Map(pictures.filter(p => twice.has(p.id)).map(p => [p.id, { ...(p.width && p.height && p.at ? { about: `${p.width} by ${p.height} pixels, added ${p.at.slice(0, 16).replace('T', ' ')} UTC` } : {}), ...(p.alt ? { alt: p.alt } : {}) }]));
+  }
   /** What someone has to put right in this draft before it can be published, in what this agent can read. It never makes a save that went well sound like one that didn’t. */
   async function look(draftId: string): Promise<{ look?: Look }> {
     const found = await host.transact(value => value(`SELECT jsonb_build_object('body', agent_entry($1, $2, $3) -> 'fields', 'fields', (SELECT n.definition -> 'fields' FROM entry_collections e CROSS JOIN LATERAL newest($1, e.collection) n WHERE e.site = $1 AND e.name = $2))`, [site, draftId, agent])).catch(() => undefined);
@@ -156,9 +164,10 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       // Not of an entry it may only choose by name. One with a reach never has such a grant, so whatever it may read will do.
       const found = await host.transact(value => value("SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $3) THEN agent_schema($1, $2, $3) WHEN cardinality(granted_fields($1, $2, $3, 'save')) > 0 THEN read_entry_schema($1, $2, $3) END", [site, draftId, agent]));
       if (!found) return { status: 'denied' };
-      const { collection, fields } = JSON.parse(found) as { collection: object; fields: { choices?: { value: string; label: string }[] }[] };
+      const { collection, fields } = JSON.parse(found) as { collection: object; fields: { type: string; choices?: { value: string; label: string; type?: string; bytes?: number }[] }[] };
+      const pictures = await alike(fields.flatMap(f => f.type === 'image' ? f.choices ?? [] : []));
       // A picture's bytes help nobody choose by name, and can be large.
-      return { status: 'ok', collection, fields: fields.map(f => f.choices ? { ...f, choices: f.choices.map(({ value, label }) => ({ value, label })) } : f) };
+      return { status: 'ok', collection, fields: fields.map(f => f.choices ? { ...f, choices: f.choices.map(({ value, label, type, bytes }) => ({ value, label, ...(f.type === 'image' ? pictures.get(value) : type && bytes ? { about: aboutFile(type, bytes) } : {}) })) } : f) };
     },
     /** Takes what the agent sent as it came. Anything but the five fields of a SetFieldRequest is refused. */
     setField: (sent: unknown): Promise<SaveResult> => recorded(Object(sent), isExactly(sent, 'baseRevision', 'draftId', 'field', 'operationId', 'value'), d => d.setField(sent as SetFieldRequest)),
