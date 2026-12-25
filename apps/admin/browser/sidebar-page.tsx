@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/ui/admin.css';
-import '../connected/connected.css'; // As the installation has them, one after the other.
+import '../connected/connected.css'; // All that the installation has, one after the other: a class of the sidebar’s that is also one of theirs shows here.
+import '../connected/pages.css';
 import '../connected/site.css';
+import '../connected/entries.css';
+import '../connected/structure.css';
 import { SourceCode } from '../connected/source.tsx';
 import { PageHead, Shell, type NavItem } from '../src/index.ts';
 
@@ -12,11 +15,12 @@ const item = (label: string, icon: NavItem['icon'], more: Partial<NavItem> = {})
 function Page() {
   const [out, setOut] = useState(false), [hash, setHash] = useState(location.hash), set = hash === '#/settings';
   useEffect(() => { const on = () => setHash(location.hash); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
-  return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ id, role: `${id}@example.test` }} status={<span role="status">{out ? 'Signed out' : ''}</span>}
+  // Some screens draw all of it anew, as the one for changes does.
+  return <Shell key={hash === '#/changes' ? 'anew' : ''} site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ id, role: `${id}@example.test` }} status={<span role="status">{out ? 'Signed out' : ''}</span>}
     account={<><button type="button" className="wb-button" onClick={() => setOut(true)}>Sign out</button><SourceCode /></>}
     foot={set ? [] : [{ label: 'Settings', href: '#/settings', icon: 'settings' }, { label: 'Jo Example', name: 'Jo Example, your account', href: '#/settings', icon: 'person' }]}
     sections={set ? [{ items: [{ label: 'Back to the site', href: '#/', icon: 'previous' }] }] : [{ items: [item('Home', 'home'), item('Changes', 'review', { count: 12 })] },
-      { label: 'Content', items: [item('Pages', 'pages'), item('Exhibitions', 'entries', { current: true }), item('Events', 'entries'), item('Venues and other places that people go to by bus', 'entries'), item('Media', 'picture', { count: 0 }), item('Forms', 'extension', { count: 1204 })] },
+      { label: 'Content', items: [item('Pages', 'pages'), item('Exhibitions', 'entries', { current: true }), item('Events', 'entries'), item('Venues and other places that people go to by bus', 'entries'), item('Media', 'picture', { count: 0 }), item('Forms', 'extension', { count: 1204 }), item('Exhibition enquiry forms', 'extension', { count: 12 })] },
       { label: 'A heading that is so long that it takes a second line', items: [item('Menus', 'menu'), item('Releases', 'release')] }]}>
     <PageHead title="Exhibitions" actions={<button type="button" className="wb-button" data-main="">New exhibition</button>} />
     <div className="wb-body" style={{ padding: 24 }}><label>Search <input type="search" /></label></div>

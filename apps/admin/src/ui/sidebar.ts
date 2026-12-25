@@ -1,11 +1,24 @@
 /** Whether someone keeps the sidebar as icons only. It is about one person in one browser, and never leaves it. */
 const KEPT = 'wiblet:sidebar:';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-export function sidebarCollapsed(person: string | undefined, storage?: Store): boolean { try { return !!person && (storage ?? localStorage).getItem(KEPT + person) === 'icons'; } catch { return false; } }
-export function keepSidebar(person: string | undefined, collapsed: boolean, storage?: Store): void {
-  if (!person) return;
-  try { const s = storage ?? localStorage; if (collapsed) s.setItem(KEPT + person, 'icons'); else s.removeItem(KEPT + person); } catch { /* Then it is wide next time. */ }
+/**
+ * It is read from the browser once, and then counts for as long as the page is open: a screen that is drawn anew has it as it was, also
+ * where the browser keeps nothing, and what someone does in another tab waits until this one is loaded again.
+ */
+export function remembers(storage?: Store) {
+  const now = new Map<string, boolean>();
+  return {
+    collapsed(person = ''): boolean {
+      if (!now.has(person)) { let kept = false; try { kept = !!person && (storage ?? localStorage).getItem(KEPT + person) === 'icons'; } catch { /* Then it is wide. */ } now.set(person, kept); }
+      return now.get(person)!;
+    },
+    keep(person = '', collapsed: boolean): void {
+      now.set(person, collapsed);
+      if (person) try { const s = storage ?? localStorage; if (collapsed) s.setItem(KEPT + person, 'icons'); else s.removeItem(KEPT + person); } catch { /* Then it is wide in the next page. */ }
+    },
+  };
 }
+export const sidebar = remembers();
 
 /** The letters of some words, as someone would count them. */
 const letters = (words: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(words)].map(s => s.segment).filter(s => /[\p{L}\p{N}]/u.test(s));
