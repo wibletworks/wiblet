@@ -1117,11 +1117,24 @@ BEGIN
 END;
 $fn$;
 
+-- When each agent last came with its token, reading too, to the nearest ten seconds. It says nothing of what for.
+CREATE TABLE IF NOT EXISTS %1$I.agent_uses (
+  actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
+  last_at timestamptz NOT NULL
+);
 -- Whose token this is, and whether its time is up. Null: nobody's here. It allows nothing by itself.
 CREATE OR REPLACE FUNCTION %1$I.prove_agent(place text, proof text)
-RETURNS text LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT d.actor || CASE WHEN d.expires_at > clock_timestamp() THEN ' live' ELSE ' ended' END
-  FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  found_ record;
+BEGIN
+  SELECT d.actor, d.expires_at > clock_timestamp() AS live INTO found_ FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+  IF found_.actor IS NULL THEN RETURN NULL; END IF;
+  IF found_.live AND NOT EXISTS (SELECT FROM %1$I.agent_uses u WHERE u.actor = found_.actor AND u.last_at > clock_timestamp() - interval '10 seconds') THEN
+    INSERT INTO %1$I.agent_uses AS u VALUES (found_.actor, clock_timestamp()) ON CONFLICT (actor) DO UPDATE SET last_at = greatest(u.last_at, excluded.last_at);
+  END IF;
+  RETURN found_.actor || CASE WHEN found_.live THEN ' live' ELSE ' ended' END;
+END;
 $fn$;
 CREATE OR REPLACE FUNCTION %1$I.count_unproven(place text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$

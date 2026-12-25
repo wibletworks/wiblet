@@ -119,9 +119,57 @@ BEGIN
 END;
 $fn$;
 
+-- The same for the whole site, for an owner: what people and agents did in every entry this owner may open, and what became of each
+-- agent. `only_` is '' for everyone, 'agents', or one agent's ID. An act says which entry it was in. What an agent was refused is
+-- there without one if this owner can't open it or there is none, and the two look alike. Making an entry is 'added'.
+CREATE OR REPLACE FUNCTION drafts.read_site_activity(place text, who text, only_ text, before text)
+RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF NOT EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) THEN RETURN NULL; END IF;
+  RETURN (
+    WITH open AS MATERIALIZED ( -- the entry's name is never out of sight because of a link, so seeing that is enough
+      SELECT m.name, m.draft, x.collection, x.titled FROM drafts.site_drafts m
+        LEFT JOIN LATERAL (SELECT e.collection, EXISTS (SELECT FROM drafts.draft_grants g JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection AND c.name_field = g.field
+          WHERE g.site = place AND g.name = m.name AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())) AS titled FROM drafts.entry_collections e WHERE e.site = place AND e.name = m.name) x ON true
+      WHERE m.site = place AND CASE WHEN x.titled THEN true ELSE cardinality(drafts.granted_fields(place, m.name, who, 'read')) > 0 END
+    ), did (source, id, name, at, person, agent, what, revision, reason, operation, until) AS (
+      SELECT 'edit', e.revision, m.name, t.at, e.actor, NULL, CASE WHEN e.revision = 1 AND e.operation = 'create' THEN 'added' ELSE 'saved' END, e.revision, NULL, nullif(e.operation, 'create'), NULL::timestamptz
+        FROM open m JOIN drafts.edits e ON e.draft = m.draft LEFT JOIN drafts.edit_times t ON t.draft = e.draft AND t.revision = e.revision
+        WHERE only_ = '' AND NOT EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = e.actor)
+      UNION ALL
+      SELECT 'refusal', r.id, r.name, r.at, r.actor, NULL, 'refused', NULL, r.outcome, r.operation, NULL
+        FROM drafts.refused_saves r WHERE only_ = '' AND r.site = place AND r.name IN (SELECT o.name FROM open o)
+      UNION ALL
+      SELECT * FROM (SELECT 'agent', s.id, s.name, s.at, d.sponsor, s.actor AS agent,
+          CASE WHEN s.outcome !~ '^\d+$' THEN 'refused' WHEN row_number() OVER (PARTITION BY s.actor, s.name, s.operation, s.outcome ORDER BY s.id) > 1 THEN 'repeated' WHEN s.outcome = '1' AND s.operation = 'create' THEN 'added' ELSE 'saved' END AS what,
+          CASE WHEN s.outcome ~ '^\d+$' THEN s.outcome::bigint END,
+          CASE WHEN s.outcome ~ '^(link|type|taken) ' THEN 'invalid' WHEN s.outcome !~ '^\d+$' THEN s.outcome END, nullif(s.operation, 'create'), NULL::timestamptz
+        FROM drafts.delegated_saves s JOIN drafts.delegations d ON d.actor = s.actor WHERE d.site = place AND s.site = place AND (only_ IN ('', 'agents') OR s.actor = only_)) a
+        WHERE a.what = 'refused' OR a.name IN (SELECT o.name FROM open o)
+      UNION ALL
+      SELECT 'event', v.id, NULL, v.at, v.who, v.actor, v.what, NULL, NULL, NULL, NULL
+        FROM drafts.delegation_events v JOIN drafts.delegations d ON d.actor = v.actor WHERE d.site = place AND (only_ IN ('', 'agents') OR v.actor = only_)
+      UNION ALL
+      SELECT 'renewal', r.id, NULL, r.at, r.who, r.actor, 'renewed', NULL, NULL, NULL, r.expires_at
+        FROM drafts.agent_renewals r JOIN drafts.delegations d ON d.actor = r.actor WHERE d.site = place AND (only_ IN ('', 'agents') OR r.actor = only_)
+    ), page AS (
+      SELECT coalesce(to_char(d.at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS'), '0' || lpad(d.id::text, 19, '0')) || '-' || left(md5(d.source || d.id || coalesce(d.name, '')), 8) COLLATE "C" AS mark, d.* FROM did d
+    ), newest AS (
+      SELECT p.*, row_number() OVER (ORDER BY p.mark DESC) AS n FROM page p WHERE before IS NULL OR p.mark < before ORDER BY p.mark DESC LIMIT 101
+    )
+    SELECT json_build_object('more', count(*) > 100, 'activity', coalesce(json_agg(json_strip_nulls(json_build_object(
+        'id', n.mark, 'at', to_char(n.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'what', n.what, 'revision', n.revision, 'reason', n.reason,
+        'operation', CASE WHEN n.operation ~ '^[A-Za-z0-9._:-]{1,100}$' THEN n.operation END, 'until', to_char(n.until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'entry', CASE WHEN o.name IS NOT NULL THEN json_build_object('id', o.name, 'collection', o.collection, 'title', coalesce(drafts.whole_part(place, o.collection), CASE WHEN o.titled THEN drafts.entry_name(place, o.name) END, '')) END,
+        'person', json_build_object('id', n.person, 'name', (SELECT u.name FROM identity."user" u WHERE u.id = n.person)),
+        'agent', CASE WHEN n.agent IS NOT NULL THEN json_build_object('id', n.agent, 'client', (SELECT d.client FROM drafts.delegations d WHERE d.actor = n.agent)) END
+      )) ORDER BY n.mark DESC) FILTER (WHERE n.n <= 100), '[]')) FROM newest n LEFT JOIN open o ON o.name = n.name);
+END;
+$fn$;
+
 -- list_agents, which decides who sees which, with who issued each one and what it was lent. An
 -- exhibition, field or choice this person may not see is left out, and nothing marks that it was. One with a reach has that in
--- its place, by the ID of each collection and the ID and title of each entry.
+-- its place, by the ID of each collection and the ID and title of each entry. `lastUsed` is there once it has come with its token.
 CREATE OR REPLACE FUNCTION drafts.lent_agents(place text, who text)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_build_object('owner', EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who), 'agents', coalesce(json_agg(a.one || jsonb_build_object(
@@ -138,7 +186,8 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
           'collections', (SELECT coalesce(jsonb_agg(p.collection ORDER BY p.collection), '[]') FROM drafts.agent_places p JOIN drafts.collections c ON c.site = p.site AND c.id = p.collection
             WHERE p.actor = r.actor AND (c.seen_by IS DISTINCT FROM 'owners' OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who))),
           'entries', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.name, 'title', coalesce(drafts.entry_name(place, p.name), '')) ORDER BY p.name), '[]') FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name
-            WHERE p.actor = r.actor AND drafts.may_link(place, e.collection, p.name, who)))) FROM drafts.agent_reaches r WHERE r.actor = a.one ->> 'id'), '{}') ORDER BY a.nth), '[]'))
+            WHERE p.actor = r.actor AND drafts.may_link(place, e.collection, p.name, who)))) FROM drafts.agent_reaches r WHERE r.actor = a.one ->> 'id'), '{}')
+      || coalesce((SELECT jsonb_build_object('lastUsed', to_char(u.last_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) FROM drafts.agent_uses u WHERE u.actor = a.one ->> 'id'), '{}') ORDER BY a.nth), '[]'))
   FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
 $fn$;
 
@@ -237,6 +286,6 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   SELECT CASE WHEN EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) THEN drafts.sign_in_page(before) END;
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.read_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.read_site_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.read_site_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
 GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;

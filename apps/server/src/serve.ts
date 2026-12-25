@@ -222,6 +222,11 @@ export async function serve(settings: ServerSettings) {
       if (typeof made === 'string') throw new Refused({ denied: 403, invalid: 422, repeated: 409 }[made], made);
       return reply(made, 201);
     }
+    if (route === 'GET /api/agents/activity') {
+      const asked = new URL(req.url!, origin).searchParams, by = asked.get('by') ?? '';
+      if (!/^[\w-]{0,100}$/.test(by)) throw new Refused(400, 'by');
+      return reply(await (await signedIn(req)).agents.activity(by, beforeMark(asked)) ?? { status: 'denied' });
+    }
     const renewing = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/renew$/.exec(path);
     if (renewing) {
       const { agents } = await signedIn(req);
@@ -289,9 +294,7 @@ export async function serve(settings: ServerSettings) {
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
     const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);
     if (did) {
-      const before = new URL(req.url!, origin).searchParams.get('before');
-      if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
-      return reply(await (await signedIn(req)).activity(did[1]!, before) ?? { status: 'denied' });
+      return reply(await (await signedIn(req)).activity(did[1]!, beforeMark(new URL(req.url!, origin).searchParams)) ?? { status: 'denied' });
     }
     const id = path === '/api/draft' ? settings.draft : /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
     if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
@@ -355,6 +358,12 @@ const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
 function beforeIn(req: IncomingMessage): string | null {
   const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
   if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+  return before;
+}
+/** The same for what was done, which goes by a mark. */
+function beforeMark(asked: URLSearchParams): string | null {
+  const before = asked.get('before');
+  if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
   return before;
 }
 /** Like a save: the client repeats what got no answer, so what can never be done needs a final one. */

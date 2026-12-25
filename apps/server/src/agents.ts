@@ -55,6 +55,11 @@ export function agentAccess(host: Host, person: string, site: string) {
         return said === 'renewed' ? { expiresAt: (await value(`SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM delegations WHERE actor = $1`, [agent]))! } : said as 'denied' | 'invalid' | 'ended';
       });
     },
+    /** What was done on the whole site, newest first: by everyone, by `agents`, or by one of them. Null for anyone who doesn’t own it. */
+    activity: async (by: string, before: string | null): Promise<object | null> => {
+      const said = await host.transact(value => value("SELECT read_site_activity($1, $2, $3, nullif($4, ''))", [site, person, by, before ?? '']));
+      return said ? { status: 'ok', ...JSON.parse(said) } : null;
+    },
   };
 }
 class Repeated extends Error {}

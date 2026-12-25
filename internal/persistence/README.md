@@ -332,6 +332,7 @@ With 800 entries of ten edits each, on the computer this was measured on, a list
 
 - **The owner who asks is the sponsor.** Lending someone else's access has no function. One call of `issue_agent` covers one draft, with `read` and `save` on each named field. Either call is stored whole or not at all.
 - **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The most is still 30 days ahead, so an owner has looked at every running agent within the last 30.
+- **`agent_uses` has when each last came with its token,** also only to read, to about ten seconds. It says nothing of what for. What each did is in `delegated_saves`.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
 - **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.

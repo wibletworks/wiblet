@@ -106,7 +106,7 @@ test('an agent let in to the whole site finds its way, reads, drafts and adds, a
 
 test('nothing it asks for approves, publishes, changes the structure or lets anyone in', async () => {
   const bot = await agent({ ...ALL, private: true }), headers = { origin: null, authorization: `Bearer ${bot.token}` };
-  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['POST', `/api/agents/${bot.id}/renew`], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
+  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['POST', `/api/agents/${bot.id}/renew`], ['GET', '/api/agents/activity'], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
     const r = await w.http(method, path, { ...headers, ...(method === 'POST' ? { body: {} } : {}) }); assert.ok([401, 403].includes(r.status), `${method} ${path} ${r.status}`);
     const own = await w.http(method, path, { authorization: `Bearer ${bot.token}`, ...(method === 'POST' ? { body: {} } : {}) }); assert.equal(own.status, 401, `${method} ${path}`);
   }
@@ -291,11 +291,23 @@ test('agents let in before this stay exactly as they were', async () => {
   await post(owner, `/api/agents/${r.json.id}/end`, {});
 });
 
-test('an owner sees what each agent may do', async () => {
+test('an owner sees what each agent may do, when it last came, and what everyone did on the whole site', async () => {
   const bot = await agent({ whole: false, collections: ['exhibition'], entries: ['about'], saves: true, adds: true, private: false }, { client: 'Night shift' }), mine = async () => (await w.http('GET', '/api/agents', { cookie: owner })).json.agents.find((a: any) => a.id === bot.id);
-  const listed = await mine();
+  assert.equal((await mine()).lastUsed, undefined, 'it hasn’t come yet');
+  await bot.site(); const listed = await mine(); assert.ok(Math.abs(Date.parse(listed.lastUsed) - Date.now()) < 60_000);
   assert.deepEqual(listed.reach, { whole: false, saves: true, adds: true, private: false, collections: ['exhibition'], entries: [{ id: 'about', title: 'About the quarry' }] });
-  await bot.end();
+  const made = (await bot.add({ collection: 'exhibition', operationId: 'n-1', title: 'Night' })).json.draftId; await bot.put(made, { summary: 'Dark.' }); await bot.save({ draftId: 'visit', operationId: 'n-2', baseRevision: 1, fields: { lead: 'x' } });
+  await post(owner, `/api/agents/${bot.id}/renew`, { hours: 48 }); await edit(id.iris, { name: 'Iris M. Calloway' }); await bot.end();
+  const activity = async (by = '', cookie = owner, before_ = '') => (await w.http('GET', `/api/agents/activity?by=${by}${before_ && `&before=${before_}`}`, { cookie })).json;
+  const { status, activity: did, more } = await activity(bot.id); assert.deepEqual([status, more], ['ok', false]);
+  assert.deepEqual(did.map((a: any) => [a.what, a.entry?.title, a.revision ?? a.reason]), [['ended', undefined, undefined], ['renewed', undefined, undefined], ['refused', 'Visit', 'denied'], ['saved', 'Night', 2], ['added', 'Night', 1], ['issued', undefined, undefined]]);
+  assert.deepEqual(did[4].entry, { id: made, collection: 'exhibition', title: 'Night' }); assert.deepEqual([did[4].agent, did[4].person.name], [{ id: bot.id, client: 'Night shift' }, 'Jo Example']); assert.ok(did[1].until);
+  const everyone = (await activity()).activity; assert.deepEqual([everyone[1].what, everyone[1].entry.title, everyone[1].agent], ['saved', 'Iris M. Calloway', undefined]);
+  assert.ok((await activity('agents')).activity.every((a: any) => a.agent)); assert.ok((await activity('agents')).activity.length > did.length);
+  assert.deepEqual((await activity(bot.id, owner, did[2].id)).activity, did.slice(3), 'older ones on request');
+  assert.deepEqual((await activity('nobody')).activity, []); assert.deepEqual(await activity('', other), { status: 'denied' }); assert.equal((await w.http('GET', '/api/agents/activity?by=a%20b', { cookie: owner })).status, 400);
+  assert.equal((await w.http('GET', '/api/agents/activity')).status, 401);
+  assert.doesNotMatch(JSON.stringify(everyone), /Dark\.|Green\.|Nine hundred/, 'never what was written');
 });
 
 test('starting again, as an update does, changes nothing of it', async () => {

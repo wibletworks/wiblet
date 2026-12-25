@@ -313,9 +313,10 @@ These are for signed-in people and use their cookie. The `POST`s must come from 
 | Request | Answer |
 | --- | --- |
 | `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `409` `repeated` if this request already let one in. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
-| `GET /api/agents` | `{owner, agents: [{id, client, yours, by, reach, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
+| `GET /api/agents` | `{owner, agents: [{id, client, yours, by, reach, lent, choices, expiresAt, ended, lastUsed}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
 | `POST /api/agents/<id>/renew` with `{hours}` | `200` with `{status: "renewed", expiresAt}`: it ends that long from now, with the token it has. `403` `denied` for anyone but an owner, `409` `ended` if it has, `422` if `hours` can't be used |
+| `GET /api/agents/activity?by=` | [What was done on the whole site](#who-did-what), for an owner |
 
 ```json
 { "client": "Example agent", "hours": 24, "reach": { "whole": false, "collections": ["exhibition", "site_pages"], "entries": [], "saves": true, "adds": true, "private": false } }
@@ -433,6 +434,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
   "person": { "id": "…", "name": "Jo Example" }, "agent": { "id": "…", "client": "Example agent" } }
 ```
 
+- **For the whole site,** `GET /api/agents/activity` gives the same to an owner, with `entry`: the `id`, `collection` and `title` of what it was in. `?by=agents` leaves what agents did, and `?by=<its ID>` one of them. `what` can then also be `added` for a new entry, and `renewed` with `until`. It covers the entries this owner can open. What an agent was refused is there without an `entry` if this owner can’t open it or there is none. With 800 entries and 8,000 edits it takes half a second, and for agents alone 5 ms.
 - **`what`** is `saved` with a `revision`, `refused` with a `reason`, `repeated` when an agent asked again and got its first answer, or `issued` or `ended` for an agent that was lent this exhibition.
 - **With `agent`, that agent did it** and `person` is its sponsor. For `issued` and `ended`, `person` did it to that agent.
 - **It never holds a value or names a field.** A refused picture or artist is only `invalid`, because the full reason would name the field. The sender chooses the operation ID, so one that doesn’t look like an ID is left out. An agent should never put words there.
@@ -450,7 +452,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **A collection that this person can’t see, or that isn’t there, has none.**
 - **It is asked for by itself,** so that a list with a thousand entries doesn’t wait for it. `last_changes` in `src/activity.sql` goes back from the newest edit of each to one that changed something they may read, and `test/many.test.ts` counts what it reads.
 
-**Not recorded:** a save sent without a session, reads, creating that a person was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
+**Not recorded:** a save sent without a session, reads (only when each agent last came with its token, as `lastUsed`), creating that a person was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 
 `test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
 
