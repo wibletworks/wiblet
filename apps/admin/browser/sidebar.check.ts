@@ -73,6 +73,17 @@ test('each name is in a tip for a pointer and the keyboard, and always there for
   await close();
 });
 
+test('a tip says what is so now: a number that goes from its place goes from the tip, and so does the place', async () => {
+  const { page, turn, tip, close } = await open(), may = (what: string) => page.evaluate((what: string) => (window as any).may(what), what), forms = page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Forms/ });
+  await turn('Collapse').click();
+  for (const come of [() => forms.hover(), async () => { await page.mouse.move(900, 500); await page.getByRole('link', { name: 'Media' }).focus(); await page.keyboard.press('Tab'); }]) {
+    await may('all'); await come(); await tip.getByText('1204').waitFor();
+    await may('names'); await page.waitForFunction(() => !document.querySelector('.wb-side')!.textContent!.includes('1204')); assert.equal(await tip.textContent(), 'Forms', 'the same place, without its number');
+    await may('all'); await tip.getByText('1204').waitFor(); await may('none'); await tip.waitFor({ state: 'detached' }); assert.equal(await forms.count(), 0);
+  }
+  await close();
+});
+
 test('one key does it too, but never while someone types', async () => {
   const { page, width, close } = await open();
   await page.keyboard.press('['); assert.equal(await width(), 52); await page.keyboard.press('['); assert.equal(await width(), 232);
