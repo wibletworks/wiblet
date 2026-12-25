@@ -10,7 +10,7 @@ From the folder containing plugin.json, with Python 3 and no dependencies, run
 python3 checks/check.py -v
 ```
 
-Expect five passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
+Expect ten passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
 
 ## Put a question on a page
 
@@ -30,3 +30,17 @@ These are source sketches. The public design gives no settled import, rendering 
 Test a separate copy against the public loader when available. Resolve fixture and privacy bindings there through general capabilities. Check denied access, keyboard correction, duplicate retry, independent submissions, rush handling, retention and recovery on isolated synthetic stages. Stage storage, workers, networks and keys remain independent. Forms requests no secrets. A later optional notification capability would need separate stage settings and consent.
 
 Pin reviewed bytes and version per release. Refuse changed bytes under the same version. No migration is supplied. Check every still-accepted form including the seven-day compatibility window before switching versions. On incompatibility keep the prior package and records. For a fault disable intake, preserve authorised reading and verify recovery before reopening. Static pages must keep working. No activation until stage isolation, secrets, backup and restore, integration tests and independent review are complete.
+
+## Rehearse the workflow offline
+
+The [workflow cases](../checks/workflows.json) give expected results for a future host test. Run the same checker above. It checks fixture consistency and the markup of the [disabled preview](../checks/question.html). Browser layout, durable writes and real grants remain untested.
+
+| Case | Setup and expected observation |
+| --- | --- |
+| Privacy | Open the preview locally. Read the notice immediately before Send. Its text must match the short example and describe the button to assistive technology. The controls stay disabled. |
+| Access | On one stage, compare owner, editor with no grant, selected editor and agent. Denied reads must reveal no fields. Denied changes must leave the row version untouched. Repeat with the editor’s grant on another stage only and expect refusal. |
+| Same answers | Lose the response **after** storing A. Retry A and reload its receipt. One stored row remains. Start B independently with matching answers. Both rows remain, with B pointing to A. |
+| Rush | Each case starts separately. Counts include this submission within one minute, with a distinguishable address. Above five for one address or sixty for the form, keep the entry separately. If the rush allocation alone is full, show uncertainty and store no new rush entry. Ordinary traffic still fits. |
+| Retention | Compare anniversaries from receipt and handling. The open date never substitutes for receipt. Leave both disputed cases without an expiry decision. |
+
+The private build design described in internal/publishing/build.md at a67311db68458e1c2305524b3c38838267aa78b5 accepts the examples’ field kinds and visitor action name. The two ordered field lists differ. One fixed input for forms.send cannot describe both in one build. The public helpers still need a required flag convention and an agreed encoding for the presentation digest covering labels and privacy. Until then test the lists separately as design inputs. Never silently pad them, invent a second operation or claim a matching digest.
