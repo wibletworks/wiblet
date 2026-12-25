@@ -13,6 +13,7 @@ import { NOT_FOUND } from '../src/releases/template.ts';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, publicPages, sound, type Problem } from '../src/project.ts';
+import { jpeg, png, webp } from './picture-kit.ts';
 import { templateOf } from './template-kit.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
@@ -220,6 +221,21 @@ test('a template brings its own font and picture as files, and hears what is wro
   writeFileSync(join(at, 'brand/letters.woff'), readFileSync(join(quarry, 'brand/letters.woff')));
   for (const odd of ['', '<!doctype html><p>Not found</p>']) { writeFileSync(join(at, 'brand/mark.svg'), odd); assert.deepEqual(await says(), ['template/site.ts', 4, '../brand/mark.svg isn’t the kind of file its name says.']); }
   rmSync(join(at, 'brand/letters.woff')); assert.match(String((await says())[2]), /^There is no \.\.\/brand\/letters\.woff beside/);
+});
+
+test('a template can import a raster of 50 million pixels but no larger, even when the file is small', async t => {
+  const fullPng = (w: number, h: number) => png(w, h, { grey: 0, includeRows: true });
+  for (const [end, make] of [['png', fullPng], ['jpg', jpeg], ['webp', (w: number, h: number) => webp('VP8X', w, h)]] as const) {
+    const at = copy(t, quarry), name = `brand/mark.${end}`;
+    change(at, 'template/site.ts', 'brand/mark.svg', name);
+    writeFileSync(join(at, name), make(10_000, 5_000));
+    assert.deepEqual(await wrong(at), [], end);
+    const large = make(10_000, 6_000);
+    assert.ok(large.length < 1_000_000);
+    writeFileSync(join(at, name), large);
+    assert.deepEqual((await wrong(at)).map(p => [p.file, p.line, p.says]),
+      [['template/site.ts', 4, `../${name} isn’t the kind of file its name says.`]], end);
+  }
 });
 
 test('a linked parent folder keeps import errors relative to the project as opened', async t => {

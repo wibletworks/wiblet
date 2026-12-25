@@ -124,7 +124,7 @@ The published site gives visitors only files of its own. So everything a page sh
 
 **An import gives an address, and the template puts it where one goes:** `<img src="${mark}">`, `url("${letters}")`, or `<link rel="icon" href="${mark}">`. [Quarry Steps](../quarry-steps/README.md#a-font-and-a-mark-of-its-own) does all three.
 
-- **WOFF2, WOFF, TTF and OTF** for fonts, and **SVG, PNG, JPEG, WebP and GIF** for pictures, at most 1 MB each. `check` refuses a file that isn’t what its name says.
+- **WOFF2, WOFF, TTF and OTF** for fonts, and **SVG, PNG, JPEG, WebP and GIF** for pictures, at most 1 MB each. A PNG, JPEG or WebP imported directly in a template can have at most 50 million pixels, even when the file is small. `check` refuses a file that isn’t what its name says.
 - **Keep them small.** While someone edits, the address is the whole file, and each page is drawn with it. A font as WOFF2 with only the letters you need is often under 30 KB.
 - **On the published site** each is one file with an address that comes from its contents. Browsers keep it, however many pages use it. A new version gets a new address.
 - **Use a font you may put on a website.** Wiblet doesn’t look at its licence.
