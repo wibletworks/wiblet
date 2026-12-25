@@ -16,7 +16,7 @@ The generic validator at `1db2afb` can check the immutable file map alongside Fo
 
 The declaration offers provider ID `resend` from publisher `wiblet-works`, package version `0.2.0`, for `email.transactional` major 1 and purpose `submission.notice`. Registering that offer never selects it. The host must resolve one explicitly approved provider ID, version, digest and binding generation per site, stage and capability. A missing, incompatible or suspended selection gives no external route. Never pick the last registered provider or switch pending work to a replacement.
 
-The registry and resolver are outside this fixture. The host supplies `approvedStage` to this adapter only after resolving this exact selection and checking current grants. The consumer sees only the capability and a recipient reference. It never imports a provider or supplies a key name, API address or binding. Keep the optional dependency and five-field notice below in sync with the Forms fixture at `d929257`.
+The [combined SQL check](email-admission.md) exercises the separate generic registry at `95bbf0e` alongside this adapter. The host supplies `approvedStage` to this adapter only after resolving this exact selection and checking current grants. The consumer sees only the capability and a recipient reference. It never imports a provider or supplies a key name, API address or binding. Keep the optional dependency and five-field notice below in sync with the Forms fixture at `f9c17ef`.
 
 ## Site and consumer example
 
