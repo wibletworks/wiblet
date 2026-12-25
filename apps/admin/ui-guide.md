@@ -118,6 +118,7 @@ What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx
 | --- | --- |
 | `home` | The first screen of a site |
 | `entries` | A collection, and an entry of one |
+| `form` | A plugin’s forms |
 | `structure` | Collections and fields |
 | `person` | One person, and one’s own account |
 | `agent` | A program that someone let in |
