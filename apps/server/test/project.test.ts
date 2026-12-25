@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { origin, thrown, type Trace } from '../src/checking.ts';
+import { origin, seen, thrown, type Trace } from '../src/checking.ts';
+import { NOT_FOUND } from '../src/releases/template.ts';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, publicPages, readJson, sound, type Problem } from '../src/project.ts';
@@ -562,4 +563,13 @@ test('a template can’t get at the computer that checks it, and one that never 
   const [env, net, late, ends] = await Promise.all([tried("const all = process.env;"), tried("await fetch('http://127.0.0.1:1/');"), tried("await import(['node', 'fs'].join(':'));"), tried('await new Promise(() => {});')]);
   assert.match(env, /site\.ts:1:\d+: The template stopped while loading: process is not defined\./); assert.match(net, /fetch is not defined/); assert.match(late, /The template stopped while loading: A page can’t import anything\./);
   assert.match(ends, /The template didn’t finish loading/);
+});
+
+test('the update compares the page a release serves at an unknown address', () => {
+  const digest = (html?: string) => seen({
+    pages: () => [],
+    render() { if (!html) throw new Error('No such page'); return { html, occurrences: [] }; },
+  }, { parts: null, records: {}, kept: {}, links: [], targets: [] })[0]!.digest;
+  for (const html of [undefined, '<h1>A</h1>', '<h1>B</h1>', ' <!doctype html>']) assert.equal(digest(html), digest(NOT_FOUND));
+  assert.notEqual(digest('<!DOCTYPE html><h1>A</h1>'), digest('<!DOCTYPE html><h1>B</h1>'));
 });
