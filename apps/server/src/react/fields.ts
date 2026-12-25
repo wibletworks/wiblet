@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { cloneElement, createContext, createElement as h, isValidElement, useContext, type ReactNode } from 'react';
 import type { Body, MenuLink } from './contract.ts';
 import { current, here, stop, use, type Now } from './now.ts';

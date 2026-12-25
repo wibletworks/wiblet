@@ -313,7 +313,7 @@ If they do have pages, you work on a venue as on an exhibition: its page is besi
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-Choose **Settings**, then **Collections and fields**. Each line is a collection, with what visitors have of it, such as **Has pages** or **Not on the site**. Open one to see its fields, in the order your colleagues get them in, and beside them its settings: which **Template** draws its pages, who can use it and what it is called. **Open exhibitions**, or whatever your site calls those, leads to the entries.
+Choose **Settings**, then **Collections and fields**. Each line is a collection, with what visitors have of it, such as **Has pages** or **Not on the site**. Open one to see its fields, in the order your colleagues get them in, and beside them its settings: which **Template** draws its pages, who can use it and what it is called. **Open exhibitions**, or whatever your site calls those, leads to the entries. A new site may have no collection at all, and only pages. Then this screen says so.
 
 1. Choose **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it. A collection that only owners can see never gets pages of its own.

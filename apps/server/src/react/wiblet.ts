@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /** What a site written in React imports from 'wiblet'. */
 import { createElement as h, isValidElement, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';

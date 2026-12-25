@@ -138,6 +138,8 @@ wiblet import projects/gallery
 
 The folder has to be in this copy of the repository, under `projects/`, because the containers see nothing else of your computer. With Node any folder works.
 
+**A site that has a repository of its own** you clone into that folder first, with `git clone <its address> projects/lighthouse`. A private one needs no more than a computer that may clone it. [What its developer does, and how a change comes in](../starter/blank/docs/6-into-wiblet.md), and [how such a site is made](site-project.md).
+
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
@@ -146,7 +148,7 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **Nothing keeps an earlier version of your site for you.** Give its folder a repository of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
-Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would. A site without entries of its own has none of this: begin with **Pages**.
 
 | It says | Do this |
 | --- | --- |
@@ -195,7 +197,7 @@ Run the last line to do exactly that. If the project or what it would do has cha
 - **A field you take out leaves the form, and nothing in it is lost.** Put the same field back in a later version, and it has what it had. Nobody can see those values in the admin until then.
 - **A field you move from `"fields"` to `"ready"` stays in the form.** An owner can’t add it, because its ID is the project’s, and the pages can still show it. It takes its label from there. Take it out of both to have it leave the form.
 - **What an owner made in the admin stays:** their collections, fields, names and everything in them.
-- **Pages, menus, site details and design settings belong to the site once they are there.** What the project starts them with is brought in only for what is new, such as words of a page that you have just put in a field. A page you add goes in without its address if someone’s page has it. Your template can go on linking to the address that it started a page with, also after someone moved that page. The plan then says which links lead to an address where your site has no page now. You can’t take away a template that a page uses, an option that is chosen, or all of the pages at once.
+- **Pages, menus, site details and design settings belong to the site once they are there.** What the project starts them with is brought in only for what is new, such as words of a page that you have just put in a field. A page you add goes in without its address if someone’s page has it. Your template can go on linking to the address that it started a page with, also after someone moved that page. The plan then says which links lead to an address where your site has no page now. You can’t take away a template that a page uses, an option that is chosen, or all of the pages, all of the site details or all of the design settings at once.
 - **A picture or a list entry you take out stays too,** because a draft or a release may use it. It can still be chosen.
 - **Visitors see nothing of it until someone publishes.** The new design is then a change to approve like any other, by itself or with content. A copy that was waiting keeps the design it was made with, and an earlier release can still come back.
 - **If anything goes wrong, the site goes on with the version it had.** It is done whole or not at all, also when the command or the computer stops half-way. Run it again.
@@ -215,6 +217,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | `… is …, and this version has no such option` | Keep the option, or have someone choose another first |
 | `The project brings Pages, and an owner made a collection called …` | Ask an owner to give theirs another name under **Settings**, **Collections and fields** |
 | `The picture … is another file than before` | Whatever uses it would change without anyone choosing that. Give the new picture an ID of its own |
+| `… was called …, and would be called …` | A picture or a list entry has another label. Put it back, or give the new one an ID of its own |
 | `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
 | `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
 | `Someone’s work held this up for too long` | Nothing was changed. Run it again |

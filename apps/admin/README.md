@@ -297,7 +297,7 @@ const { own, where, problem, without, named } = onSite(all, collections, 'portfo
 | `away` | There is [no place for the template to run in](#where-the-sites-code-runs) just now. It is tried again by itself | `editor` |
 | `unlinked` | An owner made the collection. [The site’s code asks for none of it](../../docs/architecture/01d-pages-for-any-collection.md), and no field of the site’s own links to it | `owner` |
 | `closed` | The site’s code asks for it, and only owners can see it, so nothing of it ever goes out | `owner` |
-| `unshown` | A field links to it, and none of the pages that were tried shows its name | `developer` |
+| `unshown` | A field links to it, and none of the pages that were tried shows its name. Or the site has no entries of its own, so there is nowhere for such a field | `developer` |
 | `unfilled` | The template makes its page once `fields` hold something | `editor` |
 | `unnamed` | A page seems to be the entry’s, but its ID isn’t in the address between two slashes, so nobody can tell | `developer` |
 | `left-out` | The template makes none, or none beside the other entries | `developer` |
@@ -524,6 +524,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 [`connected/home.tsx`](connected/home.tsx) is the screen at `#/home`, where someone lands who signs in to a site with a template, unless the address already names another screen. [`connected/home.ts`](connected/home.ts) works out what is on it, without a browser.
 
 - **What can go out** comes from the comparison that counts the changes on the left. The picture beside it is the front page as the server says it is published, and nobody can press anything in it.
+- **A site whose project says nothing of entries** hears nothing of them. Its own collection, Site entries, is always there. While it is empty `/api/schema` has it with `unused`, and it stays out of the menu, of **Needs you**, of Collections and fields, of what a link can go to and of what an agent can be let in to. Agents still names it for one that was let in before. Nobody can make the first entry (`drafts.stands_in`), as no page would show it and it could never go again. An agent isn’t told of it.
 - **Needs you** is worked out here from the whole site and from the copies that wait, asked for every 30 seconds. The server says which of those this person may approve, because it knows who worked on them. What stops an entry from going out is found as it is for [its list](#the-list-of-a-collection). After those come collections that no page shows, for an owner, and entries without a page. Someone who can’t add anything is shown only copies, nobody is told about an entry that they can’t change, and only owners are told about Site details and Design.
 - **Nothing is called empty before it is known.** Publishing, the comparison, the copies and the front page each say so when they can’t be read, and are asked again by themselves. The front page is read again only once another release is served, because the server reads the whole release for it.
 - **Where you left off** is up to five entry IDs in the browser’s `localStorage`, under the person’s ID. Signing out takes them away.

@@ -35,7 +35,7 @@ export interface StructureProps {
 export function StructureScreen(p: StructureProps) {
   const { structure, link, onRead } = p;
   // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
-  const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id), away = structure.away ?? [], gone = away.find(c => c.id === id);
+  const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id && !c.unused), away = structure.away ?? [], gone = away.find(c => c.id === id);
   /** Null when the template stopped. Then nothing can be said of any page. */
   const all = useWhole(p.site?.code, structure.collections, p.site?.content), isAway = useAway(p.site?.code);
   const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id, isAway), isAway);
@@ -52,13 +52,14 @@ export function StructureScreen(p: StructureProps) {
     {c ? <KindScreen key={c.id} {...say} c={c} field={fieldId} notices={{ done, onClose: () => setDone('') }}>{notices()}</KindScreen> : gone ? <><AwayKind key={gone.id} {...say} c={gone} /><Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></> : <>
       <PageHead title="Collections and fields" actions={<button type="button" className="wb-button" data-main="" aria-label="New collection" onClick={() => ask({ key: 'collection', what: 'collection' })}><Icon name="add" /><span>New<span className="wb-wide"> collection</span></span></button>} />
       <div className="wb-body wb-kinds">{id && id === made ? <Made /> : id ? <Empty whole spot="search" title="There is no such collection here." action={<a className="wb-button" href={STRUCTURE}>See them all</a>}>It may have another address, or belong to another site.</Empty> : <>
-        <Rows>{collections.map(c => { const n = p.count(c), place = places.get(c.id); return <Row key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}${n === undefined ? '' : `, ${several(n, 'entry', 'entries')}`}`}
+        {collections.every(c => c.unused) && !waits.length && <Empty whole spot="begin" title="This site has no collections yet.">Make one for anything that there are several of, such as workshops or people. A developer writes where the pages show them.</Empty>}
+        <Rows>{collections.filter(c => !c.unused).map(c => { const n = p.count(c), place = places.get(c.id); return <Row key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}${n === undefined ? '' : `, ${several(n, 'entry', 'entries')}`}`}
           status={<span className="wb-slot">{place && <Seen place={place} />}</span>} />; })}</Rows>
         {waits.length > 0 && <><Rows label="The site’s code asks for" count={waits.length}>{waits.map(d => <Row key={d.id} title={d.plural} icon="entries" detail={`Not here yet${d.path === undefined ? '' : `, with a page for each at ${d.path === '/' ? '' : d.path}/…`}`} actions={<button type="button" className="wb-button" aria-label={`Make ${lower(d.plural)}`} onClick={() => ask({ key: `asked ${d.id}`, what: 'collection', drawn: d.id })}>Make</button>} />)}</Rows></>}
         {away.length > 0 && <PutAwayList changes={p.changes}>{away.map(c => <AwayRow key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}, ${several(c.entries!, 'entry', 'entries')}. Put away on ${onDay(c.at!)}`} shown={p.shown} collection={c.id} />)}</PutAwayList>}
         <p className="wb-after">Pages, menus, site details and design aren’t here. They have places of their own under the site’s name, and the site’s project says what they hold.</p></>}</div>
       <Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></>}
-    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, draws, shown: p.shown, count: p.count, content: p.site?.content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
+    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, onRead }} collections={collections.filter(c => !c.unused)} {...{ structure, draws, shown: p.shown, count: p.count, content: p.site?.content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
       onUnsure={title => setUnsure(was => [...(title ? [{ key: x.key, title }] : []), ...was.filter(u => u.key !== x.key)])}
       onDone={(said, made) => { setAsks(was => was.filter(y => y.key !== x.key)); setDone(said); follow(x); if (made && where.current === STRUCTURE) { setMade(made); location.hash = at({ id: made }); } }} />)}</>;
   function notices() { return unsure.map(u => <Notice key={u.key} actions={<button type="button" className="wb-button" onClick={() => reopen(u.key)}>Open it again</button>}>No clear answer came back, so “{u.title}” may or may not have been done.</Notice>); }
@@ -99,7 +100,7 @@ const movable = (c: Collection) => c.fields.filter(f => f.owner === 'site' && f.
 
 /** One collection: its fields in order, and beside them the collection itself, or the field that the address names. */
 function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collection; field: string | undefined; notices: { done: string; onClose(): void }; children: React.ReactNode }) {
-  const { collections, all, places, ask } = p, main = collections.find(c => c.main), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
+  const { collections, all, places, ask } = p, main = collections.find(c => c.main && !c.unused), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
   const shown = useLater(all, c.main ? c.fields.map(f => f.id) : [], (all, id) => all ? showsField(all, id) : undefined);
   const fields = order.fields, away = c.away ?? [], waits = waitedFor(c), can = makeable(waits, collections, c.id), out = away.find(f => f.id === field), one = fields.find(f => f.id === field) ?? out, side = useRef<HTMLHeadingElement>(null), last = useRef('');
   // The keyboard goes to the field’s details, and back to its row. After the screen’s own move to the top.
@@ -166,7 +167,7 @@ function AwayRow({ shown, collection, field, ...row }: { shown: Shown; collectio
 }
 /** A collection that is put away, at the address it had. */
 function AwayKind({ c, collections, structure, shown, ask }: Kinds & { c: Collection }) {
-  const { lines, known } = useStill(shown, true, c.id), main = collections.find(c => c.main), links = [...collections, ...structure.away ?? []].flatMap(x => (x.away ?? []).filter(f => f.with === c.id).map(f => `${f.label} in ${lower(x.plural)}`));
+  const { lines, known } = useStill(shown, true, c.id), main = collections.find(c => c.main && !c.unused), links = [...collections, ...structure.away ?? []].flatMap(x => (x.away ?? []).filter(f => f.with === c.id).map(f => `${f.label} in ${lower(x.plural)}`));
   return <><PageHead crumb={{ label: 'Collections and fields', href: STRUCTURE }} title={c.plural} /><div className="wb-body">{known && <Empty title={`${c.plural} are put away`} action={<button type="button" className="wb-button" data-main="" onClick={() => ask({ key: `back ${c.id}`, what: 'back', collection: c.id })}>Bring them back</button>}>
     Since {onDay(c.at!)}. {!c.entries ? 'There were no entries in it, and nobody can add one.' : c.entries === 1 ? 'Its one entry is kept as it was, but nobody can open or choose it.' : `All ${c.entries} entries are kept as they were, but nobody can open or choose them.`}{links.length > 0 && ` ${and(links)} went away with them.`}
     {lines.map(l => <span key={l.id} className="wb-line" style={{ minHeight: room(1, 2) }}>{l.on === undefined ? `Looking at ${l.label}…` : !l.on || l.on.count === null ? `What ${l.label} shows can’t be told now.` : !l.on.count ? `${l.label} doesn’t show them.` : `${l.label} still shows them on ${main && !onPages(structure, c) ? several(l.on.count, lower(main.label), lower(main.plural)) : several(l.on.count, 'page', 'pages')}.`}</span>)}</Empty>}</div></>;

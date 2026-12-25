@@ -59,7 +59,7 @@ Full versions: `docs/react-pages.md` (the one guide, "Build a site"), `docs/arch
 
 ## Known faults and open questions
 
-- **For the owner:** ordinary `check` and all container checks say "Not checked: types". A developer may run the [trusted local check](../react-pages.md#5-check-it) on a known project, but it can read files beyond that project, so full sandboxed TypeScript remains open.
+- **For the owner:** ordinary `check` and all container checks say "Not checked: types". A developer may run the [trusted local check](../react-pages.md#4-check-it) on a known project, but it can read files beyond that project, so full sandboxed TypeScript remains open.
 - For the next agent: an update that changes only the starter reaches nobody. A site is a copy, and gets nothing from later starters.
 - For the next agent: "No who mended it yet" reads badly when a field's label is a phrase.
 - For the next agent: `choice.value === 'Label'` is never true and says nothing. The guide warns of it.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Built into the page design of a site whose project has pages, menus or settings of its own, beside template.ts. A site without
 // them never gets this file, so its design stays the very one it was. It only draws: nothing else of the server may be used here.
 import type { Body, PageLink, PageTemplate } from '../../../admin/src/contracts.ts';

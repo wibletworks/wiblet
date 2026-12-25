@@ -9,7 +9,8 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | `wiblet.json` | [The manifest](#wibletjson). It has to have this name |
 | The template, such as `template/site.ts` | [The code that draws the pages](#the-template), and the files it imports |
 | The fixtures, such as `fixtures.json` | [Invented entries](#the-fixtures) to try the pages with. They never reach a site |
-| Pictures and fonts | Files that the other three name, [wherever you like](#pictures-fonts-and-other-files) |
+| `package.json`, `tsconfig.json` | Only for the developer’s tools. The first can say [which Wiblet the project is for](../site-project.md#which-wiblet-it-was-made-with) |
+| Pictures and fonts | Files that the others name, [wherever you like](#pictures-fonts-and-other-files) |
 
 **Importing style sheets.** A plain template can still import the class names from a `.module.css` file. React templates use ordinary `.css` files as text. Import a file with `with { type: 'text' }` to request its words explicitly. The 5 MB file limit applies before these loaders read the file.
 
@@ -27,15 +28,15 @@ Wiblet suggests spellings only inside the project. A missing picture folder insi
 | `id` | yes | The site’s ID: small letters, digits and `-`, a letter first. **It is for good** once the site is imported |
 | `name` | yes | What the site is called |
 | `template` | yes | The template’s file, from this folder |
-| `fixtures` | yes | The fixtures’ file, from this folder |
-| `schema` | yes | [The site’s own collection](#schema), such as exhibitions, and its fields |
+| `schema` | with `fixtures` | [The site’s own collection](#schema), such as exhibitions, and its fields. **Leave out both for a site with no entries,** or one whose [collections are written in the code](../../starter/blank/docs/4-collections.md) |
+| `fixtures` | with `schema` | The fixtures’ file, from this folder |
 | `records` | no | [Lists to choose from](#records), such as artists |
 | `pictures` | no | [Pictures that people can choose](#pictures) |
 | `parts` | no | Pages, menus and settings, as projects had them before those were [written in the code](../editable-pages.md#if-your-fields-are-in-wibletjson-now). It goes on working |
 
 ### `schema`
 
-Every site has one collection of its own, whose fields are written here. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
+A site has one collection of its own, whose fields are written here. Without `schema` there is only an empty place for it, called Site entries. No page would show what is in it, so nobody can make the first entry, and neither the admin, an agent nor the command `fields` tells of it. Only two places still name it: **Agents**, for one that was let into it before, and **Collections and fields**, at a field that links to it. If there were entries before a new version took `schema` out, they stay and are still listed. **A site can only lose its `schema` if its `titleField` was `entry_title`.** Otherwise keep `schema` and `fixtures`. If a later version of the project has a `schema` after all, the site’s collection takes that name and those fields. Its `titleField` then has to be `entry_title`, with whatever label you like. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
 
 | Key | Needed | What to write |
 | --- | --- | --- |
@@ -104,7 +105,7 @@ One object, with an entry for each ID:
 ```
 
 - **Every entry has every field** of `schema`. Write `null` for an empty one. A field that you add or remove there has to follow in each.
-- **There has to be one at least.** Keep one with a long title and nothing else, so that you see that page too.
+- **There has to be one at least,** if there is a `schema`. Keep one with a long title and nothing else, so that you see that page too.
 - **Leave out the fields of your pages.** They start with what your code says.
 
 ## The template
@@ -134,7 +135,7 @@ They come from [a file in your project](../editable-pages.md#1-copy-the-two-file
 - **The same content always has to give the same page.** Nothing may depend on the time, on chance or on anything outside the folder.
 - **No packages to install for a site,** nothing of Node’s and no network. A plain template uses its own files, by a relative path starting with `./` or `../` and their ending, such as `./components/page.ts`. Use `.ts`, `.js`, `.json` or `.txt` for code and data. Fonts and pictures have their own [supported imports](#pictures-fonts-and-other-files).
 - **React comes with Wiblet.** A template entry ending in `.tsx` or `.jsx` uses the [React guide](../react-pages.md). It can import the built-in `wiblet` and `react`, not arbitrary npm packages, Next.js or a browser renderer. Local JavaScript and TypeScript imports in React may omit the ending (`.tsx`, `.ts`, `.jsx` or `.js`, including an `index` file). The `site(…)` helper supplies the same `parts`, `pages` and `render` contract described above.
-- **A local `.css` file comes in as text,** such as `import style from './site.css';`. Print that text inside `<style>`: [in React](../react-pages.md#styles-and-fonts) or [in a plain template](../../projects/gallery/README.md#pictures-and-fonts). Importing it for its side effects does nothing and fails the check. There are no CSS modules or `@import` chains. Import local fonts and pictures in the code instead of referring to another file in a style sheet. Visitors’ pages don’t load remote styles or other outside files.
+- **A local `.css` file comes in as text,** such as `import style from './site.css';`. Print that text inside `<style>`: [in React](../../starter/blank/docs/2-pages.md#styles) or [in a plain template](../../projects/gallery/README.md#pictures-and-fonts). Importing it for its side effects does nothing and fails the check. There are no CSS modules or `@import` chains. Import local fonts and pictures in the code instead of referring to another file in a style sheet. Visitors’ pages don’t load remote styles or other outside files.
 - **Only import a project you trust.** Its template code runs on the server in a separate process and in the admin’s browser in a worker created by a sandboxed frame with an opaque origin. That is a different frame from the one that shows the drawn preview. The code receives the host’s content projection for the current view and has no access to the admin’s session, storage, document or own network calls. The host checks the answers. It still decides what goes on your site, and the walls do not make arbitrary projects safe. The browser boundary was exercised in Chromium only; a browser that can’t create the worker cannot show the preview, with no fallback to running the site’s code in the admin itself. [Where it runs](../../apps/admin/README.md#where-the-sites-code-runs) explains what was shown and what remains unverified.
 - **Visitors get HTML, styles in the page, and pictures and fonts of the site.** The [film field](../editable-pages.md#a-document-or-a-film) loads a YouTube or Vimeo player only when a visitor chooses to play it. Other frames, scripts and forms don’t work on the published site.
 

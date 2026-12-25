@@ -18,7 +18,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | A field **has two values** | You and someone else changed the same field. The draft has theirs. Yours is kept in this tab too, unless it says yours is only on this screen | Choose **Use yours** or **Keep** theirs. You can go on working first: nothing is chosen until you do, and what you type in the field changes yours. By keyboard, **Choose between the two values** in the field’s three dots takes you there, and afterwards you are back in the field. If theirs changes again while you compare, that is announced, and a value that arrives after you choose asks again instead of being replaced. Several such fields are asked about one after another, or go to the one you want from its three dots |
 | **Undo my change** in a field’s three dots | Your last visit to this field changed it, and that is saved. Above it is the value it puts back. **Description** doesn’t have it, because [it can hold other people’s words](#writing-a-description-together) | Choose it to save the old value again, as a new edit. If someone has changed the field since, nothing is undone: you choose between the two values, with theirs in the draft until then. **Put back what was there before your change** finishes the undo. The offer goes when you reload or leave the exhibition |
 | **No page yet** where the page would be, or in a sign beside the title | The site’s template makes a page once the fields that are named hold something | Fill them in. **Go to …** leads to the first. If it says that you can’t change that, ask a site administrator |
-| **Not on any page** there | No page of the site shows this collection. The site’s code asks for none of it, and nothing that has a page links to it | An owner adds a field that links to it, in **Collections and fields**. If there is one already, a developer makes the template show it. A developer can also give these pages of their own |
+| **Not on any page** there | No page of the site shows this collection. The site’s code asks for none of it, and nothing that has a page links to it | An owner adds a field that links to it, in **Collections and fields**. If there is one already, a developer makes the template show it. On a site without entries of its own only a developer can put it right. A developer can also give these pages of their own |
 | **Only owners can see this** there | The site’s code asks for this collection, and it was made for owners only. So these have no pages and are in no list. A name still shows where something links to it | Nothing, if that is as it should be. For something that visitors may read, an owner makes another collection that everyone can see |
 | **No page of its own**, or **Can’t tell which page is its own** | The site’s template makes none, or its address doesn’t say whose it is | Tell your developer. The fields work and save all the same |
 | **No page that you can see** | You may not see everything that its page depends on | Ask a site administrator |
@@ -94,6 +94,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |
 | **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
 | **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
+| **There are no pages yet** | The site’s design makes none, and nobody has made one that you can see | Make the first one, if you may. Otherwise ask a site administrator |
+| **There is no such page** | Nothing that you can see has this address now | **See all pages** |
 | **… goes to a page that is off the site. The menu can’t be published like this** | A menu has an item whose page has no address | Give the page an address, or take the item out |
 | A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign, tap it or go to it with Tab to read what is missing. It comes once you have left the item |
 | **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
@@ -155,6 +157,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **Only their names could be searched** | The names are here and the rest didn’t come, so something may have been missed | Try again a little later |
 | **Can’t read what is in the …** | The names are here and the rest didn’t come | **Try again**. Each one still opens |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
+| **There are no … yet** | Nobody has added one that you can see | Add the first, if you may. Otherwise ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |
 | **No name yet** in a list of choices | Someone’s artist or venue has an empty name now | Open it from the left and fill in its name |
@@ -367,6 +370,7 @@ Only owners of a site have this screen.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
+| **This site has no collections yet** | The site’s code brought none, and no owner has made one | Choose **New collection** if there are several of something, such as workshops. Otherwise nothing. Pages, menus and settings don’t need one |
 | **Something here has that name already** | Two collections, or two fields of one, can’t have the same name | Choose another |
 | **Not on the site** at a collection | No page shows any of them. Beside its fields, **What visitors see** says why | Do what it says there. **Link to them from exhibitions**, or whatever your site calls those, opens the form for the field that is missing |
 | **The site’s code asks for** above some lines | A developer has written pages for a collection, or for fields of one, that aren’t here yet | Press the button there. It makes them with the IDs that the code has. You can change their names |
@@ -412,6 +416,7 @@ Only owners of a site have this screen.
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
+| **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
 | **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
