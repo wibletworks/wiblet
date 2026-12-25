@@ -25,7 +25,7 @@ export function keptAfter(now: Now, p: Project): { [entry: string]: Body } {
   if (!parts) return {};
   const first = startsOf(parts) as { [entry: string]: Body };
   const own: { [part in Part]: string[] } = { pages: [...Object.values(PAGE), ...(parts.pages?.fields ?? []).map(f => f.id)], menus: Object.values(MENU), details: (parts.details?.fields ?? []).map(f => f.id), design: (parts.design?.fields ?? []).map(f => f.id) };
-  const kept = Object.entries(now.kept).filter(([id]) => partOf(id) === 'menus' || parts[partOf(id)]).map(([id, body]) => [id, Object.fromEntries(own[partOf(id)].map(f => [f, body[f] ?? (now.known[f] || partOf(id) === 'pages' ? null : first[id]?.[f] ?? null)]))]);
+  const kept = Object.entries(now.kept).filter(([id]) => partOf(id) === 'menus' || parts[partOf(id)]).map(([id, body]) => [id, Object.fromEntries(own[partOf(id)].map(f => [f, body[f] ?? (now.known[f] ? null : first[id]?.[f] ?? null)]))]);
   return { ...Object.fromEntries(kept), ...starts(now, p) };
 }
 
@@ -34,6 +34,11 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
   const says: Plan['says'] = [], gone: Field[] = [], { parts } = p.schema, fresh = starts(now, p);
   const target = (field: string) => p.links.find(l => l.field === field)?.kind ?? null;
   const titled = (e: { body: Body }) => nameIn(e.body, PAGE.title) || 'one without a title';
+  /** What a field that is new to pages starts with: its words on the pages that the project starts, if those are here already, as put_parts writes them. */
+  const begins = (id: string) => {
+    const own = (parts?.pages?.start ?? []).filter(s => now.kept[s.id] && filled(s.values[id])).map(s => titled({ body: now.kept[s.id]! })), more = pages.length > own.length;
+    return own.length ? `It starts with the project’s words in ${few(own)}${more ? `, and empty in ${pages.length - own.length === 1 ? 'the other page' : 'the other pages'}` : ''}.` : 'It is empty in every page there is.';
+  };
   const pages = Object.entries(now.kept).filter(([id]) => partOf(id) === 'pages').map(([id, body]) => ({ id, body })).sort((a, b) => titled(a) < titled(b) ? -1 : 1), count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
   for (const part of ['pages', 'menus', 'details', 'design'] as const) {
     const has = now.parts[part], next = parts?.[part], { heading, labels } = NAMES[part], lines: string[] = [];
@@ -55,7 +60,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
         const other = now.others.find(c => c.id === f.id)?.label ?? (f.id === now.collection ? now.label : undefined);
         if (other) no(`The new field ${f.id} has the ID of ${other}, a collection on this site.`, 'give the field another ID. Each is used once on a site.');
         if (past) no(`${f.id} was ${TYPES[past]} in an earlier version, and here it would be ${TYPES[f.type]}. Nobody could go back to a release made with that one.`, 'give the field another ID.');
-        if (has || part !== 'pages') lines.push(`New: ${f.label}, ${TYPES[f.type]}.${part === 'pages' ? ` It is empty in every page there is.` : filled(start[f.id]) ? ` It starts as ${said(start[f.id], f)}.` : ' It starts empty.'}`);
+        if (has || part !== 'pages') lines.push(`New: ${f.label}, ${TYPES[f.type]}.${part === 'pages' ? ` ${begins(f.id)}` : filled(start[f.id]) ? ` It starts as ${said(start[f.id], f)}.` : ' It starts empty.'}`);
         continue;
       }
       if (!has || known.collection !== has.collection || !was) { no(`${f.id} is a field ${known.owner === 'site' ? 'that an owner added in the admin' : `of ${known.collection === now.collection ? now.plural : Object.values(now.parts).find(x => x.collection === known.collection)?.label ?? 'another collection'}`}, so ${part === 'pages' ? 'pages' : `the ${part}`} can’t have one with that ID.`, 'give this field another ID. Each is used once on a site.'); continue; }

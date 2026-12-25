@@ -52,7 +52,7 @@ Each part is a collection that the project owns: `site_pages`, `site_menus`, `si
 ```
 
 - **Fields belong to all pages, and a template names the ones it uses.** Two templates that use `lead` mean the same words, so switching keeps them. That is [one owner for each value](../specification.md#3-content-and-template-contracts).
-- **`start` is content, not a default.** An import writes it as the owner’s own first edit. From then on it belongs to the site. A later version of the project never writes over it.
+- **`start` is content, not a default.** An import writes it as the owner’s own first edit. From then on it belongs to the site. A later version of the project never writes over it. A field that is new to a page the project started begins with its words there too, because the page had them in its code until then.
 - **Field IDs are used once on the whole site,** as everywhere. `page_title`, `page_path`, `page_template`, `menu_name` and `menu_items` are Wiblet’s own.
 
 Four new types of field, each with one rule in the database like the others:
@@ -147,7 +147,7 @@ Worked out when the entry is made, then kept as its own grants, as [01a](01a-col
 
 ## What this changes for other work
 
-- **Import and updating a site:** the parts are in the project’s `schema` as `parts`, so storage and digests carry them already. `put_parts(site, owner, parts)` makes what is missing and can be repeated with a newer project. It never changes a value or takes a field away.
+- **Import and updating a site:** the parts are in the project’s `schema` as `parts`, so storage and digests carry them already. `put_parts(site, owner, parts)` makes what is missing and can be repeated with a newer project. It never changes a value that is there or takes a field away.
 - **Checking a project:** the rules for `parts` are in a file of their own, and `check` draws every page with them.
 - **Agents:** an agent can be let in to any of the parts, as to a collection. The new types are refused and accepted by the same rules.
 

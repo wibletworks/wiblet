@@ -34,7 +34,8 @@ $fn$;
 -- schema and `links` is {field: kind} for its pictures and choices. For an import or an update: `who` is the owner whose
 -- edits the start values are, so call it after they own the site and may use its pictures. Repeating it changes nothing.
 --   What is missing is made: a collection, a field, or an entry with what the project starts it with.
---   A field of the details or the design that is new gets its start value, as one more edit. Nothing else that is there changes.
+--   A field that is new gets its start value, as one more edit, in the details, the design and each page that the project starts and
+--   that is here already. A page may have had those words in its code until now. Nothing else that is there changes.
 --   A field that the project no longer has is retired, as update_project says. No collection and no entry is ever taken away.
 -- It refuses, by stopping, whatever would change what a stored value means. The command says why before it comes to that.
 CREATE OR REPLACE FUNCTION drafts.put_parts(place text, who text, given jsonb, links jsonb DEFAULT '{}')
@@ -86,10 +87,14 @@ BEGIN
     IF fresh IS DISTINCT FROM about.definition THEN
       INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, kind.collection, coalesce(about.revision, 0) + 1, fresh);
     END IF;
-    IF kind.part IN ('details', 'design') AND cardinality(added) > 0 THEN
-      SELECT m.draft, d.revision, d.body INTO STRICT now_ FROM drafts.site_drafts m CROSS JOIN LATERAL drafts.read_draft(m.draft) d WHERE m.site = place AND m.name = kind.collection;
-      said := drafts.save_draft(place, kind.collection, who, 'start ' || (now_.revision + 1), now_.revision, now_.body || (SELECT jsonb_object_agg(a, coalesce(given #> ARRAY[kind.part, 'start', a], 'null')) FROM unnest(added) a));
-      IF said !~ '^\d+$' THEN RAISE EXCEPTION 'what % starts with was refused: %', kind.collection, said; END IF;
+    IF cardinality(added) > 0 THEN
+      FOR now_ IN SELECT m.name, d.revision, d.body, (SELECT jsonb_object_agg(a, coalesce(s.body -> a, 'null')) FROM unnest(added) a) AS more
+        FROM drafts.part_starts(given) s JOIN drafts.entry_collections e ON e.site = place AND e.name = s.label AND e.collection = s.collection
+          JOIN drafts.site_drafts m ON m.site = place AND m.name = s.label CROSS JOIN LATERAL drafts.read_draft(m.draft) d
+        WHERE s.collection = kind.collection AND (kind.part <> 'pages' OR EXISTS (SELECT FROM unnest(added) a WHERE jsonb_typeof(s.body -> a) <> 'null')) ORDER BY m.name LOOP
+        said := drafts.save_draft(place, now_.name, who, 'start ' || (now_.revision + 1), now_.revision, now_.body || now_.more);
+        IF said !~ '^\d+$' THEN RAISE EXCEPTION 'what % starts with was refused: %', now_.name, said; END IF;
+      END LOOP;
     END IF;
   END LOOP;
   -- Nor has any page a place for one once the project has no menus at all.
