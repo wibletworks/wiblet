@@ -161,3 +161,16 @@ test('what is put by under a name is short and seldom, because a browser puts it
   const all = `<style>:root{--a:${'a,'.repeat(95)}a}*{${['fill', 'stroke', 'color', 'font-family'].map(p => `${p}:${'var(--a)'.repeat(20)}`).join(';')}}</style>`, own = `<style>:root{${Array.from({ length: 400 }, (_, n) => `--v${n}:1`).join(';')}}*{--z:1}</style>`, again = `<g id="s">${'<g stroke-width="2"/>'.repeat(1000)}</g>${'<use href="#s"/>'.repeat(1000)}`;
   refused('heavy', svg(`${all}${'<g/>'.repeat(40_000)}`), svg(all + again), svg(own + again));
 });
+
+test('a long list, a filter that uses itself up and rules for everything count each time a browser goes through them', () => {
+  const many = (part: string, times = 1000) => `<g id="a">${part.repeat(300)}</g>${'<use href="#a"/>'.repeat(times)}`, line = '<path d="M0 0h9v9"/>', twice = (n: number, step: (i: number) => string) => `<filter id="f"><feFlood result="r0"/>${Array.from({ length: n }, (_, i) => step(i)).join('')}</filter><rect width="9" height="9" filter="url(#f)"/>`;
+  refused('heavy', svg(twice(40, i => `<feBlend in="r${i}" in2="r${i}" result="r${i + 1}"/>`)), svg(twice(12, i => `<feMerge result="r${i + 1}">${`<feMergeNode in="r${i}"/>`.repeat(10)}</feMerge>`)), svg(twice(40, () => '<feBlend/>').replaceAll('<feBlend/>', '<feMerge result="r0"><feMergeNode/><feMergeNode/></feMerge>')),
+    svg(`<g stroke-dasharray="${'1 '.repeat(10_000)}">${many(line)}</g>`), svg(`<style>path{stroke-dasharray:${'1 '.repeat(10_000)}}</style>${many(line)}`), svg(`<g font-family="${'a,'.repeat(10_000)}b">${many('<text>a</text>')}</g>`),
+    ...['<feBlend/>', '<feBlend in="no" in2="no"/>', '<feBlend in="" in2=""/>', '<feBlend in="x" in2="x" result="x "/>', '<feMerge><feMergeNode/><feMergeNode/></feMerge><g in="SourceGraphic"/>'].map(step => svg(twice(40, () => step))),
+    svg(`<filter id="f"><feBlend in="SourceGraphic" in2="SourceGraphic"/></filter><g filter="${'url(#f) '.repeat(40)}"/>`), svg(`<style>path{-webkit-filter:${'blur(9px)'.repeat(20)}}</style>${many(line)}`),
+    svg(`<style>path{filter:${'blur(9px)'.repeat(2000)}}</style>${many(line)}`), svg(many(`<path d="M0 0h9v9" filter="${'blur(9px)'.repeat(20)}"/>`)), svg(`<style>*{transform:${'rotate(1deg)'.repeat(3000)}}</style>${many('<g/>')}`), svg(`<style>${'*{r:1}'.repeat(5000)}</style>${many('<g/>')}`));
+  refused('style', svg(`<style>path{filter:inherit}</style><g filter="${'blur(9px)'.repeat(5000)}">${many(line)}</g>`), svg(`<style>path{transform:inherit}</style><g style="transform:${'rotate(1deg)'.repeat(5000)}">${many(line)}</g>`));
+  // What drawing programs write.
+  for (const fine of [svg(`<style>.a{fill:none;stroke:#ccc;stroke-dasharray:4 2}.b{fill:#357;font-family:Inter,Helvetica,Arial,sans-serif}</style>${'<path class="a" d="M0 10h100"/><rect class="b" width="9" height="9"/>'.repeat(5000)}`),
+    svg(`<filter id="f"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dy="2" result="o"/><feFlood flood-opacity=".3"/><feComposite in2="o" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>${'<g filter="url(#f)"><rect width="9" height="9"/></g>'.repeat(500)}`)]) assert.equal(typeof read(fine), 'object');
+});
