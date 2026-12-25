@@ -40,7 +40,7 @@ Nowhere do they write an address, a stage, a host or the word Bridge.
 | Everything is handed to `render` at once, and it can’t wait | A live part can wait. The rest still can’t, so the editor can draw it at every letter |
 | No script for visitors | Only from `'use client'`, with its weight said on the copy |
 
-**What it isn’t: a Next.js or Astro project that runs unchanged.** Both bring a server of their own, and neither can draw a page in the editor at every letter with drafts in it, which is what editing on the page rests on. An Astro or Next.js site can be moved over component by component where it uses React. [06](06-rendering.md) wanted Astro looked at first. This recommends against it as the base, for that reason, and leaves room for an adapter. **It changes what Wiblet is for a developer, so the owner decides it.**
+**What it isn’t: a Next.js or Astro project that runs unchanged.** Both bring a server of their own, and neither can draw a page in the editor at every letter with drafts in it, which is what editing on the page rests on. An Astro or Next.js site can be moved over component by component where it uses React. [06](06-rendering.md) wanted Astro looked at first. This recommends against it as the base, for that reason, and leaves room for an adapter. The owner [said yes to that](../decisions/direction.md#four-choices-for-g3--25122026) on 25/12/2026.
 
 An existing site’s project needs no change, and one page at a time can move to components.
 

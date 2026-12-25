@@ -76,12 +76,12 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 | 9 | **The site’s own tables, server functions and live parts** | Someone who knows nothing of the Bridge gets a live part working |
 | 10 | **Jobs of plugins and of the site, caught mail, and the draft preview that runs it all** | Development really runs. A draft does nothing by itself |
 | 11 | **Scripts for visitors** from `'use client'` | Their weight, and the page without them |
-| 12 | **A plugin’s field, its own screen, and its own code** in the sealed engine, if the owner says yes to that package | Broken and hostile plugins |
+| 12 | **A plugin’s field, its own screen, and its own code** in the sealed engine | Broken and hostile plugins |
 | 13 | **Someone else’s plugin,** evidence, timings | The guides are enough |
 
-8 waits for [the owner’s word](#questions-for-the-owner), and with it the way that 9 and 11 are written. **G3’s own gate needs 1 to 7, 12 without the engine, and 13.** The rest is what the owner asked for beyond it.
+**G3’s own gate needs 1 to 7, 12 without the engine, and 13.** The rest is what the owner asked for beyond it.
 
-**Not before the owner says so:** website accounts and a bookings plugin. They are the second test of the design, and would come after 12.
+**After 12:** website accounts and a bookings plugin, the second test of the design. The owner [said yes to both](../decisions/direction.md#four-choices-for-g3--25122026).
 
 **Moving an installation over (piece 2):**
 
@@ -167,27 +167,23 @@ An automated check doesn’t stand in for a person. **A new developer** has to b
 
 ## Questions for the owner
 
-**These decide what gets built, or can’t easily be changed later:**
+**Answered on 25/12/2026:** yes to all that was asked, [recorded with the decisions](../decisions/direction.md#four-choices-for-g3--25122026). In short:
 
-| Question | Suggestion |
+| Question | Answer |
 | --- | --- |
-| [How a site is written](07c-compiler.md#as-usual) | React with TypeScript, as decided on 23/12, with today’s plain way kept for good. Not Astro or Next.js underneath, because neither can draw a page at every letter in the editor. It costs something: [a few things work differently](07c-compiler.md#what-isnt-like-other-react-projects) than in other React projects, and most ready-made UI kits don’t fit |
-| [A new package for plugins’ code](02a-plugin-system.md#a-plugins-own-code), `quickjs-emscripten`, free and open | Yes. Without it a plugin can only do what it can declare |
-| Website accounts and a bookings plugin as the second test | Yes, after forms |
+| [How a site is written](07c-compiler.md#as-usual) | React with TypeScript, and today’s plain way stays |
+| [A new package for plugins’ code](02a-plugin-system.md#a-plugins-own-code) | `quickjs-emscripten`, at one exact version, with its licence recorded. No other package follows from this |
+| The second plugin | Bookings with website accounts, after forms |
+| Who may read an enquiry | Owners, and people an owner picks. Being an editor isn’t enough |
+| How long it is kept | A year after it was handled, two years if nobody does |
+| Privacy | A form doesn’t go live without a line that says what happens with it, or a link to a page that does |
+| Files with a form | Not at first |
 
-**About forms:**
-
-| Question | Suggestion |
-| --- | --- |
-| Who may read an enquiry? | Owners, and people an owner picks. Being an editor isn’t enough |
-| How long is it kept? | A year after it was handled, spam a month, and nothing for ever: one that nobody handles, two years. An owner can set another time for each form |
-| Files with a form? | Not in the first version. Taking them safely needs a program that checks them |
-| Something about privacy under every form? | Yes. A form doesn’t go live without a line that says what happens with it, or a link to a page that does |
-| May an enquiry form go on while the admin is away, and for how long? | Yes, for an hour. That covers a restart or an update |
+**Proposed, and built so that an owner can change them:** spam is kept for a month. An enquiry form goes on for an hour while the admin is away, which covers a restart or an update.
 
 ## Not in G3
 
-Accounts and bookings before the owner’s word, real mail and any real service, the Bridge on another host, an edge, a second Bridge as standby, PostgreSQL’s own log as a backup, files from visitors, plugins from a registry, and paid ones. [07a](07a-bridge-runtime.md) and [02a](02a-plugin-system.md) say how most of them fit.
+Accounts and bookings before 12 is done, real mail and any real service, the Bridge on another host, an edge, a second Bridge as standby, PostgreSQL’s own log as a backup, files from visitors, plugins from a registry, and paid ones. [07a](07a-bridge-runtime.md) and [02a](02a-plugin-system.md) say how most of them fit.
 
 ## What the reviews changed
 
