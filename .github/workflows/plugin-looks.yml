@@ -12,7 +12,6 @@ jobs:
       - run: .github/prepare.sh browser
       - run: cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks"
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: looks, path: "${{ runner.temp }}/looks" }
+        run: cd "$RUNNER_TEMP/looks" && tar cf - *.png | base64 -w 4000 | sed 's/^/PIC /'
       - if: always()
-        run: pnpm --filter @wiblet-internal/admin test 2>&1 | grep -E "^not ok|^# |not ok|Error|\+|\-" | tail -60
+        run: pnpm --filter @wiblet-internal/admin test 2>&1 | grep -vE "^ *✔" | tail -50

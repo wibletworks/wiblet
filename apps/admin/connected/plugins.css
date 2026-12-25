@@ -40,6 +40,7 @@
   .wb-records.wb-records tbody tr{grid-template-columns:44px minmax(0,1fr) auto;gap:0 4px;min-height:88px;padding:8px 12px 8px 0}.wb-records.wb-records tbody tr[aria-current]{background:var(--tint-2);border-radius:var(--round)}
   .wb-records.wb-records tbody tr>[data-col=pick]{grid-row:1/4;width:44px}.wb-records [data-col=pick] label{width:44px}.wb-records.wb-records tbody tr>[data-col=title]{grid-area:1/2;width:auto}.wb-records .wb-from>small,.wb-records.wb-records tbody tr>[data-spare]{display:none}
   .wb-records.wb-records tbody tr>[data-col=last]{grid-area:1/3}.wb-records.wb-records tbody tr>[data-wide]{grid-area:2/2/3/4}.wb-records.wb-records tbody tr>[data-col=state]{grid-area:3/2/4/4;font-size:12px}
+  .wb-pane-act{flex-wrap:wrap}.wb-pane-act>span:last-child{margin-left:auto}.wb-went~.wb-card .wb-acts{flex-wrap:wrap;justify-content:flex-end}
   .wb-picked{flex-wrap:nowrap;overflow-x:auto}.wb-picked .wb-button{padding:0 9px!important}
   .wb-stage{grid-template-columns:minmax(0,1fr) var(--tall);padding:10px 4px 14px 16px}.wb-stage>div{display:flex;align-items:center;gap:8px}.wb-stage>small{grid-column:1/-1;padding-right:12px}.wb-stage select{grid-area:3/1/4/3;width:calc(100% - 12px);min-height:44px;font-size:16px}.wb-stage .wb-room{grid-area:1/2}
 }
