@@ -196,6 +196,12 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 **What is written on `<html>` and `<body>` counts too:** a class, a `style` or a language there, and the page’s `color-scheme`. They are taken over with each drawing, and go when the next one lacks them. Styles that are the same stay where they are, so what moves on the page doesn’t begin again. `browser/looking.check.ts` shows it, on [a page of its own](browser/looking-page.tsx).
 
+**A page that is only looked at keeps what someone did in it.** With `mode="browse"`, a change on the same page is worked into what is there, and what is the same isn’t touched. So an opened part, a text that was typed or selected, the scroll position and a movement stay. Two lists are matched by what is in them, so something put in at the top doesn’t turn each part into the next one. While someone edits, the page is put in whole, because its areas are listed anew each time.
+
+**`land` brings someone to a place on the page,** as a link or Back does. `at` is the name of a part of the page, or `''` for its top. `step` names the place in the browser’s history, and with `back` they come to where they were when they left that step. So three parts of one page are three places. A new `n` is a new visit, on the page that is there or together with the next one. A change after that moves nobody. `browser/looking.check.ts` holds this too.
+
+`failing` replaces the words for a page that can’t be drawn, where there are no fields to go on with.
+
 The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
 
 ### The whole site around one draft

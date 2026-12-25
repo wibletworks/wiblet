@@ -3,7 +3,7 @@ import type { Occurrence, PreviewAdapter, PreviewSource, RecordSchema } from '..
 import type { DraftSession } from '../draft-session.ts';
 import { choiceOn, ownAreas, toFrame } from '../preview-areas.ts';
 import { PageWriting, longOf, textsOf, type Texts } from '../page-writing.ts';
-import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type Box, type ToFrame } from '../preview-bridge.ts';
+import { STAND_IN, STAND_IN_LINES, frameDocument, readFrameMessage, type Box, type Land, type ToFrame } from '../preview-bridge.ts';
 import { Above } from './Above.tsx';
 
 
@@ -39,6 +39,10 @@ export interface PreviewFrameProps {
   onRefuse?(fieldId: string): void;
   /** Someone chose an area that belongs to another entry. Nothing is marked, typed or opened for it here. */
   onOther?(o: NonNullable<Occurrence['other']>): void;
+  /** Where on the page someone comes to. A new `n` goes there, on this page or together with the next one. */
+  land?: Land & { n: number };
+  /** What is said when the page can’t be drawn, in place of the editor’s words. */
+  failing?: string;
   onBrowse(href: string): void;
   onKey(key: 'Escape' | 'p'): void;
 }
@@ -56,6 +60,8 @@ export function PreviewFrame(p: PreviewFrameProps) {
   /** The pictures that this frame has already. */
   const has = useRef(new Set<string>());
   const asked = useRef(0);
+  /** The last place someone was brought to. */
+  const landed = useRef(0);
   const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[] }>({ generation: 0, key: '', occurrences: [] });
   /** The entry’s own areas on each drawing of the draft that the frame may still have, by generation. Nothing is typed in another entry’s. */
   const pages = useRef(new Map<number, Occurrence[]>());
@@ -156,7 +162,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (way !== null) tried.current = about;
       const pictures = Object.entries(r.pictures ?? {}).filter(([standIn]) => !has.current.has(standIn));
       for (const [standIn] of pictures) has.current.add(standIn);
-      send({ type: 'render', generation, page: key, html: r.html, pictures, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
+      const { land } = latest.current, to = land && land.n !== landed.current ? { land: { step: land.step, at: land.at, back: land.back } } : {};
+      if (land) landed.current = land.n;
+      send({ type: 'render', generation, ...to, page: key, html: r.html, pictures, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
       setFailed(false); setDrawn({ generation, key });
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
@@ -203,11 +211,17 @@ export function PreviewFrame(p: PreviewFrameProps) {
     done.current = { reveal: p.reveal, focus: p.focus };
   }, [drawn, matching, send, label, p.reveal, p.focus, pointing, follow]);
 
+  // To a part of the page that is there. With another page it goes along with that.
+  const here = `${p.recordId} ${p.path} ${wanted}`, { land } = p;
+  useEffect(() => {
+    if (!land || land.n === landed.current || drawn?.key !== here) return;
+    landed.current = land.n; send({ type: 'land', land: { step: land.step, at: land.at, back: land.back } });
+  }, [land?.n, drawn, here, send]);
+
   const width = WIDTH[p.fit] || room.w;
   const scale = p.fit === 'desktop' || p.fit === 'phone' ? Math.min(1, room.w / width || 1) : 1;
-  const key = `${p.recordId} ${p.path} ${wanted}`;
-  const current = drawn?.key === key;
-  const told = !failed && current && marked?.key === key ? marked.ids : null;
+  const current = drawn?.key === here;
+  const told = !failed && current && marked?.key === here ? marked.ids : null;
   const nothing = p.mode === 'edit' && told?.length === 0;
   return (
     <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
@@ -218,7 +232,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       <div role="status">{typing && news && <p className="wb-float">{news}</p>}</div>
       {p.above && box && <Above {...p.above} frame={frame} box={box} scale={scale} />}
       {nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
-      {failed && <p className="wb-float" role="status">The preview couldn’t be drawn. Your fields still work and still save.</p>}
+      {failed && <p className="wb-float" role="status">{p.failing ?? 'The preview couldn’t be drawn. Your fields still work and still save.'}</p>}
       {told && !nothing && pointing && !matching().some(o => told.includes(o.id)) && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
     </div>
   );
