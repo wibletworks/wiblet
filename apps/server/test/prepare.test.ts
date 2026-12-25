@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { keepInstallation, readInstallation } from '../src/installation.ts';
-import { peerFile, newPeer, tokenFile } from '../../bridge/src/folder.ts';
-import { prepare, prepareBridge } from '../src/prepare.ts';
+import { STAGES, peerFile, newPeer, tokenFile, reachFile, selfFile } from '../../bridge/src/folder.ts';
+import { prepare, prepareBridge, prepareSeeds } from '../src/prepare.ts';
 
 // Two folders in place of the two volumes. browser/container.rehearsal.ts does this with real ones.
 const pair = () => { const at = mkdtempSync(join(tmpdir(), 'wiblet-prepare-')); for (const v of ['private', 'database']) mkdirSync(join(at, v)); return [join(at, 'private'), join(at, 'database')] as const; };
@@ -54,18 +54,80 @@ for (const [what, spoil, says] of [
   assert.deepEqual([all(mine), all(data)], before);
 });
 
-test('the Bridge gets a password and a token once, and a lost volume isn’t made to look whole', () => {
-  const [at] = pair(), dir = (n: string) => { const d = join(at, n); mkdirSync(d, { recursive: true }); return d; }, [admins, lives, keeper, data] = [join(at, 'bridge'), dir('live'), dir('keeper'), dir('data')];
-  const go = () => prepareBridge(admins, lives, keeper, data), word = (d: string) => readFileSync(join(d, 'password'), 'utf8');
-  go(); const password = word(data); assert.ok(password.length >= 32); assert.equal(word(keeper), password);
-  assert.equal(tokenFile.read(join(admins, 'test'))!.token, tokenFile.read(join(lives, 'test'))!.token); assert.notEqual(tokenFile.read(join(admins, 'dev'))!.token, tokenFile.read(join(admins, 'test'))!.token);
-  // Stopped between the two, Keeper's volume lost, or the database's.
-  for (const lost of [keeper, data]) { unlinkSync(join(lost, 'password')); go(); assert.deepEqual([word(keeper), word(data)], [password, password]); }
-  // The server was made with its own.
-  writeFileSync(join(keeper, 'password'), 'another'); go(); assert.equal(word(keeper), password);
-  // Once they have met, an emptied volume gets no other token.
-  peerFile.keep(join(admins, 'test'), { ...newPeer('test'), bridge: 'x', name: 'x' }); rmSync(join(lives, 'test'), { recursive: true }); go(); assert.equal(tokenFile.read(join(lives, 'test')), null);
-  // What is wrong with one is said, and holds up nothing else.
-  assert.deepEqual(go(), []); writeFileSync(join(admins, 'dev', 'pairing.json'), 'x'); unlinkSync(join(lives, 'production', 'pairing.json'));
-  const said = go(); assert.equal(said.length, 1); assert.match(said[0]!, /live side for dev .*is damaged.*The rest starts without it/); assert.ok(tokenFile.read(join(lives, 'production')));
+function example() {
+  const [admin, data] = pair(), root = join(admin, 'example');
+  prepare(admin, data);
+  for (const name of ['keeper', 'database', ...STAGES.flatMap(s => [`seed/${s}`, `live/${s}`])]) mkdirSync(join(root, name), { recursive: true });
+  return { admin, root, live: join(root, 'live/test'), keeper: join(root, 'keeper'), database: join(root, 'database'), go: () => prepareBridge(root, 'test') };
+}
+
+test('a stage gets only its own token and the same server login after an interrupted first start', () => {
+  const { admin, root, keeper, database, live, go } = example();
+  prepareSeeds(admin, root); go();
+  const token = tokenFile.read(live)!.token;
+  assert.equal(token, tokenFile.read(join(admin, 'bridge/test'))!.token);
+  assert.notEqual(token, tokenFile.read(join(admin, 'bridge/dev'))!.token);
+  assert.deepEqual(all(database), [['password', readFileSync(join(keeper, 'password'), 'utf8')]]);
+  const before = [all(keeper), all(live), all(database)];
+  go(); assert.deepEqual([all(keeper), all(live), all(database)], before);
+  assert.throws(() => prepareBridge(root, 'dev'), /mismatched/);
+  assert.deepEqual([all(keeper), all(live), all(database)], before);
+});
+
+for (const old of ['keeper', 'database']) test(`nonempty legacy ${old} prevents a new pairing`, () => {
+  const { admin, root, live, go } = example();
+  writeFileSync(join(root, old, 'password'), 'legacy');
+  prepareSeeds(admin, root);
+  assert.throws(go, /mismatched/);
+  assert.deepEqual(all(live), []);
+  assert.equal(tokenFile.read(join(admin, 'bridge/test')), null);
+  assert.deepEqual(all(join(root, old)), [['password', 'legacy']]);
+});
+
+for (const missing of ['database/password', 'keeper/password', 'keeper/identity', 'live/test/bridge.json', 'live/test/database.json', 'database/pgdata']) test(`no replacement after loss of ${missing}`, () => {
+  const { admin, root, database, live, go } = example();
+  prepareSeeds(admin, root); go();
+  const peer = newPeer('test'), self = selfFile.read(live)!, reach = reachFile.read(live)!;
+  peerFile.keep(join(admin, 'bridge/test'), { ...peer, bridge: self.key.public, name: reach.name });
+  selfFile.keep(live, { ...self, admin: peer.key.public }, true);
+  reachFile.keep(live, { ...reach, established: true }, true); mkdirSync(join(database, 'pgdata'));
+  tokenFile.drop(live); tokenFile.drop(join(admin, 'bridge/test'));
+  // The old volumes mounted by prepare are separate from the new stage volumes.
+  go();
+  rmSync(join(root, missing), { recursive: true });
+  assert.throws(go, /mismatched/);
+  assert.equal(tokenFile.read(live), null);
+  assert.equal(readdirSync(join(root, missing, '..')).includes(missing.split('/').at(-1)!), false);
+});
+
+test('a consumed invitation cannot initialise another private folder or server during a scoped restart', () => {
+  const { admin, root, database, keeper, live, go } = example();
+  prepareSeeds(admin, root); go();
+  const seed = JSON.parse(readFileSync(join(root, 'seed/test/seed.json'), 'utf8'));
+  assert.ok(seed.identity && !seed.token);
+  for (const dir of [database, keeper, live]) { rmSync(dir, { recursive: true }); mkdirSync(dir); }
+  assert.throws(go, /mismatched/);
+  for (const dir of [database, keeper, live]) assert.deepEqual(all(dir), []);
+});
+
+test('a matching signed peer survives admin setup and a damaged Development pairing cannot block Test', () => {
+  const { admin, root, database, live, go } = example();
+  prepareSeeds(admin, root); go();
+  const peer = newPeer('test'), self = selfFile.read(live)!, reach = reachFile.read(live)!;
+  peerFile.keep(join(admin, 'bridge/test'), { ...peer, bridge: self.key.public, name: reach.name });
+  selfFile.keep(live, { ...self, admin: peer.key.public }, true);
+  reachFile.keep(live, { ...reach, established: true }, true);
+  mkdirSync(join(database, 'pgdata'));
+  tokenFile.drop(live); tokenFile.drop(join(admin, 'bridge/test'));
+  const before = all(live);
+  // Use different directories for the two empty legacy volumes that only admin setup can see.
+  const other = join(root, 'old');
+  mkdirSync(join(other, 'keeper'), { recursive: true }); mkdirSync(join(other, 'database'));
+  writeFileSync(join(admin, 'bridge/dev/bridge.json'), 'broken');
+  renameSync(join(root, 'seed'), join(other, 'seed'));
+  prepareSeeds(admin, other);
+  renameSync(join(other, 'seed'), join(root, 'seed'));
+  go(); assert.deepEqual(all(live), before);
+  assert.throws(() => prepareBridge(root, 'dev'), /mismatched/);
+  assert.ok(!readFileSync(join(root, 'seed/test/seed.json'), 'utf8').includes(peer.key.private));
 });

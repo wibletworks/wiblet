@@ -36,11 +36,7 @@ For each stage:
 | **Pages** | Is the web server. Serves the release from its folder, asks who may look at a private stage, and passes `/-/` on to Live | Write a file, or reach the database, the Bridge’s keys or the admin |
 | **Live** | Everything that isn’t a file: takes forms, runs jobs, keeps secrets, sends mail, talks to the database and to the admin | Publish, read a draft or change what is served |
 | **Code** | Runs [the site’s own live code](07c-compiler.md#what-runs-where), and [one more for each plugin that has some](02a-plugin-system.md#a-plugins-own-code) | Reach anything but Live, which gives it what it may have |
-
-And one for all stages:
-
 | **Keeper** | Alone holds the database server’s own password. Makes databases, logins and declared tables, makes full copies, and restores | Be reached by a visitor, by code or by the admin. It takes a few kinds of request, which Live writes into its own stage’s database, and commands that an operator types |
-| --- | --- | --- |
 
 **What holds them apart depends on the installation:**
 
@@ -62,19 +58,17 @@ So a fault is kept in its place in both, and hostile code only with Docker. The 
 
 ## The database
 
-**A PostgreSQL server of the Bridge’s own,** beside the admin’s, from the same image. On a simple installation it is one more container that Wiblet sets up and nobody has to know about.
+**Target under the [owner decision](../decisions/direction.md#separate-bridges-per-stage--25122026).** Each enabled stage has a PostgreSQL server, data volume, Keeper, Live, private network, keys and sockets of its own. Pages reads only its release. Code joins that stage when needed, with a sandbox per plugin inside the runtime. Ordinary publishes switch approved releases without rebuilding images or starting a container per plugin.
 
-| Choice | Why not |
-| --- | --- |
-| The admin’s server, with more databases in it | One restart, one full disk or one restore would take both down. And the Bridge couldn’t move away without a move of data |
-| A server for each stage | Two more on a small computer, for stages that are mostly idle |
-| SQLite | [Decided against](25-technology-stack.md#25b--owner-decisions). Plugins would have two kinds of database to work with |
+One authoring installation signs calls independently for each pairing. It has no Docker socket. An operator can start, stop, rebuild, migrate or roll back one stage without changing another stage’s containers, images, schema, credentials or release. Check this by stopping Development during a migration and comparing Production’s process start times, pairing, records and served release before and after.
 
-It costs about 60 MB more memory when idle. That is a guess until it is measured, with 256 MB as the limit.
+Sharing PostgreSQL saved two idle servers but coupled restarts and recovery. Budget for a Keeper and server **per running stage**. Bound CPU, memory and process counts separately. A shared machine still shares disk pressure, kernel, Docker daemon and hardware failures. The admin remains a common trust boundary. Node processes under one account can read one another’s files. Separate hosts need authenticated encrypted transport with the same signed stage binding and are future work.
 
-**Who sets it up:** [Keeper](#the-parts). At the first start it makes the databases and logins and puts each stage’s passwords into that stage’s private folder. It can set them again after a folder was lost. When a plugin is turned on, Live asks it for that plugin’s schema, logins and tables. Keeper makes them from the declaration and takes no commands for the database from anyone. Neither Live nor the admin ever has the server’s password.
+**Transition from the shared server.** Until a verified migration exists, keep the old installation intact. Never substitute an empty store for a paired or lost one. Rehearse offline with synthetic data first. Quiesce writers, snapshot the whole installation, restore each logical database separately with new server credentials, and retain its database identity, Live and admin pairing, epoch, keys, policy, records and release. Compare them and retry an existing receipt before cutover. On mismatch keep writes closed and return to the untouched snapshot. Once writes resume, rollback needs reconciliation.
 
-**One database for each stage,** with its own logins and passwords. No login opens another stage’s. Test and Production still share one server, so a runaway query on Test could slow Production. Each login therefore has a limit for connections, time and temporary space. Someone who wants more puts them on two servers.
+**Who sets it up:** [Keeper](#the-parts). At the first start it makes its stage’s database and login and writes the login into that stage’s private folder. When a plugin is turned on, Live asks it for that plugin’s schema, logins and tables. Keeper makes them from the declaration and takes no commands for the database from anyone. Neither Live nor the admin ever has the server’s password.
+
+**One database for each stage,** with its own logins and passwords. No login opens another stage’s. Each login has a limit for connections, time and temporary space.
 
 Inside a stage’s database:
 
@@ -111,7 +105,7 @@ Lines in the journal go once a full copy that has them has reached the admin. Th
 
 **The admin calls, always.** The Bridge holds no address and no login of the admin. Whoever breaks into the public side finds no way further in. It isn’t a proxy: it takes [the calls below](#the-calls) at a socket that only the admin and that stage’s Live share, and nothing else. On another host, HTTPS takes the socket’s place.
 
-With Docker the socket is in a small volume for each stage. One private network has the Bridge’s database, Keeper and the Lives on it. Only the database listens there, so they have nothing of each other’s to reach, and the admin isn’t on it. It doesn’t lead to the internet. A way out for Live comes with the first connection to a real service, as another network.
+With Docker the socket is in a small volume for each stage. Each stage’s private network holds its database, Keeper and Live. Only the database listens there, so they have nothing of each other’s to reach, and the admin isn’t on it. It doesn’t lead to the internet. A way out for Live comes with the first connection to a real service, as another network.
 
 ### Pairing
 
@@ -180,12 +174,12 @@ A policy has two numbers, for two questions.
 
 ### Which key a stage uses
 
-A *connection* is one plugin’s access to one service: its secrets and the addresses it may call. For each stage, someone with that right picks:
+A *connection* is one plugin’s access to one service: its secrets and the addresses it may call. Separate is the default. Only an owner may [override it](../decisions/direction.md#separate-bridges-per-stage--25122026) for one connection on one stage.
 
 | | Means |
 | --- | --- |
 | **Separate** | A key of its own, such as the service’s test key. Without one, the connection does nothing and says so |
-| **Same as Production** | The same key. What happens at the service is real |
+| **Same as Production** | Enter it again for this stage alone. A mistake here can change real orders at the external service. Production’s Bridge stays unchanged |
 | **Off** | Nothing |
 
 For mail there are three more for Development and Test: **Caught** and shown in the admin, **Only to me**, which is whoever set it off, and **Really send**.
@@ -283,11 +277,11 @@ The Bridge seals both before they leave ([with the same method as secrets](07b-s
 - **No line can hide.** Two transactions can finish in another order than they began, so “the last number I have” would miss one that was still open. The admin remembers a *snapshot*, PostgreSQL’s own note of which transactions were finished, and asks for what has finished since. The full copy carries its snapshot too, so what is in it and what comes after fit without a gap.
 - **A snapshot counts only together with [the database’s name](#pairing).** A restored database has a new name, an empty journal, and stays closed until its first full copy has reached the admin.
 - A change to a table that can’t be part of a transaction, such as an index that is built while others write, leaves a line when it begins and one when it is done. A restore finishes what had only begun.
-- One transaction that stays open holds this back, for all stages on that server. That is one reason why [long ones are ended](#the-database). The admin shows how far the copies are behind.
+- One transaction that stays open holds this back, for that stage. That is one reason why [long ones are ended](#the-database). The admin shows how far the copies are behind.
 - **The key that opens them** isn’t on the Bridge, or it would be lost with it. It is in the admin’s private folder until the owner takes it out as a file to keep elsewhere. **Until then, whoever has the admin’s server can open the copies,** and the screen says so. This is the first version’s answer to the open question in [31](31-recovery.md), which wanted it never to be there. An owner who never takes it out would otherwise have copies that nobody can open.
 - Copies are kept for fourteen days, and the last ones of a Bridge that was lost until a person lets them go. What someone deleted is gone from them after that, and the screen says so where one deletes.
 - **On one server this isn’t an independent copy,** and [the admin says that](31-recovery.md#what-each-copy-protects). A copy somewhere else is part of backing up the whole installation, which doesn’t exist yet.
-- Instead of the journal, PostgreSQL can archive its own log. It covers everything without triggers, but only for the whole server, with all stages in one, and a failing archive can fill the disk. The journal is measured against it before the first real site.
+- Instead of the journal, PostgreSQL can archive its own log. It covers everything without triggers, but only for the whole server, and a failing archive can fill the disk. The journal is measured against it before the first real site.
 
 ### When the Bridge is lost
 

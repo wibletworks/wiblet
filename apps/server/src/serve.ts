@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
+import { SITE_CODE, siteCodePage } from '../../admin/connected/site-code/page.ts';
 import { ownAccount, signingIn } from './account.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
@@ -71,14 +72,16 @@ const pageWith = ({ is, address, version = '' }: Source) => `<!doctype html><htm
   + `<meta name="wiblet-source" content="${escaped(address)}" data-is="${is}" data-version="${escaped(version)}">`
   + `<link rel="stylesheet" href="/workbench/app.css">${BRAND_HEAD}</head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
 // The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
-// inline script has to be allowed here. Nothing can be loaded from or sent to another origin.
+// inline script has to be allowed here. Nothing can be loaded from or sent to another origin. The frame that a site’s
+// code runs behind has an address and a policy of its own, and this page can start no worker and run nothing made of text.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
-  + "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  + "connect-src 'self'; frame-src 'self'; base-uri 'none'; worker-src 'none'; form-action 'self'; frame-ancestors 'none'";
 
 class Refused extends Error { status: number; constructor(status: number, reason: string) { super(reason); this.status = status; } }
 
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
+  const siteCode = settings.site ? null : await siteCodePage(build);
   const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
@@ -185,6 +188,8 @@ export async function serve(settings: ServerSettings) {
         if (!file) throw new Refused(404, 'not-found');
         return send(200, `text/${path.endsWith('.js') ? 'javascript' : 'css'}; charset=utf-8`, file);
       }
+      // What a site’s code runs behind. There is nothing of anyone in it, and its own policy takes this origin from it, also for someone who opens the address.
+      case `GET ${SITE_CODE}`: return siteCode ? send(200, 'text/html; charset=utf-8', siteCode.html, { 'content-security-policy': siteCode.policy, 'x-frame-options': 'SAMEORIGIN' }) : send(404, 'text/plain; charset=utf-8', 'There is no site’s code here.');
       case 'POST /api/auth/sign-in/email': {
         const { email, password } = Object(parse(await body(req)));
         const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })));
@@ -269,12 +274,12 @@ export async function serve(settings: ServerSettings) {
     }
     const code = !settings.site && req.method === 'GET' && /^\/workbench\/site\/([0-9a-f]{64})\.js$/.exec(path);
     if (code) {
-      // The operator imported it, so it is trusted like the Workbench it runs in.
+      // As plain text. The Workbench hands it to the frame below, and no browser runs it from here, whoever asks for it and however.
       const session = await identity.current(request(req).headers);
       if (!session) throw new SignedOut();
       const found = await sessionHost(pool, session).transact(value => value('SELECT installation.template($1)', [code[1]!]));
       if (!found) throw new Refused(404, 'not-found');
-      return send(200, 'text/javascript; charset=utf-8', found);
+      return send(200, 'text/plain; charset=utf-8', found);
     }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);

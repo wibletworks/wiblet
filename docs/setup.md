@@ -6,6 +6,8 @@ An installation starts empty: no people, site, content or plugins. You claim it 
 
 ## Start it with Docker
 
+**Check before upgrading.** If you already ran the shared Bridge (one `bridge-db` and Keeper for all stages, with data in `wiblet_bridge-database` or `wiblet_bridge-keeper`), stay on the previous version. Keep its image, volumes and private files together and back them up offline. This version refuses that layout. There is [a transition plan](architecture/07a-bridge-runtime.md#the-database) and no supported conversion yet. Never delete an old volume or remove a marker to get past a refusal.
+
 This is the shortest way to try Wiblet, and is meant for a Mac with Docker Desktop too. You need a recent Docker Compose, about 1 GB of disk and nothing else. In a terminal, in a copy of this repository:
 
 ```sh
@@ -31,7 +33,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself, and starts what is new. If you set [`WIBLET_SOURCE`](#if-you-change-wiblet), change it too. Save your work first: coming from before 25 December 2026, everyone signs in once more |
+| Update the whole installation after checking compatibility above | Back up first. `docker compose build`, then `docker compose up -d` can replace **every enabled stage**, including Production. For one stage use [its own commands](#operate-one-stage). If you set [`WIBLET_SOURCE`](#if-you-change-wiblet), change it too. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Say where your own version’s source is | [`WIBLET_SOURCE` in `.env`](#if-you-change-wiblet), then `docker compose up -d` |
 | Delete it for good, with all its content | `docker compose down --volumes`. If you added [stages](#three-stages), leave their line in `.env` until after, or their sites and volumes stay |
 
@@ -53,7 +55,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ```sh
 if docker info > /dev/null; then
-  grep -rhoE --include=state.json 'wiblet-local-[0-9a-f]+(-bridge)?' .wiblet-local/installation | sort -u | while read -r name; do
+  grep -rhoE --include=state.json 'wiblet-local-[0-9a-f]+(-bridge(-(dev|test|production))?)?' .wiblet-local/installation | sort -u | while read -r name; do
     docker rm --force "$name-db-1"; docker volume rm "${name}_data"; docker network rm "${name}_local"
   done
   rm -r .wiblet-local/installation
@@ -139,7 +141,7 @@ The folder has to be in this copy of the repository, under `projects/`, because 
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
-- **The site’s code is trusted from then on.** Its template runs in the admin of whoever is signed in, and can do whatever they can. Nothing holds it back there yet. That is why only this command can import, and never a web request. Import only a project you would run as a program.
+- **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. That is why only this command can import, and never a web request. Import only a project from someone you trust with your site.
 - **Git leaves out a site of your own in `projects/`,** so `git add` here doesn’t take it into this repository. Docker still finds it there. If you had already added yours, `git rm -r -f --cached projects/<its folder>` takes it out and keeps the files. If you had committed it too, run `git commit -m "Take my site out"` next. Earlier commits still hold it, so don’t push them anywhere public.
 - **Nothing keeps an earlier version of your site for you.** Give its folder a repository of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
@@ -266,6 +268,7 @@ Then start their sites. With Node, stop `pnpm wiblet site` if it is running, and
 
 ```sh
 printf '\nCOMPOSE_PROFILES=stages\n' >> .env
+docker compose build site-dev bridge-db-dev site-production bridge-db-production
 docker compose up -d
 ```
 
@@ -297,6 +300,22 @@ docker compose up -d
 | Use other ports | Set `DEV_PORT`, `SITE_PORT`, `PRODUCTION_PORT` and, for whole copies, `COPIES_PORT` each time you start or run anything. Then run `wiblet stages` once, which says which stage has moved. Without them it moves them back. A copy made for the old address has to be made again |
 
 `<stage>` is `dev`, `test` or `production`. Each change to a stage ends the approvals there that haven’t gone out. With two people, use `kit`’s address from the sign-in details.
+
+### Operate one stage
+
+For the computer’s operator, after the initial setup above. Publishing a change uses the running site. These commands are for changing Wiblet itself or restarting a stage. From the repository root with Docker and a POSIX shell, for Development alone:
+
+```sh
+tools/bridge-stage.sh dev stop
+tools/bridge-stage.sh dev up
+docker compose exec wiblet wiblet bridge
+```
+
+Use `test` or `production` for the other stages. Each has its own Pages, Live, Keeper, PostgreSQL and private networks. The script checks the selected volumes before startup. It skips the admin and every other stage. It needs no Docker access from inside Wiblet.
+
+For an upgrade, set a fresh tag such as `WIBLET_DEV_VERSION=v2` in `.env` (replace any earlier value). Run `tools/bridge-stage.sh dev build`, then `tools/bridge-stage.sh dev stop` and `tools/bridge-stage.sh dev up`. The other settings are `WIBLET_TEST_VERSION` and `WIBLET_PRODUCTION_VERSION`. They default to `v1`. Keep old images and use a new tag each time. Tags are local and mutable. Global builds can overwrite them. After a failed upgrade, keep writes closed and use the previous tag only with compatible data. Otherwise restore the matching backup first.
+
+This is one Compose project on one machine. A whole-project stop, a full disk, a Docker failure or a compromised admin can affect all stages. There is no remote-host mode. Using the same external service key by choice can affect real orders at that service.
 
 ### A whole copy, before it is published
 
@@ -336,6 +355,27 @@ Open the copy in Wiblet and choose **Open this copy**. A link does the same in a
 
 An owner [lets it in on the **Agents** screen](user-guide.md#let-an-agent-work-on-your-site), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
 
+## Inventory before a backup or upgrade
+
+Work from the installation’s directory with the same Docker context, Compose project name, profiles, files, overrides and environment that started it. If it used `-p` or `-f`, supply those options on every Compose command below. Check `docker context show` and `docker compose ls -a` first. Stop if the daemon or project differs. Prefixes such as `wiblet_` are examples. Searching by prefix misses renamed volumes, external storage and mounted folders.
+
+Keep the output private and outside the checkout. The rendered configuration can contain sensitive settings. With the correct project selected, record its model and **actual** containers, including stopped setup services:
+
+```sh
+docker compose config
+docker compose ps -a
+docker compose ps -aq | while read -r id; do
+  docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}} {{.State.StartedAt}}' "$id"
+  docker inspect --format '{{range .Mounts}}{{println .Type .Name .Source .Destination .RW}}{{end}}' "$id"
+done
+git rev-parse HEAD
+git status --short
+```
+
+Compare every service and mount with the model. Inspect each actual named volume with `docker volume inspect NAME` and record its driver, location and options. Include bind mount source paths, site code and files outside the checkout. Reconcile absent services and older volumes with the last inventory before proceeding. Record each stage’s **original build commit**, image tag and running image ID, and save those exact images for rollback. The checkout revision today may differ from all of them. Keep the Compose files, version settings and operator configuration with that record.
+
+An inventory is only a list. Stop writers and databases for a consistent offline copy. Include admin data and private files, each stage’s records, private keys, Keeper, seed, delivery folder and pairing, plus any legacy shared volumes. Preserve file ownership and permissions. Keep the backup independently protected. Verify restoration on an isolated copy before changing the installation. No supported automated backup or shared-server conversion exists yet.
+
 ## If a volume is missing
 
 With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
@@ -367,6 +407,10 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 
 ## If a Bridge is lost
 
+**Node.** Start independent page processes with `pnpm wiblet site dev`, `pnpm wiblet site test` and `pnpm wiblet site production` in separate terminals. Each starts its own Keeper, Live and PostgreSQL project. Stopping the last site for a stage stops only its server. `site all` is a developer shortcut with one shared page process. Node shares your account and filesystem.
+
+Keep the whole installation and its containers and volumes together. A shared `bridge/keeper/state.json` is from the old layout. Stop before upgrading, take an offline backup and keep using the matching old version. There is no automatic migration. A missing stage container or mismatched files need the matching backup. Never remove a marker to restart pairing.
+
 Beside each site runs a [live side](../apps/bridge/README.md), for forms and other things that visitors do. **Nothing is open to visitors yet, so nothing of theirs can be lost.** The pages don’t need it. `wiblet bridge` says how it is on each stage:
 
 | It says | Do |
@@ -374,7 +418,7 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 | `runs` | Nothing |
 | `doesn’t run` | With Docker, `docker compose up -d`. For Development and Production it needs [the line in `.env`](#three-stages). With Node it runs beside `pnpm wiblet site`, for the stages that are served |
 | `is being set up`, or `can’t be used just now` | It says why. If its database doesn’t answer, wait a moment. A damaged file has to come from a copy. If it stays, look at `docker compose ps` and `docker compose logs keeper bridge-db` |
-| `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. They are `wiblet_bridge-database`, `wiblet_bridge-keeper` and one for each stage, `wiblet_bridge-test` and so on. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |
+| `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. For Test they are `wiblet_records-test`, `wiblet_keeper-test`, `wiblet_seed-test` and `wiblet_bridge-test`. Substitute `dev` or `production` for other stages. Check `docker compose logs prepare prepare-test` too. A refusal can stop a whole-project start. Use the scoped commands for healthy stages. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |
 | `waits for you` | This installation’s own database was put back from an earlier copy. Look under **People** at who may do what, because an earlier copy can let someone in again. Then run the command it shows |
 
 ## What is kept, and who can read it
@@ -386,7 +430,7 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. `draw` runs the site’s own code when pages are drawn for publishing. It has no network at all, and one volume with nothing but the socket that Wiblet asks on. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites, the database and [the Bridge](../apps/bridge/README.md)’s containers can reach the same programs on this computer. The Bridge’s are on a network that only they share, and only their database listens on it.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. `draw` runs the site’s own code when pages are drawn for publishing. It has no network at all, and one volume with nothing but the socket that Wiblet asks on. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites, the database and [the Bridge](../apps/bridge/README.md)’s containers can reach the same programs on this computer. Only a stage’s database listens on its records network. Its Keeper and Live are the only other members. The admin shares a separate front network with each page server for publication checks.
 
 ## What was tried, and what wasn’t
 

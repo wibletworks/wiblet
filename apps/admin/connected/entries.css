@@ -24,6 +24,7 @@
   .wb-about{gap:6px 12px;align-items:start}.wb-about>p{align-items:start;min-height:40px}.wb-about>p>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}.wb-about .wb-button{width:44px;min-height:44px}
   .wb-about dl{grid-template-columns:minmax(0,1fr);gap:2px}.wb-about dl>div{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center}
   .wb-find{flex:1 1 100%}.wb-find .wb-by{display:block;flex:0 1 46%}.wb-app .wb-find .wb-search{flex:1 1 0;width:0;min-width:0}
+  .wb-table tbody [data-col=state] .wb-slot{display:flex;align-items:center;min-height:22px;width:auto}
   .wb-table,.wb-table tbody{display:block}.wb-table thead{display:none}
   .wb-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-content:center;min-height:92px;padding:10px 12px;border-top:1px solid var(--rule)}.wb-table tbody tr:first-child{border-top:0}
   .wb-table.wb-table tbody tr>[data-col]{width:auto;height:auto;padding:0;border:0;border-radius:0;background:none}.wb-table tbody tr:hover{background:var(--tint);border-radius:var(--round)}.wb-table tbody tr:hover>*{background:none}

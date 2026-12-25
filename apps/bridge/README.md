@@ -21,12 +21,12 @@ Production: doesn’t run.
 | | Does | Has |
 | --- | --- | --- |
 | **Live,** one for each stage. [`src/main.ts`](src/main.ts) and [`live.ts`](src/live.ts) | Answers the admin that it is paired with, and takes what the stage’s pages pass on | Its stage’s private folder, and a login that opens only its stage’s database |
-| **Keeper,** one for all. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Makes a database and a login for each stage, and brings them up to date at each start | The database server’s own password, and every stage’s private folder, because it puts the login there. Nobody can ask it for anything |
+| **Keeper,** one per stage. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Maintains one database and login, and brings them up to date at each start | The database server’s own password, and that stage’s private folder only. Nobody can ask it for anything |
 | The admin’s part. [`bridge.ts`](../server/src/bridge.ts) | Pairs, and says every ten seconds what is open | Its own folder for each stage |
 
 **The pages need none of them.** [`apps/site`](../site/README.md) serves them from its folder, and goes on when all of this has stopped. Only a form that someone sends waits for Live, for five seconds.
 
-With Docker each is a container. With Node, `wiblet site` starts one program beside itself ([`bridge-local.ts`](../server/src/bridge-local.ts)) that runs the others and the database, which needs Docker as before. Without Docker the pages are served all the same, and it says what is missing. The last `wiblet site` that stops stops the database too.
+With Docker each is a container. With Node, `wiblet site` starts one program beside itself ([`bridge-local.ts`](../server/src/bridge-local.ts)) that runs the others and the database, which needs Docker as before. Without Docker the pages are served all the same, and it says what is missing. Each stage has its own `bridge/keeper/<stage>/state.json`, project, password and port. Its last site stops only that database. The admin discovers sockets without touching any Live folder.
 
 ## The files
 
@@ -87,8 +87,9 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 
 ## The database
 
-A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) is what is in them so far.
+Each stage runs its own PostgreSQL server and data volume. Docker builds the same sources under [separate stage tags](../../docs/setup.md#operate-one-stage). [`live.sql`](src/live.sql) is what is in them so far.
 
+- Keeper and Live check the stage, login, database and internal stage identity. If a paired Live loses its login, Keeper refuses to create a replacement. The lost-database exercise in `bridge.test.ts` checks that the server remains empty.
 - A stage’s login can’t open another’s database, or make or change a table. It has at most twenty connections and 256 MB on the disk while it sorts. It could lift its other limits, such as eight seconds for a statement, so those are against mistakes.
 - **A database that was finished once is never made again.** If it is missing, empty or another one, Keeper leaves everything as it is and `wiblet bridge` says **lost**. The same if it was put back from an earlier copy: the admin knows the last policy that this Bridge has kept, and one that remembers less is an earlier one. So what changed in the last ten seconds before a copy can’t be told.
 - A first start that was stopped anywhere goes on at the next one.
@@ -101,6 +102,9 @@ node --test apps/server/test/bridge.test.ts      # the real programs and two Pos
 node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
+docker compose --profile stages build             # include both additional stages
+tools/test-stage-transition.sh                    # old shared installation, refusal and return
+node --test apps/server/browser/stage.rehearsal.ts # distinct Dev image, then Production recreation
 ```
 
 | Case | What happens |
@@ -126,7 +130,21 @@ pnpm test:container                              # in Docker, after docker compo
 | Live hangs, or something else answers in its place | Pages are there as fast as before. A form says that it can’t confirm |
 | Test and Production with the same form and key (F) | Two, each in its own database |
 
-On one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
+**Shared layout rehearsal.** With Node 24, Docker Compose and Git history including `8aad161` and `6207dbf`, run `tools/test-stage-transition.sh` without arguments. Select a local Unix socket context with the default Docker builder and no Docker host override. The script builds both trusted Git archives with disposable image tags, including separate tags for each stage. It checks both rendered models and refuses existing names, project labels or tags before building. Both bootstraps deliberately use the same randomly named installation.
+
+It pairs three stages, inserts a synthetic receipt into each database and places a test file in each delivery volume. It stops the writers, checks that each new bootstrap refuses, starts the old database and compares the pairing and login files, delivery files, database identities, receipts and policy numbers. It checks the project labels and names before removing its own containers, networks and volumes. If cleanup fails, keep the reported directory private and inspect the project inventory before recovery. The local daemon and exported code must be trusted. Avoid changing the scratch resources during the run.
+
+Both the original shared layout rehearsal and the guarded run from `8aad161` to `6207dbf` passed locally. The guarded run also verified cleanup of the scratch names, project labels and image tags. The records are SQL fixtures and the delivery files are synthetic markers. No approved release was migrated.
+
+A conversion still needs an offline logical dump per database, an isolated restore with fresh server credentials, checks of grants and sequences and a replay of an existing visitor request. Copying the entire PostgreSQL data directory into each stage would give each one everyone’s records and the old server login. Keep the source offline and intact until [cutover checks](../../docs/architecture/07a-bridge-runtime.md#the-database) pass.
+
+**Production recreation rehearsal.** Run `node --test apps/server/browser/stage.rehearsal.ts` from the root with Node 24, installed dependencies and Docker Compose on a POSIX host. This builds only named targets with a random project and image prefix. It activates a synthetic delivery bundle, mounts the [test act](test/trial.ts) read-only in Production Live and signs a short policy with the disposable pairing. It uses the normal HTTP form and receipt paths. No act is added to the shipped image. It does not exercise editorial approval.
+
+The first run exposed a fresh volume problem. When a stage starts before its database container has been created, the application image supplies the volume root. PostgreSQL must be able to traverse that directory. The password stays mode 600 and PostgreSQL’s own data folder mode 700. The check asserts both.
+
+After that fix, Development’s image changed from `fdb52e9f4dc8` to `610f8c422850` under a second tag. Production kept its running processes. Recreating only its four containers used the original application image `c850bc1693a4` and database image `e2b3f1720b16` with the same mounts, pairing and delivery pointer. Replaying the first submission returned the first receipt. A second submission produced one new receipt, including after a retry. The test prints the actual image IDs, mounts, pointer hash and receipts for each run. These sample prefixes identify one local run and are not release pins.
+
+Before splitting the servers, on one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
 
 ## Limits
 

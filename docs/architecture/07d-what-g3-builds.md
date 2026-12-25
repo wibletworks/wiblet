@@ -1,6 +1,6 @@
 # 07d · What G3 builds, and in which order
 
-Plan for [G3](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Built so far: [piece 2](../../apps/bridge/README.md).** Rests on [the Bridge](07a-bridge-runtime.md), [secrets](07b-secrets.md), [the compiler](07c-compiler.md) and [the plugin system](02a-plugin-system.md). Read against `main` at `f716132`.
+Plan for [G3](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Built so far: [piece 1](../../internal/publishing/README.md#where-it-runs), [piece 2](../../apps/bridge/README.md) and [piece 5](../../apps/admin/README.md#where-the-sites-code-runs).** Rests on [the Bridge](07a-bridge-runtime.md), [secrets](07b-secrets.md), [the compiler](07c-compiler.md) and [the plugin system](02a-plugin-system.md). Read against `main` at `f716132`.
 
 **A visitor sends a form, and it is never lost and never there twice.** Someone finds it in Wiblet and answers it. What an enquiry is comes from a plugin that anyone could have written from the guides.
 
@@ -69,7 +69,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 | 2 | **The Bridge has a live side:** Live, Keeper and their database beside the pages. Paired, with a policy, and nothing open. [Built](../../apps/bridge/README.md) | Pages go on, whatever is wrong with the rest. An emptied database is noticed |
 | 3 | **Taking something once, jobs** with their timer and **Unknown,** and **backup** with a lost Bridge. With made-up forms, as `apps/intake` has now, which then goes. [Taking once](../../apps/bridge/README.md#taking-something-once) is built | Cases A to F. What can be missing after a loss, measured |
 | 4 | **Secrets.** Needs 5 before a real one is typed | A value can’t be read back, moved or left out |
-| 5 | **The browser’s wall around a site’s code** | A page can’t act as the person who looks at it |
+| 5 | **The browser’s wall around a site’s code.** In a worker behind a frame with an origin of its own. [Built](../../apps/admin/README.md#where-the-sites-code-runs) | A page can’t act as the person who looks at it. One that never ends is stopped |
 | 6 | **Plugins:** look, install, turn on and off, update, remove. Declared tables and operations, rights, Wiblet’s own screens | What a plugin can’t do. No code yet |
 | 7 | **What a build holds,** its check with the Bridge, and **forms** in a page’s code. The Forms plugin | The first enquiry, from a page to an answer |
 | 8 | **Components and packages** | A developer builds as usual |
@@ -83,16 +83,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 
 **After 12:** website accounts and a bookings plugin, the second test of the design. The owner [said yes to both](../decisions/direction.md#four-choices-for-g3--25122026).
 
-**Moving an installation over (piece 2):**
-
-| It has | After the update |
-| --- | --- |
-| Docker | `docker compose build` and `docker compose up -d`, as for any update. The page services keep their names, ports and volumes, and stay as closed off as they are. New for each stage: a container for Live and a volume that only it has. New for all: the Bridge’s database and its volume, Keeper, and with piece 1 the service that draws |
-| Node | The same commands and addresses. `wiblet site` looks after its stage’s live side, and the first of them starts Keeper and the Bridge’s database, with a lock so that two don’t. They go on until the last of these sites stops. Stopping the admin with Ctrl+C stops nothing of this, so forms go on. `wiblet site copies` has none of it, because [a copy is only pages](08a-stages.md#a-copy-for-a-limited-time) |
-| A site program that still runs the old version | It keeps serving. What is live waits until it is started again, and the screen says that |
-| Receipts from trying `apps/intake` | They stay in the admin’s database as they are. They were made up, and nothing reads them |
-
-No table is altered.
+**Moving an installation over.** The original piece 2 shared a server and Keeper. Follow the [transition plan](07a-bridge-runtime.md#the-database) before upgrading. Docker should start a separate stack for each enabled stage. With Node, each `wiblet site` should start only its selected Bridges and stop a stage’s database when its last site stops. Copies still serve pages alone. The old intake experiment stays separate.
 
 ## Budgets
 
@@ -116,7 +107,7 @@ Set before any code, on the kind of computer G2 was measured on. A miss is repor
 | What a form adds to a page | 5 KB of HTML and no script |
 | React for a page with an island | 60 KB, compressed, once for the whole site. A page without one gets none |
 | One stage’s Bridge with nothing to do | 200 MB for Pages and Live together, and 60 MB more for Code |
-| The Bridge’s database and Keeper with nothing to do | 160 MB, for all stages |
+| The Bridge’s database and Keeper with nothing to do | 160 MB per active stage (revised target, unmeasured) |
 
 ## What has to be shown
 

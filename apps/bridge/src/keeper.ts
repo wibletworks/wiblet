@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, escapeIdentifier as name, escapeLiteral as text } from 'pg';
 import { Stop } from '../../../internal/bridge/private.ts';
-import { newReach, reachFile, type Reach, type Stage } from './folder.ts';
+import { newReach, reachFile, selfFile, type Reach, type Stage } from './folder.ts';
 
 // Alone holds the Bridge's database server's own password. It makes a database and a login for each stage, and puts how to get there into that
 // stage's folder. Nothing asks it for anything: no port, no socket.
@@ -31,9 +31,10 @@ export async function keepStage(server: Server, stage: Stage, folder: string): P
     // Two Keepers take turns. The turn ends with the connection.
     await main.query("SELECT pg_advisory_lock(hashtext('wiblet keeper'))");
     let reach = reachFile.read(folder);
-    if (reach && reach.stage !== stage) throw new Stop(`${folder} belongs to ${reach.stage}. Nothing was changed.`);
+    if (reach && (reach.stage !== stage || reach.database !== `wiblet_${stage}` || reach.user !== `wiblet_${stage}_live`)) throw new Stop(`${folder} belongs to ${reach.stage}. Nothing was changed.`);
+    if (!reach && selfFile.read(folder)?.admin) return { is: 'lost', why: 'its database login is gone' };
     const database = reach?.database ?? newReach(stage, server).database, there = await one(main, 'SELECT true FROM pg_database WHERE datname = $1', [database]);
-    const inside = there ? await nameIn(server, database) : null;
+    const inside = there ? await nameIn(server, database, stage) : null;
     if (reach?.established && inside !== reach.name) return { is: 'lost', why: !there ? 'its database is gone' : inside ? 'another database is in its place' : 'its database is empty' };
     if (reach && !reach.established && inside && inside !== reach.name) return { is: 'lost', why: 'another database is in its place' };
 
@@ -56,9 +57,14 @@ export async function keepStage(server: Server, stage: Stage, folder: string): P
 }
 
 /** The name inside, or null if there is none yet. */
-async function nameIn(server: Server, database: string): Promise<string | null> {
+async function nameIn(server: Server, database: string, stage: Stage): Promise<string | null> {
   const own = await connect(server, database);
-  try { return await one(own, "SELECT to_regclass('live.bridge')::text") ? String(await one(own, 'SELECT name FROM live.bridge') ?? '') || null : null; } finally { await own.end(); }
+  try {
+    if (!await one(own, "SELECT to_regclass('live.bridge')::text")) return null;
+    const row = (await own.query('SELECT name, stage FROM live.bridge')).rows[0];
+    if (row && row.stage !== stage) throw new Stop('This database belongs to another stage. Nothing was changed.');
+    return row?.name ?? null;
+  } finally { await own.end(); }
 }
 
 /** The login can lift every limit but two for itself: how much it may put on the disk while it sorts, and how many connections it has. Live ends what takes too long. */

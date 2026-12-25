@@ -11,7 +11,7 @@ import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
 import { checkMedia, limitsFrom, openMedia } from './media.ts';
-import { prepare, prepareBridge } from './prepare.ts';
+import { prepare, prepareSeeds } from './prepare.ts';
 import { preview } from './preview.ts';
 import { editable } from './parts.ts';
 import { build, sound, told, worthALook } from './project.ts';
@@ -191,7 +191,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       ...(empty.length ? [`Nobody takes part in ${listed(empty)}. Run this again with solo or team, or use the allow command.`] : []),
       ...(Object.keys(STAGES) as StageId[]).map(id => `  ${STAGES[id].label}: ${addressOf(id)}/`),
       `A private one opens for whoever is signed in and takes part, at http://127.0.0.1:${PORT}/open/dev and http://127.0.0.1:${PORT}/open/test`,
-      CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
+      CONTAINED ? 'If you haven’t yet, put COMPOSE_PROFILES=stages in the file .env beside compose.yaml, so that Docker knows of all three. Build new stages once with docker compose build site-dev bridge-db-dev site-production bridge-db-production. Then run docker compose up -d.' : `Run ${TOOL} site all in another terminal to see them.`,
     ].join('\n') + warn(ajar));
   } },
   stage: { needs: [2, 4], how: `stage <${Object.keys(STAGES).join(', ')}> <${Object.keys(SETTINGS).join(', ')}, front and an address, or needs with a check and its version>`, async run(id, setting, address, version) {
@@ -261,7 +261,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!CONTAINED || !process.env.WIBLET_DATABASE) throw new Stop('Only docker compose up runs this.');
     console.log(prepare(CONTAINED, process.env.WIBLET_DATABASE));
     const own = process.env.WIBLET_BRIDGE;
-    if (own) for (const said of prepareBridge(join(CONTAINED, 'bridge'), join(own, 'live'), join(own, 'keeper'), join(own, 'database'))) console.error(said);
+    if (own) prepareSeeds(CONTAINED, own);
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {

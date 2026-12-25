@@ -23,6 +23,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **No page of its own**, or **Can’t tell which page is its own** | The site’s template makes none, or its address doesn’t say whose it is | Tell your developer. The fields work and save all the same |
 | **No page that you can see** | You may not see everything that its page depends on | Ask a site administrator |
 | **The site’s pages can’t be shown** | The site’s template stopped | Tell your developer. The fields work and save all the same |
+| **The site’s pages can’t be shown now**, or **just now** on another screen | Your browser couldn’t begin drawing them. It is no mistake in your site | Go on writing. It is tried again by itself. If it stays like this, reload the page or use another browser |
+| **The page isn’t here yet** | It takes longer than usual | Go on writing. It comes by itself, and your fields stay where they are |
 | **This was never finished** beside a date | It was half typed when you left, or typed and not entered | Go to it and finish it, or press **Escape** in it to put back the last date |
 | **Not saved**, with a reason | The server refused a value | Read the reason beside the field and change it |
 | **Another page has this address. Choose another.** | Two pages can’t be in one place, whether or not either is published. It may be a page you can’t see | Choose another address, or change the other page’s first |
@@ -64,7 +66,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not on the site** | Something has no page yet, or no page of the site shows that whole collection | Open it. The entry or the list says why, and who can change that |
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
-| **Can’t tell all that needs you now** | The copies couldn’t be read, or the site’s template stopped | Wait for the first. Tell your developer about the second |
+| **Can’t tell all that needs you now** | The copies couldn’t be read, the site’s pages can’t be looked through just now, or its template stopped. It says which | Wait for the first two. Tell your developer about the third |
 | **Can’t show the front page now**, or **Can’t compare the draft with …** | The server didn’t answer. It is asked again by itself | Wait. If it stays, look whether Wiblet is running |
 | **The server didn’t say what is published** | Publishing may not be running. Writing and saving still work | Ask whoever looks after the installation |
 
@@ -118,6 +120,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **Page not found**, or the site’s own words for that | The draft has no page at this address. It may be off the site | Choose a link on the page, or go Back. **Pages** in the admin has the list |
 | **The newest change can’t be drawn, so this is the page from before it** | The site’s design stopped with an error at something in the draft | Undo or finish the last change. If that doesn’t help, tell whoever works on the design |
 | **This page can’t be drawn** | The same, for a page that wasn’t on screen when the design stopped | The same |
+| **This page can’t be shown just now** | Your browser couldn’t begin drawing it. It is no mistake in the design | Wait. It is tried again by itself. If it stays like this, reload the page or use another browser |
 | **Can’t reach Wiblet, so this may be out of date** | The server didn’t answer. It is asked again every two seconds | Nothing. The page stays as it was |
 | **That link goes nowhere a preview can go** | It isn’t a web, mail or telephone address, or it leads to a file such as a picture | Try it on the published site. **Close** takes the line away |
 | **Choose a template to see this page** | The page has none | Choose **Edit**, and then **Change** beside **Template** |
@@ -339,8 +342,8 @@ Only owners of a site have this screen.
 | **The site’s code asks for** above some lines | A developer has written pages for a collection, or for fields of one, that aren’t here yet | Press the button there. It makes them with the IDs that the code has. You can change their names |
 | **…, which aren’t here yet**, or **which are put away**, at a field there | The field links to a collection that isn’t there | Make that collection, or bring it back. Then add this field |
 | **Something on this site has the ID … already, so the site’s code has to use another one** | Every ID is used once on a site, also by something that was put away | Tell the developer. The code needs another ID for it |
-| **Not on the site** at a field | No page seems to show what is in it. Press it, and **What visitors see** says more | Nothing, if it is only for you and your colleagues. Otherwise ask a developer. Of a collection you made, only the name can go to the site, and what the site’s code asks for |
-| **That can’t be told now** | What is on the site couldn’t be read, or its template stopped | Go on. The rest works, and it is tried again by itself |
+| **Not on the site** at a field | No page seems to show what is in it. Press it, and **What visitors see** says more | Nothing, if it is only for you and your colleagues. Otherwise ask a developer. Of a collection you made, only the name can go to the site |
+| **That can’t be told now** | What is on the site couldn’t be read, its template stopped, or its pages can’t be drawn just now | Go on. The rest works, and it is tried again by itself |
 | **That can’t be told from the site’s pages** | Wiblet drew the pages, and they don’t show clearly whether this field is on them | Look at a page that has it, or ask a developer |
 | **Someone changed this meanwhile, so nothing was done. It says “…” now** | A colleague changed the same words while you were typing yours | Save again to use yours, or **Cancel** to keep theirs |
 | **Still on the site** beside something under **Put away** | Visitors have it until a release without it is published | Open **Changes**, and publish what is listed there as put away |

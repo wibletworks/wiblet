@@ -30,11 +30,11 @@ A site exported as plain files, with nothing live on it, needs no Bridge where i
 
 ## Ownership and stages
 
-The Wiblet installation owns the Bridge. Design for one site per installation first. Every self-hosted installation has one logical Bridge, not a new Bridge for every stage or deployment. Until 25/12/2026 this said that static-only sites need not run one. Co-location, a separate server or multiple replicas do not change ownership. No shared Bridge across unrelated installations.
+The installation owns one persistent Bridge for each enabled stage. Development, Test and Production each run and upgrade independently. A release changes only its approved stage. See the [owner decision](../decisions/direction.md#separate-bridges-per-stage--25122026).
 
-Configure the connection once at installation level. Give each stage its own verified routing, credentials, permissions, receipts, retry keys, queues and external destinations. Resolve stage from a trusted host or route binding, never a client-supplied stage field. Unknown bindings fail closed. Test uses a sandbox inbox with live side effects off by default. Promote code and configuration definitions, never test receipts, secrets or active connections. A restored clone must pair separately before external delivery.
+Configure the connection once per stage. Give each stage its own verified routing, credentials, permissions, receipts, retry keys, queues and external destinations. Resolve stage from a trusted host or route binding, never a client-supplied stage field. Unknown bindings fail closed. Test uses a sandbox inbox with live side effects off by default. Promote code and configuration definitions, never test receipts, secrets or active connections. A restored clone must pair separately before external delivery.
 
-Acceptance check: submit the same form and request key in test and production on one Bridge. Expect distinct receipts, no cross-stage reads and no real delivery from test. Redeploying either frontend must preserve both inboxes. Verify a second installation cannot claim the existing pairing.
+Acceptance check: submit the same form and request key in test and production on their respective Bridges. Expect distinct receipts, no cross-stage reads and no real delivery from test. Redeploying either frontend must preserve both inboxes. Verify a second installation cannot claim the existing pairing.
 
 ## What the designer writes
 
@@ -92,7 +92,7 @@ The private admin can pull pending records over an outbound authenticated connec
 
 | Left open here | Chosen in |
 |---|---|
-| The Bridge’s store, and in how many databases | [Its own PostgreSQL server, a database for each stage](07a-bridge-runtime.md#the-database) |
+| The Bridge’s store, and in how many databases | [A PostgreSQL server for each stage](07a-bridge-runtime.md#the-database) |
 | Enquiries that are pulled, or live records that stay | [They stay on the Bridge](07a-bridge-runtime.md#who-holds-what). The admin asks for them |
 | Policy, pushed or fetched | [Pushed](07a-bridge-runtime.md#the-policy) |
 | Two ways to supply a secret | [Typed and sealed, or set on the server](07b-secrets.md) |
@@ -150,7 +150,7 @@ Decided: PostgreSQL is the installation’s primary database ([direction](../dec
 | Data | Authority | Copy or cache | If it is lost |
 |---|---|---|---|
 | Content, releases, grants, audit, settings, secret references | Management PostgreSQL | None | Restore from [backup](31-recovery.md) |
-| Receipts and outbox, before acknowledgement | The Bridge’s own durable store. A separate PostgreSQL database on separate storage is one option. Engine and topology are open | None | May be lost unless a [protected-intake policy or backup](31-recovery.md#when-the-bridge-is-lost) holds them |
+| Receipts and outbox, before acknowledgement | The Bridge’s own durable store. PostgreSQL with a volume per stage | None | May be lost unless a [protected-intake policy or backup](31-recovery.md#when-the-bridge-is-lost) holds them |
 | Enquiry inbox, after acknowledgement | Management PostgreSQL | The Bridge keeps a copy for bounded retention. It is evidence, not authority | Pull again by receipt ID |
 | Policy and revocation | Management | The Bridge holds a signed copy with an expiry. Stale means expired, and it is never renewed locally | Fetch or push again. Intake rules in [23](23-security.md) apply meanwhile |
 | Live records a runtime owns: orders, bookings and other plugin records | The runtime that owns them | Management reads and acts through the scoped API and keeps no second authority. Anything it shows is labelled with its age | Restore the runtime from its backup. Until then management shows them unavailable, not last-seen as current |

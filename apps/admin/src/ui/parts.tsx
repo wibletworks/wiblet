@@ -87,8 +87,8 @@ export const Notices = ({ children, done, onClose }: { children?: React.ReactNod
   {done !== undefined && <div className={done ? 'wb-notice' : undefined}><p role="status">{done}</p>{done && <button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button>}</div>}</div>;
 
 /** Ways to see less of a list. Each has its own address. */
-export const Filters = ({ label, items }: { label: string; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
-  <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{i.count !== undefined && <> <span>{i.count}</span></>}</a>)}</nav>;
+export const Filters = ({ label, digits = 2, items }: { label: string; /** How long a count can be. One that comes later has its room, so that nothing beside it moves. */ digits?: number | undefined; items: { label: string; href: string; count?: number; current?: boolean }[] }) =>
+  <nav className="wb-filters" aria-label={label}>{items.map(i => <a key={i.href} href={i.href} aria-current={i.current ? 'page' : undefined}>{i.label}{(i.count !== undefined || digits > 2) && <> <span style={digits > 2 ? { minWidth: `${digits}ch` } : undefined}>{i.count}</span></>}</a>)}</nav>;
 
 /** A list of `Row`s. With a label it is a group, and several can follow each other. `note` is a word more about all of it, such as what its states are beside. */
 export function Rows({ label, count, note, children }: { label?: string; count?: number; note?: string | undefined; children: React.ReactNode }) {
