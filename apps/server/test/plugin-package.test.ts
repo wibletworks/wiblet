@@ -1,8 +1,9 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { installOff, installedOff, lookPlugin } from '../../../internal/plugin/store.mts';
 import { inspectPlugin, inspectPlugins } from '../src/plugin-package.ts';
 
 const guide = readFileSync(new URL('../../../docs/architecture/02a-plugin-system.md', import.meta.url), 'utf8');
@@ -117,4 +118,36 @@ test('one ID must pick out one publisher, version and digest in the proposed set
   await assert.rejects(inspectPlugins([a, fixture({ version: '2.0.0' })]), /forms has two versions/);
   await assert.rejects(inspectPlugins([a, fixture({ name: 'Changed' })]), /forms 1.0.0 has different bytes/);
   await assert.rejects(inspectPlugins([a, a]), /supplied twice/);
+});
+
+test('the actual Resend package has one digest from inspection through reopening off', async () => {
+  const folder = join(root, 'resend'), store = mkdtempSync(join(root, 'store-'));
+  cpSync(new URL('../../../plugins/resend', import.meta.url), folder, { recursive: true });
+  chmodSync(folder, 0o700);
+  const expected = { publisher: 'wiblet-works', id: 'resend', version: '0.2.1',
+    digest: 'b2803e98102bab67da1b39cb02667e954ab34c27e5497b64d2d664662f510ff8' };
+  const { publisher, id, version, digest } = await inspectPlugin(folder);
+  assert.deepEqual({ publisher, id, version, digest }, expected);
+  assert.deepEqual(await lookPlugin(folder), expected);
+  const off = { ...expected, state: 'off' };
+  assert.deepEqual(await installOff(store, folder, expected.digest), off);
+  assert.deepEqual(await installedOff(store), [off]);
+  assert.equal((await inspectPlugin(join(store, 'off-' + digest))).digest, digest);
+
+  const consumer = fixture({
+    settings: { office: { type: 'email', required: true } },
+    uses: [{ service: 'email.transactional', major: 1, purpose: 'submission.notice',
+      recipient: 'office', template: 'submission.notice.v1' }],
+  });
+  assert.deepEqual((await inspectPlugins([folder, consumer])).map(p => p.id), ['forms', 'resend']);
+  await assert.rejects(inspectPlugins([folder, fixture({ needs: [need(id, version)] })]), /provider/);
+
+  const file = join(folder, 'plugin.json'), manifest = JSON.parse(readFileSync(file, 'utf8'));
+  for (const change of [{ addresses: { send: { method: 'POST', url: 'http://example.invalid/send' } } },
+    { settings: {} }, { secrets: {} }, { provides: [{ ...manifest.provides[0], enabled: true }] }]) {
+    writeFileSync(file, JSON.stringify({ ...manifest, ...change }));
+    await assert.rejects(inspectPlugin(folder), /Invalid plugin declaration/);
+    await assert.rejects(lookPlugin(folder), /Invalid plugin declaration/);
+  }
+  assert.deepEqual(await installedOff(store), [off]);
 });

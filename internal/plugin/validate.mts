@@ -42,7 +42,8 @@ function identity(data: Record<string, unknown>) {
   return { id: key, publisher, version };
 }
 
-function inspect(files: Files) {
+/** Validate one inventory. The caller must still resolve dependencies and check stage history. */
+export function inspectSnapshot(files: Files) {
   check(files.size <= 256, 'files');
   const paths = [...files.keys()];
   for (const path of paths) check(typeof path === 'string' && path.length <= 908, 'path');
@@ -105,9 +106,9 @@ export function validatePlugins(packages: readonly Files[], history: readonly Pi
     check(typeof pin.digest === 'string' && /^[a-f0-9]{64}$/.test(pin.digest), 'history.digest');
     remember(pin);
   }
-  const pending = new Map<string, ReturnType<typeof inspect>>();
+  const pending = new Map<string, ReturnType<typeof inspectSnapshot>>();
   for (const files of packages) {
-    const item = inspect(files);
+    const item = inspectSnapshot(files);
     remember(item);
     check(!pending.has(item.id), 'duplicate package');
     pending.set(item.id, item);

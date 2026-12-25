@@ -70,7 +70,7 @@ A folder with `plugin.json`, from this computer. No registry, account or network
 
 ## Offline package inspection
 
-[inspectPlugin](../../apps/server/src/plugin-package.ts) reads a stationary local folder with ordinary read access. Give it a private copy under a trusted parent that nobody can change during inspection. It writes nothing, imports nothing from the folder and contacts no service. It checks the identity, contract, guides, site path and dependency list in the example above. For tables and operations it checks names and object shape only. The meaning of those declarations and permission to use them still need separate checks.
+[inspectPlugin](../../apps/server/src/plugin-package.ts) reads a stationary local folder with ordinary read access. Give it a private copy under a trusted parent that nobody can change during inspection. It writes nothing, imports nothing from the folder and contacts no service. It checks the identity, contract, guides, site path and dependency list in the example above. It checks [contract 1 declarations](../plugins/declarations.md) against the same captured file bytes, including tables, operations and transactional service roles. A provider may appear alongside a consumer but cannot be named in its dependencies. Inspection grants no permissions. The [off-only store](../plugins/offline-store.md) can keep a reviewed self-contained package.
 
 These limits are provisional for Forms.
 

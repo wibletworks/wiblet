@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
+import { inspectSnapshot } from '../../../internal/plugin/validate.mts';
 import { constants } from 'node:fs';
 import { lstat, open, opendir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const FILE = 1024 * 1024, MANIFEST = 64 * 1024, TOTAL = 4 * FILE;
-const sha = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const fail = (why: string): never => { throw new Error(why); };
 const decode = (bytes: Buffer, path: string) => {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
@@ -92,12 +91,13 @@ function readManifest(source: string) {
   return object(parsed, 'plugin.json');
 }
 
-/** The contract-1 package envelope only. A declaration is never authority to use it. */
-export async function inspectPlugin(folder: string) {
+// Preserve the folder diagnostics. The shared validator checks the same bytes before returning any pin.
+async function inspectFolder(folder: string) {
   const files = await inventory(folder);
   const required = (path: string) => files.get(path) ?? fail(`The plugin is missing ${path}.`);
   const data = readManifest(decode(required('plugin.json'), 'plugin.json'));
-  const allowed = ['publisher', 'id', 'version', 'contract', 'name', 'says', 'needs', 'guides', 'site', 'tables', 'operations', 'rights'];
+  const allowed = ['publisher', 'id', 'version', 'contract', 'name', 'says', 'needs', 'guides', 'site', 'tables', 'operations', 'rights',
+    'settings', 'secrets', 'addresses', 'uses', 'provides'];
   for (const key of Object.keys(data)) if (!allowed.includes(key)) fail(`Unsupported plugin.json field ${JSON.stringify(key).slice(0, 80)}.`);
   if (data.contract !== 1) fail('plugin.json must use contract 1.');
   const label = identity(data, 'plugin.json');
@@ -129,17 +129,23 @@ export async function inspectPlugin(folder: string) {
     seen.add(need.id);
     return need;
   });
-  const digest = sha(JSON.stringify([...files.keys()].sort().map(path => [path, sha(required(path))])));
-  return { ...label, contract: 1 as const, name, says, guides, needs, digest };
+  const { digest, provider } = inspectSnapshot(files);
+  return { item: { ...label, contract: 1 as const, name, says, guides, needs, digest }, provider };
+}
+
+/** A valid declaration is never authority to use it. */
+export async function inspectPlugin(folder: string) {
+  return (await inspectFolder(folder)).item;
 }
 
 /** Inspect one proposed set, with each dependency before its users. No installed state. */
 export async function inspectPlugins(folders: readonly string[]) {
   if (folders.length > 32) fail('Choose at most 32 plugin folders.');
   type Plugin = Awaited<ReturnType<typeof inspectPlugin>>;
-  const chosen = new Map<string, Plugin>();
+  const chosen = new Map<string, Plugin>(), providers = new Set<string>();
   for (const folder of folders) {
-    const item = await inspectPlugin(folder), other = chosen.get(item.id);
+    const { item, provider } = await inspectFolder(folder), other = chosen.get(item.id);
+    if (provider) providers.add(item.id);
     if (other) {
       if (other.publisher !== item.publisher) fail(`${item.id} has two publishers: ${other.publisher} and ${item.publisher}.`);
       if (other.version !== item.version) fail(`${item.id} has two versions: ${other.version} and ${item.version}.`);
@@ -161,6 +167,7 @@ export async function inspectPlugins(folders: readonly string[]) {
       if (found.publisher !== need.publisher || found.version !== need.version) {
         fail(`${request}, but found ${found.publisher}/${found.id}@${found.version}.`);
       }
+      if (providers.has(found.id)) fail(`${request}, but a provider must be selected separately.`);
       visit(found);
     }
     chain.pop();
