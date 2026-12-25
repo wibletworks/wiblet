@@ -39,7 +39,7 @@ After the first time it needs no network. It builds the site from the guides as 
 
 Everyone can open every part. This isn’t access control, and there is nothing private in the repository to control. Plans say so at the top of the page.
 
-**A new guide appears by itself** under Maintain Wiblet, as soon as it is a `.md` file in `docs/`, `apps/`, `internal/`, `packages/`, `projects/` or `tools/`. To put it somewhere better, add a line to [`guides.ts`](guides.ts). Lines there are in reading order. A guide’s address is set there too, so moving the file doesn’t change it. `CLAUDE.md` is left out because it only points at two others.
+**A new guide appears by itself** under Maintain Wiblet, as soon as it is a `.md` file in `docs/`, `apps/`, `internal/`, `packages/`, `tools/` or one of the two examples in `projects/`. A site of someone’s own there is left out. To put it somewhere better, add a line to [`guides.ts`](guides.ts). Lines there are in reading order. A guide’s address is set there too, so moving the file doesn’t change it. `CLAUDE.md` is left out because it only points at two others.
 
 ## How it works
 
