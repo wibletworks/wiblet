@@ -32,7 +32,7 @@ Loading, empty, failed, too much, full.
 Home, Changes (with a count) · Content: Pages, then each collection by its plural, Media · Site: Menus, Design, Releases · at the bottom Settings and the person.
 - Collections, not their entries. Entries belong to the list.
 - Settings has a sidebar of its own, starting with "Back to the site": General, People, Agents, Collections and fields, Installation.
-- Each item: icon, text label, optional count. `aria-current="page"` marks the place. Hide what someone may not use.
+- Each item: icon, text label, optional count. [Which icon means what](../../apps/admin/ui-guide.md#icons). `aria-current="page"` marks the place. Hide what someone may not use.
 
 ## State and notices (editing, publishing)
 

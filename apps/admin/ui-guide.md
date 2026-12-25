@@ -97,7 +97,37 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Empty` | Nothing yet, nothing found or nothing left |
 | `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy`. Its top stays where it is, so more in it only makes it longer |
 | `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. With `word` its button is a word in a sentence. Moving something by dragging also needs **Move up** and **Move down** here |
-| `Icon` | A small sign beside a word. On its own, its button needs a label. They are drawn for Wiblet: add to [`icons.tsx`](src/ui/icons.tsx) rather than bringing in a set |
+| `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons) |
+
+## Icons
+
+They are [The Wiblet Works’ own](src/brand/NOTICE.md), and nothing in the admin comes from another set. `pnpm --filter @wiblet-internal/admin test` fails for an icon that isn’t in it, for a sign that a font draws, such as × or →, and for a drawing made on the spot: [`test/icons.test.ts`](test/icons.test.ts).
+
+**Choose an icon by what it means, not by how it looks.** Each has one meaning, and it is the same on every screen. 16px, beside a word. If none fits, use the word alone.
+
+The brand’s: `page` and `pages`, `template`, `menu`, `picture`, `design`, `people`, `settings`, `edit`, `preview`, `review` for changes to look through, `approve`, `publish`, `release`, `schedule` for a time, `history`, `restore` for going back to a version, `compare`, `extension` for a plugin, `host` for the server Wiblet runs on, `code`, `link`, `external` for what opens elsewhere, `search`, `add`, `remove`, `warning`, `help`, `desktop` and `phone`.
+
+What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx): on a 24px square, a line of 2px with round ends, and one solid part. Add one only when a word can’t do it, and add it here.
+
+| Ours | For |
+| --- | --- |
+| `home` | The first screen of a site |
+| `entries` | A collection, and an entry of one |
+| `structure` | Collections and fields |
+| `person` | One person, and one’s own account |
+| `agent` | A program that someone let in |
+| `details` | What there is to know about something, such as Site details |
+| `document` | A PDF or another file |
+| `film` | A film |
+| `calendar` | A date. For a time, `schedule` |
+| `text` | One line of text |
+| `lines` | Longer text |
+| `more` | The rest of what can be done |
+| `full` | The page over the whole screen |
+| `close` | Closes something. It never deletes: that is `remove` |
+| `previous` | Back, or the one before |
+| `next` | The one after, or opens under its row |
+| `down` | Opens a list below. Turned round, it moves something up |
 
 ## Colours, words and sizes
 
