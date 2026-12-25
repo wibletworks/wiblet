@@ -1,0 +1,20 @@
+{
+  "first-bowl": {
+    "title": "Your first bowl",
+    "day": "2027-03-06",
+    "cover": { "asset": "bowls", "alt": "Three clay bowls on a shelf, one of them green." },
+    "summary": "A morning at the wheel. Clay, an apron and coffee are here.\n\nWear something that may get dirty."
+  },
+  "mend-a-chair": {
+    "title": "Mend a chair",
+    "day": "2027-04-10",
+    "cover": null,
+    "summary": "Bring one with a loose leg, and take it home standing."
+  },
+  "not-written-yet": {
+    "title": "A workshop with a title so long that it goes over more than one line, which is good to see before an editor writes one",
+    "day": null,
+    "cover": null,
+    "summary": ""
+  }
+}

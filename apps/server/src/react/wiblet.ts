@@ -10,6 +10,9 @@ import { current, drawable, during, here, stop, use, type LeftOut, type Now } fr
 export { choice, colour, date, design, details, longText, option, picture, text, title, type Field, type More, type Picture } from './fields.ts';
 export { Entry, useEntries } from './entries.ts';
 
+/** The fields of an entry, each with its type. The file wiblet-env.d.ts of a project fills it in from its wiblet.json. */
+export interface EntryFields {}
+
 type Drawn = ComponentType | ReactNode;
 export interface MorePage { help?: string; label?: string; template?: string }
 /** A design that several pages can have, and that people can choose for a new one. */

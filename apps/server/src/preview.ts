@@ -2,6 +2,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Broken, publicPages, sound, type Project } from './project.ts';
+import { keepTypes } from './types.ts';
 
 /** In seconds. Whoever just saved a loop without an end shouldn’t wait long to read about it, and nothing newer is looked at before. */
 const PATIENCE = 60;
@@ -22,7 +23,7 @@ export async function preview(at: string, o: { port: number; publicPort?: number
 
   const look = async () => {
     try {
-      const project = await sound(at, PATIENCE);
+      const project = await sound(at, PATIENCE); keepTypes(project);
       good = { project, pages: new Map((await publicPages(project, PATIENCE)).map(p => [p.path, p.html])) };
       o.tell(`${trouble ? 'Mended. ' : ''}${project.name}: ${project.pages.length} pages. ${origin}${project.pages[0]}`);
       trouble = null;
@@ -36,7 +37,7 @@ export async function preview(at: string, o: { port: number; publicPort?: number
   const state = () => {
     const seen: string[] = [];
     const walk = (folder: string) => { for (const e of readdirSync(folder, { withFileTypes: true })) {
-      if (e.name.startsWith('.') || e.name === 'dist' || e.name === 'node_modules') continue;
+      if (e.name.startsWith('.') || e.name === 'dist' || e.name === 'node_modules' || e.name === 'wiblet-env.d.ts') continue;
       const file = join(folder, e.name);
       if (e.isDirectory()) walk(file); else { const s = statSync(file, { throwIfNoEntry: false }); seen.push(`${file} ${s?.mtimeMs} ${s?.size}`); }
     } };
