@@ -18,7 +18,7 @@ pnpm wiblet check projects/quarry-steps
 
 ## Pages, a menu and settings
 
-[`pages.ts`](template/pages.ts) has everything of the site itself that is kept in Wiblet, each field where the page has it. [`wiblet.ts`](template/wiblet.ts) is what it is written with. [The guide](../../docs/editable-pages.md) has the steps for a page of your own, and [the design](../../docs/architecture/01c-fields-in-code.md) the reasons.
+[`pages.ts`](template/pages.ts) has everything of the site itself that is kept in Wiblet, each field where the page has it. [`wiblet.ts`](template/wiblet.ts) is what it is written with. [The guide](../../docs/editable-pages.md) has the steps for a page of your own, and [the design](../../docs/architecture/01c-fields-in-code.md) the reasons. It can also give [a collection made in the admin](../../docs/editable-pages.md#7-pages-for-a-collection-made-in-the-admin) its own pages. This example has none.
 
 | Part | Here |
 | --- | --- |

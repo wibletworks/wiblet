@@ -7,21 +7,22 @@
  * change them. Everything a page can hold is made once, when the template loads, so Wiblet finds a field that isn’t drawn today too.
  * docs/editable-pages.md in Wiblet’s repository has the steps, and docs/architecture/01c-fields-in-code.md the reasons.
  */
-import type { Body, KeptPage, MenuLink, Occurrence, Request } from './contract.ts';
+import type { Body, Entry, KeptPage, MenuLink, Occurrence, Request } from './contract.ts';
 
 /** What a function in a page gets: the request, and the marks of this drawing, for what the project marks itself. */
 export interface Now extends Request { occurrences: Occurrence[] }
 /** What can stand in html`…`. Words are made safe. HTML from elsewhere has to say so, with raw(). */
-export type Content = string | number | boolean | null | undefined | Html | Raw | Field<any> | Menu | Filled | When | Content[] | ((now: Now) => Content);
+export type Content = string | number | boolean | null | undefined | Html | Raw | Field<any> | Menu | Filled | When | Each | Content[] | ((now: Now) => Content);
 export interface More { label?: string; help?: string }
 /** `attributes` are the others of the <img>, as they were: 'class="wide" width="600" loading="lazy"'. */
 export interface MorePicture extends More { attributes?: string }
 export interface Picture { asset: string; alt?: string; crop?: { x: number; y: number; zoom: number } }
-type Part = 'pages' | 'details' | 'design';
-interface Kind { type: string; of?: { value: string; label: string }[]; records?: string }
+type Part = 'pages' | 'details' | 'design' | 'entries';
+interface Kind { type: string; of?: { value: string; label: string }[]; records?: string; target?: string }
 
 const SAFE: { [letter: string]: string } = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const text_ = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => SAFE[c]!);
+const placeOf = (f: AnyField) => f.home ? f.home.plural : `the ${f.part}`;
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || Array.isArray(value) && !value.length;
 /** Where something was written, for a message about it. */
 function here(made: Function): Error { const at = new Error('here'); (Error as { captureStackTrace?: (at: Error, made: Function) => void }).captureStackTrace?.(at, made); return at; }
@@ -42,9 +43,11 @@ export const raw = (markup: string): Raw => new Raw(markup);
 export class Field<V = string> extends Piece {
   readonly part: Part; readonly id: string; readonly kind: Kind; readonly start: unknown; readonly more: MorePicture;
   readonly draw: ((value: V, now: Now) => Content) | undefined;
-  constructor(part: Part, id: string, kind: Kind, start: unknown, more: MorePicture, at: Error, draw?: (value: V, now: Now) => Content) { super(at); this.part = part; this.id = id; this.kind = kind; this.start = start; this.more = more; this.draw = draw; }
+  /** The collection it is of, for one of an entry. */
+  readonly home: Home | undefined;
+  constructor(part: Part, id: string, kind: Kind, start: unknown, more: MorePicture, at: Error, draw?: (value: V, now: Now) => Content, home?: Home) { super(at); this.part = part; this.id = id; this.kind = kind; this.start = start; this.more = more; this.draw = draw; this.home = home; }
   /** The same field, printed by you. It is asked only when there is something in it. */
-  as(draw: (value: V, now: Now) => Content): Field<V> { return new Field(this.part, this.id, this.kind, this.start, this.more, this.at, draw); }
+  as(draw: (value: V, now: Now) => Content): Field<V> { return new Field(this.part, this.id, this.kind, this.start, this.more, this.at, draw, this.home); }
   /** Something round it that visitors get only when there is something in it. An editor always gets it, to fill it in. */
   unlessEmpty(round: (field: Field<V>) => Content): Filled { return new Filled(this, round(this)); }
   /** For when(): whether this is what people chose. */
@@ -60,6 +63,11 @@ export class When extends Piece {
 /** One or the other. Both are read when the template loads, so the fields in the one that isn’t drawn today are known too. */
 export function when(test: Is | ((now: Now) => unknown), then: Content, otherwise?: Content): When { return new When(test, then, otherwise, here(when)); }
 
+function ownPicture(id: string, more: MorePicture | undefined, at: Error): MorePicture | undefined {
+  const own = /(?:^|[\s"'])(style|src|srcset|alt)\s*=/i.exec((more?.attributes ?? '').replace(/"[^"]*"|'[^']*'/g, '""'))?.[1];
+  if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', at);
+  return more;
+}
 /** `Opening hours` for `opening-hours` and `openingHours`, and `Person 1 name` for `person1Name`. */
 const labelOf = (id: string) => { const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
 function kinds(part: Part) {
@@ -72,7 +80,7 @@ function kinds(part: Part) {
     /** As 2027-03-06, unless `as` prints it otherwise. */
     date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
     /** `asset` is the ID of one under "pictures" in wiblet.json. */
-    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { const own = /(?:^|[\s"'])(style|src|srcset|alt)\s*=/i.exec((more?.attributes ?? '').replace(/"[^"]*"|'[^']*'/g, '""'))?.[1]; if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', here(picture)); return make<Picture>(picture, id, { type: 'image' }, start, more); },
+    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { return make<Picture>(picture, id, { type: 'image' }, start, ownPicture(id, more, here(picture))); },
     colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
     /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
     option: function option(id: string, of: { [value: string]: string }, start?: string, more?: More): Field { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
@@ -86,8 +94,50 @@ export const { text, longText, date, picture, colour, option, choice } = kinds('
 export const details = kinds('details');
 /** Settings of the site’s styles: design.colour('accent', '#7a3b1d'). */
 export const design = kinds('design');
-/** The page’s own title. Every page has one. */
+/** The page’s own title. Every page has one. Of an entry it is the entry’s name. */
 export const title: Field = new Field<string>('pages', 'page_title', { type: 'text' }, undefined, { label: 'Title' }, new Error('here'));
+/** Where an entry has its page, for a link to it. */
+export const address: Content = now => (now.entry ? now.entry.path : now.page?.path) ?? '';
+
+// ---- Collections made in the admin
+
+interface Home { readonly id: string; readonly label: string; readonly plural: string; readonly at: Error }
+/** `label` and `plural` are what the code calls them, for its own messages and for an owner who has yet to make the collection. */
+export interface MoreCollection { label?: string; plural?: string }
+/**
+ * `only` and `sort` get entries as { id, path, title, values }, where a field with nothing in it is null. By themselves they come by name.
+ * `values` has the fields that the code asks for. One that no page prints is asked for by itself: declare(…, works.date('done')).
+ * `first` is how many there are at most, and `none` is there when there is nothing to show.
+ */
+export interface MoreEach { only?: (entry: Entry, now: Now) => unknown; sort?: (a: Entry, b: Entry) => number; first?: number; none?: Content }
+/** The same for each entry of a collection. */
+export class Each extends Piece { readonly home: Home; readonly inside: Content; readonly more: MoreEach; constructor(home: Home, inside: Content, more: MoreEach, at: Error) { super(at); this.home = home; this.inside = inside; this.more = more; } }
+/** `address` is the field that an address ends with, in small letters and hyphens. Left out, that is the entry’s name. */
+export interface MoreEntryPages { address?: Field; head?: Content }
+export class EntryPages {
+  readonly home: Home; readonly path: string; readonly body: Content; readonly more: MoreEntryPages; readonly at: Error;
+  constructor(home: Home, path: string, body: Content, more: MoreEntryPages, at: Error) { this.home = home; this.path = path; this.body = body; this.more = more; this.at = at; }
+}
+/**
+ * A collection that an owner makes in the admin, by the ID it has under Collections and fields. Its fields are written where a page
+ * has them, by their IDs there. What comes after the ID is only an example, for trying the pages, and visitors never see it.
+ */
+export function collection(id: string, more: MoreCollection = {}) {
+  const label = more.label ?? labelOf(id), home: Home = { id, label, plural: more.plural ?? (/s$/.test(label) ? label : `${label}s`), at: here(collection) };
+  const make = <V = string>(made: Function, fieldId: string, kind: Kind, sample: unknown, more: MorePicture = {}) => new Field<V>('entries', fieldId, kind, sample, more, here(made), undefined, home);
+  return {
+    text: function text(id: string, sample?: string, more?: More): Field { return make(text, id, { type: 'text' }, sample, more); },
+    longText: function longText(id: string, sample?: string, more?: More): Field { return make(longText, id, { type: 'long-text' }, sample, more); },
+    date: function date(id: string, sample?: string, more?: More): Field { return make(date, id, { type: 'date' }, sample, more); },
+    picture: function picture(id: string, more?: MorePicture): Field<Picture> { return make<Picture>(picture, id, { type: 'image' }, undefined, ownPicture(id, more, here(picture))); },
+    /** The name of what an entry leads to. `target` is the ID of that collection. */
+    choice: function choice(id: string, target: string, sample?: string, more?: More): Field { return make(choice, id, { type: 'choice', target }, sample, more); },
+    /** The same HTML for each of them: works.each(html`<li><a href="${address}">${title}</a></li>`). */
+    each: function each(inside: Content, more: MoreEach = {}): Each { return new Each(home, inside, more, here(each)); },
+    /** A page for each of them, under `path`. */
+    pages: function pages(path: string, body: Content, more: MoreEntryPages = {}): EntryPages { return new EntryPages(home, path, body, more, here(pages)); },
+  };
+}
 
 /** A link of a menu: a page of page(), or a label with an address. */
 export type Item = Page | { label: string; entry: Page | string } | { label: string; href: string };
@@ -135,40 +185,56 @@ export function page(id: string, path: string, name: string, body: Content, more
 interface LeftOut { says: string; fix: string; stack: string | undefined }
 interface PartFields { fields: object[]; start: Body }
 /** What wiblet.json could say under "parts". Two more aren’t part of it, and only for messages: `where` each ID was written, and what a page `leftOut`. */
-export interface Parts { pages?: { fields: object[]; templates: object[]; start: object[] }; menus?: object[]; details?: PartFields; design?: PartFields }
+export interface Parts { pages?: { fields: object[]; templates: object[]; start: object[] }; menus?: object[]; details?: PartFields; design?: PartFields; collections?: object[] }
 export interface Site {
   parts: Parts;
   /** Prints a page that is kept in Wiblet, or anything else that was given to declare(). With 'head', what that page has in its <head>. */
-  show(now: Request, occurrences: Occurrence[]): (what: Content | KeptPage | Page, part?: 'head') => string;
+  show(now: Request, occurrences: Occurrence[]): (what: Content | KeptPage | Page | Entry, part?: 'head') => string;
 }
 
 /** Everything of the site that people edit: its pages, and what is on every page. Export its `parts` from the template, and Wiblet finds the fields in them. */
-export function declare(...things: (Page | Template | Content)[]): Site {
-  const at = here(declare), fields = new Map<string, AnyField>(), menus = new Map<string, Menu>(), templates = new Map<Template, { fields: string[]; always: Set<string>; start: { [id: string]: AnyField } }>(), pages: Page[] = [], where: { id: string; stack: string | undefined }[] = [];
+export function declare(...things: (Page | Template | EntryPages | Content)[]): Site {
+  const at = here(declare), fields = new Map<string, AnyField>(), menus = new Map<string, Menu>(), templates = new Map<Template, { fields: string[]; always: Set<string>; start: { [id: string]: AnyField } }>(), pages: Page[] = [], where: { id: string; stack: string | undefined }[] = [], homes = new Map<string, { home: Home; pages?: EntryPages; fields: Map<string, AnyField>; always: Set<string>; /** Where one links to the page of an entry. */ linked?: Error }>();
   const known = (f: AnyField) => {
     const had = fields.get(f.id);
     where.push({ id: f.id, stack: f.at.stack }); literal(f.id, f.start, f.at);
     if (!had) { fields.set(f.id, f); return; }
-    const what = (x: AnyField) => JSON.stringify([x.part, x.kind]);
-    if (what(had) !== what(f)) stop(`${f.id} is ${f.part === had.part ? 'a field of two kinds' : `in the ${had.part} and in the ${f.part}`}.`, 'give one of them another ID. Two pages can have the same field, and it is of one kind.', f.at, had.at);
+    const what = (x: AnyField) => JSON.stringify([x.part, x.kind, x.home?.id]);
+    if (what(had) !== what(f)) stop(`${f.id} is ${f.part === had.part ? 'a field of two kinds' : `in ${placeOf(had)} and in ${placeOf(f)}`}.`, 'give one of them another ID. Two pages can have the same field, and it is of one kind.', f.at, had.at);
     for (const more of ['label', 'help'] as const) if (f.more[more] !== undefined && had.more[more] !== undefined && f.more[more] !== had.more[more]) stop(`${f.id} has two different ${more === 'label' ? 'labels' : 'texts as help'}: ${had.more[more]}, and ${f.more[more]}.`, 'give both the same, or write it in one place and leave it out in the other.', f.at, had.at);
     // What was said in one place holds for the other.
-    fields.set(f.id, new Field<any>(had.part, f.id, had.kind, had.start ?? f.start, { ...f.more, ...had.more }, had.at));
-    if (f.part !== 'pages' && f.start !== undefined && had.start !== undefined && JSON.stringify(f.start) !== JSON.stringify(had.start)) stop(`${f.id} starts as two different things, and the whole site has it once.`, 'write what it starts with in one place, or use one of them in both.', f.at, had.at);
+    fields.set(f.id, new Field<any>(had.part, f.id, had.kind, had.start ?? f.start, { ...f.more, ...had.more }, had.at, undefined, had.home));
+    if (f.part !== 'pages' && f.part !== 'entries' && f.start !== undefined && had.start !== undefined && JSON.stringify(f.start) !== JSON.stringify(had.start)) stop(`${f.id} starts as two different things, and the whole site has it once.`, 'write what it starts with in one place, or use one of them in both.', f.at, had.at);
   };
-  /** Every field in there, whether it would be drawn now or not. `into` is the design it belongs to. */
-  const walk = (c: unknown, into: Template | undefined, sometimes = false): void => {
+  const homeOf = (home: Home) => {
+    const had = homes.get(home.id) ?? { home, fields: new Map<string, AnyField>(), always: new Set<string>() };
+    if (!homes.has(home.id)) { homes.set(home.id, had); where.push({ id: home.id, stack: home.at.stack }); }
+    if (had.home.label !== home.label || had.home.plural !== home.plural) stop(`The collection ${home.id} has two different names: ${had.home.plural}, and ${home.plural}.`, 'write collection(…) once, and use that everywhere.', home.at, had.home.at);
+    return had;
+  };
+  /** Every field in there, whether it would be drawn now or not. `into` is the design or the collection it belongs to. */
+  const walk = (c: unknown, into: Template | Home | undefined, sometimes = false): void => {
     if (Array.isArray(c)) for (const x of c) walk(x, into, sometimes);
-    else if (c instanceof Html) { if (c.broken) stop(c.broken.says, c.broken.fix, c.at); c.holes.forEach((x, n) => { const no = unfit(x, c.places[n]!, before(c.strings[n]!), c.at); if (no) stop(no.says, no.fix, no.at); walk(x, into, sometimes); }); }
-    else if (c instanceof When) { if (c.test instanceof Is) walk(c.test.field, into, sometimes); walk(c.then, into, true); walk(c.otherwise, into, true); }
+    else if (c instanceof Html) { if (c.broken) stop(c.broken.says, c.broken.fix, c.at); c.holes.forEach((x, n) => { const no = unfit(x, c.places[n]!, before(c.strings[n]!), c.at); if (no) stop(no.says, no.fix, no.at); if (x === address && into && !(into instanceof Template)) homeOf(into).linked ??= c.at; walk(x, into, sometimes); }); }
+    else if (c instanceof When) { if (c.test instanceof Is) walk(c.test.field, into, sometimes || c.test.field.part === 'entries'); walk(c.then, into, true); walk(c.otherwise, into, true); }
     else if (c instanceof Filled) { walk(c.field, into, sometimes); walk(c.inside, into, sometimes); }
+    else if (c instanceof Each) { homeOf(c.home); walk(c.inside, c.home, sometimes || !!c.more.only); walk(c.more.none, into, true); }
     else if (c instanceof Menu) {
       const had = menus.get(c.id);
       if (had && JSON.stringify([had.label, had.start]) !== JSON.stringify([c.label, c.start])) stop(`There are two menus with the ID ${c.id}.`, 'give one of them another ID, or use one menu in both places.', c.at, had.at);
       if (!had) { menus.set(c.id, c); where.push({ id: c.id, stack: c.at.stack }); for (const { label } of c.start) literal(`A link of the menu ${c.id}`, label, c.at); }
     } else if (c instanceof Field && c.at !== title.at) {
       known(c);
+      if (c.part === 'entries') {
+        const its = homeOf(c.home!);
+        where.push({ id: `${c.home!.id} ${c.id}`, stack: c.at.stack });
+        if (into === undefined || into instanceof Template || into.id !== c.home!.id) stop(`${c.id} is a field of ${c.home!.plural}, and nothing here says of which one.`, `write it in the pages of ${c.home!.plural}, or in what each(…) prints for them.`, c.at);
+        its.fields.set(c.id, fields.get(c.id)!);
+        if (!sometimes) its.always.add(c.id);
+        return;
+      }
       if (c.part !== 'pages') return;
+      if (into && !(into instanceof Template)) stop(`${c.id} is a field of pages, and this is what one of ${into.plural} looks like.`, `write what the entry has with the collection: ${into.id.replace(/-(.)/g, (_, x: string) => x.toUpperCase())}.${c.kind.type === 'long-text' ? 'longText' : 'text'}('${c.id}').`, c.at);
       if (!into) stop(`${c.id} is a field of pages, and this isn’t on one.`, `write it in a page. What the whole site has once is details.${c.kind.type === 'long-text' ? 'longText' : 'text'}('${c.id}', …).`, c.at);
       const t = templates.get(into)!, had = t.start[c.id];
       if (!t.fields.includes(c.id)) t.fields.push(c.id);
@@ -183,7 +249,15 @@ export function declare(...things: (Page | Template | Content)[]): Site {
     // Each value of a page by both IDs, so that a message finds the line it was written on.
     for (const [id, f] of Object.entries(templates.get(thing.template)!.start)) where.push({ id: `${thing.id} ${id}`, stack: f.at.stack });
     for (const [id, value] of Object.entries(thing.values)) { where.push({ id: `${thing.id} ${id}`, stack: thing.at.stack }); literal(id, value, thing.at); }
-  } else if (thing instanceof Template) design_(thing); else walk(thing, undefined);
+  } else if (thing instanceof Template) design_(thing); else if (thing instanceof EntryPages) {
+    const its = homeOf(thing.home);
+    if (its.pages) stop(`${thing.home.plural} have two pages each.`, 'write pages(…) once for a collection.', thing.at, its.pages.at);
+    its.pages = thing; where.push({ id: thing.home.id, stack: thing.at.stack });
+    if (thing.more.address !== undefined && !((thing.more.address as unknown) instanceof Field)) stop(`The addresses of ${thing.home.plural} are to be made from ${JSON.stringify(thing.more.address)}, which isn’t a field.`, `write the field: { address: ….text('${String(thing.more.address)}') }.`, thing.at);
+    walk(thing.body, thing.home); walk(thing.more.head, thing.home); walk(thing.more.address, thing.home);
+  } else if (thing instanceof Field && thing.part === 'entries') walk(thing, thing.home, true); // Asked for, and printed nowhere.
+  else walk(thing, undefined);
+  for (const { home, pages: own, linked } of homes.values()) if (linked && !own) stop(`An address of ${home.plural} stands here, and they have no pages of their own.`, 'write pages(…) for them and give that to declare() too, or take the link out.', linked);
 
   const of = (part: Part): AnyField[] => [...fields.values()].filter(f => f.part === part), named = ({ label, help }: More, or: string) => ({ label: label ?? or, ...(help === undefined ? {} : { help }) });
   const field = ({ id, kind, more }: AnyField) => ({ id, ...named(more, labelOf(id)), ...kind });
@@ -196,17 +270,22 @@ export function declare(...things: (Page | Template | Content)[]): Site {
   };
   if (menus.size) parts.menus = [...menus.values()].map(({ id, label, start }) => ({ id, label, start }));
   both('details'); both('design');
+  if (homes.size) parts.collections = [...homes.values()].map(({ home: { id, label, plural }, pages: own, fields: has, always }) => { const sometimes = [...has.keys()].filter(f => !always.has(f)); return { id, label, plural, ...(own ? { path: own.path, ...(own.more.address ? { address: own.more.address.id } : {}) } : {}),
+    fields: [...has.values()].map(f => ({ id: f.id, label: f.more.label ?? labelOf(f.id), type: f.kind.type, ...(f.kind.target === undefined ? {} : { target: f.kind.target }), ...(f.start === undefined ? {} : { sample: f.start }) })), ...(sometimes.length ? { sometimes } : {}) }; });
   const leftOut: LeftOut[] = [];
   Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut } });
 
   const bodies = new Map([...templates.keys()].map(t => [t.id, t]));
   return { parts, show: (request, occurrences) => {
     if (!request.site) stop('Wiblet doesn’t know what people edit here, so it gave the page nothing of it.', 'export it from the template’s own file: export const { parts } = declare(…).', at);
-    const d: Drawing = { leftOut, now: { ...request, occurrences }, at, knows: c => c instanceof Menu ? menus.has(c.id) : c.at === title.at || fields.get(c.id)?.part === c.part, label: f => fields.get(f.id)?.more.label ?? f.more.label ?? labelOf(f.id) };
+    const d: Drawing = { leftOut, now: { ...request, occurrences }, at, asks: id => { const its = homes.get(id); return its && [...its.fields.keys()]; }, knows: c => c instanceof Menu ? menus.has(c.id) : c.at === title.at || fields.get(c.id)?.part === c.part, label: f => fields.get(f.id)?.more.label ?? f.more.label ?? labelOf(f.id) };
+    if (request.entry) d.now.entry = readable(request.entry, request.entry.collection, d);
+    const entered = (c: unknown): c is Entry & { collection: string } => typeof c === 'object' && c !== null && 'collection' in c && 'titleField' in c && 'values' in c;
     const kept = (c: unknown): c is KeptPage => typeof c === 'object' && c !== null && !(c instanceof Page) && 'template' in c && 'values' in c;
     return (c, part) => {
+      if (entered(c)) { const own = homes.get(c.collection)?.pages; return print(part ? own?.more.head : own?.body, d, { is: 'text' }); }
       const t = c instanceof Page ? c.template : kept(c) ? bodies.get(c.template) : undefined;
-      return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c, d, { is: c instanceof Html && c.style ? 'style' : 'text' });
+      return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c as Content, d, { is: c instanceof Html && c.style ? 'style' : 'text' });
     };
   } };
 }
@@ -224,7 +303,7 @@ function literal(id: string, value: unknown, at: Error): void {
  * several, `lead` is how much is before the first, and `tail` how much is after the last, so that it can be looked at as a whole.
  */
 type Place = { is: 'text'; alone?: boolean } | { is: 'tag' } | { is: 'value'; link: boolean; style: boolean; lead?: number; tail?: number } | { is: 'words' } | { is: 'style' };
-interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Whether a style left out something, so that what the site came with stands there. */ dropped?: boolean; leftOut: LeftOut[]; knows(c: AnyField | Menu): boolean; label(f: AnyField): string }
+interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Whether a style left out something, so that what the site came with stands there. */ dropped?: boolean; leftOut: LeftOut[]; knows(c: AnyField | Menu): boolean; /** The fields of a collection that the code asks for. */ asks(collection: string): string[] | undefined; label(f: AnyField): string }
 
 export class Html extends Piece {
   readonly strings: readonly string[]; readonly holes: Content[]; readonly places: Place[]; readonly style: boolean;
@@ -249,6 +328,7 @@ function unfit(c: unknown, place: Place, near: string, at: Error): Unfit | undef
   if (Array.isArray(c)) return first(...c);
   if (c instanceof When) return first(c.then, c.otherwise);
   if (c instanceof Filled) return first(c.field, c.inside);
+  if (c instanceof Each) return first(c.inside, c.more.none);
   if (typeof c === 'string') return !c ? undefined : place.is === 'tag' ? no(`“${c.trim().slice(0, 40)}” stands between the attributes of a tag, at ${near}.`, 'write raw(…) round it, if you wrote it yourself.') : inStyle(place) && !styled(c) ? no(`“${c.trim().slice(0, 40)}” has more in it than a value of a style, at ${near}.`, 'write raw(…) round styles of your own.') : undefined;
   if (c instanceof Menu) return c.draw === links_ && place.is !== 'text' ? no(`The menu ${c.id} stands in a tag, a title or a style, at ${near}.`, 'its links are HTML. Put it between tags, or say with as(links => …) which words to print.') : undefined;
   if (c instanceof Field) return place.is === 'tag' ? no(`${c.id} stands between the attributes of a tag, at ${near}.`, 'put it in one, with quotes: class="${…}". For an attribute that is there only sometimes, use when(…, raw(\' hidden\')).')
@@ -315,7 +395,10 @@ const styled = (value: unknown) => { const s = String(value ?? ''); return /^[\w
 const runs = (address: string) => /^(javascript:|vbscript:|data:(?!image\/|font\/|,))/i.test(address.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|colon|tab|newline));?/gi, (_, ten, six, named) => ten ? String.fromCodePoint(Math.min(+ten, 0x10ffff)) : six ? String.fromCodePoint(Math.min(parseInt(six, 16), 0x10ffff)) : { amp: '&', colon: ':' }[String(named).toLowerCase()] ?? '').replace(/[\s\p{C}]/gu, ''));
 
 const linksOf = (m: Menu, { site }: Request) => Object.hasOwn(site.menus, m.id) ? site.menus[m.id] : undefined;
-function valueOf(f: AnyField, { page: own, site }: Request): { has: boolean; value: unknown; entry: string } {
+/** Of a field: whether this person may see it, what is in it and whose it is. */
+function valueOf(f: AnyField, { page: own, site, entry }: Request): { has: boolean; value: unknown; entry: string } {
+  if (f.part === 'entries') { const its = entry?.collection === f.home!.id ? entry : undefined, real = its && (REAL.get(its.values) ?? its.values), has = !!real && Object.hasOwn(real, f.id); return { has, value: has ? real[f.id] : undefined, entry: its?.id ?? '' }; }
+  if (entry && f.at === title.at) return { has: true, value: entry.title, entry: entry.id };
   const body: Body = f.part !== 'pages' ? site[f.part] : !own ? {} : f.at === title.at ? { [title.id]: own.title } : own.values;
   const has = Object.hasOwn(body, f.id);
   return { has, value: has ? body[f.id] : undefined, entry: f.part === 'pages' ? own?.id ?? '' : `site_${f.part}` };
@@ -323,6 +406,15 @@ function valueOf(f: AnyField, { page: own, site }: Request): { has: boolean; val
 /** One that is made while a page is drawn, or never declared, is refused wherever it stands. Wiblet has no words for it. */
 function known(c: AnyField | Menu, d: Drawing): void {
   if (!d.knows(c)) stop(`${c.id} is ${c instanceof Menu ? 'a menu' : 'a field'} that Wiblet doesn’t know of, because it is made while a page is drawn, or never given to declare().`, 'write it in the html`…` of the page itself, or in its head: page(…, { head: html`…` }). For one that shows only sometimes, use when(…). Then give the page to declare().', c.at);
+}
+/** What each of these values is really of: what this person may see. */
+const REAL = new WeakMap<Body, Body>();
+/** An entry as the project’s own functions read it. A field that nobody filled in is null, as in a release, and so is one that this person can’t see. */
+function readable<E extends Entry>(entry: E, collection: string, d: Drawing): E {
+  // What isn’t here goes on to the entry itself, where `wiblet check` tells of a field that the code never asks for.
+  const values = Object.assign(Object.create(entry.values) as Body, Object.fromEntries((d.asks(collection) ?? []).map(id => [id, null])), entry.values);
+  REAL.set(values, entry.values);
+  return { ...entry, values };
 }
 function print(c: Content, d: Drawing, place: Place): string {
   const { now } = d, preview = now.purpose === 'preview';
@@ -336,6 +428,15 @@ function print(c: Content, d: Drawing, place: Place): string {
     if (c.field instanceof Menu) return isEmpty(linksOf(c.field, now)) ? '' : print(c.inside, d, place);
     const { has, value } = valueOf(c.field, now);
     return has && (preview || !isEmpty(value)) ? print(c.inside, d, place) : '';
+  }
+  if (c instanceof Each) {
+    const those = (now.site.collections?.[c.home.id]?.entries ?? []).map(e => readable(e, c.home.id, d)).filter(e => !c.more.only || c.more.only({ ...e }, now));
+    if (c.more.sort) those.sort(c.more.sort);
+    if (c.more.first !== undefined) those.splice(c.more.first);
+    if (!those.length) return print(c.more.none, d, place);
+    const out = those.map(e => { d.now = { ...now, entry: { ...e, collection: c.home.id } }; return print(c.inside, d, place); }).join('');
+    d.now = now;
+    return out;
   }
   if (c instanceof Html) {
     const no = unfit(c, place, 'a function', d.at); // One that a function gave wasn’t there to look at before.
@@ -394,15 +495,15 @@ function field(c: AnyField | Menu, d: Drawing, place: Place): { words: string | 
   const { has, value, entry } = valueOf(c, now);
   // A style has to say something, so it goes on as the site came until someone sets it.
   if (place.is === 'style') {
-    const said = (v: unknown) => isEmpty(v) ? '' : print(c.draw ? c.draw(v, now) : c.kind.type === 'image' ? raw(usual(c, v, now, place)) : String(v), d, place);
+    const start = c.part === 'entries' ? undefined : c.start, said = (v: unknown) => isEmpty(v) ? '' : print(c.draw ? c.draw(v, now) : c.kind.type === 'image' ? raw(usual(c, v, now, place)) : String(v), d, place);
     const before = d.dropped; d.dropped = false; // One can be printed inside another.
     let words = said(value);
-    if (isEmpty(value) || d.dropped || !words && !c.draw) words = said(c.start) || (c.draw ? '' : 'inherit');
+    if (isEmpty(value) || d.dropped || !words && !c.draw) words = said(start) || (c.draw ? '' : 'inherit');
     d.dropped = before ?? false;
     return { words, mark: '' };
   }
   if (!has) return nothing;
-  const tag = mark(c.at === title.at ? 'page-title' : c.id, entry, c.id);
+  const tag = mark(c.at === title.at ? 'page-title' : c.id, entry, c.at === title.at && now.entry ? now.entry.titleField : c.id);
   if (isEmpty(value)) { const label = d.label(c); return { words: preview && place.is === 'text' ? `No ${text_(/^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))} yet` : '', mark: tag }; }
   return { words: c.draw ? print(c.draw(value, now), d, place) : usual(c, value, now, place), mark: tag };
 }

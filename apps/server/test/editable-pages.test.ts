@@ -54,6 +54,13 @@ test('the guide’s steps make the example’s front page editable, and visitors
   for (const [path, html] of Object.entries(after)) assert.equal(html.replace('<span>01632 960 077</span> ', ''), before[path], path);
 });
 
+test('its last step gives a collection of the admin pages, and the rest stays as it was', async t => {
+  const at = example(t); follow(at, n => n <= 5); const drawn = async () => Object.fromEntries((await publicPages(await sound(at))).map(p => [p.path, p.html])), before = await drawn();
+  assert.equal(follow(at, n => n === 7), 3); const after = await drawn(), more = Object.keys(after).filter(path => !(path in before)); assert.deepEqual(Object.fromEntries(Object.entries(after).filter(([path]) => path in before)), before);
+  assert.ok(more.includes('/work') && more.length > 2, more.join()); assert.match(after['/work']!, /<ul><li><a href="\/work\/[a-z0-9-]+">/); assert.match(after[more.find(p => p !== '/work')!]!, /<h1>[^<]+<\/h1>\s*<p>For <span>Ninefold Yard<\/span><\/p>/);
+  assert.match(editable(await sound(at)), /Works \(work\), at \/work\/…/);
+});
+
 test('the other code that the guide shows works as it stands', async t => {
   const at = example(t); follow(at, n => n <= 4);
   const shown = [...guide.matchAll(/```ts\n([\s\S]*?)\n```/g)].map(m => m[1]!).filter(code => !code.startsWith('import')), pieces = shown.filter(c => /^(html|menu)/.test(c)), whole = shown.filter(c => !pieces.includes(c));
