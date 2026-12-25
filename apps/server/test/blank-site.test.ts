@@ -49,7 +49,8 @@ test('every example in its guide works as it is written', async t => {
   const site = join(at, 'template/site.tsx');
   change(site, "import { page, site } from 'wiblet';", "import { entryPages, longText, page, picture, site, template, title } from 'wiblet';\nimport { EventList, EventPage, events } from './pages/events';\nimport { Visit } from './pages/visit';");
   change(site, "const home = page('home', '/', 'Home', Home);", `const home = page('home', '/', 'Home', Home);
-const Words = () => <article><h1>{title}</h1><p>{longText('body')}</p>{${says("picture('photo', { asset: 'door', alt: 'A green door.' })")}}</article>;
+${says('const paragraphs = (words: string) => words.split(/\\n\\s*\\n/).map((part, n) => <p key={n}>{part}</p>);')}
+const Words = () => <article><h1>{title}</h1>${says('<div>{about.as(paragraphs)}</div>').replace('about', "longText('body')")}{${says("picture('photo', { asset: 'door', alt: 'A green door.' })")}}</article>;
 ${says("const visit = page('visit', '/visit', 'Visit', Visit);")}
 ${says("const words = template('words', 'Words', Words);")}
 const about = ${says("words.page('about', '/about', 'About', { body: 'What it says at first.' })")};
