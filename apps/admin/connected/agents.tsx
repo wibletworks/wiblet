@@ -1,47 +1,59 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import './agents.css';
-import { Dialog, Icon, Notice, Notices, PageHead, Said, Waiting, Words, type Choice, type RecordSchema } from '../src/index.ts';
-import { agentAccess, type Act, type Agent, type AgentAccess, type Issued } from './agent-access.ts';
-import type { Connection, Entry, Person } from './connection.ts';
+import './pages.css';
+import { Dialog, Empty, Icon, Notice, Notices, PageHead, room, Said, Waiting, Words, type RecordSchema } from '../src/index.ts';
+import { agentAccess, type Act, type Agent, type AgentAccess, type Issued, type Reach } from './agent-access.ts';
+import type { Collection, Connection, Entry, Person } from './connection.ts';
+import { when } from './when.ts';
 import { a, lower } from './words.ts';
 
 export interface AgentsProps {
   person: Person;
-  /** For what a draft lets this person lend. It also ends the session: a refused request here makes it ask who is signed in. */
-  link: Pick<Connection, 'entries' | 'open'>;
+  /** For what is on the site, to choose from. It also ends the session: a refused request here makes it ask who is signed in. */
+  link: Pick<Connection, 'entries' | 'structure'>;
   /** The entries of the site’s own collection that this person may open. */
   entries: Entry[];
   /** Also what that collection calls one of them. */
   schema: RecordSchema;
+  /** Where an entry is edited. */
+  editAt(collection: Collection | undefined, id: string): string;
   /** Wiblet runs in Docker, so the program an agent uses is started there. */
   contained?: boolean;
 }
 
 const TERMS = [[1, '1 hour'], [8, '8 hours'], [24, '24 hours'], [168, '7 days'], [720, '30 days']] as const;
-const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const listed = (words: string[]) => new Intl.ListFormat('en-GB').format(words);
+/** Several names, or the first of very many. */
+const few = (names: string[], most = 4) => listed(names.length > most + 1 ? [...names.slice(0, most), `${names.length - most} more`] : names);
 const REASONS: { [reason: string]: string } = {
-  denied: 'wasn’t allowed to save that', stale: 'sent a change to an older draft, so it wasn’t saved', invalid: 'sent something that can’t be saved',
-  mismatch: 'used an operation ID again for something else, so it wasn’t saved', missing: 'named a draft that can’t exist',
+  denied: 'wasn’t allowed to do that', stale: 'sent a change to an older draft, so it wasn’t saved', invalid: 'sent something that can’t be saved',
+  mismatch: 'used an operation ID again for something else, so it wasn’t saved', missing: 'named a draft that can’t exist', limit: 'had added as many entries as an agent may in a day',
 };
+const FAR = { whole: false, collections: [], entries: [], saves: false, adds: false, private: false };
+const isPrivate = (c: Collection) => c.seenBy === 'owners';
+/** What an agent may do, as the rest of “It can …”. */
+const doing = (r: Pick<Reach, 'saves' | 'adds'>) => r.adds ? 'read, change drafts and add new ones' : r.saves ? 'read and change drafts' : 'only read';
 
 /** Who may let agents in, end them and read what was done is the server’s decision. This only asks. */
-export function Agents({ person, link, entries, schema, contained = false }: AgentsProps) {
+export function Agents({ person, link, entries, schema, editAt, contained = false }: AgentsProps) {
   // Asking for the list finds out who is signed in now, and ends the connection if it is nobody or someone else.
   const access = useMemo(() => agentAccess({ person, lost: () => { link.entries().catch(() => {}); } }), [person, link]);
   const [seen, setSeen] = useState<{ owner: boolean; agents: Agent[] } | null>(null);
+  /** The site’s collections, for their names. Null when they can’t be read. */
+  const [kinds, setKinds] = useState<Collection[] | null>();
   const [unread, setUnread] = useState(false);
   const [token, setToken] = useState<Token | null>(null);
   const [looks, setLooks] = useState(0);
-  const [asking, setAsking] = useState(false), [sure, setSure] = useState<Agent | null>(null);
-  const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null);
+  const [asking, setAsking] = useState(false), [sure, setSure] = useState<Agent | null>(null), [longer, setLonger] = useState<Agent | null>(null);
+  const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null), [done, setDone] = useState('');
   const turn = useRef(0), going = useRef('');
   const read = useCallback(async () => {
     const mine = ++turn.current;
     try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
     catch { if (mine === turn.current) setUnread(true); return null; }
   }, [access]);
-  useEffect(() => { document.getElementById('wb-main')?.focus(); }, []);
+  const readKinds = useCallback(() => link.structure().then(s => setKinds(s?.collections ?? []), () => setKinds(was => was ?? null)), [link]);
+  useEffect(() => { document.getElementById('wb-main')?.focus(); void readKinds(); }, [readKinds]);
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };
     look();
@@ -52,7 +64,7 @@ export function Agents({ person, link, entries, schema, contained = false }: Age
   const again = async () => { setLooks(n => n + 1); return read(); };
   const end = async (agent: Agent) => {
     if (ending) return;
-    setEnding(agent.id); setSaid(null); going.current = agent.id;
+    setEnding(agent.id); setSaid(null); setDone(''); going.current = agent.id;
     const how = await access.end(agent.id);
     await again();
     setEnding(''); setSaid({ agent, how });
@@ -69,115 +81,171 @@ export function Agents({ person, link, entries, schema, contained = false }: Age
   const one = lower(schema.label);
   const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
+  const unknown = (r: Agent['reach']) => r?.collections.filter(id => !kinds?.some(c => c.id === id)) ?? [];
+  // One was let in to a collection that was made since these were read.
+  const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
+  useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
+  useEffect(() => { if (kinds === null) void readKinds(); }, [looks]);
+  /** Where one with a reach may go. A part whose name couldn’t be read is counted, so that it never looks like less. */
+  const where = (r: NonNullable<Agent['reach']>) => {
+    const more = unknown(r).length;
+    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
+  };
+  const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
+    : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
 
-  return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => setAsking(true)}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
-    <p>An agent is a program that may change the fields you lend it, in the draft of one {one}. It never has more access than the person who let it in, and it can’t publish.</p>
-    <List seen={seen} unread={unread} read={again} ending={ending} onEnd={setSure} describe={a => a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see'} />
+  return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => { void readKinds(); setAsking(true); }}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
+    <p>An agent is a program, such as Claude Code, that works in the drafts of this site. You say how far it may go. It never has more access than the person who let it in, and only people approve, publish and change the site’s structure.</p>
+    <List seen={kinds === undefined ? null : seen} unread={unread} read={again} ending={ending} onEnd={setSure} onLonger={seen?.owner ? setLonger : undefined} about={about} />
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
-    {seen?.owner && <WhoDidWhat {...{ access, entries, schema, titled, looks }} />}
+    {seen?.owner && <WhoDidWhat {...{ access, looks }} agents={seen.agents} at={e => editAt(kinds?.find(c => c.id === e.collection), e.id)} />}
   </div></div>
-  <Notices done={how === 'ended' ? `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : ''} onClose={() => setSaid(null)}>
-    {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still be able to save. End it again to be sure.</Notice>}
+  <Notices done={done || (how === 'ended' ? `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : '')} onClose={() => { setSaid(null); setDone(''); }}>
+    {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still have access. End it again to be sure.</Notice>}
     {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
     {seen && unread && <Notice actions={<button type="button" className="wb-button" onClick={() => void again()}>Try again</button>}>Can’t read the list of agents. What you see may be out of date.</Notice>}</Notices>
-  {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again." onClose={() => setSure(null)}><div className="wb-actions">
+  {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
-  {asking && !token && <LetIn {...{ access, link, entries, schema, titled }} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setToken(t); void again(); }} />}
-  {token && <TokenOnce token={token} one={one} contained={contained} what={`${words(token.fields)} in ${titled(token.draftId)}`} onDone={() => setToken(null)} />}</>;
+  {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
+  {asking && !token && <LetIn {...{ access, link }} kinds={kinds} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
+  {token && <TokenOnce token={token} contained={contained} onDone={() => setToken(null)} />}</>;
 }
 
-function List({ seen, unread, ending, onEnd, read, describe }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; ending: string; onEnd(a: Agent): void; read(): Promise<unknown>; describe(a: Agent): string }) {
+/** How long ago, roughly. It is looked at again every ten seconds. */
+function ago(iso: string) {
+  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
+  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} ago` : when(iso);
+}
+function List({ seen, unread, ending, onEnd, onLonger, read, about }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
-  const about = (a: Agent) => <div><strong>{a.client}</strong><span>{describe(a)}{a.choices.length > 0 && `. May choose ${listed(a.choices)}`}</span>
-    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.ended ? `Ended ${when(a.expiresAt)}` : `Ends ${when(a.expiresAt)}`}</span></div>;
+  const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
+    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.ended ? 'Ended' : 'Ends'} {when(a.expiresAt)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
   const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   return <section aria-labelledby="wb-agents-now"><h2 id="wb-agents-now" tabIndex={-1}>Agents with access</h2>
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
-      : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{about(a)}
-        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button></li>)}</ul> : <p>No agent has access now.</p>}
-    {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{about(a)}</li>)}</ul></details>}
+      : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{words(a)}<span className="wb-agent-acts">
+        {onLonger && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
+        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button></span></li>)}</ul>
+        : <div className="wb-card"><Empty title="No agent has access now.">{seen.owner && 'Let one in to correct words all over the site, fill in what is missing, or draft new entries for you to look over.'}</Empty></div>}
+    {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{words(a)}</li>)}</ul></details>}
   </section>;
 }
 
-type Shared = { access: AgentAccess; entries: Entry[]; titled(id: string): string };
-type Token = Extract<Issued, { status: 'issued' }> & { client: string; draftId: string; fields: string[] };
-/** What this person could lend from one entry, from the server’s own answers. */
-type Lendable = 'reading' | 'failed' | 'denied' | { fields: { id: string; label: string }[]; choices: { [fieldId: string]: Choice[] } };
-
-function LetIn({ access, link, entries, schema, titled, read, onClose, onIssued }: Shared & Pick<AgentsProps, 'link' | 'schema'> & { read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
-  const [draftId, setDraftId] = useState('');
-  const [may, setMay] = useState<Lendable>('reading');
-  const [picked, setPicked] = useState<{ fields: string[]; links: { [fieldId: string]: string[] } }>({ fields: [], links: {} });
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const turn = useRef(0), one = lower(schema.label);
-  const look = async (id: string) => {
-    const mine = ++turn.current;
-    setMay('reading'); setPicked({ fields: [], links: {} });
-    if (!id) return;
-    const found = await (async (): Promise<Lendable> => {
-      const { gateway, choices } = link.open(id, id), said = await gateway.read(id);
-      if (said.status !== 'ok') return 'denied';
-      const { body, readOnly } = said.draft;
-      // A picture and its description go together, and an agent sets one plain value. So none is offered.
-      const fields = schema.fields.filter(f => f.type !== 'image' && Object.hasOwn(body, f.id) && readOnly && !readOnly.includes(f.id));
-      const lists: { [fieldId: string]: Choice[] } = {};
-      for (const f of fields) if (f.type === 'choice') { const c = await choices.read(f.id); if (c.status === 'ok') lists[f.id] = c.choices; }
-      return { fields: fields.map(({ id, label }) => ({ id, label })), choices: lists };
-    })().catch((): Lendable => 'failed');
-    if (mine === turn.current) setMay(found);
-  };
-  useEffect(() => () => { turn.current++; }, []);
-  const toggled = (list: string[] = [], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
-
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+function MoreTime({ agent, access, onClose, onDone }: { agent: Agent; access: AgentAccess; onClose(): void; onDone(until: string): void }) {
+  const [hours, setHours] = useState(24), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const form = new FormData(e.currentTarget), client = String(form.get('client')).trim(), { fields } = picked;
-    if (!client) return setProblem('Give the agent a name, so you can recognise it later.');
-    if (!draftId) return setProblem(`Choose the ${one} it may work on.`);
-    if (!fields.length) return setProblem('Tick at least one field it may change.');
-    const links = Object.fromEntries(Object.entries(picked.links).filter(([f, ids]) => fields.includes(f) && ids.length));
-    const mine = turn.current;
     setBusy(true); setProblem('');
-    const said = await access.issue({ client, draftId, fields, links, hours: Number(form.get('hours')) });
-    if (mine !== turn.current) return; // They left. The list shows it if it was made.
+    const said = await access.renew(agent.id, hours);
+    if (!here.current) return;
     setBusy(false);
-    if (said.status === 'issued') return onIssued({ ...said, client, draftId, fields });
+    if (said.status === 'renewed') return onDone(said.expiresAt);
+    setProblem(said.status === 'ended' ? `${agent.client} has ended already. Let it in again, with a new token.` : said.status === 'denied' ? 'You can’t do that now. Nothing was changed.' : 'No clear answer came back. Trying again is safe.');
+  };
+  return <Dialog title={`More time for ${agent.client}`} detail={`It ends ${when(agent.expiresAt)}. It keeps its token and what it may do. 30 days is the most at a time, so that nobody forgets it.`} busy={busy} onClose={onClose}>
+    <form className="wb-create" onSubmit={e => void submit(e)}><label>From now, for<Term value={hours} onChange={setHours} /></label><Said>{problem}</Said>
+      <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
+        <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Change when it ends', 'Changing…']} show={busy ? 1 : 0} /></button></div></form></Dialog>;
+}
+const Term = ({ value, onChange }: { value: number; onChange(hours: number): void }) => <select value={value} onChange={e => onChange(Number(e.target.value))}>{TERMS.map(([hours, label]) => <option key={hours} value={hours}>{label}</option>)}</select>;
+
+type Token = Extract<Issued, { status: 'issued' }> & { client: string; may: string };
+/** Every entry there is to choose from, by its collection. */
+type All = { [collection: string]: Entry[] };
+
+function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
+  const [client, setClient] = useState(''), [reach, setReach] = useState<Reach>({ ...FAR, whole: true, saves: true }), [hours, setHours] = useState(24);
+  const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
+  const here = useRef(true), turn = useRef(0), id = useId();
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
+  // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
+  const look = async () => {
+    const mine = ++turn.current; setFailed(false);
+    const got = await Promise.all((kinds ?? []).map(async c => [c.id, await link.entries(c.main ? undefined : c.id) ?? []] as const)).then(Object.fromEntries, () => null) as All | null;
+    if (here.current && mine === turn.current) { if (got) setAll(got); else setFailed(true); }
+  };
+  const wanted = !reach.whole && !!kinds, ids = kinds?.map(c => c.id).join();
+  useEffect(() => { if (wanted) void look(); }, [wanted, ids]);
+
+  const named = (c: Collection, e: Entry) => e.title || `Untitled ${lower(c.label)}`;
+  const chosen = (kinds ?? []).filter(c => reach.collections.includes(c.id)), entries = !all ? [] : (kinds ?? []).flatMap(c => reach.collections.includes(c.id) ? [] : (all[c.id] ?? []).map(e => ({ ...e, title: named(c, e), of: c })));
+  const single = entries.filter(e => reach.entries.includes(e.id)), inReach = (c: Collection) => reach.whole || reach.collections.includes(c.id);
+  const addable = (kinds ?? []).filter(c => c.mayAdd && inReach(c)), mayAdd = reach.whole || addable.length > 0, adds = reach.saves && reach.adds && mayAdd;
+  /** What is kept to the owners, in what was chosen, by name: collections, and fields that are. */
+  const kept = (kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => isPrivate(c) ? [c.plural] : c.fields.filter(f => f.shared === false || kinds!.some(k => k.id === f.target && isPrivate(k) && !inReach(k))).map(f => `${f.label} in ${lower(c.plural)}`));
+  const asked: Reach = { whole: reach.whole, collections: reach.whole ? [] : chosen.map(c => c.id), entries: reach.whole ? [] : single.map(e => e.id), saves: reach.saves, adds, private: reach.private && kept.length > 0 };
+  const some = asked.collections.length + asked.entries.length > 0;
+  /** What was ticked and only owners see. Without the word for that, the server gives nothing of it, so it isn’t asked for. */
+  const shut = asked.private ? [] : [...chosen.filter(isPrivate).map(c => c.plural), ...single.filter(e => isPrivate(e.of)).map(e => `“${e.title}”`)];
+  /** What it will know by name without being able to open it, because something it may work on links there. A menu can go to any page, and to any entry of the site’s own collection. */
+  const names = asked.whole ? [] : [...new Set((kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => c.fields.filter(f => f.shared !== false || asked.private).flatMap(f =>
+    f.type === 'image' ? ['media'] : kinds!.filter(k => (f.type === 'menu' ? k.part === 'pages' || k.main : k.id === f.target) && !asked.collections.includes(k.id) && (!isPrivate(k) || asked.private)).map(k => lower(k.plural)))))];
+  const owners = asked.private ? ' and what only owners see' : kept.length || reach.whole && !kinds ? ' except what only owners see' : '';
+  const place = asked.whole ? 'everything on this site' : some ? `${few([...chosen.map(c => c.part === 'details' || c.part === 'design' ? `the ${lower(c.plural)}` : lower(c.plural)), ...single.map(e => `“${e.title}”`)])}` : '';
+  const may = asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
+  const toggled = (list: string[], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+  const called = (e: Entry & { of: Collection }) => `${e.title} ${e.of.label}`.toLowerCase().includes(find.trim().toLowerCase()), found = entries.filter(e => reach.entries.includes(e.id) || called(e)), shown = found.filter((e, n) => n < 100 || reach.entries.includes(e.id));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const name = client.trim();
+    if (!name) return setProblem('Give the agent a name, so you can recognise it later.');
+    if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
+    if (shut.length) return setProblem(`Only owners see ${few(shut)}. Tick “Also what only owners see”, or leave that out.`);
+    if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
+    setBusy(true); setProblem('');
+    const said = await access.issue({ client: name, reach: asked, hours });
+    if (!here.current) return; // They left. The list shows it if it was made.
+    setBusy(false);
+    if (said.status === 'issued') return onIssued({ ...said, client: name, may });
     setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.'
-      : said.status === 'denied' ? `That was refused, and nothing was made. Choose the ${one} again to see what you can lend.`
-        : `No clear answer came back, so ${client} may have been let in. If it is in the list, end it. Then try again.`);
+      : said.status === 'denied' ? 'That was refused, and nothing was made. Something you chose may have changed, so look at it again.'
+        : `No clear answer came back, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
+    if (said.status === 'denied') void readKinds();
     void read();
   };
   return <Dialog title="Let an agent in" busy={busy} onClose={onClose}>
-    <form className="wb-create" onSubmit={e => void submit(e)}>
-      <label>Name of the agent<input name="client" autoComplete="off" maxLength={100} autoFocus /></label>
-      <label>{schema.label}<select value={draftId} aria-disabled={busy} onChange={e => { if (busy) return; setDraftId(e.target.value); void look(e.target.value); }}>
-        <option value="">Choose one</option>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
-      <label>For how long<select name="hours" defaultValue={24}>{TERMS.map(([hours, label]) => <option key={hours} value={hours}>{label}</option>)}</select></label>
-      <div className="wb-lend">{draftId && (may === 'reading' ? <p role="status">Reading what you can lend…</p>
-        : may === 'failed' ? <p role="alert">Can’t read what you can lend. <button type="button" className="wb-button" onClick={() => void look(draftId)}>Try again</button></p>
-          : may === 'denied' || !may.fields.length ? <p role="alert">There is nothing in this {one} that you can lend now.</p> : <>
-            <fieldset><legend>It may change</legend>{may.fields.map(f => <label key={f.id} className="wb-tick"><input type="checkbox" checked={picked.fields.includes(f.id)}
-              onChange={() => setPicked(p => ({ ...p, fields: toggled(p.fields, f.id) }))} />{f.label}</label>)}</fieldset>
-            {may.fields.filter(f => may.choices[f.id]).map(f => <fieldset key={f.id} disabled={!picked.fields.includes(f.id)}><legend>For {f.label} it may choose</legend>
-              {may.choices[f.id]!.map(c => <label key={c.value} className="wb-tick"><input type="checkbox" checked={!!picked.links[f.id]?.includes(c.value)}
-                onChange={() => setPicked(p => ({ ...p, links: { ...p.links, [f.id]: toggled(p.links[f.id], c.value) } }))} />{c.label}</label>)}
-              <p>With none ticked, it can only clear {f.label}.</p></fieldset>)}</>)}</div>
+    <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
+      <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
+      <fieldset><legend>Where it may work</legend>
+        <label className="wb-pick"><input type="radio" name={`${id}-where`} checked={reach.whole} onChange={() => set({ whole: true })} /><span>The whole site<small>Everything on it, with what is made later</small></span></label>
+        <label className="wb-pick"><input type="radio" name={`${id}-where`} checked={!reach.whole} onChange={() => set({ whole: false })} /><span>Only some of it<small>Whole parts, with what is made there later, or single entries</small></span></label></fieldset>
+      {!reach.whole && <div className="wb-parts">
+        <input type="search" aria-label="Find a single entry" placeholder="Find a single entry" value={find} onChange={e => setFind(e.target.value)} />
+        <div>{kinds === null ? <p role="alert">Can’t read what is on the site. <button type="button" className="wb-button" onClick={() => void readKinds()}>Try again</button></p> : <>
+          {kinds && !find.trim() && <fieldset><legend>Whole parts</legend>{kinds.map(c => <label key={c.id} className="wb-tick"><input type="checkbox" checked={reach.collections.includes(c.id)} onChange={() => set({ collections: toggled(reach.collections, c.id) })} />{c.plural}{isPrivate(c) && <small>Only owners see it</small>}</label>)}</fieldset>}
+          {failed && <p role="alert">Can’t read the single entries. <button type="button" className="wb-button" onClick={() => void look()}>Try again</button></p>}
+          {!all ? !failed && <p role="status">Reading what is on the site…</p> : <fieldset><legend>Single entries</legend>{shown.map(e => <label key={e.id} className="wb-tick"><input type="checkbox" checked={reach.entries.includes(e.id)} onChange={() => set({ entries: toggled(reach.entries, e.id) })} />{e.title}<small>{e.of.label}</small></label>)}
+            {!entries.some(called) ? <p>{find.trim() ? `Nothing${single.length ? ' else' : ''} is called “${find.trim()}”.` : chosen.length ? 'All of them are in the parts you ticked.' : 'There are none yet.'}</p> : found.length > shown.length && <p>{found.length - shown.length} more. Find one by its name.</p>}</fieldset>}</>}</div></div>}</div>
+      <div><fieldset><legend>What it may do there</legend>
+        <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={!reach.saves} onChange={() => set({ saves: false })} /><span>Only read</span></label>
+        <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={reach.saves} onChange={() => set({ saves: true })} /><span>Read and change drafts<small>Visitors see nothing of it until a person publishes</small></span></label>
+        <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>{!reach.saves ? 'Only with changing drafts' : !mayAdd ? 'Tick a whole part that it can add to' : 'As drafts, and at most 100 a day'}</small></span></label>
+        <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!kept.length} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>
+      <label>For how long<Term value={hours} onChange={setHours} /></label>
+      <p className="wb-sum" role="status" style={{ minHeight: room(4, 5) }}>{shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.</> : 'Tick what it may work on.'}</p></div>
       <Said>{problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;
 }
 
+/** The first thing to ask, which shows that it works and what it may do. The MCP guide has the same. */
+const FIRST = 'Use Wiblet to tell me what you can see and change on my site.';
 /** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, one, contained, what, onDone }: { token: Token; one: string; contained: boolean; what: string; onDone(): void }) {
-  const box = useRef<HTMLInputElement>(null), settings = useRef<HTMLPreElement>(null);
+function TokenOnce({ token, contained, onDone }: { token: Token; contained: boolean; onDone(): void }) {
   const [copied, setCopied] = useState({ name: '', said: '' });
   // In Docker the script finds Wiblet and the token by itself. ../../server/src/mcp/README.md has both.
-  const client = JSON.stringify({ mcpServers: { wiblet: contained ? { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } : { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
+  const settings = JSON.stringify({ mcpServers: { wiblet: contained ? { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } : { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
     env: { WIBLET_AGENT_PORT: location.port, WIBLET_AGENT_TOKEN_FILE: '/home/you/wiblet-agent-token' } } } }, null, 2);
-  const copy = async (text: string, name: string, from: HTMLElement | null) => {
+  const claude = contained ? 'claude mcp add --scope user wiblet -- sh "$PWD/apps/server/docker/agent.sh"'
+    : `claude mcp add --scope user wiblet --env WIBLET_AGENT_PORT=${location.port} --env WIBLET_AGENT_TOKEN_FILE="$HOME/wiblet-agent-token" -- node "$PWD/apps/server/src/mcp/stdio.ts"`;
+  const copy = async (text: string, name: string, from: Element | null | undefined) => {
     setCopied({ name, said: '' });
     try { await navigator.clipboard.writeText(text); setCopied({ name, said: `${name} copied.` }); }
     catch {
@@ -185,34 +253,31 @@ function TokenOnce({ token, one, contained, what, onDone }: { token: Token; one:
       setCopied({ name, said: 'Couldn’t copy. It is selected, so copy it yourself.' });
     }
   };
+  const step = (name: string, does: string, text: string) => <div className="wb-copy"><pre>{text}</pre><button type="button" className="wb-button" onClick={e => void copy(text, name, e.currentTarget.previousElementSibling)}>{does}</button><p role="status">{copied.name === name && copied.said}</p></div>;
   // Escape would lose it for good, so only the button closes this.
   return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}><div className="wb-token">
-    <p><strong>It is shown once.</strong> Copy it before you leave this page. Wiblet can’t show it again. If you lose it, end this agent and make another.</p>
-    <p>Until {when(token.expiresAt)}, any program that has it can change {what}.</p>
-    <div className="wb-copy"><input ref={box} readOnly value={token.token} aria-label="Token" spellCheck={false} autoComplete="off" onFocus={e => e.target.select()} />
-      <button type="button" className="wb-button" onClick={() => void copy(token.token, 'Token', box.current)}>Copy token</button></div>
-    <p role="status">{copied.name === 'Token' && copied.said}</p>
-    <p>On this computer, put it alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D:</p>
-    <pre>{'(umask 077 && cat > ~/wiblet-agent-token)'}</pre>
-    <p>Then give your MCP client these settings, with {contained ? 'the path of your own copy of Wiblet' : 'your own two paths'}. The token doesn’t go in them.</p>
-    <pre ref={settings}>{client}</pre>
-    <button type="button" className="wb-button" onClick={() => void copy(client, 'Settings', settings.current)}>Copy settings</button>
-    <p role="status">{copied.name === 'Settings' && copied.said}</p>
-    <p>The agent also needs the ID of the {one}, <code>{token.draftId}</code>, and the draft’s revision each time. It can’t read the draft.</p>
+    <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, end this agent and let in another. Until {when(token.expiresAt)}, any program that has it can {token.may}.</p>
+    <ol>
+      <li><div className="wb-copy"><input readOnly value={token.token} aria-label="Token" spellCheck={false} autoComplete="off" onFocus={e => e.target.select()} />
+        <button type="button" className="wb-button" onClick={e => void copy(token.token, 'Token', e.currentTarget.previousElementSibling)}>Copy token</button><p role="status">{copied.name === 'Token' && copied.said}</p></div></li>
+      <li><p>On this computer, put it alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D. It takes the place of another agent’s token there.</p>{step('Command', 'Copy command', '(umask 077 && cat > ~/wiblet-agent-token)')}</li>
+      <li><p>For Claude Code, run this once, in the folder of your copy of Wiblet:</p>{step('Command for Claude Code', 'Copy for Claude Code', claude)}
+        <details><summary>For another program</summary><p>Give your MCP client these settings, with {contained ? 'the path of your own copy of Wiblet' : 'your own two paths'}. The token doesn’t go in them.</p>{step('Settings', 'Copy settings', settings)}</details></li>
+      <li><p>Start a new session, and ask it for something, such as:</p>{step('Request', 'Copy request', FIRST)}</li></ol>
     <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={onDone}>I’ve kept it, hide it now</button></div></div></Dialog>;
 }
 
-function WhoDidWhat({ access, entries, schema, titled, looks }: Shared & Pick<AgentsProps, 'schema'> & { looks: number }) {
-  const [draftId, setDraftId] = useState(entries[0]?.id ?? '');
+function WhoDidWhat({ access, agents, looks, at }: { access: AgentAccess; agents: Agent[]; looks: number; at(entry: NonNullable<Act['entry']>): string }) {
+  const [by, setBy] = useState('agents');
   const [seen, setSeen] = useState<{ activity: Act[]; more: boolean } | 'denied' | null>(null);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
   const turn = useRef(0), paging = useRef(false);
-  const read = async (id: string) => {
+  const read = async (whose: string) => {
     if (paging.current) return; // It would throw away the older ones someone is waiting for. The next look isn’t far off.
     const mine = ++turn.current;
     try {
-      const now = await access.activity(id);
+      const now = await access.activity(whose);
       if (mine !== turn.current) return;
       setUnread(false);
       setSeen(was => {
@@ -223,12 +288,12 @@ function WhoDidWhat({ access, entries, schema, titled, looks }: Shared & Pick<Ag
       });
     } catch { if (mine === turn.current) setUnread(true); }
   };
-  useEffect(() => { if (draftId) void read(draftId); }, [draftId, looks]);
+  useEffect(() => { void read(by); }, [by, looks]);
   useEffect(() => () => { turn.current++; }, []);
   const older = async () => {
     if (paging.current || !seen || seen === 'denied') return;
     const mine = ++turn.current; paging.current = true; setBusy(true);
-    const next = await access.activity(draftId, seen.activity.at(-1)!.id).catch(() => null);
+    const next = await access.activity(by, seen.activity.at(-1)!.id).catch(() => null);
     paging.current = false; setBusy(false);
     if (mine !== turn.current) return;
     if (!next) return setUnread(true);
@@ -238,19 +303,23 @@ function WhoDidWhat({ access, entries, schema, titled, looks }: Shared & Pick<Ag
     const someone = a.person.name || 'Someone no longer here';
     if (a.what === 'issued') return `${someone} let in ${a.agent?.client}`;
     if (a.what === 'ended') return `${someone} ended ${a.agent?.client}`;
-    const who = a.agent ? `${a.agent.client}, an agent let in by ${someone},` : someone;
-    return a.what === 'saved' ? `${who} saved revision ${a.revision}` : a.what === 'repeated' ? `${who} asked again about revision ${a.revision}. Nothing was added` : `${who} ${REASONS[a.reason ?? ''] ?? 'was refused'}`;
+    if (a.what === 'renewed') return `${someone} gave ${a.agent?.client} until ${a.until && when(a.until)}`;
+    const who = a.agent ? `${a.agent.client}, an agent let in by ${someone},` : someone, it = a.entry && <a href={at(a.entry)}>{a.entry.title || 'Untitled'}</a>;
+    return a.what === 'added' ? <>{who} added {it ?? 'an entry'}</> : a.what === 'saved' ? <>{who} saved revision {a.revision}{it && <> of {it}</>}</>
+      : a.what === 'repeated' ? <>{who} asked again about revision {a.revision}{it && <> of {it}</>}. Nothing was added</> : <>{who} {REASONS[a.reason ?? ''] ?? 'was refused'}{it && <>, in {it}</>}</>;
   };
-  const again = <button type="button" className="wb-button" onClick={() => void read(draftId)}>Try again</button>;
+  const again = <button type="button" className="wb-button" onClick={() => void read(by)}>Try again</button>;
+  // Two can have one name, so each says when it ended or ends.
+  const same = (a: Agent) => agents.some(b => b !== a && b.client === a.client);
   return <section aria-labelledby="wb-agents-did"><h2 id="wb-agents-did">Who did what</h2>
-    <p>Who changed the draft of {a(schema.label)} or was refused. It doesn’t hold what they wrote or say which field. Signing in and out isn’t listed.</p>
-    {!entries.length ? <p>There are no {lower(schema.plural ?? `${schema.label}s`)} yet.</p> : <>
-      <label>Show for<select value={draftId} onChange={e => { turn.current++; setSeen(null); setUnread(false); setDraftId(e.target.value); }}>{entries.map(e => <option key={e.id} value={e.id}>{titled(e.id)}</option>)}</select></label>
-      {seen === 'denied' ? <p role="alert">You can’t see who did what in this {lower(schema.label)} now.</p>
-        : !seen ? unread ? <p role="alert">Can’t read who did what. {again}</p> : <div className="wb-log"><Waiting label="Reading…" rows={3} /></div>
-          : seen.activity.length ? <ol className="wb-log">{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>
-            : <p>Nothing yet.</p>}
-      <p className="wb-log-foot">{seen && seen !== 'denied' && seen.more && <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}><Words of={['Show older', 'Reading…']} show={busy ? 1 : 0} /></button>}
-        {seen && seen !== 'denied' && unread && <span role="alert">Can’t read who did what. What you see may be out of date. {again}</span>}</p></>}
+    <p>What was added, changed or refused anywhere on the site. It doesn’t hold what they wrote or say which field.</p>
+    <label>Show<select value={by} onChange={e => { turn.current++; paging.current = false; setSeen(null); setUnread(false); setBy(e.target.value); }}><option value="agents">All agents</option><option value="">Everyone, people too</option>
+      {agents.length > 0 && <optgroup label="One agent">{agents.map(a => <option key={a.id} value={a.id}>{a.client}{same(a) && `, ${a.ended ? 'ended' : 'ends'} ${when(a.expiresAt)}`}</option>)}</optgroup>}</select></label>
+    {seen === 'denied' ? <p role="alert">You can’t see who did what now.</p>
+      : !seen ? unread ? <p role="alert">Can’t read who did what. {again}</p> : <div className="wb-log"><Waiting label="Reading…" rows={3} /></div>
+        : seen.activity.length ? <ol className="wb-log">{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>
+          : <p>Nothing yet.</p>}
+    <p className="wb-log-foot">{seen && seen !== 'denied' && seen.more && <button type="button" className="wb-button" aria-disabled={busy} onClick={() => void older()}><Words of={['Show older', 'Reading…']} show={busy ? 1 : 0} /></button>}
+      {seen && seen !== 'denied' && unread && <span role="alert">Can’t read who did what. What you see may be out of date. {again}</span>}</p>
   </section>;
 }

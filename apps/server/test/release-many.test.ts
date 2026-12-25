@@ -45,7 +45,7 @@ async function oneByOne({ w, of, targets, away, unused }: Site, who: string): Pr
     for (const t of to(field, v)) if (await ask('SELECT hold_link($1, $2, $3, $4)', w.SITE, t.kind, t.id, who) !== 't') return false;
     return true;
   };
-  const nameOf = (a: Hand) => a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name ?? undefined;
+  const nameOf = (a: Hand) => a.client ? `${a.client}, an agent for ${a.name ?? 'someone'}` : a.name ?? undefined;
   const HAND = "'sponsor', d.sponsor, 'client', d.client, 'name', identity.person_name(coalesce(d.sponsor, w.who))";
 
   const differences: Difference[] = [], records: Comparison['records'] = {}, names: { [field: string]: { [id: string]: string } } = {}, blockers: Comparison['blockers'] = [];
@@ -109,7 +109,7 @@ test('asked all at once or one by one, everyone gets the same differences, with 
   const [jo, kit, sam, eve] = [await alike('jo'), await alike('kit'), await alike('sam'), await alike('eve')];
   // Each kind of answer is there, so the two ways can’t agree on nothing.
   assert.equal(has(jo, 'granite', 'opens')!.mine, true);
-  assert.deepEqual(has(jo, 'granite', 'summary')!.others, ['Helper, for Ana']);
+  assert.deepEqual(has(jo, 'granite', 'summary')!.others, ['Helper, an agent for Ana']);
   assert.deepEqual(has(jo, 'rain', 'summary')!.others, ['Ana']);
   assert.ok(has(jo, 'rain', 'opens')!.corrected && has(jo, iris, 'name') && jo.blockers.length && jo.names!.cover);
   assert.ok(!has(kit, 'granite', 'room') && has(kit, 'granite', 'summary') && !has(sam, 'granite', 'summary') && has(sam, 'granite', 'opens'));

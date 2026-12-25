@@ -1,15 +1,22 @@
 import { whoIsHere, type Person, type Send } from './connection.ts';
 
-/** `lent` and `choices` hold only what this person may see. Nothing says that something was left out. */
-export interface Agent { id: string; client: string; yours: boolean; by: string; lent: { draftId: string; fields: string[] }[]; choices: string[]; expiresAt: string; ended: boolean }
-/** With `agent`, that agent did it and `person` stands behind it. For `issued` and `ended`, `person` did it to the agent. */
+/** How far an owner lets an agent go. `adds` needs `saves`, and a collection to add to. `private` is what is kept to the owners. */
+export interface Reach { whole: boolean; collections: string[]; entries: string[]; saves: boolean; adds: boolean; private: boolean }
+/**
+ * `reach`, `lent` and `choices` hold only what this person may see. Nothing says that something was left out. One from before there
+ * was a reach was lent single fields, and has none. `lastUsed` is when it last came with its token, which it may never have done.
+ */
+export interface Agent { id: string; client: string; yours: boolean; by: string; reach?: Omit<Reach, 'entries'> & { entries: { id: string; title: string }[] }; lastUsed?: string; lent: { draftId: string; fields: string[] }[]; choices: string[]; expiresAt: string; ended: boolean }
+/** With `agent`, that agent did it and `person` stands behind it. For `issued`, `renewed` and `ended`, `person` did it to the agent. */
 export interface Act {
-  id: string; what: 'saved' | 'repeated' | 'refused' | 'issued' | 'ended';
+  id: string; what: 'added' | 'saved' | 'repeated' | 'refused' | 'issued' | 'renewed' | 'ended';
   /** Absent for an edit from before times were kept. */
-  at?: string; revision?: number; reason?: string; operation?: string;
+  at?: string; revision?: number; reason?: string; operation?: string; /** When a renewed one ends. */ until?: string;
+  /** What it was done to. Left out for what no owner can open here, or that isn’t there. */
+  entry?: { id: string; collection: string | null; title: string };
   person: { id: string; name?: string }; agent?: { id: string; client: string };
 }
-export interface Wish { client: string; draftId: string; fields: string[]; links: { [fieldId: string]: string[] }; hours: number }
+export interface Wish { client: string; reach: Reach; hours: number }
 /** `unknown`: it may exist, and its token is lost. */
 export type Issued = { status: 'issued'; id: string; token: string; expiresAt: string } | { status: 'refused' | 'denied' | 'unknown' };
 export type Activity = { status: 'ok'; activity: Act[]; more: boolean } | { status: 'denied' };
@@ -21,17 +28,21 @@ export interface AgentAccess {
   issue(wish: Wish): Promise<Issued>;
   /** `unknown`: it may still have access. Safe to repeat. */
   end(id: string): Promise<'ended' | 'denied' | 'unknown'>;
-  /** The newest first, or those before one. Rejects when we can’t tell. */
-  activity(draftId: string, before?: string): Promise<Activity>;
+  /** Lets one that still runs go on for this long from now, with the token it has. `unknown`: it may have been done. Safe to repeat. */
+  renew(id: string, hours: number): Promise<{ status: 'renewed'; expiresAt: string } | { status: 'ended' | 'denied' | 'unknown' }>;
+  /** What was done on the whole site, the newest first, or what came before one. `by` is '' for everyone, 'agents', or one agent’s ID. Rejects when we can’t tell. */
+  activity(by: string, before?: string): Promise<Activity>;
 }
 
 const WAIT = 8000;
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 const isTime = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+const isReach = (v: unknown): boolean => plain(v) && [v.whole, v.saves, v.adds, v.private].every(b => typeof b === 'boolean') && texts(v.collections) && Array.isArray(v.entries) && v.entries.every(e => plain(e) && typeof e.id === 'string' && typeof e.title === 'string');
 const isAgent = (v: unknown): v is Agent => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.client === 'string' && typeof v.yours === 'boolean' && typeof v.by === 'string'
-  && Array.isArray(v.lent) && v.lent.every(l => plain(l) && typeof l.draftId === 'string' && texts(l.fields)) && texts(v.choices) && isTime(v.expiresAt) && typeof v.ended === 'boolean';
-const isAct = (v: unknown): v is Act => plain(v) && typeof v.id === 'string' && ['saved', 'repeated', 'refused', 'issued', 'ended'].includes(String(v.what)) && (v.at === undefined || isTime(v.at))
+  && Array.isArray(v.lent) && v.lent.every(l => plain(l) && typeof l.draftId === 'string' && texts(l.fields)) && texts(v.choices) && isTime(v.expiresAt) && typeof v.ended === 'boolean' && (v.reach === undefined || isReach(v.reach)) && (v.lastUsed === undefined || isTime(v.lastUsed));
+const isAct = (v: unknown): v is Act => plain(v) && typeof v.id === 'string' && ['added', 'saved', 'repeated', 'refused', 'issued', 'renewed', 'ended'].includes(String(v.what)) && [v.at, v.until].every(t => t === undefined || isTime(t))
+  && (v.entry === undefined || (plain(v.entry) && typeof v.entry.id === 'string' && /^[\w-]{1,100}$/.test(v.entry.id) && typeof v.entry.title === 'string'))
   && (v.revision === undefined || Number.isInteger(v.revision)) && [v.reason, v.operation].every(x => x === undefined || typeof x === 'string')
   && plain(v.person) && typeof v.person.id === 'string' && ['string', 'undefined'].includes(typeof v.person.name) && (v.agent === undefined || (plain(v.agent) && typeof v.agent.id === 'string' && typeof v.agent.client === 'string'));
 
@@ -68,8 +79,16 @@ export function agentAccess({ person, lost, send = (path, init) => fetch(path, i
         return plain(said) && said.status === 'ended' ? 'ended' : status === 403 ? 'denied' : 'unknown';
       } catch { return 'unknown'; }
     },
-    async activity(draftId, before) {
-      const { said } = await ask(`/api/exhibitions/${encodeURIComponent(draftId)}/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+    async renew(id, hours) {
+      try {
+        await stillUs();
+        const { status, said } = await ask(`/api/agents/${encodeURIComponent(id)}/renew`, { hours });
+        if (plain(said) && said.status === 'renewed' && isTime(said.expiresAt)) return { status: 'renewed', expiresAt: said.expiresAt };
+        return { status: status === 409 ? 'ended' : status === 403 ? 'denied' : 'unknown' };
+      } catch { return { status: 'unknown' }; }
+    },
+    async activity(by, before) {
+      const { said } = await ask(`/api/agents/activity?by=${encodeURIComponent(by)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
       await stillUs();
       if (plain(said) && said.status === 'denied') return { status: 'denied' };
       if (!plain(said) || said.status !== 'ok' || typeof said.more !== 'boolean' || !Array.isArray(said.activity) || !said.activity.every(isAct)) throw new Error('Unexpected activity answer');

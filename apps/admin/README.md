@@ -552,19 +552,24 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Let an agent in
 
-[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program change some fields of one exhibition’s draft, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. It is at **Agents**, below the exhibitions. Unsaved work holds you back first, as when you open another exhibition. A server without a list of exhibitions has no agents either, so it isn’t offered there.
+[`connected/agents.tsx`](connected/agents.tsx) is a screen for owners of a site: let a program work in the drafts of the whole site or some of it, give it more time, end it, and see who did what. The [server’s guide](../server/README.md#letting-an-external-agent-in) owns the rules. This only asks. It is at **Agents**, in the settings.
 
-[Let a program change a draft](../../docs/user-guide.md#let-a-program-change-a-draft) has the steps. What they rely on:
+[Let an agent work on your site](../../docs/user-guide.md#let-an-agent-work-on-your-site) has the steps. What they rely on:
 
-- **It says what the site calls its own entries.** An exhibition is only the example. A production, say, is one everywhere on this screen.
-- **Only what you can change now is offered,** and never a picture, because an agent sets one plain value. It lasts from an hour to 30 days.
-- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. Escape doesn’t close its window. It isn’t in the settings.
-- **End** asks you to confirm. Its token stops working for good.
-- **Who did what** covers one exhibition, newest first. **Show older** gives 100 more.
+- **It begins with what most people want:** the whole site, to read and to change drafts. Adding and what only owners see are never ticked by themselves.
+- **One sentence at the foot says all of it,** and changes with each choice. For some of the site, it also names what the agent will know by name because something links there.
+- **What only owners see is named,** as it is now, beside its tick. The sentence says whether it is included. A part or an entry that only owners see can’t be let in to without that tick, because the server would give nothing of it. With nothing of the kind in what was chosen, the tick does nothing and isn’t sent.
+- **Single entries that are in a ticked part aren’t offered.** What is ticked stays in sight while you search, and when the list can’t be read again. The list has its own room, so nothing under it moves.
+- **It says what the site calls its own things.** An exhibition is only the example.
+- **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. Escape doesn’t close its window. It isn’t in the settings or the command.
+- **More time** counts from now and keeps the token. **End** asks you to confirm.
+- **Who did what** is for the whole site, newest first, with a link to each entry. It opens with agents only, because that is quick on any site, and looks again every ten seconds. **Show older** gives 100 more.
+- **The list never makes an agent’s reach look smaller than it is.** A part whose name can’t be read is counted.
+- **An agent that was lent single fields,** as all were at first, is listed with those. The screen makes no more of that kind.
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.
 
-`<Agents person link entries schema contained />` takes the signed-in person, their `Connection`, the exhibitions they may open, the schema and whether Wiblet runs in Docker, which decides [the settings it gives](../server/src/mcp/README.md#connect-it). [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
+`<Agents person link entries schema editAt contained />` takes the signed-in person, their `Connection`, the exhibitions they may open, the schema, where an entry is edited and whether Wiblet runs in Docker, which decides [the settings it gives](../server/src/mcp/README.md#connect-it). [`connected/agent-access.ts`](connected/agent-access.ts) makes its requests by the rules of `connection.ts`: same origin, the cookie alone, and a check of who is signed in after each read and before each change. When that person has gone, it asks the connection for its list, which ends the session and clears the screen. It looks again every ten seconds and when you return to the window.
 
 - **Letting an agent in is asked once.** The request carries its own ID, because Chromium sends a `POST` again by itself when a connection drops. The server then makes only one.
 - **Someone who isn’t an owner** sees only agents they let in earlier, and can end them.

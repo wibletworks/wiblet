@@ -19,7 +19,7 @@ export default {
   build: [...of('build'), link('Set up Wiblet', '/use/setup/')],
   agents: [
     ...of('agents'),
-    link('Give it access, on screen', '/use/#let-a-program-change-a-draft'),
+    link('Let it in, on screen', '/use/#let-an-agent-work-on-your-site'),
     link('Give it access, from a terminal', '/build/server/#letting-an-external-agent-in'),
     link('Without MCP, over HTTP', '/build/server/#set-a-field'),
   ],

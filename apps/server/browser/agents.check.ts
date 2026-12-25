@@ -54,6 +54,7 @@ function connect(settings: string, tokenFile: string) {
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator](); let next = 0;
   const ask = async (method: string, params: object) => { child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++next, method, params })}\n`); return JSON.parse((await lines.next()).value!).result; };
   return { start: () => ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } }),
+    tool: async (name: string, args: object) => (await ask('tools/call', { name, arguments: args })).structuredContent,
     set: async (operationId: string, baseRevision: number, value: string) => (await ask('tools/call', { name: 'core_entry_set_field_v1', arguments: { draftId: DRAFT, operationId, baseRevision, field: 'title', value } })).structuredContent };
 }
 
@@ -68,23 +69,25 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
   await nav(owner, 'Settings').click(); await nav(owner, 'Agents').click();
   await owner.getByRole('button', { name: 'Let an agent in', exact: true }).click();
   const form = owner.getByRole('dialog', { name: 'Let an agent in' });
-  await form.getByLabel('Name of the agent').fill('Label writer'); await form.getByLabel('Exhibition').selectOption(DRAFT);
-  await form.getByRole('checkbox', { name: 'Title' }).check(); await form.getByLabel('For how long').selectOption('1');
+  await form.getByLabel('Name of the agent').fill('Label writer'); await form.getByLabel('Also add new entries and pages').check(); await form.getByLabel('For how long').selectOption('1');
   await form.getByRole('button', { name: 'Make its token' }).click();
   const shown = owner.getByRole('dialog', { name: 'The token for Label writer' }), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
   assert.match(token, /^wiblet_agent_[\w-]{43}$/);
   const file = join(mkdtempSync(join(tmpdir(), 'wiblet-agents-')), 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
-  const agent = connect(await shown.locator('pre').last().innerText(), file); await agent.start();
+  const agent = connect(await shown.locator('details pre').textContent(), file); await agent.start();
   await shown.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
   assert.ok(!(await owner.content()).includes(token));
 
+  // The whole site: it finds its way with nothing told to it but the token.
+  const { collections } = await agent.tool('core_site_read_v1', {}), listed = (await agent.tool('core_entries_find_v1', {})).entries; assert.deepEqual([collections[0].id, listed.map((e: any) => e.draftId)], ['exhibition', [DRAFT]]);
+  assert.equal((await agent.tool('core_entry_read_v1', { draftId: DRAFT })).revision, 0);
   assert.deepEqual(await agent.set('first', 0, 'Set by an agent'), { status: 'saved', revision: 1, operationId: 'first' });
   // The page that was open all along follows by itself.
   await editing.waitForFunction(() => (globalThis as any).document.activeElement && [...(globalThis as any).document.querySelectorAll('input,textarea')].some((e: any) => e.value === 'Set by an agent'));
   await editing.frameLocator('iframe').getByRole('heading', { name: 'Set by an agent' }).waitFor();
   assert.equal(await editing.evaluate(() => (globalThis as any).sameDocument), true, 'without a reload');
 
-  const now = region('Agents with access'); await now.getByRole('button', { name: 'End Label writer' }).click();
+  const now = region('Agents with access'); await now.getByText('The whole site').waitFor(); await now.getByText('Last used just now').waitFor(); await now.getByRole('button', { name: 'End Label writer' }).click();
   await owner.getByRole('dialog', { name: 'End Label writer?' }).getByRole('button', { name: 'End it' }).click();
   await owner.getByText('Label writer has ended. Nothing it sends from now on is saved.').waitFor(); await now.getByText('No agent has access now.').waitFor();
   assert.deepEqual(await agent.set('second', 1, 'After the end'), { status: 'invalid-proof', operationId: 'second' });
@@ -92,7 +95,7 @@ test('an owner lets an agent in, an open page shows its edit, and once ended it 
 
   await owner.bringToFront(); await owner.reload();
   const did = region('Who did what').locator('ol > li > div'); await did.first().waitFor();
-  assert.deepEqual((await did.allTextContents()), ['Label writer, an agent let in by Jo Example, wasn’t allowed to save that second', 'Jo Example ended Label writer', 'Label writer, an agent let in by Jo Example, saved revision 1 first', 'Jo Example let in Label writer']);
+  assert.deepEqual((await did.allTextContents()), ['Label writer, an agent let in by Jo Example, wasn’t allowed to do that, in Set by an agent second', 'Jo Example ended Label writer', 'Label writer, an agent let in by Jo Example, saved revision 1 of Set by an agent first', 'Jo Example let in Label writer']);
   await shot(owner, 'agents-real');
   assert.equal(await title.inputValue(), 'Set by an agent');
   // The way to the settings waits for unsaved work, like the way to another exhibition.

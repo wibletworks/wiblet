@@ -105,7 +105,7 @@ test('a name an agent wrote counts for whoever let it in', async () => {
   await w.edit('ana', 'rain', { artist: oona });
   await w.allow('jo', ['approve']); await w.allow('ana', ['prepare']);
   const c = await w.made(await w.freeze([w.change('rain', 'artist', oona), w.change(oona, 'name', 'Oona Blythe')], {}, 'ana'));
-  assert.equal((await w.compare()).differences.find(d => d.recordId === oona)!.changedBy, 'Agent, for Jo');
+  assert.equal((await w.compare()).differences.find(d => d.recordId === oona)!.changedBy, 'Agent, an agent for Jo');
   assert.deepEqual(await w.as('jo').approve(w.intent(c)), DENIED);
   assert.deepEqual(await w.as(made.id).candidate(c.id), DENIED);
   // Under rules for one person an owner may, for a name as for anything else.
