@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, rehearsalImages, validateConfiguration } from './guards.mjs';
+import { assertFreshProject, assertLocalBuilder, copyTrackedCode, dockerEndpoint, dockerEnvironment, editExampleCode, moveExampleTree, rehearsalImages, validateConfiguration, writeNewCode } from './guards.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'wiblet-guard-test-')); mkdirSync(join(dir, 'projects'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -115,9 +115,9 @@ test('extract tracked code modes under a private child umask', () => {
   const destination = join(scratch, 'export'), archive = join(scratch, 'tracked.tar');
   const script = `import { copyTrackedCode, exportTrackedTree, writeNewCode } from ${JSON.stringify(new URL('./guards.mjs', import.meta.url).href)};
     exportTrackedTree(process.argv[1], 'HEAD', process.argv[2], process.argv[3]);
-    copyTrackedCode(process.argv[3], process.argv[3] + '-copy');
-    writeNewCode(process.argv[3] + '-copy/pages.ts', 'synthetic page');`;
-  execFileSync('sh', ['-c', 'umask 077; exec "$@"', 'archive-test', process.execPath, '--input-type=module', '-e', script, repo, archive, destination]);
+    copyTrackedCode(process.argv[4], process.argv[3], process.argv[3] + '-copy');
+    writeNewCode(process.argv[4], process.argv[3] + '-copy/pages.ts', 'synthetic page');`;
+  execFileSync('sh', ['-c', 'umask 077; exec "$@"', 'archive-test', process.execPath, '--input-type=module', '-e', script, repo, archive, destination, scratch]);
   assert.equal(statSync(scratch).mode & 0o777, 0o700);
   assert.equal(statSync(destination).mode & 0o777, 0o700);
   assert.equal(statSync(join(destination, 'package.json')).mode & 0o777, 0o644);
@@ -129,4 +129,55 @@ test('extract tracked code modes under a private child umask', () => {
   assert.equal(statSync(join(copy, 'build.sh')).mode & 0o777, 0o755);
   assert.equal(statSync(join(copy, 'pages.ts')).mode & 0o777, 0o644);
   assert.equal(readFileSync(join(copy, 'pages.ts'), 'utf8'), 'synthetic page');
+});
+
+
+test('copy and edit only ordinary approved code inside private scratch', () => {
+  const scratch = join(dir, 'code-scratch'), external = join(dir, 'code-outside');
+  mkdirSync(scratch, { mode: 0o700 }); mkdirSync(external);
+  const helper = join(scratch, 'next/projects/quarry-steps/template'), site = join(scratch, 'next/projects/gallery/template');
+  mkdirSync(helper, { recursive: true }); mkdirSync(site, { recursive: true });
+  const contract = join(helper, 'contract.ts'), destination = join(site, 'contract.ts');
+  const victim = join(external, 'contract.ts');
+  writeFileSync(contract, 'new contract'); chmodSync(contract, 0o644); writeFileSync(victim, 'outside');
+  symlinkSync(victim, destination);
+  assert.throws(() => copyTrackedCode(scratch, contract, destination, true), /ordinary Gallery contract/);
+  assert.equal(readFileSync(victim, 'utf8'), 'outside'); assert.equal(readlinkSync(destination), victim);
+  rmSync(destination); linkSync(victim, destination);
+  assert.throws(() => copyTrackedCode(scratch, contract, destination, true), /ordinary Gallery contract/);
+  assert.equal(readFileSync(victim, 'utf8'), 'outside'); rmSync(destination);
+  mkdirSync(destination);
+  assert.throws(() => copyTrackedCode(scratch, contract, destination, true), /ordinary Gallery contract/);
+  assert.ok(lstatSync(destination).isDirectory()); rmSync(destination, { recursive: true });
+  writeFileSync(destination, 'old contract');
+  assert.throws(() => copyTrackedCode(scratch, contract, destination), /ordinary Gallery contract/);
+  copyTrackedCode(scratch, contract, destination, true);
+  assert.equal(readFileSync(destination, 'utf8'), 'new contract'); assert.equal(statSync(destination).mode & 0o777, 0o644);
+  const elsewhere = join(scratch, 'contract.ts'); writeFileSync(elsewhere, 'unchanged contract');
+  assert.throws(() => copyTrackedCode(scratch, contract, elsewhere, true), /ordinary Gallery contract/);
+  assert.equal(readFileSync(elsewhere, 'utf8'), 'unchanged contract');
+  const nonContract = join(site, 'wiblet.ts'); writeFileSync(nonContract, 'unchanged');
+  assert.throws(() => copyTrackedCode(scratch, contract, nonContract, true), /ordinary Gallery contract/);
+  assert.equal(readFileSync(nonContract, 'utf8'), 'unchanged');
+  const linkedParent = join(scratch, 'linked'); symlinkSync(external, linkedParent);
+  assert.throws(() => copyTrackedCode(scratch, contract, join(linkedParent, 'contract.ts'), true), /code parent/);
+  assert.throws(() => copyTrackedCode(scratch, join(linkedParent, 'contract.ts'), join(site, 'new.ts')), /code parent/);
+  assert.throws(() => copyTrackedCode(scratch, contract, join(external, 'new.ts')), /escapes private scratch/);
+  assert.throws(() => writeNewCode(scratch, join(linkedParent, 'pages.ts'), 'outside'), /code parent/);
+  assert.throws(() => editExampleCode(scratch, join(linkedParent, 'site.ts'), () => 'outside'), /code parent/);
+  const pages = join(site, 'pages.ts'), siteFile = join(site, 'site.ts');
+  symlinkSync(victim, pages); symlinkSync(victim, siteFile);
+  assert.throws(() => writeNewCode(scratch, pages, 'outside'), /EEXIST/);
+  assert.throws(() => editExampleCode(scratch, siteFile, () => 'outside'), /ordinary example/);
+  assert.equal(readFileSync(victim, 'utf8'), 'outside');
+  rmSync(siteFile); writeFileSync(siteFile, 'old site'); chmodSync(siteFile, 0o640);
+  editExampleCode(scratch, siteFile, source => source + ' updated');
+  assert.equal(readFileSync(siteFile, 'utf8'), 'old site updated'); assert.equal(statSync(siteFile).mode & 0o777, 0o640);
+  // A physical copy can preserve an actual source symlink without opening its target.
+  const link = join(helper, 'linked.ts'), copied = join(site, 'linked.ts'); symlinkSync(victim, link);
+  copyTrackedCode(scratch, link, copied); assert.equal(readlinkSync(copied), victim);
+  const gallery = join(site, 'gallery'), moved = join(scratch, 'target-gallery'); mkdirSync(gallery);
+  assert.throws(() => moveExampleTree(scratch, join(linkedParent, 'gallery'), moved), /code parent/);
+  mkdirSync(moved); assert.throws(() => moveExampleTree(scratch, gallery, moved), /absent saved/);
+  rmSync(moved, { recursive: true }); moveExampleTree(scratch, gallery, moved); assert.ok(lstatSync(moved).isDirectory());
 });

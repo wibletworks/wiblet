@@ -1,8 +1,8 @@
 // These guard against accidentally using another local installation, not malicious source code.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { chmodSync, closeSync, fchmodSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 // Keep tracked files readable and executables executable even when the operator's
 // umask is deliberately restrictive. The export stays inside private scratch.
@@ -12,14 +12,74 @@ export function exportTrackedTree(repo, revision, archive, destination) {
   execFileSync('tar', ['-xpf', archive, '-C', destination]);
 }
 
-// Synthetic code copies and newly created example files must remain readable
-// inside the private bind mount as well. Never change any existing user file.
-export function copyTrackedCode(source, destination) {
-  execFileSync('cp', ['-pR', '-P', source, destination]);
+// Restrict every synthetic code write to the private rehearsal tree. Parent
+// symlinks are refused; a source leaf symlink can be physically copied, never
+// followed. The trusted, stationary tree requirement still applies.
+function scratchPath(scratch, path) {
+  const root = resolve(scratch), target = resolve(path), rel = relative(root, target);
+  assert.ok(rel && !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep), 'code path escapes private scratch');
+  const owner = lstatSync(root);
+  assert.ok(owner.isDirectory() && (owner.mode & 0o777) === 0o700 && owner.uid === process.getuid(), 'expected private scratch directory');
+  let parent = root;
+  for (const part of rel.split(sep).slice(0, -1)) {
+    parent = join(parent, part);
+    assert.ok(lstatSync(parent).isDirectory(), 'symlinked or non-directory code parent');
+  }
+  const actualRoot = realpathSync(root), actualParent = realpathSync(parent);
+  assert.ok(actualParent === actualRoot || actualParent.startsWith(actualRoot + sep), 'code parent escapes private scratch');
+  return target;
 }
-export function writeNewCode(path, text) {
-  writeFileSync(path, text, { flag: 'wx', mode: 0o644 });
-  chmodSync(path, 0o644);
+const regular = stat => stat?.isFile() && stat.nlink === 1;
+
+export function copyTrackedCode(scratch, source, destination, replaceContract = false) {
+  source = scratchPath(scratch, source); destination = scratchPath(scratch, destination);
+  const from = lstatSync(source);
+  assert.ok(from.isDirectory() || from.isFile() || from.isSymbolicLink(), 'unexpected code source');
+  const checkDestination = () => {
+    const found = lstatSync(destination, { throwIfNoEntry: false });
+    if (found) assert.ok(replaceContract === true && source === join(resolve(scratch), 'next/projects/quarry-steps/template/contract.ts') &&
+      destination === join(resolve(scratch), 'next/projects/gallery/template/contract.ts') &&
+      regular(from) && regular(found), 'only the expected ordinary Gallery contract.ts may be replaced');
+  };
+  checkDestination();
+  // Copy to a fresh name first. In particular, cp never sees an existing
+  // destination leaf that it could follow, even when replacing contract.ts.
+  const work = mkdtempSync(join(dirname(destination), '.copy-code-'));
+  try {
+    const staged = join(work, 'code');
+    execFileSync('cp', ['-pR', '-P', source, staged]);
+    scratchPath(scratch, destination);
+    checkDestination();
+    renameSync(staged, destination);
+  } finally { rmSync(work, { recursive: true, force: true }); }
+}
+export function writeNewCode(scratch, path, text) {
+  path = scratchPath(scratch, path);
+  assert.ok(basename(path) === 'pages.ts', 'expected new example pages.ts');
+  const fd = openSync(path, 'wx', 0o644);
+  try { writeFileSync(fd, text); fchmodSync(fd, 0o644); } finally { closeSync(fd); }
+}
+export function moveExampleTree(scratch, source, destination) {
+  source = scratchPath(scratch, source); destination = scratchPath(scratch, destination);
+  assert.ok(basename(source) === 'gallery' && basename(destination) === 'target-gallery' && lstatSync(source).isDirectory() &&
+    !lstatSync(destination, { throwIfNoEntry: false }), 'expected ordinary Gallery and absent saved example path');
+  renameSync(source, destination);
+}
+export function editExampleCode(scratch, path, edit) {
+  path = scratchPath(scratch, path);
+  const before = lstatSync(path);
+  assert.ok(basename(path) === 'site.ts' && regular(before), 'expected ordinary example site.ts');
+  const text = edit(readFileSync(path, 'utf8'));
+  const work = mkdtempSync(join(dirname(path), '.edit-code-'));
+  try {
+    const staged = join(work, 'code');
+    writeFileSync(staged, text, { flag: 'wx', mode: before.mode & 0o777 });
+    chmodSync(staged, before.mode & 0o777);
+    scratchPath(scratch, path);
+    const now = lstatSync(path);
+    assert.ok(regular(now) && now.dev === before.dev && now.ino === before.ino && now.ctimeMs === before.ctimeMs, 'example code changed during edit');
+    renameSync(staged, path);
+  } finally { rmSync(work, { recursive: true, force: true }); }
 }
 
 export function dockerEndpoint(env, inspect, canonical = realpathSync, isSocket = path => statSync(path).isSocket()) {
