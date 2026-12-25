@@ -6,6 +6,7 @@ import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE } from '../../admin/src/site.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
+import { LOST } from './checking.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
 import { templateDesign } from './releases/design.ts';
 import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
@@ -196,6 +197,7 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
   try { before = await drawn(now.template, { parts: now.given, records: real, kept: now.kept, links, targets, held: heldIn(now) }); }
   catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
+  const nowhere = after.get(LOST)!.digest !== before.get(LOST)!.digest; after.delete(LOST); before.delete(LOST);
   const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = (tried.shared ?? []).map(says => `${short(named(says), 600)} Until then only one of them can go out.`);
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x)!.digest !== before.get(x)!.digest);
   if (come.length) lines.push(`New: ${list(come)}.`);
@@ -203,7 +205,8 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   // `check` lets these through: the project may link to what it started, and someone has moved it since.
   const lost = (p.schema.parts?.pages?.start ?? []).map(s => s.path).filter(x => !after.has(x) && [...after.values()].some(page => page.to.includes(x)));
   if (lost.length) lines.push(`Links lead to ${list(lost)}, where this site has no page now. People may have moved it or taken it off.`);
-  lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
+  lines.push(other.length ? `Different, with the same content: ${list(other)}.` : stay.length ? `${come.length || go.length ? 'The others look' : nowhere ? 'The pages look' : 'Every page looks'} the same as before.` : 'None is the same as before.');
+  if (nowhere) lines.push('The page for an address that isn’t there is different.');
   return { problems, lines };
 }
 

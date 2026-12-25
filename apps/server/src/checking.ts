@@ -313,12 +313,17 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
 }
 /** What is kept of a page to compare it. Whole ones would fill the memory of a small computer, with a font in each, and a piece cut out of a page keeps all of it. */
 export interface Seen { path: string; digest: string; to: string[] }
-/** Every page of a site, as visitors would get it. `links` and `targets` are what is there to choose from. */
+/** Where the page for an address that isn’t there is in that list. No page has this address. */
+export const LOST = '';
+/** Every page of a site, as visitors would get it, and at the end its page for an address that isn’t there. `links` and `targets` are what is there to choose from. */
 export function seen(template: Template, { parts, records, kept, links, targets, held }: Pick<Drawable, 'kept' | 'links' | 'targets' | 'held'> & { parts: SiteParts | null | undefined; records: Records }): Seen[] {
   const look: Look = (field, value) => { const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
   const whole = wholeOf(template, parts, records, kept, held);
-  return whole.pages.map(({ path }) => {
+  const one = (path: string): Seen => {
     const { html } = whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) });
     return { path, digest: sha256(html), to: [...new Set([...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].map(m => Buffer.from(m[1]!).toString()))] };
-  });
+  };
+  // A release goes on with a plain one when that stops.
+  const lost = (): Seen => { let at = '/not-found'; while (whole.pages.some(g => g.path === at)) at += '-'; try { return { ...one(at), path: LOST, to: [] }; } catch { return { path: LOST, digest: '', to: [] }; } };
+  return [...whole.pages.map(({ path }) => one(path)), lost()];
 }

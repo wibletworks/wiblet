@@ -149,7 +149,7 @@ test('one that would change what something means is refused with the reason, and
     [{ manifest: m => { m.pictures[0].label = 'Steps'; } }, /The picture cut-stone was called Cut stone in three steps, and would be called Steps/],
     [{ manifest: m => { m.schema.label = 'Work'; m.schema.plural = 'Artists'; } }, /an owner made a collection called Artists/],
     [{ manifest: m => { m.schema.ready[0].type = 'text'; }, template: t => t.replace("'No artist yet', named('artist')", "'No artist yet', text") }, /ready for artist as one line of text, but on this site that is a choice/],
-    [{ manifest: m => { field(m, 'summary').type = 'text'; } }, /Description \(summary\) would become one line of text, but it has several lines in 1 exhibition: A ladder for rain\./],
+    [{ manifest: m => { field(m, 'summary').type = 'text'; }, fixtures: f => each(f, body => { if (body.summary) body.summary = String(body.summary).replace(/\s+/g, ' '); }) }, /Description \(summary\) would become one line of text, but it has several lines in 1 exhibition: A ladder for rain\./],
   ] as [Parameters<typeof version>[0], RegExp][]) {
     if (says.source.includes('several lines')) await save(owner, rain, { summary: 'One line.\nAnother.' });
     await assert.rejects(update(version(change)), (e: Error) => e instanceof Broken && says.test(e.message) && /Nothing was changed\. The site goes on with the version it has\.$/.test(e.message), String(says));
@@ -343,6 +343,10 @@ test('a field the pages were ready for can become the project’s and go back, a
   await bring(version({ manifest: m => { m.schema.ready.push({ id: 'patron', label: 'Patron', type: 'text', sample: 'Someone' }); }, template: t => t.replace("${dates('page', id, body)}", "${Object.hasOwn(body, 'patron') ? part('p', 'patron', id, body, 'patron', 'No patron yet') : ''}${dates('page', id, body)}") }));
   await bring(quarry);
   assert.match((await structure({ make: 'field', collection: 'exhibition', base: (await main()).revision, label: 'Patron', type: 'date', shared: true })).field, /^patron-/);
+});
+
+test('a change of the page for an address that isn’t there is said as well', async () => {
+  const other = shown(await update(version({ template: t => t.replace(/Page not found/g, 'Nothing is here') }))); assert.match(other.text, /The pages look the same as before\.\n +The page for an address that isn’t there is different\./);
 });
 
 test('the code stands for the pages it showed too, and dates in the wrong order are named', async () => {

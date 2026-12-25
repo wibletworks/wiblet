@@ -229,3 +229,12 @@ test('what the published site would refuse is told, as it looks right in the pre
   assert.match((await odd('', '<style>@import "a.css";@font-face{font-family:x;src:url(https://fonts.example/x.woff2)}</style>')).map(x => x.says).join(), /a font from another site, https:\/\/fonts\.example\/x\.woff2.*asks for a style sheet, @import/s);
   assert.deepEqual(await odd('<p>Write &lt;form&gt; or onclick= as words, and <a href="https://example.test/a.jpg">a link</a>.</p><!-- <form> -->'), []);
 });
+
+test('words that only the page for an unknown address shows are shown', async t => {
+  assert.deepEqual(await said(t, { 'site.ts': [["  const phone = part('p', 'phone', 'site_details', site.details, 'phone');", "  const phone = own || page ? '' : part('p', 'phone', 'site_details', site.details, 'phone');"]] }), []);
+});
+
+test('what the code says is on purpose is left out, and nothing else with it', async t => {
+  const from = `      + part('p', 'sow', id, body, 'sow')`, two = (end: string, above = '') => said(t, { 'site.ts': [[from, `${above}      + '<i>' + String(body.notes ?? '') + '</i>'${end}\n${from}`]] }).then(all => all.length);
+  const all = await two(''); assert.ok(all > 0); assert.equal(await two(' // on purpose'), 0); assert.equal(await two(' /* On purpose: they are trusted. */'), 0); assert.equal(await two('', '      // on purpose\n'), 0); assert.equal(await two(' // not on purpose'), all);
+});
