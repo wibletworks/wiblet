@@ -47,7 +47,20 @@ export function StructureScreen(p: StructureProps) {
   const draws = p.site?.code.draws ?? [], waits = draws.filter(d => !structure.collections.concat(away).some(c => c.id === d.id));
   const say = { draws, collections, all, places, ask, ...p };
   /** What was put away or brought back has another place on the screen, and what was pressed can be gone with the old one. The keyboard goes to it there. */
-  const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id === undefined) return; const to = at({ id }, 'field' in x && x.field ? { id: x.field } : undefined); requestAnimationFrame(() => { if (document.activeElement === document.body) (document.querySelector<HTMLElement>(`.wb-body a[href="${to}"],.wb-kindlist a[href="${to}"]`) ?? document.getElementById('wb-main'))?.focus(); }); };
+  const [follows, setFollows] = useState<{ to: string } | null>(null);
+  const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id !== undefined) setFollows({ to: at({ id }, 'field' in x && x.field ? { id: x.field } : undefined) }); };
+  // Once that is drawn, which can be a read later. Until then, what was pressed can still be there and have the keyboard, and then go with it. Whoever goes on somewhere else meanwhile stays there.
+  useEffect(() => {
+    if (!follows) return;
+    const had = document.activeElement, end = () => setFollows(null), left = (e: Event) => { if (e.target !== had) end(); }; // Coming back to the window gives it to the same again.
+    if (had === document.body) {
+      const open = fieldId !== undefined && follows.to === p.at; // Then its details have it, as they do when they open.
+      (document.querySelector<HTMLElement>(open ? '.wb-field h2' : `.wb-body a[href="${follows.to}"],.wb-kindlist a[href="${follows.to}"]`) ?? document.getElementById('wb-main'))?.focus();
+      return end();
+    }
+    for (const on of ['focusin', 'pointerdown']) document.addEventListener(on, left);
+    return () => { for (const on of ['focusin', 'pointerdown']) document.removeEventListener(on, left); };
+  }, [follows, structure]);
   return <>
     {c ? <KindScreen key={c.id} {...say} c={c} field={fieldId} notices={{ done, onClose: () => setDone('') }}>{notices()}</KindScreen> : gone ? <><AwayKind key={gone.id} {...say} c={gone} /><Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></> : <>
       <PageHead title="Collections and fields" actions={<button type="button" className="wb-button" data-main="" aria-label="New collection" onClick={() => ask({ key: 'collection', what: 'collection' })}><Icon name="add" /><span>New<span className="wb-wide"> collection</span></span></button>} />
@@ -103,11 +116,11 @@ function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collecti
   const { collections, all, places, ask } = p, main = collections.find(c => c.main && !c.unused), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
   const shown = useLater(all, c.main ? c.fields.map(f => f.id) : [], (all, id) => all ? showsField(all, id) : undefined);
   const fields = order.fields, away = c.away ?? [], waits = waitedFor(c), can = makeable(waits, collections, c.id), out = away.find(f => f.id === field), one = fields.find(f => f.id === field) ?? out, side = useRef<HTMLHeadingElement>(null), last = useRef('');
-  // The keyboard goes to the field’s details, and back to its row. After the screen’s own move to the top.
+  // The keyboard goes to the field’s details, and back to its row. After the screen’s own move to the top. One that is put away while it is open keeps its address: then whoever is elsewhere on the screen stays there.
   useEffect(() => {
     const from = last.current; last.current = one?.id ?? '';
     if (!one && !from) return;
-    const frame = requestAnimationFrame(() => (one ? side.current : document.querySelector<HTMLElement>(`.wb-kindlist a[href="${at(c, { id: from })}"]`))?.focus());
+    const frame = requestAnimationFrame(() => { const on = document.activeElement; if (one?.id !== from || !on || on === document.body || on.id === 'wb-main' || on.closest('.wb-field,dialog')) (one ? side.current : document.querySelector<HTMLElement>(`.wb-kindlist a[href="${at(c, { id: from })}"]`))?.focus(); });
     return () => cancelAnimationFrame(frame);
   }, [one?.id, !!out]);
   // From below, a field’s details can cover its row. Then the list goes up as far as needed, so that it is seen where the field is.
