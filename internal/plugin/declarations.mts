@@ -141,11 +141,13 @@ export function declarations(data: Fields) {
     }
   }
   const role = provider ? service(data.provides, 'provides', ['secret', 'sender'])
-    : service(data.uses, 'uses', ['purpose', 'recipient']);
+    : service(data.uses, 'uses', ['purpose', 'recipient', 'template']);
   const settings = dictionary(data.settings, 'settings', 1);
   const setting = fields(settings.get(id(provider ? role.sender : role.recipient, 'settings')), 'settings', ['type', 'required']);
   check(setting.type === 'email' && setting.required === true, 'settings');
   if (!provider) {
+    check(role.recipient === 'office', 'uses.recipient');
+    check(role.template === 'submission.notice.v1', 'uses.template');
     check(role.purpose === 'submission.notice', 'uses.purpose');
     return;
   }
