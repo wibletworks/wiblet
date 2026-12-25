@@ -22,7 +22,7 @@ Someone who looks after the Wiblet does this once. [How to set one up](https://g
 
 **A private repository** needs an SSH key: one that opens it already, or one that Wiblet makes and you add to the repository’s deploy keys. The screen has the steps.
 
-**With commands,** in the folder of that Wiblet, `docker compose exec wiblet wiblet connect <address>` does the same.
+**With commands,** in the folder of that Wiblet, run `docker compose exec wiblet wiblet connect <address>`. Each time it says what comes next, up to the command that brings the site in.
 
 **Then make the collections** that your code asks for: **Settings → Collections and fields**. Nobody sees the site until someone publishes it.
 
@@ -37,7 +37,7 @@ Work on it here, run `npm run check`, commit and push. Then an owner chooses **S
 - **A field that you take out** leaves the form. What was in it isn’t lost, and comes back with the field.
 - **A page or a field that you add** comes with what you start it with.
 - **Visitors see the change when someone publishes it.**
-- **To go back,** update from an earlier commit.
+- **To go back,** undo the commit with `git revert`, push, and bring that in the same way.
 
 ## Which Wiblet it is for
 

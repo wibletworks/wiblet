@@ -10,7 +10,7 @@ For people who look after a site’s words and pictures. You need no technical k
 
 - [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back. Owners also add collections, such as artists, and fields.
 - [What a message means](user-messages.md): look up what your screen says.
-- [Set up Wiblet](setup.md): start it on your own computer and claim it. This one needs a terminal.
+- [Set up Wiblet](setup.md): start it on your own computer, claim it and bring in your site, also from Git. This one needs a terminal.
 
 ## Build a site
 

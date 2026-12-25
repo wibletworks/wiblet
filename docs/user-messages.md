@@ -63,8 +63,18 @@ An owner sees these before there is a site, and under **Settings → Source**. [
 | **… doesn’t take this key** | The server doesn’t know it. Your key is kept here | Look whether its public half is there, and whole. Then try it again |
 | **… knows this key, but not for this repository** | It opens something else on that server | Add the public half to this repository too, or use another key |
 | **This isn’t a Wiblet site**, **Is this the right server?**, **This isn’t the server you agreed to** | | [What to do for each](setup.md#from-git) |
+| **… doesn’t answer** | Nothing answers at that address, or this computer is offline | Check the address and the network, then try again |
+| **… says that this repository is somewhere else now** | It was renamed or moved | Copy its address again, from its own page |
+| **… can’t show that it is who it says** | This computer doesn’t trust its certificate | Ask whoever runs Wiblet to [name it](setup.md#from-git) |
+| **… isn’t the server you said yes to, or it has new keys** | Nothing was sent to it | Ask the people who run it. If they changed its keys, choose **Forget**, look again and compare |
+| **This repository is too large**, **It took longer than two minutes** | [How much fits](reference/limits.md#a-site-from-git) | Give the site a repository of its own, without what its pages don’t need |
+| **That isn’t a whole private key**, **That is the public half of a key** | The other half is needed, all of it | Choose the file whose name doesn’t end in `.pub` |
+| **That is a key in PuTTY’s own form**, **Wiblet can’t use a key of this kind** | | [What can be used](setup.md#a-private-repository) |
+| **This key has a passphrase**, **That passphrase doesn’t open the key** | | Type the one that the key was made with |
+| **This key can’t be opened any more** | Its secret is gone, as after only the database was put back | Add the key again, or make a new one |
+| **There is a folder called … already** | A new site never goes into one that is there | Choose another name |
 | **… things to put right first** | The site has faults, so nothing came in. Each has its file and line | Send them to whoever builds the site. **Check again** once they are mended |
-| **It has changed since you looked, so nothing was brought in** | Someone wrote in the site’s files, or in this Wiblet, while you were looking | Look at what is new, then bring it in |
+| **It has changed since you looked, so nothing was brought in** | Someone wrote in the site’s files, or in this Wiblet, while you were looking | What it shows now is new. Look at it, then choose **Bring it in** again. If nothing is shown, look again first |
 | **Another repository was chosen in the meantime** | Someone did that in another window or in a terminal | Look at which one it is now, then go on |
 | **Your password, once more** | It has been over ten minutes since you gave it, and this step has to be sure that it’s you | Type it. The step then goes on by itself |
 | **That was wrong too often** | Five wrong passwords in five minutes | Wait five minutes |

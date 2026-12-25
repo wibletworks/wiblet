@@ -2,7 +2,7 @@
 
 For whoever changes how Wiblet reaches a repository. [The first launch](../../../../docs/architecture/22a-first-launch.md) has the design and its reasons.
 
-[`../origin/`](../origin/origin.ts) asks them: it keeps where a site comes from, and is behind the first launch, **Settings → Source** and the commands `new`, `connect`, `pull`, `keys` and `trust`.
+[`../origin/`](../origin/origin.ts) asks them: it keeps where a site comes from, and is behind the first launch, **Settings → Source** and the commands `new`, `connect`, `pull`, `keys`, `trust` and `forget`.
 
 Three programs answer it, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
 
@@ -33,7 +33,7 @@ Three programs answer it, each at a socket of its own in Docker. With Node each 
 
 | What | Limit |
 | --- | --- |
-| One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 to connect, and over HTTPS 20 with next to nothing coming. In Docker one at a time |
+| One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 for a server to answer at all, and over HTTPS 20 with next to nothing coming. In Docker one at a time |
 | What it may unpack | 256 MB on disk. With Node also about 600 MB of memory, looked at once a second with `ps`. Without `ps` nothing is fetched |
 | Files in a repository | 20,000 |
 | Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |

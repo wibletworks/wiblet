@@ -342,6 +342,8 @@ What came with the site’s project, and the field that says what an entry is ca
 
 For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure.
 
+**It works on words and pictures, and never on where the site comes from.** It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
+
 1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
 2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
 3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is. Parts that only owners see need it too.
@@ -410,7 +412,7 @@ The second one guards against mistakes, not against an owner who means to get ar
 
 ### Where the site comes from
 
-**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in.
+**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in. If you use an agent in your own browser, do what is on this screen yourself: for ten minutes after you gave your password, Wiblet can’t tell it from you.
 
 - **Look for changes** asks there for something newer, and lists what would change. Then **Bring them in**. What people wrote stays, and visitors see nothing until someone publishes.
 - **Keys** open a private repository. **In use** is beside the one that opens yours. Nobody can see a key’s private half. One that you add is tried at once, and used from then on if it opens the repository. For one that you make, put its public half there first, then choose **Try it, and use it** under its **⋯**. If a new key doesn’t open it, the old one stays in use. Remove the old one when you no longer need it.

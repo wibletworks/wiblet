@@ -4,7 +4,7 @@ For a developer, or an agent, who changes a site that people already write in. T
 
 It writes commands as `wiblet …`. [What to type](reference/commands.md#how-to-type-them) depends on whether the site runs with Docker or with Node. Use the one it runs with, because the two know nothing of each other.
 
-**Does Wiblet get the site from a Git repository?** Then work in that repository. Where this page says `wiblet update projects/my-site`, commit and push, then run `wiblet pull`, or choose **Settings → Source → Look for changes**. `wiblet connect` without anything after it says which repository that is.
+**Does Wiblet get the site from a Git repository?** Then clone it into `projects/` here, so that `check` and `preview` find it, and work in that clone. Where this page says `wiblet update projects/my-site`, commit and push, then run `wiblet pull`, or choose **Settings → Source → Look for changes**. `wiblet connect` without anything after it says which repository that is. In step 1, `pull` has to answer `… is here already, as it is from …`.
 
 ## Add a field
 

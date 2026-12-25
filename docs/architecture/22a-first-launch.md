@@ -10,8 +10,8 @@ This is the first time that Wiblet reaches the internet, takes code from outside
 
 | Screen | What it asks | Goes on when |
 | --- | --- | --- |
-| Welcome | The code from `wiblet claim`, as today | The code is right |
-| You | Name, email, password | They are the owner, and signed in |
+| Welcome | The code from `wiblet claim`, as today | They typed one |
+| You | Name, email, password | The code is right too. Then they are the owner, and signed in. If it isn’t, they are back at the code, and what they typed stays |
 | Where your site comes from | **Start a new site**, **Bring one in from Git**, **Use a folder that is here**, **Try the example** | They choose. Back always leads here until a site is in |
 | *New* · Name it | A name. The folder and the ID are made from it and shown | The folder is there |
 | *Git* · Address | An address, as the host shows it | Wiblet has read the list of branches |
@@ -61,12 +61,12 @@ The admin asks each of the three over a socket, as it asks `draw`. Nothing else 
 | Settings of the computer: `~/.gitconfig`, `~/.ssh/config`, an agent, a proxy, a credential helper | None is read. Home is an empty folder and the environment is ours |
 | A huge repository, or one that unpacks to something huge | The memory disk has 256 MB, the program 768 MB in all, and one fetch two minutes. Then all of it is stopped. The list of files is read as it comes and stops at 20,000. Sizes are read before contents. With Node there is no memory disk, so the folder’s size is looked at four times a second |
 | Too much for a site | 2,000 files and 40 MB in the site’s folder. One file over 5 MB is left out |
-| A server that hangs | 15 seconds to connect, 20 with next to nothing coming, two minutes in all. One fetch at a time, and the next is told so |
+| A server that hangs | 15 seconds to answer, 20 with next to nothing coming, two minutes in all. One fetch at a time, and the next is told so |
 | Links, submodules, Git LFS | Left out, and named on the screen. If the site needs one, its check says which file is missing |
 | Names such as `../x`, `.git/config`, a name with a line break | Left out. The admin looks again, and refuses the lot |
 | Words from the server in an error | Never shown. Git’s message is only used to tell which of our own sentences fits |
 
-**The site’s packages are not installed,** and nothing of the project is run to build it. A site is its own files, as [today](21b-building-a-site.md). Not supported: npm packages, a build step, submodules, LFS, a site whose template imports files from beside its folder.
+**The site’s packages are not installed,** and nothing of the project is run to build it. A site is its own files, as [today](21b-building-a-site.md). Not asked here yet: a site’s language and time zone, which [22](22-installation.md#from-clean-host-to-a-working-site) wants once Wiblet has them. Not supported: npm packages, a build step, submodules, LFS, a site whose template imports files from beside its folder.
 
 ### Whether it fits this Wiblet
 
@@ -118,7 +118,7 @@ Both have a name, and can be used again for another repository **on the same ser
 - **The password is asked again** for adding a key, saying yes to a server, naming another repository and bringing in, unless it was given in the last ten minutes. A session that someone left open isn’t enough.
 - **Never in** a log, an error, an address, an answer, a command line or the site’s project.
 - **Replacing** is adding another. Once there is a site, it takes the place of the old one only when it has opened the repository. The old one stays until someone removes it. The same key once more takes its own place. **Removing** deletes the sealed text and its secret, so a backup of the database can’t bring it back. The screen says that the server still knows the public half, and where to take it off.
-- **If the secret is lost,** as when only the database is restored, each key says **Add it again**. Nothing else is lost.
+- **If the secret is lost,** as when only the database is restored, a key says so once it is tried: **Add it again**. The same key takes its own place then. Nothing else is lost.
 - **Not supported:** keys on a hardware token, certificates, PuTTY’s own format (the screen says how to export it), a password or token over HTTPS.
 
 ## A new site
@@ -138,6 +138,8 @@ Until now only a command could, because the server that answers requests hasn’
 **Each press says what it was for.** One about a key or a branch carries the address that was on the screen, and what was found is kept with the choice that it was found in. If someone chose another repository meanwhile, in another window or a terminal, nothing is done.
 
 It takes nothing from a request but a choice, an address and names. A folder is only one of those listed.
+
+**The old source stays until the new one was read.** With a site here, naming another repository that doesn’t answer changes nothing. If it stops at a question, such as a key, an owner can go back to what was there.
 
 **Later versions** go the same way. **Look for changes** fetches the newest commit, makes [the same plan as `wiblet update`](../setup.md#update-a-site), and shows it. **Bring them in** carries the plan’s mark, so if the site or the project has changed, nothing happens and the new plan shows. Nothing looks by itself, and nothing is ever published by this.
 
@@ -159,16 +161,17 @@ They use the same records as the screens, so someone can start in one and go on 
 
 There are two kinds, and [a guide for each](../agents.md).
 
-**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. It never handles a private key: a person types that.
+**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. What `connect` and `pull` quote from a repository comes after a line that says whose words those are, in short pieces, and without characters that a terminal obeys.
 
 **An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
 
 | What | Why not |
 | --- | --- |
+| Reading where the site comes from | The address of a private repository, the names of keys and of servers are an owner’s to know. A tool that looks for changes would say what it has to |
 | Choosing a site, new or from Git, and skipping | There is no site yet, and an agent’s key is for a site |
-| Adding, making or removing an SSH key, or saying yes to a server | These give a right to something outside. Only people give rights and hold keys |
-| Naming another repository, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that, with their password |
-| **Look for changes** | It changes nothing, so an agent could. It is to come, behind a switch of its own that an owner turns on for one agent |
+| Adding, making, using or removing an SSH key, saying yes to a server or taking that back | These give a right to something outside. Only people give rights and hold keys |
+| Naming another repository, branch or folder, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that, with their password |
+| **Look for changes** | It changes nothing in Wiblet, so an agent could. But it uses a private key at someone else’s server, draws new code, and answers with a stranger’s words. No key that is out may gain that quietly. So it is to come as a piece of its own, with a switch that an owner turns on for one agent, and with those words marked as content |
 
 ## Records
 
@@ -193,11 +196,12 @@ In the `installation` schema, added beside what is there. None of the server’s
 
 | Case | How |
 | --- | --- |
-| From an empty Docker installation to a page, in the browser | Each of the four ways |
+| From an empty installation to a page | In Chromium, against a real server: Git, a new site after skipping it, and the example. With Docker, over the same addresses: Git, a new site, and what each container can reach. A folder: the same code, without a browser |
 | A private repository | With a key that was made, one that was added, and one with a passphrase |
-| It goes wrong | Wrong key, no access, no network, a slow server, another host key, a broken project, stopping half-way at each screen |
+| It goes wrong | Wrong key, no access, no network, a server that never answers, another host key, a broken project. A stop half-way: the program killed during a look, and a reload at each step with made-up answers |
 | Nothing leaks | A known private key and passphrase, looked for in the database, logs, answers, disks and what Docker shows |
 | Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |
 | Nothing shifts | `moved` on every screen |
 | A repository made to harm | Thousands of faults, one picture named 1,500 times, a huge manifest, and characters that a terminal obeys: everyone else goes on, and none of it is said |
+| Not on real pages yet | The four hosts’ deploy-key steps, a Mac with Docker, and a screen reader |
 | Two screens at once | A key, a branch and a yes that were meant for another repository do nothing |
