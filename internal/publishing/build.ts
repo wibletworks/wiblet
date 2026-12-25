@@ -4,10 +4,13 @@ import { canonical, digestOf, sha256, type Manifest } from './delivery.ts';
 // Private compiler output. Only derived form addresses go in the page.
 export interface Plugin { id: string; publisher: string; version: string; digest: string }
 export interface Field { id: string; kind: 'line' | 'long' | 'email' | 'date'; required: boolean }
-export interface Operation {
-  id: string; effect: 'read' | 'act'; by: 'visitor' | 'member';
-  input: Field[]; output: Field[];
-}
+const staff = { list: 'read', move: 'handle', set: 'handle', export: 'export', delete: 'delete' } as const;
+type StaffAction = keyof typeof staff;
+export type Operation = { id: string; effect: 'read' | 'act'; output: Field[] } & (
+  | { by: 'visitor' | 'member'; input: Field[] }
+  | { by: 'visitor'; input: 'form' }
+  | { by: typeof staff[StaffAction]; do: StaffAction; input: Field[] }
+);
 export interface Form { id: string; to: string; fields: Field[]; presentation: string }
 export interface Build {
   format: 1; compiler: string; contract: number; draw: string; live: string | null;
@@ -43,18 +46,22 @@ function unique(items: { id: string }[], limit: number) {
   check(new Set(items.map(item => item?.id)).size === items.length, 'Duplicate identifier');
 }
 
+function identifier(value: unknown): value is string {
+  return typeof value === 'string' && FORM.test(value) && value !== 'prototype' && !Object.hasOwn(Object.prototype, value);
+}
+
 function fields(items: Field[]) {
   unique(items, MOST_FIELDS);
   for (const field of items) {
     exact(field, 'id kind required');
-    check(matches(field.id, FORM) && field.id.length <= 60 && field.id !== 'wiblet-key' &&
+    check(identifier(field.id) && field.id.length <= 60 && field.id !== 'wiblet-key' &&
       ['line', 'long', 'email', 'date'].includes(field.kind) && typeof field.required === 'boolean', 'Invalid field');
   }
 }
 
 function plugin(pin: Plugin) {
   exact(pin, 'id publisher version digest');
-  check(matches(pin.id, FORM) && pin.id !== 'site' && matches(pin.publisher, FORM) &&
+  check(identifier(pin.id) && pin.id !== 'site' && identifier(pin.publisher) &&
     matches(pin.version, VERSION) && matches(pin.digest, HASH), 'Invalid plugin pin');
 }
 
@@ -71,20 +78,40 @@ export function readBuild(text: string) {
   exact(build, 'format compiler contract draw live plugins operations forms');
   check(build.format === 1 && matches(build.compiler, VERSION) && Number.isSafeInteger(build.contract) &&
     build.contract > 0 && matches(build.draw, HASH) && (build.live === null || matches(build.live, HASH)), 'Invalid build header');
-  unique(build.plugins, 64);
+  unique(build.plugins, 32);
   unique(build.operations, 128);
   unique(build.forms, 128);
   build.plugins.forEach(plugin);
 
   const versions = { format: build.format, compiler: build.compiler, contract: build.contract };
+  const counts = new Map<string, number>();
   const operations = build.operations.map(op => {
-    exact(op, 'id effect by input output');
-    check(typeof op.id === 'string' && op.id.length <= 185 && op.id.includes('.') &&
-      op.id.split('.').every(part => FORM.test(part)) && ['read', 'act'].includes(op.effect) &&
-      ['visitor', 'member'].includes(op.by), 'Invalid operation');
-    fields(op.input);
+    const declared = op && Object.hasOwn(op, 'do');
+    exact(op, declared ? 'id effect by input output do' : 'id effect by input output');
+    check(typeof op.id === 'string' && ['read', 'act'].includes(op.effect), 'Invalid operation');
+    const parts = op.id.split('.');
+    const owner = parts[0]!;
+    check(parts.length >= 2 && parts.length <= (owner === 'site' ? 3 : 2) &&
+      parts.every(identifier), 'Invalid operation name');
+    if (owner !== 'site') {
+      const count = (counts.get(owner) ?? 0) + 1;
+      check(count <= 32, 'Too many operations for one plugin');
+      counts.set(owner, count);
+    }
+    if ('do' in op) {
+      check(owner !== 'site' && typeof op.do === 'string' && Object.hasOwn(staff, op.do) &&
+        staff[op.do] === op.by, 'Missing or incorrect staff right');
+      check(op.do === 'export' || op.effect === (op.do === 'list' ? 'read' : 'act'), 'Incorrect staff effect');
+      fields(op.input);
+    } else if (op.input === 'form') {
+      // The action accepts only the exact schemas pinned below. It has no free-form input.
+      check(owner !== 'site' && op.by === 'visitor' && op.effect === 'act' &&
+        build.forms.some(form => form?.to === op.id), 'Expected a visitor action with declared forms');
+    } else {
+      check(op.by === 'visitor' || (owner === 'site' && op.by === 'member'), 'Invalid operation audience');
+      fields(op.input);
+    }
     fields(op.output);
-    const owner = op.id.split('.')[0];
     const source = owner === 'site' ? build.live : build.plugins.find(pin => pin.id === owner);
     check(source, 'Missing operation provider');
     return { id: op.id, digest: hash({ ...versions, source, op }) };
@@ -92,12 +119,12 @@ export function readBuild(text: string) {
 
   const forms = build.forms.map(form => {
     exact(form, 'id to fields presentation');
-    check(matches(form.id, FORM) && matches(form.presentation, HASH), 'Invalid form');
+    check(identifier(form.id) && matches(form.presentation, HASH), 'Invalid form');
     fields(form.fields);
     const index = build.operations.findIndex(op => op.id === form.to);
     const target = build.operations[index];
     check(target?.by === 'visitor' && target.effect === 'act' && form.fields.length &&
-      canonical(form.fields) === canonical(target.input), 'Form needs a matching visitor action');
+      (target.input === 'form' || canonical(form.fields) === canonical(target.input)), 'Form needs a matching visitor action');
     const digest = hash({ form, target: operations[index]!.digest });
     return { id: form.id, digest, address: `/-/forms/${form.id}/${digest}` };
   });

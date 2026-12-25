@@ -111,3 +111,56 @@ test('existing static designs have no live dependency and still require approval
   assert.throws(() => checkCandidate(source, files, null, approved.digest, null), /approval/);
   assert.throws(() => candidate(source, pages, null), /needs a form/);
 });
+
+test('one declared visitor action serves two exact forms and refuses a stale schema', () => {
+  const message = { id: 'message', kind: 'long', required: true };
+  const enquiry = { ...form, fields: [{ id: 'name', kind: 'line', required: true }, ...fields, message,
+    { id: 'day', kind: 'date', required: false }] };
+  const question = { id: 'question', to: send.id, fields: [...fields, message], presentation: sha256('Reply and privacy') };
+  const shared = { ...build, operations: [{ ...send, input: 'form' }], forms: [enquiry, question] };
+  const source = canonical(shared);
+  const copy = candidate(source, pages, null);
+  const stage = { ...ready, operations: copy.snapshot.operations.map(op => op.digest), forms: copy.snapshot.forms.map(f => f.digest) };
+  assert.notEqual(stage.forms[0], stage.forms[1]);
+  assert.deepEqual(checkCandidate(source, pages, null, copy.digest, stage), copy);
+  const changed = canonical({ ...shared, forms: [enquiry, { ...question, fields }] });
+  const next = candidate(changed, pages, null);
+  assert.equal(next.snapshot.forms[0]!.digest, stage.forms[0]);
+  assert.notEqual(next.snapshot.forms[1]!.digest, stage.forms[1]);
+  assert.throws(() => checkCandidate(changed, pages, null, next.digest, stage), /lacks form: question/);
+  assert.throws(() => checkCandidate(changed, pages, null, copy.digest, stage), /approval/);
+  for (const change of [{ forms: [] }, { forms: [{ ...question, fields: [] }] }, { operations: [send] },
+    { operations: [{ ...send, input: '*' }] }, { operations: [{ ...send, input: 'form', by: 'member' }] }]) {
+    assert.throws(() => readBuild(canonical({ ...shared, ...change })));
+  }
+});
+
+test('staff actions reference distinct declared rights and are never form targets', () => {
+  for (const [name, action, by] of [['read', 'list', 'read'], ['sort', 'move', 'handle'], ['note', 'set', 'handle'],
+    ['export', 'export', 'export'], ['delete', 'delete', 'delete']]) {
+    const op = { id: 'forms.' + name, do: action, by, effect: action === 'list' ? 'read' : 'act', input: fields, output: [] };
+    const source = (change: object) => canonical({ ...build, forms: [], operations: [{ ...op, ...change }] });
+    assert.equal(readBuild(source({})).build.operations[0]!.by, by);
+    for (const wrong of ['member', 'visitor', 'agent', 'read', 'handle', 'export', 'delete'].filter(right => right !== by)) {
+      assert.throws(() => readBuild(source({ by: wrong })), /staff right/);
+    }
+    if (action !== 'export') {
+      assert.throws(() => readBuild(source({ effect: op.effect === 'read' ? 'act' : 'read' })), /staff effect/);
+    }
+    assert.throws(() => readBuild(source({ do: undefined, by: 'member' })), /audience/);
+    assert.throws(() => readBuild(canonical({ ...build, operations: [op], forms: [{ ...form, to: op.id }] })), /visitor action/);
+  }
+});
+
+test('package and visitor names exclude prototype properties and respect the narrower transport limits', () => {
+  const many = Array.from({ length: 33 }, (_, n) => ({ ...send, id: 'forms.send' + n }));
+  assert.throws(() => readBuild(canonical({ ...build, forms: [], operations: many })), /Too many operations/);
+  for (const id of ['constructor', 'prototype', 'toString', '__proto__', 'a'.repeat(62)]) {
+    for (const change of [{ plugins: [{ ...pin, publisher: id }] }, { forms: [{ ...form, id }] },
+      { operations: [{ ...send, output: [{ ...fields[0], id }] }] },
+      { forms: [], operations: [{ ...send, id: 'forms.' + id }] }]) {
+      assert.throws(() => readBuild(canonical({ ...build, ...change })));
+    }
+  }
+  assert.throws(() => readBuild(canonical({ ...build, operations: [{ ...send, output: [{ ...fields[0], id: 'a'.repeat(61) }] }] })));
+});

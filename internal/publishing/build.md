@@ -19,7 +19,7 @@ JS
 node --test internal/publishing/build.test.ts
 ```
 
-Expect `c6b37a82e1683f5d93ea37d10dd1c1340e02916598e11b30e80f288d8fedf679` and eight passing tests. The [working enquiry example](build.test.ts) also changes the package after review and tries a stage with an older form. Both must fail. All eight passed locally with Node 24.22.1.
+Expect `c6b37a82e1683f5d93ea37d10dd1c1340e02916598e11b30e80f288d8fedf679` and eleven passing tests. The [working enquiry example](build.test.ts) also changes the package after review and tries a stage with an older form. Both must fail. All eleven passed locally with Node 24.22.1.
 
 ## Private format 1
 
@@ -27,8 +27,26 @@ Use `JSON.stringify` on a compiler-owned `Build`. Pass only the validated snapsh
 
 - `readBuild(text)` parses and recursively freezes a fresh snapshot. Its digest is the lowercase SHA-256 of the [canonical JSON](delivery.ts) of the whole build. Include format 1, an exact compiler version, a positive safe integer contract, and the existing drawing code digest in `draw`. Versions are three decimal components of at most six digits each without redundant leading zeros.
 - `live` is null or the SHA-256 from `bundleDigest(buffer)` of one private server bundle, 1 byte through 4 MiB. Keep the actual immutable bytes separately under that digest. The checker reads them without executing or retaining them. It cannot detect credentials hidden in arbitrary bytes or labels. Compiler isolation, source review and credential exclusion remain necessary. Keep source maps, storage paths, addresses, stage names and secrets out of builds.
-- Pin up to 64 plugins by unique ID, publisher, version and package digest. Use the [visitor ID grammar](../bridge/visit.ts) for IDs and operation name segments. A dotted operation starts with the plugin ID or the reserved `site` for the live bundle. At most 128 operations declare `read` or `act`, `visitor` or `member`, and ordered input and output fields. Each operation digest covers its declaration, provider pin or bundle digest, format, compiler and contract. This subset describes data shapes. It grants no rights.
-- Up to 128 forms each provide an ID, `to` such as `forms.send`, a nonempty ordered field list matching a visitor action's input, and `presentation`, the digest of the compiler's reviewed questions and privacy text. Fields have an ID of at most 60 characters excluding `wiblet-key`, a kind of `line`, `long`, `email` or `date`, and a boolean `required`. Each list takes up to 50 unique fields. No files. A form digest covers its declaration and target operation digest. Only the derived `/-/forms/<id>/<digest>` goes into markup. This proposed compiler representation still needs agreement with Forms on presentation encoding and resolving different field sets for one generic action.
+- Pin up to 32 plugins by unique ID, publisher, version and package digest. Use the [visitor ID grammar](../bridge/visit.ts) for IDs and operation name segments. Start with a lowercase ASCII letter, then lowercase ASCII letters, digits or hyphens, at most 61 characters total. Exclude `prototype` and all own names of Object.prototype. A plugin operation is `plugin.action`. The reserved `site` prefix instead takes one or two segments for the live bundle.
+- Up to 128 operations (32 per plugin) declare an effect of `read` or `act`, an audience or right, input and ordered output fields. Each operation digest covers its declaration, provider pin or bundle digest, format, compiler and contract. Up to 128 forms each provide an ID, target, nonempty ordered field list and `presentation`, the digest of reviewed questions and privacy text. Fields have an ID of at most 60 characters excluding `wiblet-key`, a kind of `line`, `long`, `email` or `date`, and a boolean `required`. Each list takes up to 50 unique fields. No files.
+
+## Map a declaration to a build
+
+For the visitor add declaration with `from: 'form'`, use the following build operation. The [two-form test](build.test.ts) exercises this shape.
+
+```json
+{"id":"forms.send","effect":"act","by":"visitor","input":"form","output":[]}
+```
+
+Only pinned plugins with at least one targeting form can use this input. The accepted schemas are the exact forms in this build targeting the action. Enquiry can have name, from, message and day while question has just from and message. Never union or pad them. Existing array inputs still require an exact ordered match. Each form digest covers its own declaration and the target operation digest. Only the derived `/-/forms/<id>/<digest>` goes into markup.
+
+For staff operations carry the declaration's `do` and `by` together with field arrays. List requires read, move and set require handle, export requires export and delete requires delete. List reads and mutations act. Export effect classification still needs agreement. None may receive forms. Only site operations can use `member`. These checks confer no permission. The future adapter must compare every operation against the exact validated package bytes, including its declared rights. A digest alone cannot establish that correspondence. The host must independently enforce owner approval, stage grants and caller rights. No agent access to entries.
+
+Compared with Forms at `f9c17ef` and plugin declarations at `1db2afb`, required flags, presentation encoding, table mapping, results and the complete staff schemas remain unsettled. The tests use synthetic flags and presentation hashes. Earlier private examples with more than 32 plugins, nested plugin action names, reserved IDs or plugin member access must be corrected and reviewed again. Never modify sealed builds.
+
+### Optional notifications
+
+A consumer can request `email.transactional` major 1 for `submission.notice` through its pinned package declaration. The recipient is a setting reference and the template is `submission.notice.v1`. No additional build property, provider dependency, endpoint, credential or stage binding belongs here. A separate provider registers the capability. Only an explicit owner-approved selection of one compatible provider on that stage can enable notifications. Missing, ambiguous or revoked bindings leave intake available and alerts off. No fallback or backfill. The registry and dispatch are separate work.
 
 ## Check a frozen copy
 
@@ -39,5 +57,7 @@ Use `JSON.stringify` on a compiler-owned `Build`. Pass only the validated snapsh
 ## Future integration only
 
 [Reviewed publishing](README.md) will need to bind the candidate to the destination, base generation and policy, then recheck human authority. Agents cannot approve or publish. Transfer the exact copy privately and keep it inactive. Preflight destination identity, contract support, plugin availability, allowed capabilities, keys and recoverability. Provision the immutable live artifacts and compatible data changes. Recheck inventory and authority before one atomic pointer switch for pages and live operations. A failed check leaves the previous release serving. Going back requires another compatibility check and must preserve operational data. Static releases skip live provisioning. Ordinary site code and plugin changes should require no container rebuild.
+
+Before taking an attempt, match both form ID and full digest to the sealed live build or a still-eligible retained build during the proposed seven-day grace window. Never resolve by name alone or substitute today's schema for an old page. Enforce current policy even for retained versions. This lookup and expiry are future runtime work.
 
 Development, Test and Production each need an independently deployable Bridge with its own PostgreSQL, worker, network, storage, runtime keys and upgrade schedule. A shared machine still shares hardware failures. External integration keys are separate by default and sharing requires a warned, explicit owner override. Runtime keys never cross stages. Stage isolation, recovery, secrets, parser and Forms integration, and independent review remain outstanding for this path. These tests establish no runtime or gate acceptance.
