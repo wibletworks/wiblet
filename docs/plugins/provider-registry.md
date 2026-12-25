@@ -45,7 +45,7 @@ For an eligible accepted enquiry the only allowed notice is
 
 The manifest calls the capability `service`. The notice calls it `uses`. Do not include visitor fields or let a visitor choose the recipient. A new purpose, recipient rule or major needs a separate contract review.
 
-These fragments match the declaration examples at `1db2afb`. Forms at `f9c17ef` keeps the matching notice in a check fixture outside its manifest. Resend at `6a50c39` still uses a standalone declaration with a dotted secret name and extra restrictions. Do not rename it or discard its restrictions to simulate an install. The dummy SMTP role demonstrates substitution only. No SMTP transport or package support is implied.
+These fragments match the declaration examples at `1db2afb`. Forms at `f9c17ef` keeps the matching notice in a check fixture outside its manifest. [Resend 0.2.1](../../plugins/resend/plugin.json) uses `mail-key` and `sender` for its own offer. The [combined example](email-admission.md) projects the actual references and pins. The former dotted name must never supply credentials. The dummy SMTP role demonstrates substitution only. No SMTP transport or package support is implied.
 
 ## For host developers
 

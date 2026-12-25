@@ -1,5 +1,5 @@
 // Host-side contract exercise only. The caller owns a single transaction and must abort on error.
-import { decide, notice, request } from './internal/plugin/providers.mts';
+import { decide, notice, request } from '../../internal/plugin/providers.mts';
 
 function check(ok) {
   if (!ok) throw new Error('Inconsistent notice admission');
