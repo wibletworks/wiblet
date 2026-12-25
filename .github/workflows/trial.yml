@@ -1,0 +1,22 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/structure-screens']
+permissions:
+  contents: read
+concurrency: { group: trial-structure-screens, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ name: a1, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/pages.check.ts' }, { name: a2, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/release.check.ts' }, { name: a3, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/releases.check.ts' }, { name: a4, run: 'cd apps/admin && node --import tsx --test --test-concurrency=1 browser/stages.check.ts' }]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} browser
+      - run: ${{ matrix.run }}
+        shell: bash
