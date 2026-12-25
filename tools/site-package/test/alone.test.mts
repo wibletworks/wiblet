@@ -36,7 +36,7 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test('it has only what it needs, and none of it is this repository', () => {
-  assert.deepEqual(does(at, 'git', 'ls-files').trim().split('\n'), ['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'README.md', 'package.json', 'template/layout.tsx', 'template/pages/home.tsx', 'template/pages/not-found.tsx', 'template/site.css', 'template/site.tsx', 'tsconfig.json', 'wiblet.json']);
+  assert.deepEqual(does(at, 'git', 'ls-files').trim().split('\n'), ['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'README.md', ...['1-start', '2-pages', '3-fields', '4-collections', '5-errors', '6-into-wiblet', 'README'].map(name => `docs/${name}.md`), 'package.json', 'template/layout.tsx', 'template/pages/home.tsx', 'template/pages/not-found.tsx', 'template/site.css', 'template/site.tsx', 'tsconfig.json', 'wiblet.json']);
   const its = JSON.parse(readFileSync(join(at, 'node_modules/wiblet/package.json'), 'utf8'));
   assert.deepEqual(Object.keys(its.dependencies).sort(), ['@types/react', 'csstype', 'esbuild-wasm', 'react', 'react-dom', 'saxes', 'typescript']);
   assert.ok(existsSync(join(at, 'node_modules/wiblet/LICENSE')));
@@ -102,9 +102,10 @@ test('from Git into an empty Wiblet, where people’s words stay when the develo
 
   // The developer adds a page and a collection, and writes over what the first page started with.
   change('template/pages/home.tsx', "'This page is yours to write.'", "'Written by the developer later.'");
-  writeFileSync(join(at, 'template/pages/events.tsx'), /```tsx\n\/\/ template\/pages\/events\.tsx\n([^]*?)```/.exec(readFileSync(join(at, 'AGENTS.md'), 'utf8'))![1]!);
-  change('template/site.tsx', "import { page, site } from 'wiblet';", "import { entryPages, page, site } from 'wiblet';\nimport { EventList, EventPage, events } from './pages/events';");
-  change('template/site.tsx', 'pages: [home],', "pages: [home, page('events', '/events', 'Events', () => <><h1>Events</h1><EventList /></>), entryPages('/events', EventPage, { of: events })],");
+  const guide = readFileSync(join(at, 'docs/4-collections.md'), 'utf8');
+  for (const name of ['collections.ts', 'pages/event.tsx', 'pages/events.tsx']) writeFileSync(join(at, 'template', name), guide.split(`\n// template/${name}\n`)[1]!.split('```')[0]!);
+  change('template/site.tsx', "import { page, site } from 'wiblet';", "import { entryPages, page, site } from 'wiblet';\nimport { events } from './collections';\nimport { Event } from './pages/event';\nimport { Events } from './pages/events';");
+  change('template/site.tsx', 'pages: [home],', "pages: [home, page('events', '/events', 'Events', Events), entryPages('/events', Event, { of: events })],");
   assert.match(does(at, 'npm', 'run', 'check'), /is sound/);
   does(at, 'git', 'add', '-A'); does(at, 'git', 'commit', '-qm', 'Add events'); does(at, 'git', 'push', '-q', server, 'HEAD:main'); does(taken, 'git', 'pull', '-q');
   const plan = await updateSite(state.database, taken, { builds: folders.builds });

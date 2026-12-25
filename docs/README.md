@@ -16,14 +16,15 @@ For people who look after a site’s words and pictures. You need no technical k
 
 For developers. You own the pages. Editors fill in the fields you allow.
 
-1. [Build a site](react-pages.md): copy the starter, write its pages in React, check them and bring them into Wiblet.
-2. [Start from an empty project](site-project.md) in a repository of its own, with nothing of Wiblet beside it. Not published yet.
-3. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
-4. [Write a site without React](../projects/gallery/README.md), from the example gallery.
-5. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in a template without React.
-6. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
-7. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
-8. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+1. [Build a site](../starter/blank/docs/README.md): six short guides, from the first page to the import. They come with an empty project.
+2. [Where that project is, and how it gets into Wiblet](site-project.md). Not published yet.
+3. [Start from the fuller example](react-pages.md) inside this repository.
+4. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
+5. [Write a site without React](../projects/gallery/README.md), from the example gallery.
+6. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in a template without React.
+7. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
+8. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
+9. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
 
 ## Offline plugin previews
 
