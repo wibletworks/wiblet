@@ -14,7 +14,7 @@ python3 tools/email-check/run.py
 
 The [runner](../../tools/email-check/run.py) reads exact local Git objects for the generic validator at `1db2afb`, registry at `95bbf0e` and Forms at `f9c17ef`. It copies this checkout’s Resend folder and [test driver](../../tools/email-check/check.mjs) into a temporary directory. The expected Resend 0.2.1 package digest is listed in the provider guide. A missing commit or different digest stops the exercise. Use a local clone containing those commits and the reviewed bytes. Never substitute an unreviewed digest. No package manager, running service or actual account is needed. Temporary files disappear when the runner exits normally.
 
-All five tests passed with Node 24.22.1 and Git 2.54.0. The seven ordered Forms cases leave four synthetic receipts, two off decisions, one unavailable decision and just one queued payload. The other tests cover repaired routing, missing or ambiguous selection, revocation, a changed package, mismatched stages, a forged destination, absent history, rollback and duplicate attempts after a lost answer.
+All six tests passed with Node 24.22.1 and Git 2.54.0. The seven ordered Forms cases leave four synthetic receipts, two off decisions, one unavailable decision and just one queued payload. A missing office and a malformed address are exercised separately. Repairing the mailbox leaves the old event unavailable and permits a fresh one. The other tests cover missing or ambiguous selection, revocation, a changed package, mismatched stages, a forged destination, absent history, rollback and duplicate attempts after a lost answer.
 
 ## What the example joins
 

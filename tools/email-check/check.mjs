@@ -57,11 +57,12 @@ function submission(id, stage = 'test', ready = true, generation = 1) {
     bindings: [binding],
     ownerGrants: [{ ...binding, ...purpose, sender, secret, consumer: consumerPin, right: 'notify' }],
   };
-  return { registry, event, authenticated: true, fresh: true, enabled: true, input, render };
+  return { registry, event, authenticated: true, fresh: true, enabled: true, input,
+    render: selected => render(selected, 'desk@example.invalid') };
 }
 
 // Only this trusted test driver knows the vendor. No plugin loader, HTTP client or credentials.
-function render(selected, office = 'desk@example.invalid') {
+function render(selected, office) {
   assert.deepEqual(selected.provider, providerPin);
   return JSON.stringify(prepare(selected.stage, selected.job, {
     stage: selected.stage, approvedStage: selected.stage, consumer: selected.consumer.id,
@@ -113,7 +114,7 @@ test('all Forms availability cases survive database close and reopen between eve
     assert.ok(rows.slice(0, 3).every(r => r.payload === null && !r.decision.includes('provider')));
     const queued = JSON.parse(rows[3].decision);
     const current = submission('D');
-    assert.equal(rows[3].payload, render(request(current.registry, current.event, true, queued)));
+    assert.equal(rows[3].payload, current.render(request(current.registry, current.event, true, queued)));
     assert.equal(request(submission('D', 'test', true, 2).registry, current.event, true, queued), undefined);
     assert.equal(request(current.registry, current.event, false, queued), undefined);
   } finally { db.close(); }
@@ -174,4 +175,17 @@ test('unchanged Forms has no consumer role and approval cannot cross a stage or 
     assert.deepEqual(await other(entry), { status: 'unavailable', intent: false });
     assert.deepEqual(await other(submission('I', stage)), { status: 'unavailable', intent: false });
   }
+});
+
+test('missing office remains unavailable after repair and restart', async () => {
+  const accept = dbFor('missing.db');
+  const first = submission('M');
+  first.render = selected => render(selected, undefined);
+  assert.deepEqual(await accept(first), { status: 'unavailable', intent: false });
+  const repaired = submission('M', 'test', true, 2);
+  repaired.render = () => assert.fail('a repaired mailbox must never backfill');
+  assert.deepEqual(await accept(repaired, db => {
+    assert.equal(db.prepare('SELECT count(payload) n FROM trial_notices').get().n, 0);
+  }), { status: 'unavailable', intent: false });
+  assert.equal((await accept(submission('N', 'test', true, 2))).intent, true);
 });
