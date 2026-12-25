@@ -113,12 +113,16 @@ test('the project reference and React guide describe current renderers, styles a
 test('agent manuals find current site helpers and offline previews without granting live authority', () => {
   const agents = guide('docs/agents.md'), index = guide('docs/README.md'), starter = guide('starter/site/AGENTS.md');
   assert.match(agents, /Build a site from the starter\]\(react-pages.md\)/);
-  // Every command on the way from a new site to a test site is one that Wiblet has, in both ways of typing it.
+  // Each step on the way from a new site to a test site has a command that Wiblet has, with Node and with Docker.
   const way = agents.split('## From a new site to a test site')[1]!.split('\n## ')[0]!, known = guide('apps/server/src/wiblet.ts') + guide('apps/server/src/origin/commands.ts');
-  const typed = [...way.matchAll(/`(?:pnpm|docker compose [^`]*? wiblet) (?:wiblet )?([a-z-]+)[^`]*`/g)].map(m => m[1]!);
-  for (const name of ['start', 'claim', 'new', 'preview', 'check', 'pull', 'publishing', 'site']) { assert.ok(typed.includes(name), name); assert.match(known, new RegExp(`how: '${name}\\b`), name); }
+  const steps = way.split('\n').filter(l => /^\| \d+\. /.test(l)).map(l => l.split(' | ')), inside = 'docker compose exec wiblet wiblet';
+  for (const [n, name, docker] of [[1, 'start', 'docker compose build`, then `docker compose up -d'], [2, 'claim', `${inside} claim`], [3, 'new', `${inside} new "Lighthouse"`], [4, 'preview', 'PROJECT=projects/lighthouse docker compose up preview'],
+    [5, 'check', 'docker compose run --rm --no-deps preview wiblet check projects/lighthouse'], [6, 'pull', `${inside} pull`], [8, 'publishing', `${inside} publishing`], [9, 'site', null]] as [number, string, string | null][]) {
+    const [, node, contained] = steps[n - 1]!; assert.match(node!, new RegExp(`\`pnpm wiblet ${name}[ \`]`), name); assert.match(known, new RegExp(`how: '${name}\\b`), name); if (docker) assert.ok(contained!.includes(`\`${docker}\``), name);
+  }
   assert.match(agents, /A plain site project\]\(\.\.\/projects\/gallery\/README.md\)/);
   assert.match(starter, /\.\.\/\.\.\/docs\/agents.md/);
+  assert.match(agents, /In steps 2, 7 and 10 a person does the part in the browser, never you/);
   assert.match(agents, /`documents go-on` repair/);
   assert.match(agents, /Never approve or publish for someone/);
   assert.match(starter, /Never approve or publish for someone/);

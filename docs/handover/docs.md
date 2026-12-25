@@ -8,19 +8,19 @@ So: every guide is true of what is on `main`, each fact has one home, a coding a
 
 ## State
 
-**Merged:** see the pull requests named in [the first page](README.md). Two were made for this:
+**Merged:** see the pull requests named in [the first page](README.md). These were made for this:
 
 | Pull request | Branch | Holds | Reviewed |
 | --- | --- | --- | --- |
 | 92, merged (replaces 90) | `docs/reference-and-agents` | `docs/agents.md`, the one start for coding agents. `docs/reference/` with every command, project file key, field type and limit. Clearer refusals for connected agents. Two messages in Docker. `apps/server/test/guides.test.ts` | Twice, independently. All findings mended |
 | 95, merged | `docs/handover` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
-| 144 (replaces 137) | `build/agent-find-reach-2` | An agent that names a collection out of its reach is refused, and hears no empty list | Three separate readings |
+| 144, merged (replaces 137) | `build/agent-find-reach-2` | An agent that names a collection out of its reach is refused, and hears no empty list | Three separate readings |
 
 The branches `docs/setup-guide`, `fix/agent-words`, `docs/site-reference` and `docs/references` are older copies of the same commits. Don't merge them.
 
 ## Checked by running it
 
-Every reader-facing guide was run at `b7f0052`, and about 30 mistakes were found. **All are corrected,** most of them in 128. On 26 December the guides were read again after the empty project (119): `docs/change-a-site.md` has a way for a site in React, and the gallery's guide has every message of `check` that a plain template can bring about.
+Every reader-facing guide was run at `b7f0052`, and about 30 mistakes were found. **All are corrected,** most of them in 128. On 26 December the guides were read again after the empty project (119): `docs/change-a-site.md` has a way for a site in React, and the gallery's guide has seven more messages of `check`. A few rare ones still have no row, such as an occurrence ID that is used twice.
 
 **In no guide yet:** running a site day to day with Node, where it stops with the terminal.
 
@@ -34,9 +34,11 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 
 **Again on 26 December, with the empty project:** a new agent with only the guides made a site in React with a collection and its pages, brought it in and published it to a test site. Then it changed a label and added a field while people were writing in it, and nothing they wrote was lost. `check` passed the first time. It still read about 22,000 words, of which some 8,000 would have done, because no guide said how to start from the empty project inside this repository, and the way to a test site was in four guides. `docs/agents.md` has the whole way in one table now.
 
-**And once more, with that table and `wiblet new`:** another new agent built a pottery studio's site with classes that colleagues add, published it, and changed it in use. Its first check passed, and what people had written stayed. It couldn't finish one thing: a level on each class. No guide said that a new field of a collection doesn't come with an update, and that an owner adds it with one press. `starter/blank/docs/4-collections.md` has those steps now, and they were tried on the same site.
+**And once more, with that table and `wiblet new`:** another new agent built a pottery studio's site with classes that colleagues add, published it, and changed it in use. Its first check passed, and what people had written stayed. It couldn't finish one thing: a level on each class. No guide said that a new field of a collection doesn't come with an update, and that an owner adds it. `starter/blank/docs/4-collections.md` has those steps now, and they were tried on the same site.
 
-**What it met in Wiblet itself, not mended:** `wiblet publishing` says “such as site entries” on a site that has none. `update` says that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it doesn’t say that the words on pages stay.
+In both trials the sites and people were invented, and a command stood in for the person at the browser, who claimed, made the collections and published.
+
+**What they met in Wiblet itself, not mended:** `wiblet publishing` says “such as site entries” on a site that has none. `update` says that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it doesn’t say that the words on pages stay.
 
 
 ## Next steps

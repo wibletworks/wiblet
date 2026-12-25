@@ -156,13 +156,15 @@ After [the import](6-into-wiblet.md), an owner opens **Settings → Collections 
 
 ## Add a field later
 
-People already write in Events, and you want a level on each. A field that you add to a page of its own comes with an update. **One that you add to a collection doesn’t: an owner adds it, with one press.** Until then nobody can fill it in, and your pages draw it as empty.
+People already write in Events, and you want a level on each. A field that you add to a page of its own comes with an update. **One that you add to a collection doesn’t: an owner adds it.** Until then nobody can fill it in, and your pages draw it as empty.
 
-1. In your code, ask for it where the others are, and print it: `event.text('level', { label: 'Level', sample: 'Beginners' })`. Then run the check.
+1. In your code, ask for it where the entry’s other fields are, and print it. In `template/pages/event.tsx` that is `entry.text('level', { label: 'Level', sample: 'Beginners' })`. Then run the check.
 2. [Send the change](6-into-wiblet.md#send-a-change). It says that Event has no field with the ID `level` here.
-3. An owner opens **Settings → Collections and fields → Events**. Level is there under **The site’s code asks for**. They choose **Add it**, or **Add them** for several.
-4. People fill it in, in each event, and someone publishes. What they wrote before stays.
+3. An owner opens **Settings → Collections and fields → Events**. Level is there under **The site’s code asks for**. They choose **Add it**, or **Add them** for several, and once more in the window that opens.
+4. People fill it in, in each event, or an agent that an owner let in does. Then someone publishes. What they wrote before stays.
 
-**Which kind for a level?** One line of text is the simplest, and people can write it in two ways. If it is always one of a few, make it a collection, Levels, and link to it with `event.choice('level', 'level', { label: 'Level' })`. Then people choose from a list, and a level can be renamed in one place.
+**Which kind for a level?** One line of text is the simplest, and people can write the same level in two ways.
+
+If it is always one of a few, a collection of levels is better: people choose from a list, and rename a level in one place. Do that as the host is done above, with another ID for the collection than for the field: `collection('levels', { label: 'Level', plural: 'Levels' })`, and `entry.choice('level', 'levels', { label: 'Level' })`. List the levels on a page, or give them pages of their own, or Wiblet doesn’t know that your code asks for them. An owner makes Levels first, and then adds the field. Decide before the field is in Wiblet, because a field can’t change its kind.
 
 Next: [When something is wrong](5-errors.md).

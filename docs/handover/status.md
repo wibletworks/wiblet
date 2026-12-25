@@ -1,21 +1,21 @@
-# How far each open pull request is
+# The pull requests, and what each is for
 
-**Claude and ChatGPT both work here since 25/12/2026.** Claude’s part is just below, and there is room for a section of ChatGPT’s. What was open when the work was first handed over is [further down](#at-the-handover--25122026-1032-utc). If something is merged or has a newer commit by now, GitHub is right.
+**Claude and ChatGPT both work here since 25/12/2026.** Claude’s part is just below, and ChatGPT’s is at the end. What was open when the work was first handed over is [further down](#at-the-handover--25122026-1032-utc). If something is merged or has a newer commit by now, GitHub is right.
 
 ## Claude’s work
 
-This names each piece and where to read about it, not its state: [the list on GitHub](https://github.com/wibletworks/wiblet/pulls?q=is%3Apr) says which are in `main`, and each pull request has its own checks and readings.
+This names the larger pieces and where to read about them, not their state: [the list on GitHub](https://github.com/wibletworks/wiblet/pulls?q=is%3Apr) says which are in `main`, and each pull request has its own checks and readings.
 
 | Work | Pull requests |
 | --- | --- |
 | The brand in the admin and on the guides’ site | 116, 118, 120 and 142 |
 | [An empty project for a site](../site-project.md) in a repository of its own, with its guides | 119 |
 | An agent hears that a collection is out of its reach, and not that it is empty | 144 |
-| The keyboard follows what was put away | 143, and what replaces it after 151 |
+| The keyboard follows what was put away | 155, in place of 143 and 152 |
 | Bringing in a site from Git, with SSH keys | 146, in place of 127, 131, 140 and 145 |
 | The first launch, and **Settings → Source**: the screens, what they do, and the commands with their guides | 147, 148 and 149, in that order, after 146 |
-| A sidebar that collapses to icons | 150, in place of 132 and 141 |
-| [Shared parts for plugins’ screens](../../apps/admin/plugin-parts.md) | 151, in place of 136 |
+| A sidebar that collapses to icons | 153, in place of 132, 141 and 150 |
+| [Shared parts for plugins’ screens](../../apps/admin/plugin-parts.md) | 154, in place of 136 and 151 |
 | [The guides](docs.md) | The last, once the others are in |
 | Agents list the pages that a site’s own code makes | 139. It is a draft on purpose, and the tool isn’t offered: it waits for G3’s way of granting single tools to a key |
 | Keys and passwords for plugins | 99. **Don’t merge it:** [what is left](g3.md#what-secrets-still-need) |

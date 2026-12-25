@@ -32,7 +32,7 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 After those came pages for any collection (88), this handover (95), one button that makes what the code asks for (93), what a visitor sends taken once (91), SVG pictures (103), documents (108), a document or a film on a page (109), large releases (110), pages in React with a starter (124), better project checks (125), the browser’s wall around a site’s code (126), a Bridge for each stage (115), the brand (116, 118, 120, 142) and the empty project for a site (119).
 
-**What each side has open** is in [how far each one is](status.md). The notes on each piece: [site building](site-building.md), [fields and collections](fields-and-collections.md), [media](media.md), [Put away and releases](put-away-and-releases.md), [G3](g3.md) and [the guides](docs.md). They were written on 25/12/2026, before most of the above went in, so check in Git whether a step they name is done.
+**Which pull request is what, on each side,** is in [the list of them](status.md). The notes on each piece: [site building](site-building.md), [fields and collections](fields-and-collections.md), [media](media.md), [Put away and releases](put-away-and-releases.md), [G3](g3.md) and [the guides](docs.md). They were written on 25/12/2026, before most of the above went in, so check in Git whether a step they name is done.
 
 **Then, in this order:**
 
@@ -98,7 +98,7 @@ Raise these when they matter.
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, about 20 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, up to about 40 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
 - **Only people pass a person’s check.** Never mark one from an automated run.

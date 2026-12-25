@@ -36,7 +36,7 @@ Work on it here, run `npm run check`, commit and push. Then an owner chooses **S
 - **Keep an ID, and everything under it stays,** also when you change the label or move the field on its page. A new ID is a new field: it starts with your words on the pages in your list, and empty on those that people made. What was under the old ID no longer shows.
 - **A field that you take out** leaves the form. What was in it isn’t lost, and comes back with the field. The last one in `details` or in `design` can’t go: the update is refused, and the check here can’t know of that.
 - **A page, or a field on one, that you add** comes with what you start it with.
-- **A field of a collection doesn’t come by itself.** An owner [adds it with one press](4-collections.md#add-a-field-later), and people fill it in.
+- **A field of a collection doesn’t come by itself.** An owner [adds it](4-collections.md#add-a-field-later), and people fill it in.
 - **A page that you add is in no menu.** Someone puts it there under **Menus** in Wiblet. What you write in `menu(…)` is only for a new site.
 - **A page can’t just go, or get another ID.** Each `page(…)` and each `template(…)` is a template, and the update is refused as long as a page in Wiblet uses it. The check here can’t know of that. In Wiblet someone gives the page another template first. Or they take it off the site, and you keep its code.
 - **If you take out only a `words.page(…)`, and keep its `template(…)`,** nothing is refused, and the page doesn’t go either. It stays on the site until someone takes it off there. With another ID you get a second one, without an address.

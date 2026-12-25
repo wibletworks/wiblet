@@ -86,9 +86,9 @@ Then print it where it belongs, only when there is something in it:
 {price.filled && <p>Entry: {price}</p>}
 ```
 
-All other steps are the same, also for [a site with a repository of its own](site-project.md): there the developer runs `npm run check` and pushes, and whoever looks after the Wiblet [pulls and updates](../starter/blank/docs/6-into-wiblet.md#send-a-change). The field is on that page alone. [Every kind of field](../starter/blank/docs/3-fields.md).
+All other steps are the same, also for [a site with a repository of its own](site-project.md): there the developer runs `npm run check` and pushes, and whoever looks after the Wiblet [pulls and updates](../starter/blank/docs/6-into-wiblet.md#send-a-change). If you forget to print it, `check` says `price is asked for, and nothing is drawn or decided with it`. The field is on the pages that are made with that component. [Every kind of field](../starter/blank/docs/3-fields.md).
 
-**A field of a collection needs one press more.** After the update an owner adds it, under **Collections and fields**. Until then nobody has it in the form. [All the steps](../starter/blank/docs/4-collections.md#add-a-field-later).
+**A field of a collection needs one step more.** After the update an owner adds it, under **Collections and fields**. Until then nobody has it in the form. [All the steps](../starter/blank/docs/4-collections.md#add-a-field-later).
 
 **Only entries that come with the project** have their fields in `wiblet.json`, as in the starter with workshops. For those, do steps 3 and 4 as they are, and print the field [with `entry`](react-pages.md#3-entries-with-fields-in-wibletjson).
 
