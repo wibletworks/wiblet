@@ -269,10 +269,16 @@ The lines about a change or about the server go by themselves once that is over.
 | **Adding 2 of 5. Keep this tab open.** | The files go one after another | Wait. You can look at other screens |
 | **… of … added. The rest say why.** | Some files weren’t added, or nobody knows | Read what it says under each |
 | **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
-| **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
+| **This SVG has code in it**, **a piece of a web page**, **an animation** or **a font** | A drawing can carry more than a drawing, and some of it could run in a visitor’s browser. Some programs write a blurred background as a piece of a web page | Export it again as a plain drawing, without that effect. For a font, turn the text into outlines. Or save it as a PNG |
+| **This SVG asks for something at another address** | It isn’t whole by itself: a picture or a style in it is somewhere else | Put the picture into the file (many programs call it Embed), and export it again |
+| **This SVG has a style in it that Wiblet can’t check**, or **a part that Wiblet doesn’t know** | Wiblet takes only what it can read for certain | Export it with plain attributes in place of styles, or as Plain SVG. Or save it as a PNG |
+| **This SVG has a picture inside it that is damaged, or isn’t a PNG, JPEG or WebP** | That picture is checked like one that is added by itself | Replace it in the drawing |
+| **This SVG repeats its parts so often that a browser could stop on it** | A few lines can ask for millions of copies. A map or a scan can also have too many parts by itself | Make it simpler, or save it as a PNG |
+| **This SVG doesn’t say how large it is**, **is compressed** (its name often ends in .svgz), **is damaged or cut off**, or **is larger than 4 MB** | It can’t be read whole, or a page couldn’t give it a shape | Open it in a drawing program and export it again as an ordinary SVG |
+| **It has text in it, which each visitor sees in a font of their own computer** | It was added. A drawing can’t use the site’s fonts | Nothing, if its look doesn’t matter. Otherwise turn the text into outlines and add it again |
 | **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind. Video, sound and documents can’t be added yet | Save a picture as a PNG or JPEG, or use another browser |
 | **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
-| **This isn’t a PNG, JPEG or WebP picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
+| **This isn’t a PNG, JPEG, WebP or SVG picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
 | **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
 | **You can’t add to Media now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |

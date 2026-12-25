@@ -2,7 +2,7 @@ import type { Pictures } from './picture-connection.ts';
 import { Unusable } from './shrink.ts';
 
 /** `unclear`: it may have been added, and asking again can’t add it twice. */
-export interface Upload { key: string; name: string; state: 'waiting' | 'preparing' | 'sending' | 'added' | 'refused' | 'unclear'; problem?: string; /** The new picture. */ id?: string }
+export interface Upload { key: string; name: string; state: 'waiting' | 'preparing' | 'sending' | 'added' | 'refused' | 'unclear'; problem?: string; /** The new picture. */ id?: string; /** What to know about one that was added. */ note?: string }
 const over = (u: Upload) => ['added', 'refused', 'unclear'].includes(u.state);
 
 /** What a file’s picture is called to begin with. */
@@ -19,7 +19,7 @@ export class Uploads {
   get = () => this.#list;
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   #say(list: readonly Upload[]) { this.#list = list; for (const l of [...this.#listeners]) l(); }
-  #set(key: string, now: Pick<Upload, 'state' | 'problem' | 'id'>) { this.#say(this.#list.map(u => u.key === key ? { key, name: u.name, ...now } : u)); }
+  #set(key: string, now: Pick<Upload, 'state' | 'problem' | 'id' | 'note'>) { this.#say(this.#list.map(u => u.key === key ? { key, name: u.name, ...now } : u)); }
 
   /** Gives each one’s key, which is also the ID of its request. */
   add(files: File[]): string[] {
@@ -51,7 +51,7 @@ export class Uploads {
     // Being denied a repeat says nothing about the first try.
     if (said.status === 'unknown' || (said.status === 'denied' && repeat)) return this.#set(key, { state: 'unclear' });
     this.#files.delete(key);
-    if (said.status === 'added') return this.#set(key, { state: 'added', id: said.id });
+    if (said.status === 'added') return this.#set(key, { state: 'added', id: said.id, ...(said.words ? { note: 'It has text in it, which each visitor sees in a font of their own computer. To keep its look, turn the text into outlines in your drawing program and add it again.' } : {}) });
     this.#set(key, { state: 'refused', problem: said.status === 'denied' ? 'You can’t add to Media now. Ask a site administrator.' : said.status === 'refused' && said.message || 'That wasn’t accepted. Choose the file again.' });
   }
 }

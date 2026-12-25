@@ -34,7 +34,7 @@ The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-ma
 | --- | --- | --- |
 | Without a visit | `401` and the same words for every address, picture and wrong address | – |
 | Pages | `private, no-store` | A browser may keep one but asks each time, and gets `304` if it still counts. The mark names the stage, so two stages with the same bytes don’t mix |
-| Pictures | `private, no-store` | Named by their contents, so kept for good |
+| Pictures | `private, no-store` | Named by their contents, so kept for good. An SVG opened by itself runs nothing, fetches nothing and shows the pictures written into it |
 | Search engines | Always asked to stay away | The same, unless the stage says they may list it |
 
 - **A link from Wiblet lets someone in once, within a minute.** `/-/enter` swaps it for a cookie that lasts 15 minutes at most and only for that release. No database or management is asked, so it works while they are down.

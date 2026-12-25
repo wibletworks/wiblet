@@ -2,7 +2,7 @@
 
 G0 proposal · [Core](01-core.md) · [Components](05-components.md) · [Publishing](08-publishing.md) · [Collaboration](10-collaboration.md)
 
-**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#media). It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files. [What video, sound and documents would take](#other-kinds-of-files) is a proposal below.
+**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#media). [SVG drawings](../../apps/server/README.md#an-svg) are among them since 25/12/2026. It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files. [What video, sound and documents would take](#other-kinds-of-files) is below.
 
 **One original, independent uses.** Upload an exhibition photograph once. A designer frames the room for Home, an editor crops a portrait card around the artist, and a social preview keeps the sign visible. Changing the card must not change the banner, social image or a release already in review.
 
@@ -62,7 +62,7 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 
 ## Other kinds of files
 
-**A proposal, 25/12/2026. None of this is built.** Media keeps pictures only. This is what each other kind would take, starting from the code as it is, for the owner to choose from.
+**Proposed and chosen on 25/12/2026.** The owner chose SVG, then documents with removal and files kept on disk, then a field for a film on YouTube or Vimeo. SVG is built. Sound and video of one’s own wait. This is what each kind takes, starting from the code as it was.
 
 **What stands in the way today**
 
@@ -75,7 +75,7 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 
 | Kind | Fields and templates | What is checked | Releases and visitors | Size of the work |
 | --- | --- | --- | --- | --- |
-| **SVG** | The picture field as it is. A logo stays sharp at any size | An SVG can hold a program. Accept only a short list of drawing parts and refuse the rest by name, or clean it with a maintained library, which is a new package to approve | As now. A page shows it as a picture, where a browser runs nothing in it | Small. Needs no groundwork while it stays under 1 MB |
+| **SVG** (built) | The picture field as it is. A logo stays sharp at any size | An SVG can hold a program. [The server writes a new file](../../apps/server/README.md#an-svg) from a short list of drawing parts. It leaves out what nobody sees and refuses the rest with a reason. No new package | As now. A page shows it as a picture, where a browser runs nothing in it | Small. Needs no groundwork while it stays under 1 MB |
 | **Documents**, PDF first | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
 | **Sound** | A new field: the file, a title and a transcript. The template gets a player that is the browser’s own | MP3 or M4A, and its length | Parts on request. A release can’t go out without a transcript or a clear “there are no words in it”. To begin with 50 MB each | Medium. Little more than documents once those are there |
 | **Video** | A new field: the file, a still picture, captions and whether it plays by itself | MP4 with H.264, which nearly every browser plays. Others are refused, because converting needs a program such as FFmpeg, which is large, has to open files that strangers may have made, and may need more memory than the container has | Parts on request. One film can take more room than the rest of the site, for as long as any kept release has it, and hosts often charge for the traffic | Large |

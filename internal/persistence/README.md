@@ -461,7 +461,7 @@ SELECT correct_picture('north', 'jo', '0b1f6a52-…', 0, '{"label": "Port", "cre
 - **`picture_words` holds the name, the credit and a suggested description,** a new row for each correction, with who and when. The newest counts. `link_targets` keeps the first name.
 - **Ask `target_label` for a name,** never `link_targets` alone. `link_choices` does, and so does a new copy for a release. A copy or release that has the picture already keeps [the name it was made with](../publishing/README.md).
 - **Both tables are only added to,** and the server's login writes neither.
-- **The caller checks the bytes.** The database accepts base64 PNG, JPEG and WebP of at most 1,000,000 bytes, and believes the width and height it is given, up to 50 million pixels together. [The server](../../apps/server/README.md#pictures) reads both from the file.
+- **The caller checks the bytes.** The database accepts base64 PNG, JPEG, WebP and SVG of at most 1,000,000 bytes, and believes the width and height it is given, up to 50 million pixels together. [The server](../../apps/server/README.md#pictures) reads both from the file, and hands over an SVG only as [it wrote it itself](../../apps/server/README.md#an-svg).
 
 `apps/server/test/picture-storage.test.ts` checks this, with setup on a database that lacks all of it. `apps/server/test/release-pictures.test.ts` checks what a copy and a release keep.
 

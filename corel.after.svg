@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="100mm" height="100mm" version="1.1" style="shape-rendering:geometricPrecision; text-rendering:geometricPrecision; image-rendering:optimizeQuality; fill-rule:evenodd; clip-rule:evenodd" viewBox="0 0 10000 10000"><defs><style type="text/css">
+   
+    .str0 {stroke:#2B2A29;stroke-width:200;stroke-miterlimit:22.9256}
+    .fil0 {fill:none}
+    .fil1 {fill:#E31E24;fill-rule:nonzero}
+    .fil2 {fill:url(#id0)}
+    .fnt0 {font-weight:normal;font-size:1000px;font-family:'Arial'}
+   
+  </style><linearGradient id="id0" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="10000" y2="0"><stop offset="0" style="stop-opacity:1; stop-color:#FEFEFE"/><stop offset="1" style="stop-opacity:1; stop-color:#009846"/></linearGradient></defs><g id="Layer_x0020_1"><polygon class="fil2 str0" points="1000,1000 9000,1000 9000,6000 1000,6000 "/><path class="fil1" d="M2000 7000l3000 0 0 2000 -3000 0z"/><g transform="matrix(1 0 0 1 5000 8000)"><text x="0" y="0" class="fil1 fnt0">Text</text></g></g></svg>
