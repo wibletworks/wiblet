@@ -12,7 +12,11 @@ const GROUPS: [string, RegExp][] = [
   ['Architecture drafts', /^docs\/architecture\//],
   ['Decisions', /^docs\/decisions\//],
 ];
-const grouped = GROUPS.map(([label, within]) => ({ type: 'category' as const, label, items: of('maintain', within) })).filter(group => group.items.length);
+const previews = all.filter(guide => guide.reader === 'maintain' && guide.preview).map(id);
+const grouped = [
+  ...GROUPS.map(([label, within]) => ({ type: 'category' as const, label, items: of('maintain', within).filter(item => !previews.includes(item)) })),
+  { type: 'category' as const, label: 'Offline previews', items: previews },
+].filter(group => group.items.length);
 
 export default {
   use: of('use'),

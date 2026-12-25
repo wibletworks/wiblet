@@ -31,7 +31,7 @@ export default {
     parseFrontMatter: async params => {
       const parsed = await params.defaultParseFrontMatter(params);
       const guide = all.get(params.filePath.replaceAll('\\', '/').slice(ROOT.replaceAll('\\', '/').length));
-      if (guide) Object.assign(parsed.frontMatter, { slug: guide.slug, plan: guide.plan ?? false }, guide.label && { sidebar_label: guide.label });
+      if (guide) Object.assign(parsed.frontMatter, { slug: guide.slug, plan: guide.plan ?? false, preview: guide.preview ?? false }, guide.label && { sidebar_label: guide.label });
       return parsed;
     },
   },

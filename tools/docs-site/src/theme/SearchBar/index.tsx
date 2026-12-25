@@ -77,7 +77,7 @@ export default function SearchBar(): ReactNode {
         </form>
         <p role="status">{status} {failed && <button type="button" onClick={load}>Try again</button>}</p>
         <ol ref={list}>{shown.map(entry => <li key={entry.url}><Link to={entry.url} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) leave(); }}>
-          <span className="search-where">{READERS[entry.reader]} · {entry.title}</span>
+          <span className="search-where">{READERS[entry.reader]} · {entry.title}{entry.preview && ' · Offline preview'}</span>
           <strong>{entry.heading || entry.title}</strong>
           <span>{extract(entry.text, query).map((piece, at) => piece.hit ? <mark key={at}>{piece.text}</mark> : piece.text)}</span>
         </Link></li>)}</ol>

@@ -12,7 +12,7 @@ The [plain way](../projects/gallery/README.md), without React, goes on working a
 
 ## 1. Start from the starter
 
-You need Node 24 and this repository after `pnpm install --frozen-lockfile --ignore-scripts`. From the repository root:
+You need Node 24 and this repository after `pnpm install --frozen-lockfile --ignore-scripts`. Choose a new, unused folder for the site; don’t copy the starter over someone’s project. From the repository root:
 
 ```sh
 cp -R starter/site projects/lighthouse
@@ -41,9 +41,9 @@ Open the address it prints, as it is. `localhost` isn’t the same one. The page
 | --- | --- |
 | `"format"` | `1` |
 | `"id"`, `"name"` | The ID has small letters, digits and dashes |
-| `"template"`, `"fixtures"` | Their files, from this folder. A template that ends in `.tsx` is in React |
+| `"template"`, `"fixtures"` | Their files, from this folder. A template that ends in `.tsx` or `.jsx` is in React |
 | `"schema"` | The site’s collection: `"label"`, `"plural"`, `"titleField"` and `"fields"` |
-| A field | `"id"`, `"label"`, `"type"`, and `"help"` if you like. The type is `text`, `long-text`, `date`, `choice` or `image`. The title has `"display": "title"`. A date can have `"notBefore"`, the ID of another date. A choice has `"records"`, the name of a list |
+| A field | `"id"`, `"label"`, `"type"`, and `"help"` if you like. The type is `text`, `long-text`, `date`, `choice`, `image`, `document` or `video`. [Their values](reference/project-files.md#types-and-values) show how to write fixtures. The title has `"display": "title"`. A date can have `"notBefore"`, the ID of another date. A choice has `"records"`, the name of a list |
 | `"pictures"` | Those that the site brings: `"id"`, `"label"` and `"file"`, an SVG, PNG, JPEG or WebP of at most 1 MB |
 | `"records"` | Lists that a choice picks from: `{ "artists": [{ "id": "ada", "label": "Ada Quill" }] }` |
 
@@ -208,7 +208,7 @@ pnpm wiblet check <your project>
 pnpm wiblet preview <your project>
 ```
 
-`check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. Nor can a page have a form, a film, or a picture, font or style sheet from another site: visitors’ browsers get only files of your own. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
+`check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. Nor can a page use its own forms, video or audio tags, arbitrary frames or a picture, font or style sheet from another site: visitors’ browsers get the files of your own site. A `video` field can show a YouTube or Vimeo film using the host’s generated frame, which loads the player only after the visitor chooses to play it. A `document` field links to the document in Media. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
 
 **When something there is as it should be,** begin a comment on the line above it with `on purpose`, and `check` leaves it out. Between elements that is `{/* on purpose */}`. Above an attribute, or right after `return (`, it is `// on purpose`.
 
