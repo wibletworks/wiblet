@@ -432,6 +432,7 @@ test('a save says what keeps the draft from being published, and only that', asy
   assert.match((await bot.put(made.draftId, { closes: '', cover: null })).look.closes, /isn’t a date.*null to clear it/);
   const right = await bot.put(made.draftId, { closes: '2027-06-03' }); assert.deepEqual(right, { status: 'saved', revision: 4 });
   assert.deepEqual(Object.keys((await bot.put('menu_main', { menu_items: [{ label: 'Nowhere', href: '' }] })).look ?? {}), ['menu_items']); await bot.put('menu_main', { menu_items: [{ label: 'Visit', entry: 'visit' }] });
+  assert.equal((await bot.put('menu_main', { menu_items: [{ label: 'Nowhere' }] })).status, 'invalid', 'one without its part isn’t saved');
   await bot.end();
 });
 
