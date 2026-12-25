@@ -3,6 +3,7 @@ import { a, lower } from '../../admin/connected/words.ts';
 import type { Field, Json } from '../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, partOf, type Site } from '../../admin/src/site.ts';
 import { distance, draw, origins, placeIn, unusedIn, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
+import { refused, type Refused } from './embedded.ts';
 import { partFields, sampleEntries, sampleOf, tried } from './parts.ts';
 import { inReact } from './react/name.ts';
 import type { Body, Records } from './shapes.ts';
@@ -67,6 +68,14 @@ const AROUND: { [type: string]: [key: string, called: string] | undefined } = { 
 /** One thing that people write on this site: a field of an entry, of a page or of the details, a page’s title, or a menu. */
 interface Written { id: string; called: string; entry: string | null; type: Field['type'] | 'menu'; value: Json }
 
+const REFUSED: { [what in Refused['what']]: (name: string, path: string) => { says: string; fix: string } } = {
+  picture: (name, path) => ({ says: `${path} has a picture from another site, ${name}, and visitors wouldn’t see it.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
+  font: (name, path) => ({ says: `${path} has a font from another site, ${name}, and visitors would get another one.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
+  'style sheet': (name, path) => ({ says: `${path} asks for a style sheet, ${name}, and a browser wouldn’t load it.`, fix: 'copy it into the project, import it as words, and print those in a <style>.' }),
+  'film or sound': (name, path) => ({ says: `${path} has ${name}>, and nothing would play.`, fix: 'link to where it can be played. A page can’t have a film or a sound in it yet.' }),
+  form: (_, path) => ({ says: `${path} has a form, and sending it does nothing.`, fix: 'give an address to write to, such as a mailto: link. A page can’t have a form yet.' }),
+  script: (name, path) => ({ says: `${path} has ${name}, and nothing would happen.`, fix: 'take it out. Pages can’t have scripts yet. <details> opens and closes without one.' }),
+};
 /** `manifest` is the words of wiblet.json. */
 export function worthALook(p: Loaded, { manifest }: { manifest: string }): Problem[] {
   const problems: Problem[] = [], react = inReact(p.entry), { parts, ready = [] } = p.schema, main = join(p.at, p.entry);
@@ -128,6 +137,8 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const code = Object.entries(p.trace.sources).filter(([s]) => !/(^|\/)wiblet\.json$/.test(s)).map(([, text]) => text).join('\n');
   /** Whether the template’s code has this ID anywhere, as a word of its own or a key: in a table of what to show, for one. */
   const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(code);
+  /** The first line of the project’s own code that has this. */
+  const wordsIn = (what: RegExp): Place | undefined => { for (const [s, text] of Object.entries(p.trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => what.test(l)); if (n >= 0) return { file: join(p.at, s), line: n + 1, source: lines[n]! }; } return undefined; };
   /** Where wiblet.json has it, among the fields. A picture or a list further up can have the same ID. */
   const declared = (id: string): Place => {
     const inCode = written(id); if (inCode) return inCode;
@@ -229,6 +240,12 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   for (const [id, body] of Object.entries(p.kept)) if (partOf(id) === 'menus') for (const { label, href } of (body[MENU.items] ?? []) as { label: string; href?: string }[]) if (href && dead(href)) lost.push({ ...placeIn(p, href) ?? written(id.slice(MENUS.length)) ?? { file: main }, says: `The menu ${id.slice(MENUS.length)} starts with ${label}, which goes to ${href}, and that isn’t a page.`, fix: 'correct the address, or put the page itself in the menu.' });
   const nowhere = quiet(() => draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public').html) ?? '', menus = new Set(lost.flatMap(l => / goes to (\S+), and that/.exec(l.says)?.[1] ?? []));
   for (const [, href] of nowhere.matchAll(/<a\b[^>]*? href="([^"]*)"/g)) if (dead(href!) && !menus.has(href!) && !lost.some(l => l.says.includes(` ${href},`))) lost.push({ ...placeIn(p, href!) ?? { file: main }, says: `The page for an address that isn’t there links to ${href}, which isn’t a page either.`, fix: 'correct the link.' });
+  // What the published site’s policy refuses. The preview refuses it too, and says so only in the browser’s own tools.
+  const away = new Set<string>();
+  for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '')) {
+    if (away.has(`${what} ${name}`)) continue; away.add(`${what} ${name}`);
+    problems.push({ ...wordsIn(what === 'script' ? new RegExp(`\\b${name}\\s*=`, 'i') : new RegExp(`${name.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i')) ?? { file: main }, ...REFUSED[what](name, path) });
+  }
   problems.push(...never, ...unusedIn(p).filter(u => !never.some(n => n.line === u.line && n.file === u.file)), ...unsafe, ...unmarked, ...lost);
 
   // `check` tries one entry with nothing in it. Two are compared where a list is put in order.
