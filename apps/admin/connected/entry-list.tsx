@@ -218,3 +218,14 @@ export function WhatToDo({ problem, c, collections, settings, onClose }: { probl
     <div className="wb-todo"><p>{problem.says}</p><p><b>{problem.by === 'developer' ? 'For whoever looks after the site’s code' : 'What to do'}</b><br />{problem.fix}</p>
       <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={onClose}>Close</button>{settings && problem.by === 'owner' && <a className="wb-button" data-main="" href={settings(at.id)}>Open settings of {lower(at.plural)}</a>}</div></div></Dialog>;
 }
+
+/** For an entry without a page, in place of the button that publishes one: how it does get out, or why it can’t. */
+export function Publishing({ collection: c, settings, id, ...site }: Around & { id: string }) {
+  const [open, setOpen] = useState(false), one = lower(c.label), { content } = site.state, all = useMemo(() => open && content ? whole(site) : undefined, [open, site.template, site.collections, content]);
+  const known = open && all !== undefined ? onSite(all, site.collections, c.id) : undefined, used = open && content ? usedIn(content, site.collections, c.id, x => goesOut(site.collections, x)).get(id) ?? [] : [];
+  return <><button type="button" className="wb-button" onClick={() => setOpen(true)}><Icon name="details" />Publishing</button>
+    {open && (known?.problem ? <WhatToDo problem={known.problem} c={c} collections={site.collections} settings={settings} onClose={() => setOpen(false)} />
+      : <Dialog title={`How ${a(c.label)} is published`} onClose={() => setOpen(false)}><div className="wb-todo"><p>{known?.where || `${c.plural} have no pages of their own.`}</p>
+        <p>{!content ? 'The site couldn’t be read, so nobody can tell now what uses it. Close this and try again.' : used.length ? `This ${one} is used in ${usedWords(used, content, site.collections)}. Its name goes out with what it is used in. Changes has it once it differs from what is published.` : `Nothing you can see that goes out uses this ${one}${settings ? ', so there is nothing to publish' : ''}. Choose it in ${a(site.collections.find(x => x.main)?.label ?? 'Entry')}, and it goes out together with that.`}</p>
+        <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setOpen(false)}>Close</button>{used.length > 0 && <a className="wb-button" data-main="" href="#/changes">See the changes</a>}</div></div></Dialog>)}</>;
+}

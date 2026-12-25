@@ -83,7 +83,13 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   assert.deepEqual(await moved(page, async () => { await about.getByRole('button', { name: 'What to do' }).click(); await page.getByRole('dialog').getByText(/Add a field to Exhibitions that links to Portfolios/).waitFor(); }), []); await shot(page, 'no-page-what', size);
   assert.equal(await page.getByRole('dialog').getByRole('link', { name: 'Open settings of exhibitions' }).getAttribute('href'), '#/structure/exhibition'); await page.keyboard.press('Escape');
   assert.equal(await page.evaluate('document.activeElement.textContent'), 'What to do', 'the keyboard is where it was');
+  // Its entry says why there is nothing to publish, where the button for it would be.
+  await row('Works on paper').getByRole('link').click(); await page.getByRole('heading', { name: 'Works on paper', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog', { name: 'No page shows portfolios' }).waitFor(); await shot(page, 'no-page-entry', size); await page.keyboard.press('Escape');
+  await go('#/in/venue'); await row('Long hall').getByText('Paper weather').waitFor(); if (size === WIDE) await page.getByRole('columnheader', { name: 'Used in' }).waitFor(); await shot(page, 'venues', size); await go('#/in/venue/hall'); await page.getByRole('heading', { name: 'Long hall', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog', { name: 'No page shows venues' }).getByText(/make the template show the field “Venue”/).waitFor(); await page.keyboard.press('Escape');
   await close();
+  // The template has a place for an artist, so this time the venues are those.
+  site.collections.find(c => c.main)!.fields.find(f => f.id === 'artist')!.target = 'venue'; site.content.entries[paper]!.body.artist = 'hall';
+  const shown = await open('#/in/venue/hall', size); await shown.page.getByRole('button', { name: 'Publishing' }).click(); await shown.page.getByRole('dialog', { name: 'How a venue is published' }).getByText(/This venue is used in Paper weather\./).waitFor(); await shot(shown.page, 'venue-publishing', size); await shown.page.keyboard.press('Escape'); await shown.close();
 });
 
 for (const size of SIZES) test(`at ${size.width}px, what needs a look has a sign and a list of its own`, async () => {
