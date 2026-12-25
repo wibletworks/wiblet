@@ -11,7 +11,7 @@ import { Offers, PluginHead, STAGE_NAMES, WithMenu } from '../src/ui/plugin-menu
 import { addressOf, readNavigation, routeOf, type Place, type Route, type Stage } from '../src/plugin-navigation.ts';
 
 /**
- * For plugin-looks.pictures.ts and plugin-parts.check.ts only: how Forms and Email look when they are drawn from the shared pieces. Everybody
+ * For plugin-parts.check.ts, and as an example: how Forms and Email look when they are drawn from the shared pieces. Everybody
  * and everything in it is invented, nothing is kept, and no server is asked. `?look=` names the state and the hash is where one is.
  */
 const asked = new URLSearchParams(location.search), look = asked.get('look') ?? '';

@@ -1,6 +1,6 @@
 # 02b · Menus and pages for plugins
 
-G3 · **Design, 26 December. The parts that draw a menu are built and drawn with made-up answers. Nothing in an installation uses them yet.** [Plugin system](02a-plugin-system.md) · [Admin](24-admin.md) · [Screens for plugins](../../apps/admin/plugin-parts.md) · [How the admin looks](../../apps/admin/ui-guide.md)
+G3 · **Design, 26 December. The parts that draw menus, lists and settings are built and drawn with made-up answers. Nothing in an installation uses them yet.** [Plugin system](02a-plugin-system.md) · [Admin](24-admin.md) · [Screens for plugins](../../apps/admin/plugin-parts.md) · [How the admin looks](../../apps/admin/ui-guide.md)
 
 What checks the file and answers the browser is built beside this. Read against `docs/plugins/admin-pages.md` and `plugin-pages.ts` at 28cd6a1c, `declarations.md` and `record-view-v1.md` at c35ea95c, `plugin-instances.md` at 61909552.
 
@@ -90,7 +90,7 @@ The browser never gets the declaration, only what this person sees on this stage
 - **All names come in one answer,** at most 128 on a stage, so the menu can be searched where it is and no name is missing or there twice because the list changed between two reads. If there are more, or a check fails, the whole menu is refused and never cut short. Submissions have no such limit and come 25 at a time with a cursor.
 - The request is `{"v":1,"action":"menu","stage":"test"}`. **An agent with the right key asks the same way** and gets what its rights allow. What a screen offers is always an operation, so nothing can be done in the admin that an agent couldn’t be allowed to do.
 - Every page is checked again when it is opened. A menu entry is never a right.
-- **The browser holds the answer to all of this too,** and shows nothing where one part of it isn’t as agreed: a field more or less, another plugin’s operation, a version below 1, tabs without their words, text that is too long or has markup, an address or something unseen in it, or more than 128 KiB.
+- **The browser holds the answer to all of this too,** and shows nothing where one part of it isn’t as agreed: a field more or less, another plugin’s operation, a version below 1, tabs without their words, a label that is too long, has nothing to see in it, or has a control sign or one that changes the direction of writing, or more than 128 KiB. A label can be any words otherwise, also a colon, an address or `<b>`, because it is only ever drawn as text.
 
 ## Refused, with the place and the reason
 Unknown keys. A page that isn't in `pages`, or stands in the menu twice. A page in no group and under no other. `each` without its kind. A page `under` one that is itself under another. A right that doesn't fit the operation. A state the table doesn't have. `aside` where the operation can’t. An operation nobody declared. Two pages or groups that would have one address. Pages that are under each other in a ring. A name that Wiblet keeps: `settings`, `aside`. An icon that isn't Wiblet's. Addresses, HTML, styles, scripts, colours, sizes and orders of columns. The whole file is refused, never a part of it.

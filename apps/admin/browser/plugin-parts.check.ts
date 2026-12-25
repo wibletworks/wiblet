@@ -13,7 +13,7 @@ import { moved } from './still.ts';
 const { chromium } = createRequire(join(process.env.WIBLET_PLAYWRIGHT!, 'package.json'))('playwright');
 let browser: any, url = '', stop = () => {};
 before(async () => {
-  const out = await build({ entryPoints: [fileURLToPath(new URL('plugin-looks-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
+  const out = await build({ entryPoints: [fileURLToPath(new URL('plugin-parts-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url!, 'http://here'), ext = /\.(js|css)$/.exec(pathname)?.[0], brand = brandFile(pathname);
     if (brand) return void res.writeHead(200, { 'content-type': brand.type }).end(brand.bytes);

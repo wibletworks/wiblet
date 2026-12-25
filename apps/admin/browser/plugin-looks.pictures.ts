@@ -1,4 +1,4 @@
-// Draws plugin-looks-page.tsx in Chromium and keeps a picture of each look: node --import tsx browser/plugin-looks.pictures.ts <folder>
+// Draws plugin-parts-page.tsx in Chromium and keeps a picture of each look: node --import tsx browser/plugin-looks.pictures.ts <folder>
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ const folder = process.argv[2], from = process.env.WIBLET_PLAYWRIGHT;
 if (!folder || !from) throw new Error('Say which folder the pictures go in, and set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 mkdirSync(folder, { recursive: true });
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
-const out = await build({ entryPoints: [fileURLToPath(new URL('plugin-looks-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
+const out = await build({ entryPoints: [fileURLToPath(new URL('plugin-parts-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
 const file = (ext: string) => out.outputFiles.find(f => f.path.endsWith(ext))!.contents;
 const page = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>';
 const server = createServer((req, res) => {

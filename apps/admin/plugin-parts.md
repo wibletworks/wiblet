@@ -60,7 +60,7 @@ const go = (href, instead) => { if (instead) location.replace(href); else locati
 
 | Piece | For |
 | --- | --- |
-| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, plain text within its length, and at most 128 KiB |
+| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, labels within their length, and at most 128 KiB |
 | `routeOf`, `addressOf`, `onStage` | An address, read and made. The first tab, Production and nothing open are left out, so each view has one address. An address with a stage that doesn’t exist is no address. It never becomes Production |
 | `viewOf`, `firstOf` | Where an address leads for this person, and where one begins. A menu of another plugin or stage than the address leads nowhere |
 | `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. A menu that isn’t the one of the address counts as none yet. **`who` is whatever changes with the person, the session or what they were granted:** what was typed and remembered goes with it. Who chooses another stage and hasn’t got the same view there comes to the nearest one, in the place of that address |
@@ -70,6 +70,39 @@ const go = (href, instead) => { if (instead) location.replace(href); else locati
 
 - **When a right ends, or can’t be told, give `null`.** Names, numbers, links and what was typed to find one then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.
 - **A number is for what waits for someone.** Nothing stands beside what has none, and 999+ above that. A thing that is closed has a word there instead.
+- **A label is any words, in any script,** and is only ever drawn as text: a colon, an address or `<b>` in it is what someone wrote. It needs something that can be seen, and it can’t have signs that turn the words beside it around. Joined letters and pictures stay as they are. These pieces keep a name that runs from right to left apart from the number beside it.
 - **Things come in the order of their names,** as people read numbers: 2 before 10. Other pages keep the order of the plugin.
 
-[`test/plugin-navigation.test.ts`](test/plugin-navigation.test.ts) holds the answer and the addresses to this, and [`browser/plugin-menu.check.ts`](browser/plugin-menu.check.ts) the menu: by keyboard, in a narrow window, on a phone, and with nothing moving.
+### Lists, one of them, and settings
+
+[`src/ui/plugin-parts.tsx`](src/ui/plugin-parts.tsx) has the rest. The pieces know nothing of forms or of any other plugin, hold no data and ask no server. Each is there because [`parts.tsx`](src/ui/parts.tsx) has nothing for it, so look there first.
+
+| To show | Use | How it behaves |
+| --- | --- | --- |
+| What a plugin keeps, such as submissions or bookings | `Records` in `Under` | A line each, the newest first. **It never changes its shape.** One that was dealt with stays where it is until the list is opened again |
+| One of them | `Pane`, with `Answers`, `Facts`, `Happened` and `Note` in it | It lies over the right side of the list, and over all of it on a phone. The next one is a press away. Escape closes it, and the keyboard goes back to its line. What someone sent comes first, in the order in which it was asked |
+| What can be done with several | `Picked` | Over the foot of the list. **At most 25 at a time:** with more it says so and offers nothing, because the server would refuse all of them |
+| More than one answer holds | `ShowMore` | It adds to the end. It keeps working while new ones come in, which are not put above what someone is reading |
+| Nothing | `NoList` | The same words for every plugin: nothing yet, nothing under this tab, nothing found, no answer, or not allowed |
+| A list that is older than what the server has | `OldList` | The list stays, and says so. Nothing changes until someone presses |
+| The things a plugin has several of | `Things`, or `ThingRow` in a `Card` | Each leads to its own page. A line without a number has none waiting |
+| Something that is on or off | `Switch` | It counts at once, and its word stands beside it. Not for what can’t be undone |
+| Settings that one thing takes from all | `OwnCard` | While it follows, its rows can be read and not changed. **Its own begin as what it followed, so choosing that moves nothing** and changes nothing until a row is changed |
+| A long text among settings | `LongSetting` | `after` is what Wiblet adds behind it by itself, so that whoever writes it sees all that visitors will |
+| How something is on each stage | `StageRow` | State, what it means, and the choice. Each has its place whatever is chosen |
+| What became of what went out | `OutcomeRow` in a `HeadedCard` | One line for each |
+
+```tsx
+<Under open={open && <Pane title={open.name} state={…} actions={…} onClose={close}><Answers of={open.answers} /></Pane>}>
+  {lines.length ? <Records label="Bookings" name="Who" columns={COLUMNS} lines={lines} current={open?.id} picked={may.change ? picked : undefined} onPick={pick} />
+    : <NoList why="first" what={['booking', 'bookings']} says="What visitors ask for is kept here." />}
+</Under>
+```
+
+- **What a person may not do isn’t drawn.** Leave out `picked` for someone who may only read, and the actions and the note with it. What they may do and can’t just now stays, and says why.
+- **Say what the server said.** When something was done with several, name how many went and which didn’t, and why. Sent isn’t the same as arrived. If nobody knows whether something went out, the word is **Unknown**, and nothing is sent again by itself.
+- **An answer that this person may not see is “Withheld”, and only where they may know the question.** One who wrote no name is **No name**, and one whose name may not be shown is **Name not shown**.
+- **What visitors wrote is only ever text.** Give it to the pieces as it is. Never as HTML, an address or a picture.
+- **A change to settings says which things it reaches** before someone confirms it, and an existing one follows only after its owner said so.
+
+[`test/plugin-navigation.test.ts`](test/plugin-navigation.test.ts) holds the answer and the addresses to this, and [`browser/plugin-menu.check.ts`](browser/plugin-menu.check.ts) the menu: by keyboard, in a narrow window, on a phone, and with nothing moving. [`browser/plugin-parts.check.ts`](browser/plugin-parts.check.ts) does the same for the lists, details, settings and empty places, on two invented plugins in [`browser/plugin-parts-page.tsx`](browser/plugin-parts-page.tsx). That page is also the longest example.

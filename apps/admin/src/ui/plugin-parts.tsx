@@ -47,8 +47,8 @@ export function Records({ label, name, columns, lines, current, picked, onPick, 
     <tbody role="rowgroup">{lines.map(l => <tr key={l.id} role="row" data-id={l.id} data-fresh={l.fresh ? '' : undefined} aria-current={l.id === current ? 'true' : undefined}
       onClick={e => { if (!(e.target as Element).closest('a,button,input,[popover]') && !getSelection()?.toString()) e.currentTarget.querySelector('a')!.click(); }}>
       {picked && <td role="cell" data-col="pick"><label><input type="checkbox" aria-label={`Pick ${l.name}, ${l.at}`} checked={picked.has(l.id)} onChange={e => onPick?.([l.id], e.currentTarget.checked)} /></label></td>}
-      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-from"><span><a href={l.href}>{l.name}</a><Caution id={`wb-record-${l.id}`} about={l.name}>{l.caution}</Caution></span><small>{l.under}</small></span></div></th>
-      {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-spare={c.spare ? '' : undefined} data-wide={c.wide ? '' : undefined} title={l.cells[n] || undefined}><span className="wb-vh">{c.label} </span>{l.cells[n]}</td>)}
+      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-from"><span><a href={l.href}><bdi>{l.name}</bdi></a><Caution id={`wb-record-${l.id}`} about={l.name}>{l.caution}</Caution></span><small><bdi>{l.under}</bdi></small></span></div></th>
+      {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-spare={c.spare ? '' : undefined} data-wide={c.wide ? '' : undefined} title={l.cells[n] || undefined}><span className="wb-vh">{c.label} </span><bdi>{l.cells[n]}</bdi></td>)}
       <td role="cell" data-col="state">{l.state}</td><td role="cell" data-col="last" title={l.when}>{l.at}</td></tr>)}</tbody></table>;
 }
 
@@ -73,14 +73,14 @@ export function Pane({ title, under, state, actions, previous, next, onClose, ch
   useLayoutEffect(() => { head.current?.focus({ preventScroll: true }); }, [title]);
   const step = (to: string | undefined, label: string, icon: 'previous' | 'next') => to ? <a className="wb-square" href={to} aria-label={label}><Icon name={icon} /></a> : <span className="wb-square" aria-hidden="true" data-none=""><Icon name={icon} /></span>;
   return <section className="wb-pane" aria-labelledby={id} onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
-    <header><div><h2 id={id} ref={head} tabIndex={-1}>{title}</h2>{under && <small>{under}</small>}</div>{step(previous, 'The one before', 'previous')}{step(next, 'The one after', 'next')}<button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
+    <header><div><h2 id={id} ref={head} tabIndex={-1} dir="auto">{title}</h2>{under && <small>{under}</small>}</div>{step(previous, 'The one before', 'previous')}{step(next, 'The one after', 'next')}<button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
     <div className="wb-pane-act">{state}<span>{actions}</span></div>
     <div className="wb-pane-in">{children}</div></section>;
 }
 
 export interface Answer { question: string; answer: string; /** Someone wrote at length, so it is set to be read. */ long?: boolean }
 /** What was asked and what was answered, in the order of the form. Questions stay as they were when it was sent. */
-export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map(a => <div key={a.question} data-long={a.long ? '' : undefined}><dt>{a.question}</dt><dd>{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
+export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map(a => <div key={a.question} data-long={a.long ? '' : undefined}><dt dir="auto">{a.question}</dt><dd dir="auto">{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
 
 /** A few facts, a line each. */
 export const Facts = ({ label, of }: { label: string; of: { name: string; value: React.ReactNode }[] }) => <section className="wb-known"><h3>{label}</h3><dl>{of.map(f => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl></section>;
@@ -109,13 +109,13 @@ export const Things = ({ label, name, columns, lines }: { label: string; /** Wha
   <table role="table" className="wb-table wb-things" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" data-col="title">{name}</th>
     {columns.map(c => <th key={c.key} role="columnheader" scope="col" data-col="field" data-number={c.number} data-spare={c.spare ? '' : undefined}>{c.label}</th>)}<th role="columnheader" scope="col" data-col="state">State</th></tr></thead>
     <tbody role="rowgroup">{lines.map(l => <tr key={l.id} role="row" onClick={e => { if (!(e.target as Element).closest('a') && !getSelection()?.toString()) e.currentTarget.querySelector('a')!.click(); }}>
-      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-named"><a href={l.href}>{l.name}</a></span></div></th>
+      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-named"><a href={l.href}><bdi>{l.name}</bdi></a></span></div></th>
       {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-number={c.number} data-spare={c.spare ? '' : undefined}>{l.cells[n]}{c.number && l.cells[n] ? <span> {c.label.toLowerCase()}</span> : null}</td>)}
       <td role="cell" data-col="state">{l.state}</td></tr>)}</tbody></table>;
 
 /** One of them in a `Card`, on the way to its own settings: where it is, what it does its own way, and how it is now. */
 export const ThingRow = ({ href, name, detail, differs, state }: { href: string; name: string; detail?: React.ReactNode; /** Such as who is told. Left out where it follows the settings of all. */ differs?: React.ReactNode; state?: React.ReactNode }) =>
-  <a className="wb-thing" href={href}><span><b>{name}</b><small>{detail}</small></span><small>{differs}</small>{state}<Icon name="next" /></a>;
+  <a className="wb-thing" href={href}><span><b><bdi>{name}</bdi></b><small>{detail}</small></span><small>{differs}</small>{state}<Icon name="next" /></a>;
 
 /** Two or three ways to look at the same, or to do it. */
 export const Either = ({ label, of, value, onPick }: { label: string; of: Choice[]; value: string; onPick(value: string): void }) =>
