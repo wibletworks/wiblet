@@ -63,7 +63,7 @@ test('an installation says so until the project has entries of its own, and then
   assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
   assert.deepEqual((await told()).map(c => c.id), ['site_pages'], 'all that it is told of'); assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
   assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
-  assert.doesNotMatch(await describeContent(state.database), /Site entries/); assert.match(await describeContent(state.database), /There is no collection to put anything in: have an owner make a collection first, under Settings, Collections and fields\./);
+  assert.doesNotMatch(await describeContent(state.database), /Site entries/); assert.match(await describeContent(state.database), /There is no collection to put anything in: have an owner make a collection first, or bring one back that is put away, under Settings, Collections and fields\./);
   const folder = join(work, 'content'); mkdirSync(folder); writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'a/1', fields: { entry_title: 'Stray' } }] }));
   await assert.rejects(addContent(state.database, folder), /says nothing of entries, so it has no collection of its own[^]*have an owner make a collection first/);
   put({ schema: { label: 'Lamp', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text' }, { id: 'lit', label: 'Lit', type: 'date' }] }, fixtures: 'fixtures.json' });
@@ -96,5 +96,8 @@ test('where an owner’s collection leads to entries that the site hasn’t got,
     const { token } = await post('/api/agents', { client: 'Example agent', reach: { whole: true, saves: true, adds: true, private: false }, hours: 1 }), site = await post('/api/agent/site', {}, { origin: null, authorization: `Bearer ${token}` });
     assert.ok(!JSON.stringify(site).includes(place), 'an agent reads nothing of it'); assert.deepEqual(site.collections.map((c: { id: string }) => c.id).sort(), [walks, 'site_pages'].sort());
     assert.match(await describeContent(other.database), /Lamp, nothing yet, because the site has no such entries/);
+    const folder = join(work, 'walks'), [first, field] = site.collections.find((c: { id: string }) => c.id === walks).fields.map((f: { id: string }) => f.id); mkdirSync(folder);
+    writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'w/1', collection: walks, fields: { [first]: 'By the harbour', [field]: 'l/1' } }] }));
+    await assert.rejects(addContent(other.database, folder), /names l\/1, and this site has no such entries\.[^]*leave it out/);
   } finally { await there.stop(); }
 });

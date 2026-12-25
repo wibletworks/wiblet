@@ -255,7 +255,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 - **`src/installation.sql` owns the rules,** as functions the server’s account login may call. That login can’t read the code’s hash, make a code or name an owner without one.
 - **One transaction** checks the code, makes the person through Better Auth, names the owner and spends the code. `within` in `src/identity.ts` gives Better Auth that one connection and turns its own `BEGIN` and `COMMIT` into a savepoint. A second claim waits for the first, then gets `closed`.
-- **`GET /workbench/site/<digest>.js`** is the imported site’s template, as plain text for the Workbench, so that no browser runs it from here. It needs a session, and any other digest is `404`.
+- **`GET /workbench/site/<digest>.js`** is the imported site’s template, as plain text for the Workbench, so that no browser runs it from here. It needs a session, and any other digest is `404`. Code in React gets [both licences](src/site-notice.ts) at its end.
 - **`GET /workbench/site-code`** is the page of [the frame that the template runs behind](../admin/README.md#where-the-sites-code-runs). It is the same for everyone and has nothing of the site in it. Its policy gives it an origin of its own, also for someone who opens the address, and lets it load and send nothing.
 - **`establish` in `src/installation.ts`** compares the ID in the private file with the one in the database before it changes anything.
 
@@ -669,7 +669,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. Its connections ask PostgreSQL not to compile queries (`jit=off`): it took half a second to compile one that then ran for a millisecond. |
 | `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and the page design of a release from a template that is bundled already. |
 | `esbuild-wasm` 0.28.2 | MIT | The same, without a way to any file. Bundles a site project’s own code, which can be a stranger’s. Keep both at one version: a project’s digest comes from what it gives. 14 MB, without other packages or an install script. |
-| `react`, `react-dom` 19.3.1 | MIT | Draw [the pages of a site that is written in React](../../docs/architecture/01e-pages-in-react.md). Only `src/react/bundle.ts` knows where they are. It takes one renderer by its file, so look at that and run `test/react-pages.test.ts` when you update them. A site’s module holds them, with their licence. |
+| `react`, `react-dom` 19.3.1 | MIT | Draw [the pages of a site that is written in React](../../docs/architecture/01e-pages-in-react.md). Only `src/react/bundle.ts` knows where they are. It takes one renderer by its file, so look at that and run `test/react-pages.test.ts` when you update them. A site’s module holds them, with their short `@license` lines. |
 | `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. `@types/react` and `@types/react-dom` go with the React that a site is written in, and bring `csstype` (MIT). |
 
 Better Auth also prints whole database errors by default, which can include private values. `onAPIError.throw` stops that. Its sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep both.

@@ -26,7 +26,7 @@ interface Picture { id: string; label: string; type: string; file: string; size:
 interface Row { from: string; collection: string; title: string; body: Body; sum: string }
 interface Collection { id: string; main: boolean; label: string; plural: string; titleField: string; fields: Field[]; links: { [fieldId: string]: string }; mayAdd: boolean; /** It is only there because a site always has one. */ empty: boolean; /** An owner put all of it away. */ away: boolean; /** Fields that an owner put away. */ gone: Field[] }
 /** What to do on a site that has no collection yet. */
-const NOWHERE = 'have an owner make a collection first, under Settings, Collections and fields.';
+const NOWHERE = 'have an owner make a collection first, or bring one back that is put away, under Settings, Collections and fields.';
 /** What the installation has, as far as new entries touch it. IDs come from files, so they are looked up in maps. */
 interface Now {
   id: string; name: string; owner: string; author: string; collections: Collection[];
@@ -174,6 +174,7 @@ function readContent(at: string, now: Now): Read {
         else if (own.get(v) === to) body[id] = { from: v };
         else if (now.entries.some(x => x.collection === to && x.id === v && x.may)) body[id] = v;
         else if (same?.size === 1) { const [key] = same; body[id] = key!.startsWith('new ') ? { from: key!.slice(4) } : key!; }
+        else if (other?.empty) no(`names ${said}, and this site has no such entries.`, 'leave it out.');
         else no(same ? `names ${said}, and ${same.size} ${lower(other!.plural)} are called that.` : `names ${said}, which is no ${lower(other!.label)} here or in this file.`, `use the "from" of an entry in the collection ${to}${same ? '' : ', and add that entry to this file if it isn’t there'}.`);
         if (typeof body[id] === 'string' && !usable.has(body[id])) { delete body[id]; no(`names ${said}, which is here, and which ${now.author} may not use.`, 'give that back first, or leave it out.'); }
       } else {
