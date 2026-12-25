@@ -55,7 +55,7 @@ What a page shows (the table, its columns, what each field means) stays as in `a
 - **Settings**, last in the menu, for whoever may change them. A page for all, and a sub-page for each thing. They come from the settings a plugin declares, so there is nothing to write here.
 - **The stage**, at the head of the menu, only where a site has more than one. It counts for the menu, the numbers and the page together.
 - **A field to find one**, when a menu has more than 12 entries. All are in the list: nothing is cut off.
-- **Views from the site's own project** (`site.forms.questions`), in a last group with the site's name.
+- **Views from the site's own project** (`site.forms.questions`), in a last group with the site’s name, at most 8.
 - **No menu at all** when there is one page and at most one thing. The stage and Settings then stand in the head of the page.
 - **A quiet word** in place of a number for a thing that is closed.
 
@@ -70,7 +70,7 @@ After a `?`: `tab=open`, `open=<reference of a record>`, `stage=test`. Productio
 - Opening a record adds a step to go back. Going from one to the next takes its place, so Back closes it.
 - The last part names a page before anything else, so a thing can't be called `settings`.
 - Every request to the server names its stage, also when the address leaves it out because it is the first. A stage that is missing or wrong in a request is refused, and never becomes Production.
-- What is gone, was never there or isn't allowed gives the same screen: "There is nothing here for you", with the way to the first page. It doesn't say which.
+- What is gone, was never there or isn't allowed gives the same screen: "There is nothing here for you", with the way to the first page on the same stage. It doesn't say which.
 
 ## What the server answers
 The browser never gets the declaration, only what this person sees on this stage, worked out for each request:
@@ -90,12 +90,13 @@ The browser never gets the declaration, only what this person sees on this stage
 - **All names come in one answer,** at most 128 on a stage, so the menu can be searched where it is and no name is missing or there twice because the list changed between two reads. If there are more, or a check fails, the whole menu is refused and never cut short. Submissions have no such limit and come 25 at a time with a cursor.
 - The request is `{"v":1,"action":"menu","stage":"test"}`. **An agent with the right key asks the same way** and gets what its rights allow. What a screen offers is always an operation, so nothing can be done in the admin that an agent couldn’t be allowed to do.
 - Every page is checked again when it is opened. A menu entry is never a right.
+- **The browser holds the answer to all of this too,** and shows nothing where one part of it isn’t as agreed: a field more or less, another plugin’s operation, a version below 1, tabs without their words, text that is too long or has markup, an address or something unseen in it, or more than 128 KiB.
 
 ## Refused, with the place and the reason
 Unknown keys. A page that isn't in `pages`, or stands in the menu twice. A page in no group and under no other. `each` without its kind. A page `under` one that is itself under another. A right that doesn't fit the operation. A state the table doesn't have. `aside` where the operation can’t. An operation nobody declared. Two pages or groups that would have one address. Pages that are under each other in a ring. A name that Wiblet keeps: `settings`, `aside`. An icon that isn't Wiblet's. Addresses, HTML, styles, scripts, colours, sizes and orders of columns. The whole file is refused, never a part of it.
 
 ## By keyboard
-The menu is a list of links in the order it is read, after the sidebar and before the page. "Skip to the work area" goes past the sidebar, and a second link of that kind past the menu. On a phone it opens over the page with what is chosen in focus, Escape closes it and goes back to its button. Changing the stage keeps the page where that stage has it, and goes to the first page where it doesn't.
+The menu is a list of links in the order it is read, after the sidebar and before the page. "Skip to the work area" goes past the sidebar, and a second link of that kind past the menu. On a phone it opens over the page with what is chosen in focus, Escape closes it and goes back to its button. Changing the stage keeps the page where that stage has it, and goes to the first page where it doesn't. Only a choice of stage does that: an address that leads nowhere stays, and says so.
 
 ## Settled with whoever builds the server’s side, 26 December
 1. A second, optional file, not a contract 2.

@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressOf, firstOf, hasMenu, onStage, placeOf, readNavigation, routeOf, viewOf, type Route } from '../src/plugin-navigation.ts';
+import { addressOf, firstOf, hasMenu, nearest, onStage, placeOf, readNavigation, routeOf, viewOf, type Route } from '../src/plugin-navigation.ts';
 
-const op = (id: string, more: object = {}) => ({ id, right: 'read', version: 1, available: true, ...more });
-const item = (page: string, thing: string | undefined, label: string, more: object = {}) => ({ page, ...(thing ? { thing } : {}), label, read: op('forms.read'), actions: [op('forms.export', { right: 'export', label: 'Download entries', available: false, reason: 'not_registered' })], tabs: ['new', 'open', 'aside'], tabDetails: [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'open', tone: 'none', count: 0 }, { id: 'aside', label: 'Set aside', tone: 'none' }], ...more });
+const op = (id: string, more: object = {}) => ({ id: `forms.${id}`, right: 'read', version: 1, available: true, ...more });
+const DETAILS = [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'open', tone: 'none', count: 0 }, { id: 'aside', label: 'aside', tone: 'none' }];
+const item = (page: string, thing: string | undefined, label: string, more: object = {}) => ({ page, ...(thing ? { thing } : {}), label, read: op('read'), actions: [op('export', { right: 'export', label: 'Download entries', available: false, reason: 'not_registered' })], tabs: ['new', 'open', 'aside'], tabDetails: DETAILS, ...more });
 /** As the server’s side answers at f72b4907, with invented names. */
 const answer = (more: object = {}) => ({ v: 1, status: 'ok', stage: { at: 'production', of: ['dev', 'production'] }, plugin: 'forms', title: 'Visitors’ forms', things: { one: 'form', many: 'Forms' }, icon: 'form', place: 'visitors', settings: true,
   groups: [{ items: [item('all', undefined, 'All submissions', { count: 5 })] }, { label: 'Forms', items: [item('one', 'schools', 'School visits', { count: 0 }), item('one', 'hall', 'Hire the long hall', { word: 'Closed', settings: true }), item('one', 'contact', 'contact', { count: 3 })] }], ...more });
@@ -18,23 +19,45 @@ test('the answer becomes a menu, in the order of names, and leaves out nothing',
 });
 
 test('what has no name of its own gets a readable one', () => {
-  const long = `a${'b'.repeat(20)}-${'c'.repeat(39)}`, bare = { ...answer({ title: 'forms', icon: 'spaceship' }), things: undefined, stage: { at: 'production', of: ['production'] } }, nav = read(bare)!;
-  assert.deepEqual([nav.name, nav.things, nav.icon, nav.stages], ['Forms', { one: 'one', many: 'Forms' }, 'extension', ['production']]);
-  assert.equal(readNavigation({ ...bare, plugin: long, title: long }, { plugin: long, stage: 'production' })!.name, `A${long.slice(1).replace('-', ' ')}`, 'an ID can be longer than a name');
-  const own = read(answer({ groups: [{ items: [item('all', undefined, 'All', { tabDetails: [{ id: 'to-confirm', label: 'to-confirm' }, { id: 'aside' }], actions: [op('b.print-all', { label: 'print-all', available: false, reason: 'not_ready' }), op('b.y', { available: false, reason: 'the disk is full' })] })] }] }))!.groups[0]!.items[0]!;
-  assert.deepEqual([own.tabs.map(t => t.label), own.actions.map(a => [a.label, a.why])], [['To confirm', 'Set aside'], [['Print all', 'Not available just now'], ['Y', 'Not available just now']]], 'and no reason of the server’s own is passed on');
+  const nav = read(answer({ title: 'forms', icon: 'spaceship', stage: { at: 'production', of: ['production'] } }))!;
+  assert.deepEqual([nav.name, nav.icon, nav.stages], ['Forms', 'extension', ['production']]);
+  for (const icon of ['constructor', '__proto__', 'toString']) assert.equal(read(answer({ icon }))!.icon, 'extension', icon);
+  const own = read(answer({ groups: [{ items: [item('all', undefined, 'All', { tabs: ['to-confirm'], tabDetails: [{ id: 'to-confirm', label: 'to-confirm', tone: 'ok' }], actions: [op('print-all', { label: 'print-all', available: false, reason: 'not_ready' }), op('y', { label: 'y' })] })] }] }))!.groups[0]!.items[0]!;
+  assert.deepEqual([own.tabs.map(t => t.label), own.actions.map(a => [a.label, a.why])], [['To confirm'], [['Print all', 'Not available just now'], ['Y', undefined]]]);
+});
+
+test('an ID can be 63 characters long, and what the site’s own project adds has its place', () => {
+  const plugin = `a${'b'.repeat(22)}-${'c'.repeat(39)}`, as = (x: object) => JSON.parse(JSON.stringify(x).replaceAll('"forms.', `"${plugin}.`).replaceAll('"forms"', `"${plugin}"`)); assert.equal(plugin.length, 63);
+  const nav = readNavigation(as(answer({ title: 'forms' })), { plugin, stage: 'production' })!; assert.equal(nav.name, `A${plugin.slice(1).replace('-', ' ')}`, 'which is longer than a name may be');
+  const there = addressOf({ plugin, page: 'one', thing: 'hall' }); assert.equal(viewOf(nav, routeOf(there)!)!.place!.label, 'Hire the long hall', 'and its address leads back');
+  const own = item('site.forms.questions', undefined, 'Questions of the week', { count: 2 }), more = read(answer({ groups: [...answer().groups, { label: 'Ninefold Yard', items: [own] }] }))!;
+  assert.equal(more.groups[2]!.items[0]!.page, 'site.forms.questions'); assert.equal(viewOf(more, routeOf(addressOf({ plugin: 'forms', page: 'site.forms.questions', stage: 'production' }))!)!.place!.label, 'Questions of the week');
+  for (const [why, groups] of Object.entries({ 'of another plugin': [{ label: 'Site', items: [{ ...own, page: 'site.bookings.questions' }] }], 'a kept name at its end': [{ label: 'Site', items: [{ ...own, page: 'site.forms.settings' }] }], 'nothing at its end': [{ label: 'Site', items: [{ ...own, page: 'site.forms.' }] }], 'one of many': [{ label: 'Site', items: [{ ...own, thing: 'hall' }] }], 'before the plugin’s own': [{ label: 'Site', items: [own] }, ...answer().groups], 'among the plugin’s own': [{ label: 'Site', items: [own, item('all', undefined, 'All')] }], 'no name over it': [{ items: [own] }] })) assert.equal(read(answer({ groups })), null, why);
 });
 
 test('a menu is whole or it isn’t there', () => {
-  const one = item('one', 'contact', 'Contact'), group = (...items: unknown[]) => answer({ groups: [{ items }] });
+  const one = item('one', 'contact', 'Contact'), group = (...items: unknown[]) => answer({ groups: [{ items }] }), page = (more: object) => group({ ...one, ...more }), tabs = (...tabDetails: { id: string }[]) => page({ tabs: tabDetails.map(t => t.id), tabDetails }), act = (more: object) => page({ actions: [op('export', { label: 'Export', ...more })] }), T = DETAILS[0]!;
+  assert.ok(read(page({}))); assert.ok(read(tabs(T))); assert.ok(read(act({}))); // What each of these is, before one thing is wrong with it.
   for (const [why, x] of Object.entries({
-    'no answer': undefined, 'unavailable': { v: 1, status: 'unavailable' }, 'another version': answer({ v: 2 }), 'another plugin': answer({ plugin: 'bookings' }),
-    'another stage, come late': answer({ stage: { at: 'test', of: ['test'] } }), 'a stage nobody has': answer({ stage: { at: 'production', of: ['production', 'mars'] } }), 'no groups': answer({ groups: [] }), 'a group with nothing in it': answer({ groups: [{ items: [] }] }),
-    'the same page twice': group(one, one), 'a kept name': group(item('one', 'settings', 'Contact')), 'a page that is an address': group(item('https://x', undefined, 'Contact')), 'no name': group({ ...one, label: ' ' }), 'a very long name': group({ ...one, label: 'x'.repeat(41) }),
-    'half a count': group({ ...one, count: 1.5 }), 'less than nothing': group({ ...one, count: -1 }), 'no operation behind it': group({ ...one, read: undefined }), 'an action nobody declared': group({ ...one, actions: [{ label: 'Delete all' }] }), 'a tone that isn’t one': group({ ...one, tabDetails: [{ id: 'new', label: 'New', tone: 'pink' }] }), 'three actions': group({ ...one, actions: [op('a'), op('b'), op('c')] }),
+    'no answer': undefined, 'nothing': null, 'a list': [answer()], 'unavailable': { v: 1, status: 'unavailable' }, 'another version': answer({ v: 2 }), 'a cursor': answer({ cursor: 'x' }), 'another plugin': answer({ plugin: 'bookings' }), 'settings that may or may not be': answer({ settings: undefined }), 'one word for its things': answer({ things: { one: 'form' } }), 'a name that is an address': answer({ title: 'https://forms.example' }), 'a drawing of its own': answer({ icon: { src: 'x' } }),
+    'another stage, come late': answer({ stage: { at: 'test', of: ['test'] } }), 'a stage nobody has': answer({ stage: { at: 'production', of: ['production', 'mars'] } }), 'a stage twice': answer({ stage: { at: 'production', of: ['production', 'production'] } }), 'the stage isn’t among them': answer({ stage: { at: 'production', of: ['dev'] } }),
+    'no groups': answer({ groups: [] }), 'a group with nothing in it': answer({ groups: [{ items: [] }] }), 'four groups of its own': answer({ groups: ['a', 'b', 'c', 'd'].map(p => ({ items: [item(p, undefined, p)] })) }), 'a very long name over a group': answer({ groups: [{ label: 'x'.repeat(25), items: [one] }] }),
+    'the same page twice': group(one, one), 'a page with and without a thing': group(one, item('one', undefined, 'One')), 'a kept name': group(item('one', 'settings', 'Contact')), 'a page that is an address': group(item('https://x', undefined, 'Contact')), 'a thing that is nothing': page({ thing: null }), 'things without a word for them': { ...answer(), things: undefined }, 'a page with more in it': page({ html: '<b>' }),
+    'no name': page({ label: ' ' }), 'a very long name': page({ label: 'x'.repeat(41) }), 'a name with an edge': page({ label: 'Contact ' }), 'a name with something unseen': page({ label: 'Con\u202etact' }), 'two lines': page({ label: 'Con\ntact' }), 'half a letter': page({ label: 'Contact \ud800' }), 'markup': page({ label: '<b>Contact</b>' }), 'a name that isn’t text': page({ label: 7 }),
+    'half a count': page({ count: 1.5 }), 'less than nothing': page({ count: -1 }), 'a count that is text': page({ count: '5' }), 'closed, with a number': page({ word: 'Closed', count: 2 }), 'a word of its own': page({ word: 'Broken' }), 'settings that are off': page({ settings: false }), 'settings of no thing': group(item('all', undefined, 'All', { settings: true })), 'under nothing': page({ under: { page: 'all', thing: null } }), 'under another thing': group(one, item('two', 'hall', 'Hire', { under: { page: 'one', thing: 'contact' } })),
+    'no operation behind it': page({ read: undefined }), 'one that can’t be read': page({ read: op('read', { available: false }) }), 'one that another plugin reads': page({ read: { ...op('read'), id: 'bookings.read' } }), 'an operation without a name': page({ read: { ...op('read'), id: 'forms.' } }), 'an operation of version 0': page({ read: op('read', { version: 0 }) }), 'no right': page({ read: op('read', { right: '' }) }),
+    'an action nobody declared': page({ actions: [{ label: 'Delete all' }] }), 'an action of another plugin': act({ id: 'bookings.export' }), 'an action of version 0': act({ version: 0 }), 'an action that ends in nothing': act({ id: 'forms.export.' }), 'an action without a name': act({ label: '' }), 'a reason of its own': act({ available: false, reason: 'the disk is full' }), 'one from every object': act({ available: false, reason: 'constructor' }), 'no reason': act({ available: false }), 'a reason and yet it can': act({ reason: 'not_ready' }), 'three actions': page({ actions: ['a', 'b', 'c'].map(a => op(a, { label: a })) }), 'an action twice': page({ actions: [op('a', { label: 'a' }), op('a', { label: 'b' })] }),
+    'a tone that isn’t one': tabs({ ...T, tone: 'pink' } as typeof T), 'no tone': tabs({ id: 'new', label: 'New' } as typeof T), 'a very long tab': tabs({ ...T, label: 'x'.repeat(25) }), 'a tab twice': tabs(T, T), 'seven tabs': tabs(...'abcdefg'.split('').map(id => ({ ...T, id }))), 'tabs in another order': page({ tabs: ['open', 'new', 'aside'] }), 'a tab without its words': page({ tabs: ['new', 'open', 'aside', 'spam'] }), 'words without a tab': page({ tabs: ['new', 'open'] }),
     'too many things': group(...Array.from({ length: 129 }, (_, n) => item('one', `f${n}`, `Form ${n}`))), 'one bad among good': group(one, item('one', 'hall', '')),
   })) assert.equal(read(x), null, why);
   assert.equal(read(group(...Array.from({ length: 128 }, (_, n) => item('one', `f${n}`, `Form ${n}`))))!.groups[0]!.items[127]!.label, 'Form 127', 'as many as there may be, counted as people do');
+});
+
+test('an answer is at most 128 KiB, counted in bytes and not in letters', () => {
+  const size = (x: unknown) => Buffer.byteLength(JSON.stringify(x)), wide = (n: number, letter: string) => answer({ groups: [{ items: ['one', 'two', 'three'].flatMap(p => Array.from({ length: 128 }, (_, i) => item(p, `f${i}`, letter.repeat(n), { actions: [], tabs: [], tabDetails: [] }))) }] });
+  const tabs = (x: any, n: number) => { for (const i of x.groups[0].items.slice(0, n)) { i.tabs = DETAILS.map(t => t.id); i.tabDetails = DETAILS; } return x; };
+  let n = 0; while (n < 384 && size(tabs(wide(40, 'é'), n + 1)) <= 131_072) n++;
+  assert.ok(n > 0 && n < 384); assert.ok(read(tabs(wide(40, 'é'), n))); const over = tabs(wide(40, 'é'), n + 1); assert.ok(JSON.stringify(over).length < 131_072, 'fewer letters than that'); assert.equal(read(over), null);
 });
 
 test('one page about one thing has no menu, and begins with that thing', () => {
@@ -48,7 +71,7 @@ test('an address leads to a page this person has, or to nothing', () => {
   const nav = read(answer())!, view = (hash: string, n = nav) => { const v = viewOf(n, routeOf(hash)!); return v && [v.at.page, v.at.thing, v.at.settings, v.place?.label]; };
   assert.deepEqual(view('#/plugins/forms'), ['all', null, false, 'All submissions'], 'where one begins'); assert.deepEqual(view('#/plugins/forms/one/hall'), ['one', 'hall', false, 'Hire the long hall']);
   assert.deepEqual(view('#/plugins/forms/settings'), [null, null, true, undefined]); assert.deepEqual(view('#/plugins/forms/one/hall/settings'), ['one', 'hall', true, 'Hire the long hall']);
-  for (const [why, hash] of [['never there', '#/plugins/forms/one/nobody'], ['a page of many without which', '#/plugins/forms/one'], ['no such page', '#/plugins/forms/week'], ['may read it and not set it', '#/plugins/forms/one/contact/settings']] as const) assert.equal(view(hash), null, why);
+  for (const [why, hash] of [['never there', '#/plugins/forms/one/nobody'], ['a page of many without which', '#/plugins/forms/one'], ['no such page', '#/plugins/forms/week'], ['may read it and not set it', '#/plugins/forms/one/contact/settings'], ['a tab they don’t have', '#/plugins/forms/all?tab=spam'], ['another stage than this menu’s', '#/plugins/forms/all?stage=dev'], ['another plugin than this menu’s', '#/plugins/bookings/all'], ['the start of another', '#/plugins/bookings']] as const) assert.equal(view(hash), null, why);
   assert.equal(view('#/plugins/forms/settings', read(answer({ settings: false }))!), null);
 });
 
@@ -63,6 +86,11 @@ test('each view has one address, and the address gives the view back', () => {
 });
 
 test('an address that isn’t one of ours is none, and never becomes Production', () => {
-  for (const hash of ['', '#/pages', '#/plugins/', '#/plugins/settings', '#/plugins/Forms', '#/plugins/forms/../x', '#/plugins/forms/all/x/y', '#/plugins/forms/all/settings', '#/plugins/forms/one/settings/settings', '#/plugins/forms/all?stage=live', '#/plugins/forms/all?stage=', '#/plugins/forms/all?tab=%3Cb%3E', '#/plugins/forms/all?open=', `#/plugins/forms/all?open=${'x'.repeat(129)}`, '#/plugins/forms/%61ll'])
+  for (const hash of ['', '#/pages', '#/plugins/', '#/plugins/Forms', `#/plugins/${'x'.repeat(64)}`, `#/plugins/forms/${'x'.repeat(62)}`, '#/plugins/forms/site.bookings.all', '#/plugins/forms/site.forms.', '#/plugins/forms/site.forms.all/x', '#/plugins/constructor', '#/plugins/forms/../x', '#/plugins/forms/all/x/y', '#/plugins/forms/all/settings', '#/plugins/forms/one/settings/settings', '#/plugins/forms/all?stage=live', '#/plugins/forms/all?stage=', '#/plugins/forms/all?tab=%3Cb%3E', '#/plugins/forms/all?open=', `#/plugins/forms/all?open=${'x'.repeat(129)}`, '#/plugins/forms/%61ll'])
     assert.equal(routeOf(hash), null, hash);
+});
+
+test('who chose another stage gets the nearest there is on it', () => {
+  const nav = readNavigation(answer({ stage: { at: 'dev', of: ['dev'] }, settings: false }), { plugin: 'forms', stage: 'dev' })!, from = (hash: string) => nearest(nav, routeOf(hash)!);
+  assert.equal(from('#/plugins/forms/all?tab=spam&stage=dev'), '#/plugins/forms/all?stage=dev', 'the same page, without the tab'); assert.equal(from('#/plugins/forms/one/gone?stage=dev'), '#/plugins/forms?stage=dev'); assert.equal(from('#/plugins/forms/settings?stage=dev'), '#/plugins/forms?stage=dev');
 });
