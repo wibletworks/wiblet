@@ -42,14 +42,14 @@ export function Records({ label, name, columns, lines, current, picked, onPick, 
     <thead role="rowgroup"><tr role="row">
       {picked && <th role="columnheader" scope="col" data-col="pick"><input ref={all} type="checkbox" aria-label={`Pick all ${lines.length}`} checked={some > 0 && some === lines.length} onChange={() => onPick?.(lines.map(l => l.id), some < lines.length)} /></th>}
       <th role="columnheader" scope="col" data-col="title">{name}</th>
-      {columns.map(c => <th key={c.key} role="columnheader" scope="col" data-col="field" data-spare={c.spare && ''} data-wide={c.wide && ''}>{c.label}</th>)}
+      {columns.map(c => <th key={c.key} role="columnheader" scope="col" data-col="field" data-spare={c.spare ? '' : undefined} data-wide={c.wide ? '' : undefined}>{c.label}</th>)}
       <th role="columnheader" scope="col" data-col="state">State</th>
       <th role="columnheader" scope="col" data-col="last" aria-sort={order === 'newest' ? 'descending' : 'ascending'}><button type="button" onClick={() => onOrder(order === 'newest' ? 'oldest' : 'newest')}>Received<Icon name="down" /></button></th></tr></thead>
-    <tbody role="rowgroup">{lines.map(l => <tr key={l.id} role="row" data-fresh={l.fresh && ''} aria-current={l.id === current ? 'true' : undefined}
+    <tbody role="rowgroup">{lines.map(l => <tr key={l.id} role="row" data-fresh={l.fresh ? '' : undefined} aria-current={l.id === current ? 'true' : undefined}
       onClick={e => { if (!(e.target as Element).closest('a,button,input,[popover]') && !getSelection()?.toString()) e.currentTarget.querySelector('a')!.click(); }}>
       {picked && <td role="cell" data-col="pick"><label><input type="checkbox" aria-label={`Pick ${l.name}, ${l.at}`} checked={picked.has(l.id)} onChange={e => onPick?.([l.id], e.currentTarget.checked)} /></label></td>}
-      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-from"><span><a href={l.href}>{l.name}</a>{l.stage && <small>{l.stage}</small>}</span><small>{l.under}</small></span><Caution id={`wb-record-${l.id}`} about={l.name}>{l.caution}</Caution></div></th>
-      {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-spare={c.spare && ''} data-wide={c.wide && ''} title={l.cells[n] || undefined}><span className="wb-vh">{c.label} </span>{l.cells[n]}</td>)}
+      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-from"><span><a href={l.href}>{l.name}</a>{l.stage && <small>{l.stage}</small>}<Caution id={`wb-record-${l.id}`} about={l.name}>{l.caution}</Caution></span><small>{l.under}</small></span></div></th>
+      {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-spare={c.spare ? '' : undefined} data-wide={c.wide ? '' : undefined} title={l.cells[n] || undefined}><span className="wb-vh">{c.label} </span>{l.cells[n]}</td>)}
       <td role="cell" data-col="state">{l.state}</td><td role="cell" data-col="last" title={l.when}>{l.at}</td></tr>)}</tbody></table>;
 }
 
@@ -81,14 +81,14 @@ export function Pane({ title, under, state, actions, previous, next, onClose, ch
 
 export interface Answer { question: string; answer: string; /** Someone wrote at length, so it is set to be read. */ long?: boolean }
 /** What was asked and what was answered, in the order of the form. Questions stay as they were when it was sent. */
-export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map(a => <div key={a.question} data-long={a.long && ''}><dt>{a.question}</dt><dd>{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
+export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map(a => <div key={a.question} data-long={a.long ? '' : undefined}><dt>{a.question}</dt><dd>{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
 
 /** A few facts, a line each. */
 export const Facts = ({ label, of }: { label: string; of: { name: string; value: React.ReactNode }[] }) => <section className="wb-known"><h3>{label}</h3><dl>{of.map(f => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl></section>;
 
 /** What happened to something, the newest first. `trouble` marks what went wrong, and `act` puts it right. */
 export const Happened = ({ label, of }: { label: string; of: { what: React.ReactNode; at: string; trouble?: boolean; act?: React.ReactNode }[] }) =>
-  <section className="wb-known"><h3>{label}</h3><ol>{of.map((h, n) => <li key={n} data-trouble={h.trouble && ''}><span>{h.what}</span>{h.act}<time>{h.at}</time></li>)}</ol></section>;
+  <section className="wb-known"><h3>{label}</h3><ol>{of.map((h, n) => <li key={n} data-trouble={h.trouble ? '' : undefined}><span>{h.what}</span>{h.act}<time>{h.at}</time></li>)}</ol></section>;
 
 /** One stage in a `Card`: how it is there now, what that means, and the choice. Every part has its place, whatever is chosen. */
 export function StageRow({ stage, state, detail, caution, tone, children, more }: { stage: string; state: React.ReactNode; detail: React.ReactNode; caution?: React.ReactNode; tone?: 'caution' | 'stop' | 'help'; children(ids: Ids): React.ReactNode; more: React.ReactNode }) {
