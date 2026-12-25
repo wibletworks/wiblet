@@ -143,7 +143,7 @@ test('each state of the list has its own words, and nothing is called empty or r
   assert.match(text(draw(main.id, content(), { show: 'attention' })), /None of the exhibitions needs a look\..*See all exhibitions/); assert.match(text(draw(main.id, content(), { show: 'changed', stage: 'Production' })), /Nothing here differs from Production\./);
   assert.match(text(draw(main.id, content(), {}, { template: { ...template, pages() { throw new Error('stopped'); } } as Template })), /Can’t be shown.*The site’s template stopped.*What to do/);
   assert.match(text(draw(main.id, content({ [one]: { title: null } }))), /Title is empty\. Give it a title\./);
-  assert.match(text(draw(main.id, null, { show: 'attention' })), /Looking through them…/); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined })), /Can’t tell now what visitors have\./); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined, comparing: true })), /Looking through them…/);
+  assert.match(text(draw(main.id, null, { show: 'attention' })), /Looking through them…/); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined })), /Can’t tell now what visitors have\./); assert.match(text(draw(main.id, content(), { show: 'changed', changes: undefined, comparing: true })), /Looking through them…/); assert.doesNotMatch(text(draw(main.id, content(), { show: 'changed', changes: undefined, comparing: true })), /To publish 0/, 'a count isn’t none before it is known');
   const plain = draw(main.id, null, { around: undefined, changes: undefined }); assert.doesNotMatch(plain, /wb-about|wb-sift|Last change/); assert.equal(rows(plain).length, 3, 'a server that gives only names still has its list');
 });
 
