@@ -5,10 +5,12 @@ import { AccountScreen } from './account.tsx';
 import { Agents } from './agents.tsx';
 import { ownership, type Entry, type Installation } from './connection.ts';
 import { Door } from './door.tsx';
+import { draftRoute } from './draft-address.ts';
+import { FullScreen } from './full-screen.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
 import type { Template } from './site-preview.ts';
-import { ACCOUNT, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
+import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
 const HERE = '#/installation';
 
@@ -48,6 +50,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'installation', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} contained={here.contained === true} /> }] : [])] : [];
+  if (here.site && project?.template && draftRoute(hash)) return <FullScreen person={person} link={link} template={project.template} editAt={editAt} />;
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;

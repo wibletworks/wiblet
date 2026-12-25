@@ -15,6 +15,7 @@ import { Home, HOME } from './home.tsx';
 import { forgetRecent, opened } from './home.ts';
 import { codeIn } from './people-access.ts';
 import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
+import { draftAt, draftOf } from './draft-address.ts';
 import { tellOthers } from './elsewhere.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
@@ -178,6 +179,8 @@ const ONE_LINE = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', wh
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
 const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES = '#/changes';
 export const ACCOUNT = '#/account';
+/** Where an entry is edited, for a screen that knows only its collection. */
+export const editAt = (collection: Pick<Collection, 'id' | 'main'> | undefined, id: string) => !collection || collection.main ? `${LIST}/${id}` : `${IN}${collection.id}/${id}`;
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
 const nothing = { subscribe: () => () => {}, get: () => null };
@@ -380,7 +383,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       {whole && content === undefined && !site.state.failed ? <><PageHead title={titled(kind, record, titleOf(record) ?? '')} /><p className="wb-loading" role="status">Reading the site…</p></>
-        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
+        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} full={whole && content ? path => kind.part === 'pages' && path === preview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : {})} /></PictureLibrary>)}</>
       : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} entries={entries === undefined ? undefined : rows(kind)}

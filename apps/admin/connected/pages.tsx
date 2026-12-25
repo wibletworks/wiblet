@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { accessOf, addressFor, Caution, Dialog, Empty, FieldToolsContext, Icon, isAddress, itemsOf, Notice, Notices, PageHead, PreviewFrame, room, Row, Rows, Said, Status, switching, tidyAddress, Waiting, Words, type Body, type ControlProps, type DraftSession, type Field, type FieldTools, type MoreItem, type PageTemplate, type PreviewAdapter, type PreviewSource, type RecordSchema, type SessionState } from '../src/index.ts';
 import { MENU, PAGE } from '../src/site.ts';
 import type { Collection, Connection } from './connection.ts';
+import { draftAt } from './draft-address.ts';
 import type { Changes } from './release-area.tsx';
 import { goneFrom, movedFrom, type ServedAt } from './served-at.ts';
 import { SiteStore, type SiteState } from './site-content.ts';
@@ -11,16 +12,16 @@ import { lower } from './words.ts';
 export const PAGES = '#/pages', LOOK = `${PAGES}/look`;
 
 /** The whole site as this person may read it. It is read again every few seconds, by its mark, while someone is looking. */
-export function useSite(link: Connection, on: boolean): { store: SiteStore; state: SiteState } {
+export function useSite(link: Connection, on: boolean, often = 4000): { store: SiteStore; state: SiteState } {
   const store = useMemo(() => new SiteStore(link), [link]), state = useSyncExternalStore(store.subscribe, store.get, store.get);
   useEffect(() => {
     if (!on) return;
     const see = () => { if (document.visibilityState === 'visible') void store.read(false); };
     void store.read();
-    const every = setInterval(see, 4000);
+    const every = setInterval(see, often);
     addEventListener('focus', see); addEventListener('visibilitychange', see);
     return () => { clearInterval(every); removeEventListener('focus', see); removeEventListener('visibilitychange', see); };
-  }, [store, on]);
+  }, [store, on, often]);
   return { store, state };
 }
 
@@ -37,6 +38,9 @@ export function PagesScreen(p: PagesProps) {
   return p.at.startsWith(`${LOOK}/`) ? <LookAt key={p.at} {...p} path={p.at.slice(LOOK.length)} /> : <PageList {...p} />;
 }
 
+/** Opens the draft of a page in a whole window, in a tab of its own. */
+const FullScreenLink = ({ path, ready = true }: { path: string; /** Until then it only keeps its room. */ ready?: boolean }) => <a className="wb-button" style={ready ? undefined : { visibility: 'hidden' }} href={draftAt(path)} target="_blank" rel="noopener" aria-label="Full screen preview, in a new tab"><Icon name="full" />Full screen preview</a>;
+
 /** So many of the site’s entries have their pages listed here. The rest are in their own list. */
 const FEW = 20;
 function PageList(p: PagesProps) {
@@ -48,7 +52,7 @@ function PageList(p: PagesProps) {
       : standing(changes, r.entry, stage)}</span>;
   const row = (r: Listed) => <Row key={`${r.entry ?? ''} ${r.path}`} title={r.label} detail={r.path} icon="page" level={r.level} href={r.entry === undefined ? `${LOOK}${r.path}` : address(r.entry)} status={status(r)} end={r.template} />;
   return <>
-    <PageHead title="Pages" actions={pages?.mayAdd && all !== null && <button type="button" className="wb-button" data-main="" style={all ? undefined : { visibility: 'hidden' }} onClick={() => setMaking(true)}><Icon name="add" />New page</button>} />
+    <PageHead title="Pages" actions={all !== null && <><FullScreenLink path="/" />{pages?.mayAdd && <button type="button" className="wb-button" data-main="" style={all ? undefined : { visibility: 'hidden' }} onClick={() => setMaking(true)}><Icon name="add" />New page</button>}</>} />
     <div className="wb-body wb-sitelist">
       {content === undefined ? failed ? <div role="alert"><Empty title="Can’t read the pages." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the pages…" rows={4} />
         : !rows ? <Empty title="Can’t list the pages.">The site’s template stopped while it was listing them. Whoever looks after its code has to correct that. Your {main ? lower(main.plural) : 'entries'} are safe.</Empty>
@@ -131,7 +135,7 @@ function LookAt({ path, ...p }: PagesProps & { path: string }) {
   };
   return <>
     <PageHead crumb={{ label: 'Pages', href: PAGES }} title={page?.label ?? path}
-      actions={<div className="wb-segment" role="group" aria-label="Page size"><button type="button" aria-pressed={!phone} aria-label="Desktop" onClick={() => setPhone(false)}><Icon name="desktop" /></button><button type="button" aria-pressed={phone} aria-label="Phone" onClick={() => setPhone(true)}><Icon name="phone" /></button></div>} />
+      actions={<><div className="wb-segment" role="group" aria-label="Page size"><button type="button" aria-pressed={!phone} aria-label="Desktop" onClick={() => setPhone(false)}><Icon name="desktop" /></button><button type="button" aria-pressed={phone} aria-label="Phone" onClick={() => setPhone(true)}><Icon name="phone" /></button></div><FullScreenLink path={path} ready={!!page} /></>} />
     {!content && failed ? <div role="alert"><Empty title="Can’t read this page." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div>
       : all === null ? <Empty title="Can’t show this page.">The site’s template stopped while it was listing its pages. Whoever looks after its code has to correct that.</Empty> : content && !page ? <Empty title="There is no such page." action={<a className="wb-button" href={PAGES}>See all pages</a>}>{path} isn’t an address on this site now.</Empty> : <>
       <p className="wb-why">{path} · The words of this page are in the site’s code, so a developer changes them. What it lists is changed where it is kept.</p>

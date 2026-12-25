@@ -421,6 +421,18 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 `test/pages-screen.test.tsx` holds what each row says. `browser/pages.check.ts` does all of this in Chromium at 1280 and 390 pixels, on [Quarry Steps](../../projects/quarry-steps/README.md) and [Ninefold Yard](../../projects/gallery/README.md) as if they had just been imported. It also checks that nothing moves when a dialog or a field has something to say. Its server is a stand-in, [`browser/example-server.ts`](browser/example-server.ts), so it shows nothing about what the real one allows.
 
+### Full screen preview
+
+[`connected/full-screen.tsx`](connected/full-screen.tsx) is the draft of the whole site in the whole window, at `#/draft/` and a page’s path. [The design](../../docs/architecture/24b-full-screen-preview.md) says what it is for, how it differs from **Open this copy**, and why. It takes the place of the sidebar and everything else, behind the same sign-in and on the same connection.
+
+- **The way in** is a link that opens a tab of its own: `full` on `RecordEditor`, which gets the page on screen, and a button on **Pages**. A page that is kept here is opened by its ID, at `#/draft-of/<entry>`, so it can also be seen while it is off the site. As soon as it has an address, that takes its place. Any other page is opened by its address. [`connected/draft-address.ts`](connected/draft-address.ts) has the addresses, and says where a link on a page may lead.
+- **It reads the site** as the editor does, every two seconds, and lays [what is typed in another tab](#what-is-typed-in-another-tab) over that. [`asVisitor`](#the-whole-site-around-one-draft) draws the page.
+- **A page is followed** when its address changes. The address in the bar changes without a step in the history. `placeOf` decides this.
+- **A page that stops being drawn** stays as it was, and a line over it says so. If what this person may read gets less, the frame is begun anew instead, so the old drawing can’t stay. `hides` decides that. A page that isn’t in the frame yet when the template stops says so in its place.
+- **The bar at the foot** goes after eight seconds, unless the pointer or the keyboard is in it. Escape shows and hides it. It lies over the page and moves nothing.
+
+`test/full-screen.test.ts` holds the addresses, the links and what is followed. [`apps/server/browser/full-screen.check.ts`](../server/README.md#test-it) does it all on the real server, in two tabs. It compares each page with the published test site, in every word and in the place of each part. [The steps](../../docs/user-guide.md#see-it-as-a-visitor) and [the messages](../../docs/user-messages.md#full-screen-preview) are in the guides.
+
 ### Your account
 
 At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A name is saved on leaving its field, and shows on the left at once. A new password has a dialog, because it signs the others out. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing.

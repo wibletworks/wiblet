@@ -22,7 +22,7 @@ The first answers “how does it look now?”. Only the second is what an approv
 
 **Where it opens from.** **Full screen preview** is above the page in the editor of an entry, a page, a menu, the site details and the design, on the **Pages** screen, and on a page that is in the site’s code. It is an ordinary link. It opens in a tab of its own, at the page that was on screen, so what someone was doing stays where it was.
 
-**How to get back.** The editor is still in the tab it was in. A small bar over the foot of the page says that this is the draft, and has **Edit this page**. It goes away by itself after a few seconds. Escape brings it back, and so does Tab from the end of the page. On a touch screen, which has neither, a small **Draft** stays in the corner. The tab’s own name begins with **Draft**, so it can always be told from the site.
+**How to get back.** The editor is still in the tab it was in. A small bar over the foot of the page says that this is the draft, and has **Edit this page**. It goes away by itself after a few seconds. Escape brings it back. Tab from the end of the page comes to a small **Draft** button that does the same. On a touch screen, which has neither, a small **Draft** stays in the corner. The tab’s own name begins with **Draft**, so it can always be told from the site.
 
 **Whose changes show, and when.**
 
@@ -39,7 +39,7 @@ Your unsaved words go from tab to tab inside the browser, and nowhere else. They
 
 **Going around works as on the site.** Back and Forward work, and Back returns to the place on the page. A link to a part of a page goes to that part. Each page has an address, `#/draft/` and its path, so a page can be reloaded, kept or sent to a colleague, who has to sign in. An address without a page shows the site’s own “not found” page. A link to another site opens in a new tab, so that the preview isn’t lost.
 
-**A page that can’t be drawn.** The last drawing stays, and a line at the foot says that the newest change isn’t in it. A page that was never drawn says so in its place. When the server doesn’t answer, what is there stays, and the line says that it may be out of date. Both lines go by themselves.
+**A page that can’t be drawn.** The last drawing stays, and a line at the foot says that the newest change isn’t in it. A page that isn’t on screen when that happens says so in its place. When the server doesn’t answer, what is there stays, and the line says that it may be out of date. There is one line at a time, and both go by themselves.
 
 **Who can open it.** Whoever may use the admin. It asks the server the same questions as the editor, as the same person, and gets the same answers: a field someone may not read is left out here too. There is no new right, no new address on the server and no link for people without an account. When a session ends, the page goes and the sign-in is there. When a right to read something ends, the page is begun anew, so that the old drawing can’t stay.
 
@@ -56,7 +56,9 @@ The page is drawn by the template that a release uses, and asked for in the same
 | A link to another site opens in a new tab | In the same one | The preview would be gone |
 | A link to a picture’s own file leads nowhere, and says so | It opens the picture | A draft’s picture has no address. It is only in the page |
 | The address bar has the admin’s address | The page’s own | It is the admin, behind its sign-in |
-| Scripts, frames and files from elsewhere are left out | [Refused](../../projects/gallery/README.md) when a project is checked or a release is made | [The preview’s limits](24-admin.md#trust-the-render-not-the-text) |
+| After a reload, or on the way back from the editor in the same tab, a page begins at its top or at the part in its address | At the place someone left | The place is kept only as long as the preview is open |
+| A style for the part of a page that a link leads to (`:target`) doesn’t show | It does | The address belongs to the admin, not to the page |
+| Scripts, frames and files from elsewhere are left out | [Refused](../../projects/gallery/README.md) when a project is checked or a release is made | [The preview’s limits](../../apps/admin/README.md#previewing-the-site) |
 
 A template that stops when it is asked for a visitor’s page of an unfinished draft is asked for the editor’s drawing of it. That has a few words such as “No date yet”, and is better than nothing.
 
@@ -74,10 +76,10 @@ A link for people without an account, comments on the page, a choice between sev
 
 | Part | State |
 | --- | --- |
-| Changes worked into the page, places kept, and the page as visitors get it | Not built |
-| What another tab is typing | Not built |
-| The preview, and the ways into it | Not built |
+| Changes worked into the page, places kept, and the page as visitors get it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#previewing-the-site) |
+| What another tab is typing | Built, 25/12/2026. [How it works](../../apps/admin/README.md#what-is-typed-in-another-tab) |
+| The preview, and the ways into it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#full-screen-preview) |
 
-**Shown when,** in a real browser at 1440 and 390 pixels: nothing of the admin is on screen; its pages are what the test site serves once all is published; a letter typed in one tab shows in the other and neither its scroll position nor an opened part changes; a colleague’s saved change comes by itself; Back returns to the place; a page follows its address; someone who may not read a field doesn’t see it, also when another tab says it; and a template that stops leaves the last page there.
+**Shown when,** in a real browser at 1440 and 390 pixels: nothing of the admin is on screen; its pages are what the test site serves once all is published; a letter typed in one tab shows in the other and neither its scroll position nor an opened part changes; a colleague’s saved change comes by itself; Back returns to the place; a page follows its address; someone who may not read a field doesn’t see it; and a template that stops leaves the last page there. That a tab can’t bring in a field that was withheld here is shown without a browser, in `test/elsewhere.test.ts`. A newer version of the project arriving while the preview is open hasn’t been tried.
 
 **Needs a person:** Safari, Firefox, a real phone and a screen reader.

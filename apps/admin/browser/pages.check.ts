@@ -282,6 +282,13 @@ test('a colour and a choice of the design show on the page at once', async () =>
   await close();
 });
 
+for (const size of [WIDE, PHONE]) test(`at ${size.width}px, nothing moves on a page from the site’s code when the site has been read`, async () => {
+  let go = () => {}; gallery.held = { path: '/api/site', until: new Promise<void>(ok => { go = ok; }) };
+  const { page, close } = await open('#/pages/look/exhibitions', size, gallery), full = page.getByRole('link', { name: 'Full screen preview, in a new tab' }); await page.getByRole('button', { name: 'Phone', exact: true }).waitFor(); assert.equal(await full.count(), 0, 'it can’t be chosen yet');
+  assert.deepEqual(await moved(page, async () => { gallery.held = null; go(); await full.waitFor(); }), []); assert.equal(await full.getAttribute('href'), '#/draft/exhibitions');
+  await close();
+});
+
 test('while the pages are read, when they can’t be, and when there are none, it says so', async () => {
   let go = () => {}; quarry.held = { path: '/api/site', until: new Promise<void>(ok => { go = ok; }) };
   const first = await open(); await first.page.getByRole('heading', { name: 'Pages', level: 1 }).waitFor(); await first.page.waitForTimeout(700); await shot(first.page, 'pages-waiting');
