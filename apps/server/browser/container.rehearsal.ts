@@ -128,7 +128,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   const said = await main.wiblet('import', 'projects/gallery');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text);
-  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.goto(main.url); await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await heading();

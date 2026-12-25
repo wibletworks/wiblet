@@ -107,7 +107,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   assert.match(await wiblet('add-colleague'), /There are none to edit yet, so run this again after the first/);
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
-  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
+  await nav(page, 'Back to the site').click(); await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
   await nav(page, 'Settings').click(); await nav(page, 'General').click();
   await page.getByRole('region', { name: 'This installation' }).getByText('Ninefold Yard', { exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
