@@ -50,8 +50,9 @@ Everyone can open every part. This isn’t access control, and there is nothing 
 | [`links.ts`](links.ts) | Sends a link to a source file to GitHub’s `main`, and stops the build at one to nothing, at raw HTML and at pictures from other servers |
 | [`search-index.ts`](search-index.ts) | Writes `search.json` from the finished pages, one entry for each heading, with what is bold under it |
 | [`src/search.ts`](src/search.ts) | Finds and orders results, in the browser |
-| [`src/theme/`](src/theme) | The search box, and the note above a plan |
-| [`docusaurus.config.ts`](docusaurus.config.ts) | Puts it together. The logo and the tab’s icon are [The Wiblet Works’ own](../../apps/admin/src/brand/NOTICE.md), which the software licence doesn’t cover |
+| [`src/theme/`](src/theme) | The search box, what stands above a guide, and the page for an address without one |
+| [`src/Worker.tsx`](src/Worker.tsx) | The worker at the start of each part and on that page. One to a page, and only there |
+| [`docusaurus.config.ts`](docusaurus.config.ts) | Puts it together. The logo, the tab’s icon and the workers are [The Wiblet Works’ own](../../apps/admin/src/brand/NOTICE.md), which the software licence doesn’t cover |
 | [`start.mts`](start.mts) | Installs, builds, then serves the files to this computer only |
 
 A `.md` file is read as plain Markdown, never as MDX, so nothing in a guide runs. The server sends a policy that makes the browser refuse scripts, styles, fonts, pictures and requests from anywhere else, and Docusaurus’s check for a newer version is off. A link you follow to another site is the only thing that leaves.

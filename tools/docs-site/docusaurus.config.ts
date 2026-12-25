@@ -14,7 +14,7 @@ export default {
   trailingSlash: true,
   noIndex: true,
   // The Wiblet Works’ own marks, from the one place that has them. See apps/admin/src/brand/NOTICE.md.
-  staticDirectories: ['../../apps/admin/src/brand/marks', '../../apps/admin/src/brand/site'],
+  staticDirectories: ['../../apps/admin/src/brand/marks', '../../apps/admin/src/brand/site', '../../apps/admin/src/brand/crew'],
   headTags: [
     { tagName: 'link', attributes: { rel: 'icon', href: '/favicon.ico', sizes: '48x48' } },
     { tagName: 'link', attributes: { rel: 'icon', href: '/wiblet-small.svg', type: 'image/svg+xml' } },
