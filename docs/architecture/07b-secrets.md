@@ -1,6 +1,6 @@
 # 07b · Secrets on the Bridge
 
-Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the sealing itself](#how-a-value-is-sealed), which nothing uses yet.** The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
+Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the sealing itself](#how-a-value-is-sealed) and [the way out](#using-one-without-seeing-it), which nothing uses yet.** The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
 
 **You type a key once for each stage. After that nobody can read it back, and only the plugin it was for can use it.**
 
@@ -22,9 +22,9 @@ Code never gets the value. It asks Live to do something with it:
 | A signature | Signs, and gives back the signature |
 | Whether a message from a service is really from it | Checks, and says yes or no |
 
-Something that needs the value itself, such as a library with a protocol of its own, can’t be done this way. It waits until a plugin has a good reason, and would be a yes of its own.
+[What exactly is refused](../../apps/bridge/README.md#using-one). Something that needs the value itself, such as a library with a protocol of its own, can’t be done this way. It waits until a plugin has a good reason, and would be a yes of its own.
 
-The value is opened when it is needed and kept in Live’s memory only as long as that takes. It is in no log, error, job, release, export or answer. Live looks for it in what the service answered, as it is and in the usual encodings, and refuses to pass that on.
+The value is opened when it is needed, and Live lets go of it right after and overwrites its own copy. Others can stay in that program’s memory for a while: a request needs the value as text, and Node can’t wipe that. It is in no log, error, job, release, export or answer. Live looks for it in what the service answered, as it is and [in the usual encodings](../../apps/bridge/README.md#using-one), and refuses to pass that on.
 
 ## How a value is sealed
 

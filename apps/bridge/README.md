@@ -85,6 +85,31 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 - **If the connection breaks before any page comes back,** nobody has the key, and sending it again makes a second one. When the pages’ program is stopped, it gives what is under way seven seconds for its answer.
 - **There is no limit yet for what a stage keeps in all.**
 
+## Secrets
+
+A key for a service is used here, and nobody gets it. [The design](../../docs/architecture/07b-secrets.md) says why.
+
+### Using one
+
+[`gate.ts`](src/gate.ts) is the only way out for a value. Whoever has one used says what to do with it and gets the answer:
+
+| | |
+| --- | --- |
+| **A request** | With the value as a bearer token, as a password with its user, or in a header that the plugin named. `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`, up to 1 MB each way and ten seconds |
+| **A signature** | HMAC with SHA-256 or SHA-512, in hex or base64 |
+| **Whether a service signed something** | The same, compared in a time that says nothing |
+
+What a plugin says about its secrets is a [`Need`](../../internal/bridge/need.ts): what it is for, how it is sent, and every address. `isNeed` refuses one that isn’t whole or has more in it.
+
+- **Only over HTTPS, and only to an address that was allowed.** One that ends with a `/` stands for everything under it, any other for itself alone. An address with a slash, a dot or a backslash written as `%2f`, `%2e` or `%5c` is refused, because a service could read it as leading out of there. So is one with `..;`, a zero, a letter that some programs take for a dot or a slash, or a percent sign that isn’t one.
+- **It never goes along** to where an answer leads. Whoever asked gets the `302`.
+- **The name is looked up once,** every address it has is looked at, and the request goes to one of those. If nobody answers at the first, the next is asked before anything was sent. If any of them is on this computer or a private network, nothing is sent. Only a test may say otherwise.
+- **An answer with the value in it isn’t passed on:** as it is, in capitals, in base64 of either kind also as a part of something longer, in hex also with something between the bytes, as a list of bytes, with percent signs, as JSON, a program or HTML writes it, in UTF-16, and one of these inside another, a few deep. The status line and the headers are looked through too. A squeezed answer can’t be, so it is refused, also one that doesn’t say so. **This is for a service that repeats what it was sent,** not for one that wants to get past it. Pieces of a value aren’t found, such as the last four letters that some services show, and neither is one inside a picture or a zip.
+- **A value that can’t be sent the way it is meant to is refused,** such as Cyrillic letters in a header. A signature that a service made counts only whole, with nothing before or after it.
+- **What goes wrong is told in words of our own.** Node’s can quote what was sent.
+
+[`test/gate.test.ts`](test/gate.test.ts) tries each of these against [a made-up service](test/service.ts) on this computer.
+
 ## The database
 
 A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) is what is in them so far.
@@ -96,7 +121,7 @@ A PostgreSQL server of its own, from the same image as the admin’s, with one d
 ## What was tried
 
 ```sh
-node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens. No database
+node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens, sealing, the way out for a secret. No database
 node --test apps/server/test/bridge.test.ts      # the real programs and two PostgreSQL servers
 node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
