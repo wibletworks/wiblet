@@ -222,6 +222,17 @@ test('a template brings its own font and picture as files, and hears what is wro
   rmSync(join(at, 'brand/letters.woff')); assert.match(String((await says())[2]), /^There is no \.\.\/brand\/letters\.woff beside/);
 });
 
+test('a linked parent folder keeps import errors relative to the project as opened', async t => {
+  const at = copy(t), parent = join(dirname(at), 'alias');
+  symlinkSync(dirname(at), parent, 'dir');
+  const opened = join(parent, 'site');
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  const [error] = await wrong(opened);
+  assert.equal(error!.file, 'template/site.ts');
+  assert.equal(error!.says, 'There is no ./components/covr.ts beside template/site.ts.');
+  assert.ok(error!.fix.includes(join(opened, 'template/components/covr.ts')));
+});
+
 test('a style sheet comes into a template as words, and one that nothing prints is refused', async t => {
   const at = copy(t); writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n'); change(at, 'template/components/page.ts', "import { text }", "import '../look.css';\nimport { text }");
   const [lost] = await wrong(at); assert.deepEqual([lost!.file, lost!.line, lost!.says], ['template/components/page.ts', 1, '../look.css is imported, and nothing prints it.']); assert.match(lost!.fix, /import style from '\.\.\/look\.css'/);
