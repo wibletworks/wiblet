@@ -57,11 +57,13 @@ export function Folder({ source, onBack }: Here) {
 const DOING = ['Get its files', 'Check them', 'Draw its first page'];
 /** Nothing to do but wait. What is said here is what the server says that it does. */
 export function Getting({ source, onBack, onSkip }: Here) {
-  const s = source.state!, { trouble, busy } = source, of = s.way === 'git' ? shortOf(s.repository?.address ?? '') : 'your site', at = s.busy === 'checking' ? 1 : 0;
+  const s = source.state!, { trouble, busy } = source, of = s.way === 'git' ? shortOf(s.repository?.address ?? '') : 'your site', at = trouble && !busy ? -1 : s.busy === 'checking' ? 1 : 0;
+  // Only one branch, and it has gone. So which there are is read again.
+  const again = trouble && ['no-branch', 'no-folder'].includes(trouble.code) && s.repository ? { do: 'connect' as const, address: s.repository.address } : { do: 'look' as const };
   return <Step crumb={s.way === 'git' ? 'Bring one in from Git' : undefined} title="Getting your site" lead={<>From <strong>{of}</strong>. This takes a moment, two minutes at most.</>} worker="runner" trouble={trouble} back={onBack} skip={onSkip}
-    main={{ of: ['Try again', 'Getting…'], works: busy }} onGo={() => void source.ask({ do: 'look' })}>
+    main={{ of: ['Try again', 'Getting…'], works: busy }} onGo={() => void source.ask(again)}>
     <ol className="wb-doing">{DOING.map((what, n) => <li key={what} aria-current={n === at ? 'step' : undefined}><i className="wb-dot" data-tone={n < at ? 'ok' : n === at ? 'busy' : 'none'} aria-hidden="true" />{what}<small>{n < at ? 'Done' : n === at ? 'Now' : ''}</small></li>)}</ol>
-    <p className="wb-vh" role="status">{DOING[at]}</p>
+    <p className="wb-vh" role="status">{DOING[at] ?? ''}</p>
   </Step>;
 }
 
@@ -85,7 +87,7 @@ export function Here({ source, onBack }: Here) {
     <div className="wb-found"><dl className="wb-step-facts">
       {s.way === 'git' && s.repository && <div><dt>From</dt><dd>{shortOf(s.repository.address)}{s.repository.branch && `, ${s.repository.branch}`}</dd></div>}
       {s.way === 'git' && s.repository?.folder && <div><dt>Folder</dt><dd><code>{s.repository.folder}</code></dd></div>}
-      {s.way === 'new' && s.folder && <div><dt>Folder</dt><dd><code>{s.folder.path}</code></dd></div>}
+      {s.folder && <div><dt>Folder</dt><dd><code>{s.folder.path}</code></dd></div>}
       {f.commit && <div><dt>Commit</dt><dd><code>{f.commit.id.slice(0, 7)}</code>, {when(f.commit.at)}</dd></div>}
       <div><dt>{many === 1 ? 'One page' : `${many} pages`}</dt><dd><ul>{some.map(p => <li key={p}><code>{p}</code></li>)}{many > some.length && <li>and {many - some.length} more</li>}</ul></dd></div>
     </dl><FirstPage name={f.name} html={f.first} /></div>

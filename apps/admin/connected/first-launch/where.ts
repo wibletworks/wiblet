@@ -33,9 +33,9 @@ function gitPlace({ repository: r, trouble, busy }: State): Place {
   if (trouble && ABOUT_KEY.includes(trouble.code)) return r.ssh ? 'key' : 'address';
   // Nothing in it that could come in. That is no fault of theirs to mend here, so it isn’t a list of errors.
   if (trouble?.code === 'no-site') return 'none';
-  if (r.branches) return choiceIn(r) || trouble ? 'part' : 'getting';
+  if (r.branches) return choiceIn(r) ? 'part' : 'getting';
   if (trouble && NO_ANSWER.includes(trouble.code)) return 'address';
-  return r.ssh && !(busy && !r.key) ? 'key' : 'address';
+  return r.ssh && !r.unmet && !(busy && !r.key) ? 'key' : 'address';
 }
 /** Whether there is more than one thing that could be meant. */
 export const choiceIn = (r: Repository) => (r.branches?.length ?? 0) > 1 || (r.folders?.length ?? 0) > 1;

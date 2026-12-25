@@ -73,6 +73,9 @@ test('the password is asked for again over the step, and then the step goes on b
   await type('Password', 'wrong'); assert.deepEqual(await moved(page, async () => { await page.keyboard.press('Enter'); await dialog.getByText('That isn’t your password.').waitFor(); }), []);
   await type('Password', 'synthetic words for jo'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' }); await page.getByText(/^ssh-ed25519 /).waitFor(); await heading('It needs a key');
   assert.deepEqual(await asked(), ['make-key', 'password', 'password', 'make-key']); await close();
+  // What went wrong before stays behind it, on the same step, also when they think better of it.
+  const next = await open('address-wrong'); await next.heading('Where is its repository?'); await next.page.evaluate('window.wbLink.guarded = true'); await next.button('Look for it').click(); const again = next.page.getByRole('dialog', { name: 'Your password, once more' }); await again.waitFor();
+  assert.equal(await next.page.locator('h1').innerText(), 'Where is its repository?'); assert.equal(await next.page.locator('.wb-worker:not([data-off])').count(), 0); await again.getByRole('button', { name: 'Cancel' }).click(); await again.waitFor({ state: 'detached' }); assert.equal(await next.page.locator('h1').innerText(), 'Where is its repository?'); await next.close();
 });
 
 for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test(`${look}: nothing moves while a step waits, or when it is refused, and nothing is wider than the screen`, async () => {
@@ -122,7 +125,7 @@ test('the welcome: a wrong code leads back to its own field, and what was typed 
 
 test('Source: looking shows what would change, and it comes in only when someone says so', async () => {
   const { page, button, asked, errors, close } = await open('source');
-  assert.equal(await button('Bring them in').getAttribute('aria-disabled'), 'true'); await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor();
+  assert.equal(await button('Bring them in').getAttribute('aria-disabled'), 'true'); assert.deepEqual(await moved(page, async () => { await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor(); }), [], 'however long the list of changes is');
   await button('More for Old laptop').click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Remove Old laptop?' }); await dialog.getByRole('button', { name: 'Remove the key' }).click(); await dialog.waitFor({ state: 'detached' }); await page.getByText('Old laptop was removed.').waitFor();
   await button('More for ninefold/yard').click(); assert.equal(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled(), true, 'not the one it comes in with'); await page.keyboard.press('Escape');
   await button('Forget git.ninefold.example').click(); await page.getByText('git.ninefold.example is forgotten.').waitFor(); assert.deepEqual(await asked(), ['look', 'bring-in', 'remove-key', 'forget']); assert.deepEqual(errors, []); await close();

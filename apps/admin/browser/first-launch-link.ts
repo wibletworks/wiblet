@@ -59,7 +59,7 @@ export class MadeUp implements SourceLink {
     this.asked.push(what); const s = this.state, { trouble: _, busy: __, ...calm } = s;
     if (this.next.length) this.state = this.next.shift()!;
     else if (what.do === 'password') { const right = what.password === 'synthetic words for jo'; if (right) this.guarded = false; this.state = right ? calm : { ...calm, trouble: trouble('password', 'That isn’t your password.') }; }
-    else if (this.guarded && ['make-key', 'add-key', 'trust', 'bring-in'].includes(what.do)) this.state = { ...calm, trouble: trouble('ask-password', 'Give your password again.') };
+    else if (this.guarded && ['connect', 'make-key', 'add-key', 'trust', 'bring-in'].includes(what.do)) this.state = { ...calm, trouble: trouble('ask-password', 'Give your password again.') };
     else this.state = this.after(what, calm);
     return this.answer();
   }
