@@ -174,12 +174,12 @@ A policy has two numbers, for two questions.
 
 ### Which key a stage uses
 
-A *connection* is one plugin’s access to one service: its secrets and the addresses it may call. For each stage, someone with that right picks:
+A *connection* is one plugin’s access to one service: its secrets and the addresses it may call. Separate is the default. Only an owner may [override it](../decisions/direction.md#separate-bridges-per-stage--25122026) for one connection on one stage.
 
 | | Means |
 | --- | --- |
 | **Separate** | A key of its own, such as the service’s test key. Without one, the connection does nothing and says so |
-| **Same as Production** | The same key. What happens at the service is real |
+| **Same as Production** | Enter it again for this stage alone. A mistake here can change real orders at the external service. Production’s Bridge stays unchanged |
 | **Off** | Nothing |
 
 For mail there are three more for Development and Test: **Caught** and shown in the admin, **Only to me**, which is whoever set it off, and **Really send**.
