@@ -6,7 +6,7 @@ import { Dot } from './FieldSheet.tsx';
 import { Mark } from './brand.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { useAbove } from './parts.tsx';
-import { lettersFor, sidebar } from './sidebar.ts';
+import { isKey, KEY, lettersFor, sidebar } from './sidebar.ts';
 
 export interface NavItem { label: string; href: string; icon?: IconName; count?: number | undefined; current?: boolean; /** Read out in place of `label`, and begins with it. */ name?: string }
 export interface ShellProps {
@@ -28,6 +28,11 @@ const GENERAL: { [icon in IconName]?: true } = { entries: true, extension: true 
 /** On a phone the places are in a menu, with their names. */
 const beside = () => matchMedia('(min-width:821px)').matches;
 
+const seen = (e: Element | null) => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
+const WRITES = 'textarea,select,[contenteditable],input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=button],[type=submit])';
+/** Someone writes there, or has something open above the page: a dialog, a box, or a plugin’s menu where it has no column. Then the key for the sidebar isn’t for it. */
+const busy = (at: EventTarget | null) => at instanceof Element && !!at.closest(WRITES) || !!document.querySelector('dialog[open],[role=dialog],:popover-open:not(.wb-tip)') || seen(document.querySelector('.wb-second-shut'));
+
 /** The name of what has the pointer or the keyboard, while the sidebar is icons only. A screen reader has it from the place itself. */
 function SideTip({ at, words, more, onShut }: { at: HTMLElement; words: string; more?: string | undefined; onShut(): void }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -44,8 +49,23 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   useEffect(() => { document.title = `${site.name} · Wiblet`; return () => { document.title = 'Wiblet'; }; }, [site.name]);
   /** It changes when this person asks, and never by itself: not for a pointer, a screen or a narrower window. */
   const [collapsed, setCollapsed] = useState(() => sidebar.collapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const turn = () => { setTipped(null); setCollapsed(!collapsed); sidebar.keep(person.id, !collapsed); };
+  const box = useRef<HTMLDivElement>(null), fold = useRef<HTMLButtonElement>(null);
+  /** What had the keyboard when it was asked to change. */
+  const held = useRef<Element | null>(null);
+  const turn = () => { held.current = document.activeElement; setTipped(null); setCollapsed(!collapsed); sidebar.keep(person.id, !collapsed); };
+  const press = useRef(turn); useEffect(() => { press.current = turn; });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (!isKey(e) || e.defaultPrevented || e.isComposing || !beside() || busy(e.target)) return; e.preventDefault(); if (!e.repeat) press.current(); };
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key);
+  }, []);
+  useEffect(() => {
+    if (!held.current) return;
+    dispatchEvent(new Event('resize')); // The sheet has another width, and a tip that is open on it goes by the window’s.
+    // What had the keyboard can go behind the three dots, or have no place in the other width. A screen can take a moment to see that it has one.
+    let frames = 0, next = 0; const at = held.current; held.current = null;
+    const look = () => { const now = document.activeElement; if (!seen(at) && (now === at || now === document.body)) fold.current?.focus(); else if (++frames < 10) next = requestAnimationFrame(look); };
+    look(); return () => cancelAnimationFrame(next);
+  }, [collapsed]);
   // What it is about can go, such as when the settings have a list of their own.
   useEffect(() => { if (tipped && !tipped.isConnected) setTipped(null); });
   /** A pointer or the keyboard came to something. The tip itself can be pointed at too. */
@@ -63,7 +83,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   const who = <><p>{person.name}<span>{person.role}</span></p>{account}</>, does = collapsed ? 'Expand sidebar' : 'Collapse sidebar', behind = account ? 'Sign out and source code' : 'Who is signed in';
   // What the tip says is what is so now, and not what stood there when it opened: a number or a whole place can go while someone points at it.
   const about = tipped?.dataset.tip, its = about ? [...sections.flatMap(s => s.items), ...foot].find(i => `${i.href} ${i.label}` === about) : undefined;
-  const tip: { words: string; more?: string } | undefined = about === 'site' ? { words: site.name, more: site.address } : about === 'behind' ? { words: behind } : about === 'does' ? { words: does } : its && { words: its.name ?? its.label, ...(its.count ? { more: String(its.count) } : {}) };
+  const tip: { words: string; more?: string } | undefined = about === 'site' ? { words: site.name, more: site.address } : about === 'behind' ? { words: behind } : about === 'does' ? { words: does, more: KEY.shown } : its && { words: its.name ?? its.label, ...(its.count ? { more: String(its.count) } : {}) };
   return (
     <div className="wb-app" data-menu={menu ? '' : undefined} data-icons={collapsed ? '' : undefined}>
       <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
@@ -78,7 +98,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
         <div className="wb-self" onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) box.current?.hidePopover(); }}><div className="wb-person">{who}</div>
           {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label={behind} data-tip="behind"><Icon name="more" /></button>
             <div ref={box} id={out} popover="auto" className="wb-person wb-account" onBeforeToggle={e => { if (e.newState === 'open') setTipped(null); }}>{who}</div></>}</div>
-        <button type="button" className="wb-fold" data-tip="does" onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span></span></button>
+        <button ref={fold} type="button" className="wb-fold" data-tip="does" aria-keyshortcuts={KEY.said} onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span><kbd aria-hidden="true">{KEY.shown}</kbd></span></button>
         {collapsed && tipped && tip && <SideTip key={tipped.dataset.tip} at={tipped} {...tip} onShut={() => setTipped(null)} />}
       </aside>
       <main id="wb-main" tabIndex={-1}>{children}</main>

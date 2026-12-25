@@ -20,6 +20,17 @@ export function remembers(storage?: Store) {
 }
 export const sidebar = remembers();
 
+/** The key for it: ⌘B on a Mac and Ctrl+B elsewhere. A letter alone would be pressed by accident, and by whoever speaks to their computer. */
+const MAC = /^(Mac|iP)/.test(globalThis.navigator?.platform ?? '');
+export const KEY = MAC ? { shown: '⌘B', said: 'Meta+B' } : { shown: 'Ctrl+B', said: 'Control+B' };
+/** A browser that fills in a form can send one without a key. */
+type Pressed = Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & { key?: string };
+export function isKey(e: Pressed, mac = MAC): boolean {
+  const letter = (e.key ?? '').toLowerCase();
+  // Where the keyboard writes another alphabet, it is the key that has B on it.
+  return (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && (letter === 'b' || (e.code === 'KeyB' && !!letter && !/^[a-z]$/.test(letter)));
+}
+
 /** The letters of some words, as someone would count them. */
 const letters = (words: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(words)].map(s => s.segment).filter(s => /[\p{L}\p{N}]/u.test(s));
 const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;

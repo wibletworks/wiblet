@@ -200,3 +200,13 @@ test('the keyboard can pass the menu', async () => {
   await page.keyboard.press('Tab'); assert.equal(await on(), 'Skip the menu of Rooms'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab'); assert.equal(await on(), 'Print');
   await close();
 });
+
+test('where the width of the sidebar decides if the menu has a column, the keyboard is never on what goes', async () => {
+  const { page, menu, link, close } = await open('', { viewport: { width: 950, height: 720 } }), opener = page.getByRole('button', { name: /Menu of Rooms$/ }), key = 'Control+b';
+  const fold = (to: string) => page.waitForFunction((to: string) => document.activeElement!.textContent!.startsWith(`${to} sidebar`), to), wide = () => page.evaluate("Math.round(document.querySelector('.wb-side').getBoundingClientRect().width)");
+  await opener.focus(); await page.keyboard.press(key); await menu.waitFor(); assert.equal(await opener.isVisible(), false); await fold('Expand');
+  await link('Kiln').focus(); await page.keyboard.press(key); await menu.waitFor({ state: 'hidden' }); await fold('Collapse');
+  await opener.click(); await menu.waitFor(); await page.keyboard.press(key); assert.equal(await wide(), 232, 'not while the menu lies over the screen'); await page.keyboard.press('Escape'); await menu.waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Pages' }).focus(); await page.keyboard.press(key); assert.equal(await wide(), 52); await page.waitForTimeout(300); assert.equal(await page.evaluate('document.activeElement.textContent'), 'Pages', 'what stays keeps the keyboard');
+  await close();
+});

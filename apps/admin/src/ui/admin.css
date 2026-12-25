@@ -49,7 +49,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-side li a .wb-icon{color:var(--ink-3)}.wb-side li a[aria-current] .wb-icon{color:var(--ink)}.wb-side .wb-count{margin-left:auto;color:var(--ink-3);font-size:12px;font-weight:400}.wb-side li a:is(:hover,[aria-current]) .wb-count{color:var(--ink-2)}
 .wb-person{padding:0 0 0 8px;overflow-wrap:anywhere}.wb-person .wb-button{width:calc(100% + 8px);justify-content:flex-start;margin:4px 0 0 -8px;padding:0 7px!important;background:none!important;border-color:transparent!important;box-shadow:none;color:var(--ink-2);font-weight:400}.wb-person .wb-button:hover{background:var(--tint)!important;color:var(--ink)}
 .wb-menu{display:none!important}
-.wb-fold{display:flex;align-items:center;gap:9px;min-height:28px;margin-top:-10px;padding:3px 8px!important;border-radius:var(--round);color:var(--ink-2)}.wb-fold:hover{background:var(--tint)!important;color:var(--ink)}.wb-fold .wb-icon{color:var(--ink-3)}
+.wb-fold{display:flex;align-items:center;gap:9px;min-height:28px;margin-top:-10px;padding:3px 8px!important;border-radius:var(--round);color:var(--ink-2)}.wb-fold:hover{background:var(--tint)!important;color:var(--ink)}.wb-fold .wb-icon{color:var(--ink-3)}.wb-fold kbd{margin-left:auto;padding:0;background:none;color:var(--ink-3)}
 .wb-side .wb-place{display:contents}:is(.wb-letter,.wb-tally){display:none}.wb-self{position:relative}
 /* Icons only. Everything keeps the width and height it has beside its name, and the names only can’t be seen, so no icon moves. They are still read out. */
 @media (min-width:821px){
