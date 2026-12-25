@@ -9,6 +9,7 @@ import { draftRoute } from './draft-address.ts';
 import { FullScreen } from './full-screen.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
+import { withEntries } from '../src/entry-pages.ts';
 import type { Template } from './site-preview.ts';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
@@ -26,11 +27,12 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
       const now = await link.installation(), { site } = now;
       if (site && loaded.current !== site.digest) {
         // A browser can remember that an address failed, so each try has its own.
-        const template: Template = await import(`/workbench/site/${site.digest}.js?${++tries.current}`);
+        const code: Template = await import(`/workbench/site/${site.digest}.js?${++tries.current}`), template: Template = { pages: code.pages, render: code.render, draws: site.draws };
         loaded.current = site.digest;
-        const none = { pages: {}, menus: {}, details: {}, design: {} };
-        setProject({ name: site.name, address: 'On this computer', template, pagesOf: id => template.pages({ [id]: {} }, none),
-          render: (path, records, purpose, look) => template.render({ path, records, purpose, look, site: none, page: null }) });
+        // One whose code draws collections made here can count on them, also where there are no entries to give.
+        const plain = site.draws?.length ? withEntries(template, site.draws, {}) : template, none = { pages: {}, menus: {}, details: {}, design: {} };
+        setProject({ name: site.name, address: 'On this computer', template, pagesOf: id => plain.pages({ [id]: {} }, none),
+          render: (path, records, purpose, look) => plain.render({ path, records, purpose, look, site: none, page: null }) });
       }
       setHere(was => JSON.stringify(was) === JSON.stringify(now) ? was : now); setOld(false);
     } catch { setOld(true); }

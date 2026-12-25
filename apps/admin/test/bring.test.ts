@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agreement, asAsked, choose, chooseDesign, common, compareAgain, designOf, dropped, loses, movedOn, movesTo, NOTHING, reasonOf, stillStands, takeOf, unchosen } from '../src/bring.ts';
-import type { Between, BringLine } from '../src/index.ts';
+import { movesAway, type Moved } from '../src/moves.ts';
+import type { Between, BringLine, DrawnCollection } from '../src/index.ts';
 
 const side = (id: string, label: string, n: number) => ({ id, label, url: '', releaseId: `${id[0]}-${n}`, generation: n });
 const line = (fieldId: string | null, more: Partial<BringLine> = {}): BringLine => ({ recordId: 'tides', recordTitle: 'Tides', fieldId, source: 'theirs', target: 'ours', take: null, ...more });
@@ -102,4 +103,23 @@ test('where both come from is only what the server told, and a move is said once
   assert.equal(movedOn(was, later, 0), 'Production went from p-11 to p-12 while you were looking, so they were compared again. What you chose still stands.');
   assert.equal(movedOn(was, { ...later, from: side('test', 'Test site', 5) }, 1), 'Test site went from t-4 to t-5, and Production went from p-11 to p-12 while you were looking, so they were compared again. One choice was about something else than what is there now. Choose again.');
   assert.match(movedOn(was, between(), 2), /^Something changed while you were looking\. 2 choices were/);
+});
+
+test('a page whose address is made from what is in it moves when that changes', () => {
+  const draws: DrawnCollection[] = [{ id: 'maker', label: 'Maker', plural: 'Makers', path: '/makers', fields: [] }, { id: 'loan', label: 'Loan', plural: 'Loans', fields: [] }], from = '/makers/iris-calloway';
+  const row = (was: string | null, next: string | null, more: Partial<Moved> = {}): Moved => ({ recordId: 'e-1', drawn: 'maker-name', fieldId: 'maker-name', was, next, ...more });
+  assert.equal(movesAway(draws, from, [row('Iris Calloway', 'Iris Galloway')]), '/makers/iris-galloway');
+  assert.equal(movesAway(draws, from, [row('Iris Calloway', '東京')]), '/makers/e-1', 'a name that no address can be made of leaves the ID');
+  for (const [why, rows, of] of [['it goes', [row('Iris Calloway', null)]], ['the same address', [row('Iris Calloway', 'IRIS CALLOWAY')]], ['another page', [row('Oona Bly', 'Oona Blyth')]], ['no code asks for it', [row('Iris Calloway', 'Iris Galloway')], []], ['it has no pages', [row('Iris Calloway', 'Iris Galloway')], draws.slice(1)]] as [string, Moved[], DrawnCollection[]?][]) assert.equal(movesAway(of ?? draws, from, rows), null, why);
+  // From a field of its own. What was published in its name isn’t among the changes, and may have been read.
+  const own = [{ ...draws[0]!, address: 'slug' }], slug = row('iris', 'calloway', { fieldId: 'slug' });
+  assert.equal(movesAway(own, '/makers/iris', [slug]), '/makers/calloway');
+  assert.equal(movesAway(own, '/makers/iris', [{ ...slug, next: null }]), null, 'its address is made from its name then, and that isn’t known');
+  assert.equal(movesAway(own, '/makers/iris', [{ ...slug, next: null }], { 'e-1': { 'maker-name': 'Iris Calloway' } }), from);
+  // And in what one stage gets from another, with the words for it.
+  const name = line('maker-name', { recordId: 'e-1', recordTitle: 'Iris Calloway', drawn: 'maker-name', source: 'Iris Galloway', target: 'Iris Calloway', take: 'source' }), b = between({ goes: [name], removes: [{ path: from, label: 'Iris Calloway' }] });
+  assert.equal(movesTo(b, NOTHING, from, draws), '/makers/iris-galloway'); assert.equal(movesTo(b, NOTHING, from), null);
+  assert.equal(agreement(b, NOTHING, String, draws), 'Let the old address stop working on Production'); assert.equal(agreement(b, NOTHING, String), 'Take this page off Production');
+  assert.notEqual(loses(b, NOTHING, draws), loses(b, NOTHING), 'a page that goes is another question');
+  assert.equal(movesTo(b, choose(b, NOTHING, name, 'target'), from, draws), null, 'turned round, it stays');
 });

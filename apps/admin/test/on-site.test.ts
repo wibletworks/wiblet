@@ -39,10 +39,10 @@ test('each entry of the site’s own collection has the page that the template g
 test('a collection that nothing leads to says so, and what an owner can do', () => {
   const { own, problem, where } = onSite(draw(plain), plain, 'portfolio');
   assert.equal(own, 'none'); assert.equal(where, 'Portfolios have no pages of their own.');
-  assert.deepEqual(problem, { why: 'unlinked', by: 'owner', says: 'No page of the site shows portfolios. Only exhibitions have pages of their own, and nothing in an exhibition leads to a portfolio.',
-    fix: 'Add a field to Exhibitions that links to Portfolios, in Collections and fields. A developer then makes the site’s template show it.' });
+  assert.deepEqual(problem, { why: 'unlinked', by: 'owner', says: 'No page of the site shows portfolios. The site’s code asks for none of them, and nothing in an exhibition leads to a portfolio.',
+    fix: 'Add a field to Exhibitions that links to Portfolios, in Collections and fields. A developer then makes the site’s template show it. Or a developer gives portfolios pages of their own in the site’s code.' });
   const ready = plain.map(c => c.main ? { ...c, ready: [{ id: 'artist', label: 'Artist', type: 'choice' as const }] } : c);
-  assert.match(onSite(draw(ready), ready, 'portfolio').problem!.fix, /The site’s pages are ready to show Artist\. For any other field, a developer then makes the template show it\.$/);
+  assert.match(onSite(draw(ready), ready, 'portfolio').problem!.fix, /The site’s pages are ready to show Artist\. For any other field, a developer then makes the template show it\. Or a developer gives portfolios pages of their own in the site’s code\.$/);
 });
 
 test('a linked collection is on the site only where the template shows the name', () => {

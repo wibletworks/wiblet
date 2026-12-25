@@ -208,7 +208,7 @@ test('names and help can be put right, and a new collection opens on its own scr
   await said('Biography is now called About them.'); await about.getByRole('heading', { name: 'About them' }).waitFor(); assert.equal(kind('artist').fields[2]!.help, undefined);
   await about.getByRole('link', { name: /^Close/ }).click(); await press('Rename'); await dialog.getByLabel('What several are called').fill('Makers'); await press('Save the names'); await said('Artists are now called Makers.'); await page.getByRole('heading', { name: 'Makers', level: 1 }).waitFor();
   await page.goto(`${site.url}#/structure`); await press('New collection');
-  await dialog.getByText('They get no pages of their own.', { exact: false }).waitFor(); await dialog.getByLabel('What one is called').fill('Venue'); assert.equal(await dialog.getByLabel('What several are called').inputValue(), 'Venues');
+  await dialog.getByText('the site’s code can give each a page of its own.', { exact: false }).waitFor(); await dialog.getByLabel('What one is called').fill('Venue'); assert.equal(await dialog.getByLabel('What several are called').inputValue(), 'Venues');
   await dialog.getByLabel('Who can see and choose them').selectOption('owners'); assert.deepEqual([await dialog.getByLabel('Who can add and correct them').inputValue(), await dialog.getByLabel('Who can add and correct them').isDisabled()], ['owners', true]);
   await press('Make the collection'); await page.getByRole('heading', { name: 'Venues', level: 1 }).waitFor(); await said('Venues is made'); await page.getByText('Each venue has only a name so far.').waitFor();
   await page.goto(`${site.url}#/structure`); await row('Venues').waitFor();

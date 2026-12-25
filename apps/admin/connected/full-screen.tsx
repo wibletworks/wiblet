@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './full-screen.css';
-import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useComing, useFields, whyNot, Words, type Json, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
+import { Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useComing, useFields, whyNot, Words, type Json, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
 import type { Connection, Person, SiteContent, Structure } from './connection.ts';
 import { draftAt, draftRoute, leads, type DraftRoute } from './draft-address.ts';
 import { Elsewhere } from './elsewhere.ts';
@@ -10,10 +10,11 @@ import { OpenDrafts, type OpenDraft } from './open-drafts.ts';
 import { LOOK, PAGES, useSite, useSiteFields } from './pages.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { unfinished } from './picture-library.tsx';
-import { inOrder, usual } from './places.ts';
+import { usual } from './places.ts';
+import { servedAtOf } from './served-at.ts';
 import { usePlaces, useServed } from './release-area.tsx';
 import { releaseConnection } from './release-connection.ts';
-import { anyPage, asVisitor, blank, NOWHERE, recordOf, shownOn, titleOf, visited, type Everything, type Template } from './site-preview.ts';
+import { anyPage, asVisitor, blank, drawnOn, NOWHERE, pageOf, recordOf, shownOn, titleOf, visited, type Everything, type Template } from './site-preview.ts';
 import { kindOf, pageSchema } from './workbench.tsx';
 
 /** What is on screen. `key` stays the same while it is the same page, also at another address. `entry` is whose page it is, for one that is edited here. */
@@ -22,7 +23,7 @@ export interface Place { path: string; key: string; entry?: string }
 export function placeOf(all: Everything, route: DraftRoute, was: Place | null): Place {
   const own = (entry: string) => all.pages.find(p => p.entry === entry)?.path;
   if ('entry' in route) {
-    const { entry } = route, path = own(entry) ?? (Object.hasOwn(all.records, entry) ? addressIn(all.pages, entry) : undefined);
+    const { entry } = route, path = pageOf(all, entry);
     // One that is off the site is still drawn for whoever asks for it by its name.
     return { path: path ?? NOWHERE, key: entry, entry };
   }
@@ -70,7 +71,8 @@ export interface FullScreenProps { person: Person; link: Connection; template: T
 export function FullScreen({ person, link, template, editAt }: FullScreenProps) {
   const { store, state: { content: stored, failed } } = useSite(link, true, LOOK_AGAIN);
   const late = useSyncExternalStore(store.pictures.subscribe, store.pictures.count, store.pictures.count);
-  const [structure, setStructure] = useState<Structure | null>(), [tries, setTries] = useState(0);
+  const [collected, setStructure] = useState<Structure | null>(), [tries, setTries] = useState(0);
+  const structure = useMemo(() => collected && { ...collected, collections: drawnOn(collected.collections, template.draws) }, [collected, template]);
   // The site’s mark changes with its collections too.
   useEffect(() => {
     let on = true, again: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +134,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
 
   const mayChange = content?.mayChange ?? NOBODY, own = place.entry ?? (all && recordOf(all, place.path)), mine = own && mayChange.includes(own) ? own : null;
   /** Whether there is anything here that this person may change. */
-  const may = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) && shownOn(all, place.path).some(id => mayChange.includes(id))), [mine, all, place.path, mayChange]);
+  const may = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) && shownOn(all, place.path, place.entry).some(id => mayChange.includes(id))), [mine, all, place.path, place.entry, mayChange]);
   const now = editing ? (chosen?.on === place.key && mayChange.includes(chosen.entry) ? chosen.entry : mine) : null, collectionOf = (id: string) => structure?.collections.find(c => c.id === content?.entries[id]?.collection);
   active.current = now;
   useEffect(() => {
@@ -144,8 +146,8 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   /** As the editor has them: for a page, what its template shows. */
   const given = useMemo(() => collection?.part === 'pages' && structure ? pageSchema(whole_, structure.collections, design, waiting_.split(' ')) : whole_, [whole_, collection, structure, design, waiting_]);
   // What visitors have now is asked for as in the editor, for the word about it in each field’s menu.
-  const releases = useMemo(() => releaseConnection(link), [link]), places = usePlaces(releases), stage = places && usual(places, null), several = !!places && (places.length > 1 || !!places[0]?.private), servedNow = useServed(releases, collection?.main || collection?.part ? now ?? '' : '', !!stage), served = stage ? servedNow : [];
-  const servedAt = inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, path: body[PAGE.path] }))).flatMap(({ place, path }) => typeof path === 'string' && path ? [{ place, path }] : []);
+  const releases = useMemo(() => releaseConnection(link), [link]), places = usePlaces(releases), stage = places && usual(places, null), several = !!places && (places.length > 1 || !!places[0]?.private), servedNow = useServed(releases, collection?.main || collection?.part || collection?.drawn ? now ?? '' : '', !!stage), served = stage ? servedNow : [];
+  const servedAt = servedAtOf(served, structure?.collections.find(c => c.id === content?.entries[now ?? '']?.collection), now ?? '');
   const { tools, more, around } = useSiteFields({ template, collections: structure?.collections ?? [], store, state: store.get(), address: id => editAt(collectionOf(id), id), entry: now ?? '', schema: whole_, session, draft: live, servedAt, several });
   const root = useRef<HTMLDivElement>(null), { state, label, go, inside, visit, refuse, said: about, sheet, asks } = useFields({ session, choices: draft?.choices, schema: given, all: whole_.fields, tools, root });
   /** Its draft is there, or the answer that it can’t be had. */
@@ -159,7 +161,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   /** The second one also says which pages show a field, with this one among them. */
   const [adapter, everywhere] = useMemo((): [PreviewAdapter, PreviewAdapter] => {
     const off = place.path === NOWHERE ? place.entry : undefined;
-    const page = editing && from ? anyPage({ ...from, pictures: store.pictures, entry: { id: now ?? '', collection: (now && from.content.entries[now]?.collection) || '' }, lists: sheet.lists, address: id => editAt(collectionOf(id), id), served: () => Promise.reject(new Error('This shows only the draft')) }, off) : null;
+    const page = editing && from ? anyPage({ ...from, pictures: store.pictures, entry: { id: now ?? '', collection: (now && from.content.entries[now]?.collection) || '' }, lists: sheet.lists, on: place.entry, address: id => editAt(collectionOf(id), id), served: () => Promise.reject(new Error('This shows only the draft')) }, off) : null;
     const drawing: PreviewAdapter = { pages: () => [], showing: async ask => page ? (await page.showing(ask)).filter(l => l.path !== place.path) : [], async render(ask) {
       // An editor’s page is also drawn with other words in it, to see how it prints them. That one is never on screen.
       if (page && ask.source !== shownSource.current) return page.render({ ...ask, path: place.path });
@@ -168,7 +170,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
         if (!from) throw new Error('nothing to draw from');
         const site = off === undefined ? visited(from) : visited(from, off);
         const r = off !== undefined && Object.hasOwn(site.entries, off) && site.entries[off]!.body[PAGE.template] !== undefined && !site.pages.some(p => p.path === NOWHERE) ? blank('Choose a template to see this page.')
-          : page && (off !== undefined || site.pages.some(p => p.path === place.path)) ? await page.render({ ...ask, path: place.path }) : await asVisitor(site, from.content, store.pictures, place.path);
+          : page && (off !== undefined || site.pages.some(p => p.path === place.path)) ? await page.render({ ...ask, path: place.path }) : await asVisitor(site, from.content, store.pictures, place.path, place.entry);
         had(here, titleIn(r.html));
         return r;
       } catch (error) {
@@ -178,7 +180,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
       }
     } };
     return [drawing, { ...drawing, showing: async ask => page ? page.showing(ask) : [] }];
-  }, [from, place.path, here, store, late, editing, now, sheet.lists]);
+  }, [from, place.path, place.entry, here, store, late, editing, now, sheet.lists]);
   useEffect(() => { const was = document.title; return () => { document.title = was; }; }, []);
   useEffect(() => { document.title = title ? `Draft · ${title}` : 'Draft'; }, [title]);
 
@@ -236,7 +238,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   // Another page, or nothing here to change any more.
   useEffect(() => { setAbove(null); setPointing(null); setChosen(null); setMarked(false); next.current = null; }, [place.key, sight.frame]);
   useEffect(() => { if (editing && all && !may && !now) finish(); }, [editing, !!all, may, now]);
-  const also = useMemo(() => editing && all ? alsoOn(all, [...shownOn(all, place.path), DESIGN].filter(id => mayChange.includes(id)), [now, own]) : [], [editing, all, place.path, mayChange, now, own]);
+  const also = useMemo(() => editing && all ? alsoOn(all, [...shownOn(all, place.path, place.entry), DESIGN].filter(id => mayChange.includes(id)), [now, own]) : [], [editing, all, place.path, place.entry, mayChange, now, own]);
   /** What a field is called here: with whose it is, unless that is the page’s own. */
   const whose = now && all && now !== own ? titleOf(known && all.entries[now] ? { ...all, entries: { ...all.entries, [now]: { ...all.entries[now], body: state.body } } } : all, now) : null, named = (ids: string[]) => label(ids) + (whose === null ? '' : `${now === DETAILS || now === DESIGN ? ' in' : ' of'} ${whose}`);
   const open = drafts.all(), word = stateOf(open);

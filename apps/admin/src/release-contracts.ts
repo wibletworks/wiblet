@@ -7,8 +7,10 @@ export interface Serving { releaseId: string; generation: number }
 export interface Difference {
   recordId: string;
   recordTitle: string;
-  /** What the site calls an entry like this, such as “Artist”. Given only for one that has no pages of its own and is shown by others. */
+  /** What the site calls an entry like this, such as “Artist”. Given only for one of an owner’s collections, and for a menu. */
   kind?: string;
+  /** For one of those that the page design draws by itself: the ID of the field with its name. All its fields can be here then, and `kind` still says what it is. Left out for one that goes out only as a name. */
+  drawn?: string;
   fieldId: string;
   live: Json;
   draft: Json;
@@ -131,12 +133,12 @@ export interface Candidate {
   preparedBy: string;
   preparedAt: string;
   note: string;
-  included: { recordId: string; recordTitle: string; kind?: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean }[];
+  included: { recordId: string; recordTitle: string; kind?: string; /** As in a difference. */ drawn?: string; fieldId: string; before: Json; after: Json; differsFromDraft: boolean; /** An entry that was put away is taken off here, and its name still shows where something links to it. */ stays?: true }[];
   /** As in a comparison. */
   fields?: Field[];
   names?: Names;
   /** Draft changes that are not in this copy, as they stood when it was made. */
-  leftOut: { recordId: string; recordTitle: string; kind?: string; fieldId: string; changedBy?: string }[];
+  leftOut: { recordId: string; recordTitle: string; kind?: string; drawn?: string; fieldId: string; changedBy?: string }[];
   /** Every page whose output differs from the base, worked out from the rendered pages. */
   pages: PageLink[];
   /** Pages served now that this copy takes away. */
@@ -178,6 +180,7 @@ export interface BringChoice {
 export interface BringLine extends Omit<BringChoice, 'take'> {
   recordTitle: string;
   kind?: string;
+  drawn?: string;
   /** For a whole entry: the side that has it. */
   has?: Take;
   source: Json;
