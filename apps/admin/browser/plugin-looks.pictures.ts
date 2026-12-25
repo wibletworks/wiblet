@@ -46,6 +46,8 @@ for (const [how, options] of Object.entries(HOW)) {
   }
   await context.close();
 }
+for (const [name, at] of [['pages', '#/pages'], ['forms', '#/forms']]) { const tab = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 }); await tab.goto(`${url}?look=${at}`); await tab.waitForTimeout(600); await tab.screenshot({ path: join(folder, `both-${name}-wide.png`) });
+  await tab.keyboard.press('['); await tab.waitForTimeout(300); await tab.screenshot({ path: join(folder, `both-${name}-icons.png`) }); await tab.getByRole('link', { name: 'Venues' }).hover(); await tab.waitForTimeout(300); await tab.screenshot({ path: join(folder, `both-${name}-tip.png`) }); await tab.close(); }
 // Going from Pages to Forms: what in the sidebar is elsewhere afterwards, and how wide the table is.
 for (const [way, look] of [['beside', ''], ['instead', ''], ['under', ''], ['beside', 'thirty'], ['under', 'thirty']]) {
   const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
