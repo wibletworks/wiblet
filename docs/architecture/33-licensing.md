@@ -13,6 +13,8 @@ Every package in the repository names it in its `package.json`. A new one has to
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
 6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
+7. **The brand in the source.** Since 26/12/2026 the admin shows The Wiblet Works’ marks, icons and drawings. They are in [one folder](../../apps/admin/src/brand/NOTICE.md) with a notice of their own, and nobody is given the right to reuse them. Whoever passes on a changed Wiblet has to know what to do with that folder. Its notice says so in plain words, and those words are for the legal review. So is the Docker image, which holds the folder with its notice.
+
 ## Confirmed direction · 23/12/2026
 
 The recommendations below are approved as design direction, not final legal terms. On 25/12/2026 the owner applied the licence in item 1 without its extension permission. Acceptance checks are unrun.
@@ -59,7 +61,7 @@ A first look for the owner’s licence decision, at main `1315c09`. It read the 
 | 65 packages Wiblet runs with, one esbuild program per platform included | 63 MIT, 2 ISC | Yes, with their notices kept |
 | The rest of [`pnpm-lock.yaml`](../../pnpm-lock.yaml), for development | MIT and Apache-2.0 | Yes. Not shipped |
 | 1,131 packages of [the guides’ site](../../tools/docs-site/README.md) | Permissive. `caniuse-lite` is CC-BY-4.0 data. `require-like` names no licence in its package record, but its own files say MIT | Not part of Wiblet. The site is only built locally. Look again before it is hosted |
-| Fonts, pictures and copied code in the repository | Drawn or written here, as far as files, comments and history show. No outside font or picture | Yes |
+| Fonts, pictures and copied code in the repository | Drawn or written here, as far as files, comments and history show. No outside font or picture. Since 26/12/2026 [the brand’s own marks, icons and drawings](../../apps/admin/src/brand/NOTICE.md) are there too | Yes, except the brand, which the licence doesn’t cover |
 | [The G0 experiment](../evidence/g0/README.md), with a lockfile of its own | Permissive. `busboy` and `streamsearch` name no licence in the lockfile, but npm’s record says MIT | Not part of Wiblet. Not shipped |
 | Sharp and libvips | Not installed by any of the three lockfiles. The guides’ site’s one names Sharp only as an optional peer | Nothing to hold today |
 | `node` and `postgres` base images | Hold many packages under their own terms, GPL and LGPL ones among them | Not looked through. The images are built on the user’s computer. Do it before publishing one |
