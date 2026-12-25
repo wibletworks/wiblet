@@ -49,7 +49,7 @@ function bind(approved: BoundOperation['approved']) {
     numbers: add ? [] : [number], metadata: { binding: adapter.binding, policy: 1 } };
   const scope = stage.operationScope(prepared, grant, sha256('nonce'), Date.now() + 60000);
   const lease = { scope, fingerprint: sha256('views') };
-  const bound: BoundOperation = { login: scope.login, grant, approved,
+  const bound: BoundOperation = { login: scope.login, epoch: pins.scope.epoch, grant, approved,
     async fence(db) {
       await stage.enterOperation(db, lease, grant);
       await stage.leaveOperation(db, lease, grant);
@@ -63,11 +63,21 @@ function script(bound: BoundOperation) {
   const choice = pins.selection();
   pins.choices.set(7, choice);
   const log: string[] = [];
-  const control = { valid: true, login: true, grant: true, row: { _number: number, _version: '3', message: 'When?' } };
+  const control = { writer: '457', linked: true, ready: true, valid: true, login: true, grant: true, row: { _number: number, _version: '3', message: 'When?' } };
   function handle(sql: string, args: unknown[]) {
     log.push(sql);
-    if (sql.startsWith('SELECT 1 FROM pg_catalog.pg_roles'))
-      return control.login && args[0] === bound.login ? [{}] : [];
+    if (sql.startsWith('SELECT 1 AS linked')) {
+      assert.deepEqual(args.slice(1, 4), [attempt.key, form.id, visitor.operation]);
+      assert.match(sql, /j.writer=pg_current_xact_id/);
+      return control.linked ? [{}] : [];
+    }
+    if (sql.startsWith('SELECT 1 AS ready')) {
+      assert.deepEqual(args.slice(2, 6), [site, 'test', database, 1]);
+      assert.match(sql, /d.xmin=n.xmin AND q.xmin=n.xmin/);
+      return control.ready ? [{}] : [];
+    }
+    if (sql.startsWith('SELECT pg_current_xact_id()::text AS writer'))
+      return control.login && args[0] === bound.login ? [{ writer: control.writer }] : [];
     if (sql.includes('AS safe')) return [{ safe: true, snapshot: 'views' }];
     if (sql.startsWith('SELECT valid')) return [{ valid: control.valid }];
     if (sql.includes('AS bad_acl')) return [{ snapshot: 'layout' }];
@@ -145,4 +155,27 @@ test('projected scoped list checks the exact reference, version, fields and gran
   f.control.grant = false;
   assert.equal((await f.invoke()).result, 'refused');
   assert.ok(!f.log.some(s => /_write"|_read"|^DELETE/.test(s)));
+});
+
+test('missing writer linkage or a missing fresh outbox ticket rolls back the receipt and physical mapping', async () => {
+  for (const missing of ['linked','ready'] as const) {
+    const f = script(bind({ kind: 'add', attempt }));
+    f.control[missing] = false;
+    await assert.rejects(f.scoped.take(f.host, visitor, async () => visitor, attempt, wrap), /Scoped plugin/);
+    assert.ok(f.log.some(sql => sql.startsWith('INSERT INTO notice_dispatch')));
+    for (const table of ['live.attempts','plugin_ops.records','plugin_ops.journal','job_trial.jobs','notice_dispatch'])
+      assert.equal(f.tx.all(table).length, 0);
+  }
+});
+
+test('a different transaction after the scoped insert invalidates the entire attempt', async () => {
+  const original = bind({ kind: 'add', attempt });
+  const f = script({ ...original, async rows(db, plan) {
+    const result = await original.rows(db, plan);
+    f.control.writer = '458';
+    return result;
+  } });
+  await assert.rejects(f.scoped.take(f.host, visitor, async () => visitor, attempt, wrap), /Scoped plugin/);
+  assert.equal(f.tx.all('live.attempts').length, 0);
+  assert.equal(f.tx.all('plugin_ops.records').length, 0);
 });

@@ -236,15 +236,17 @@ export function postgresOperations(destination: Context, key: Uint8Array,
       [receipt, winning ? receipt : null, pin.id, binding, generation, candidate, authority(d),
         d.kind === 'person' ? mac('actor', site, database, d.actor) : 'visitor', d.operation,
         ref, p.kind === 'change' ? p.version : null, status, job, policy]));
+    if (lease) {
+      check(winning && ref);
+      await lease.confirm(db, receipt, ref, status, job, pin);
+    }
     return { result, receipt };
   }
 
   async function inTransaction(db: PoolClient, review: Review, request: string, winning?: Winning, lease?: Bound) {
     const decision = structuredClone(await review(db));
-    if (lease) {
-      lease.authorise(decision, authority(decision), winning?.attempt);
-      await lease.verify(db);
-    }
+    lease?.authorise(decision, authority(decision), winning?.attempt);
+    const writer = await lease?.verify(db);
     if (winning) {
       const { attempt, taken } = winning;
       check(decision.kind === 'visitor' && decision.key === attempt.key && decision.digest === attempt.digest &&
@@ -261,7 +263,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     const end = await lock(db, grant);
     check(end >= now && (reply.result === 'page' || decision.issued! > end - lifetime));
     one(await db.query('UPDATE plugin_ops.current_release SET high_water=$2 WHERE plugin=$1', [pin.id, end]));
-    if (lease) await lease.verify(db);
+    if (lease) await lease.verify(db, writer);
     return reply;
   }
 
@@ -327,11 +329,11 @@ export function postgresOperations(destination: Context, key: Uint8Array,
           return policy;
         },
         inTurn: work => host.inTurn(async db => {
-          await lease.verify(db);
+          const writer = await lease.verify(db);
           check(isDeepStrictEqual(original, await review(db)));
           const reply = await work(db);
           check(isDeepStrictEqual(original, await review(db)));
-          await lease.verify(db);
+          await lease.verify(db, writer);
           return reply;
         }),
       }).take(attempt);

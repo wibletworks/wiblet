@@ -15,7 +15,7 @@ type Grant = {
   metadata: { binding: string; policy: number };
 };
 export type BoundOperation = {
-  login: string; grant: Grant;
+  login: string; grant: Grant; epoch: number;
   // Independent signed host input. Never derive the approval from the submitted request.
   approved: { kind: 'add'; attempt: Attempt } | { kind: 'page'; rows: readonly Mapping[] };
   // The stage owns the role hop and catalog checks. Both callbacks must use this exact client.
@@ -29,9 +29,9 @@ const positive = (n: unknown): n is string => typeof n === 'string' && /^[1-9][0
   && BigInt(n) <= 9223372036854775807n;
 
 export function bindOperation(input: BoundOperation, binding: string, layout: string) {
-  const { login, fence, rows } = input;
+  const { login, fence, rows, epoch } = input;
   const { grant, approved } = structuredClone({ grant: input.grant, approved: input.approved });
-  check(/^login_[a-f0-9]{44}$/.test(login) && grant.stage === 'test' && grant.layout === layout &&
+  check(Number.isSafeInteger(epoch) && epoch > 0 && /^login_[a-f0-9]{44}$/.test(login) && grant.stage === 'test' && grant.layout === layout &&
     grant.metadata.binding === binding && Number.isSafeInteger(grant.metadata.policy) && grant.metadata.policy > 0);
   const refs = new Map<string, Mapping>();
   if (approved.kind === 'page') {
@@ -56,13 +56,16 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
     }
   }
 
-  async function verify(db: PoolClient) {
-    const result = await db.query(`SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=session_user
+  async function verify(db: PoolClient, expected?: string) {
+    const result = await db.query(`SELECT pg_current_xact_id()::text AS writer FROM pg_catalog.pg_roles WHERE rolname=session_user
       AND current_user=session_user AND rolname=$1 AND current_database()='wiblet_test'
       AND rolcanlogin AND rolconnlimit=1 AND rolvaliduntil>clock_timestamp()
       AND NOT (rolsuper OR rolinherit OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)`, [login]);
-    check(result.rowCount === 1);
+    const writer = result.rows[0]?.writer;
+    check(result.rowCount === 1 && typeof writer === 'string' && /^[1-9][0-9]{0,19}$/.test(writer) &&
+      (expected === undefined || expected === writer));
     await fence(db);
+    return writer;
   }
   async function execute(db: PoolClient, plan: PhysicalPlan, links?: Map<string, { ref: string }>) {
     check(plan.kind === approved.kind);
@@ -73,9 +76,9 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
       const keys = Object.keys(plan.cells);
       check(keys.length === grant.columns.length && keys.every(k => grant.columns.includes(k)));
     }
-    await verify(db);
+    const writer = await verify(db);
     const result = await rows(db, structuredClone(plan));
-    await verify(db);
+    await verify(db, writer);
     if (plan.kind === 'add') {
       check(result.length === 1 && positive(result[0]!._number) && Object.keys(result[0]!).length === 1);
     } else {
@@ -93,6 +96,46 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
     }
     return result;
   }
-  return { authorise, verify, execute, policy: grant.metadata.policy };
+  // Only the freshly reserved receipt reaches these checks. An exact retry never needs a new job.
+  async function confirm(db: PoolClient, receipt: string, ref: string, outcome: string, job: string | null,
+      consumer: OperationDecision['pin']) {
+    check(approved.kind === 'add');
+    const { key, form, digest } = approved.attempt;
+    const { plugin, operation, generation, candidate, authority, site, stage, database } = grant;
+    const event = await db.query(`SELECT 1 AS linked FROM live.attempts v
+      JOIN plugin_ops.attempts a ON a.receipt=v.receipt AND a.result='added'
+      JOIN plugin_ops.journal j ON j.receipt=v.receipt AND j.visitor_receipt=v.receipt AND j.plugin=a.plugin
+      JOIN plugin_ops.records r ON r.plugin=j.plugin AND r.ref=j.ref AND r.operation=j.operation
+      WHERE v.receipt=$1 AND v.key=$2 AND v.form=$3 AND v.act=$4 AND j.operation=v.act
+        AND j.plugin=$5 AND j.binding=$6 AND j.generation=$7 AND j.candidate=$8 AND j.authority=$9
+        AND j.ref=$10 AND r.digest=$11 AND j.notice=$12 AND j.job IS NOT DISTINCT FROM $13::text
+        AND j.actor='visitor' AND j.previous_version IS NULL AND j.writer=pg_current_xact_id()
+        AND v.xmin=j.writer::xid AND a.xmin=v.xmin AND j.xmin=v.xmin AND r.xmin=v.xmin`,
+    [receipt, key, form, operation, plugin, binding, generation, candidate, authority, ref, digest, outcome, job]);
+    check(event.rowCount === 1);
+    if (outcome !== 'queued') {
+      check(job === null && (outcome === 'off' || outcome === 'unavailable'));
+      return;
+    }
+    check(job);
+    const ready = await db.query(`SELECT 1 AS ready FROM notice_trial.decisions n
+      JOIN plugin_ops.journal j ON j.receipt=n.receipt AND j.job=n.job AND j.notice=n.status
+      JOIN job_trial.jobs q ON q.key=n.job AND q.kind='external' AND q.state='waiting'
+      JOIN dispatch_trial.notice_dispatch d ON d.job=n.job AND d.receipt=n.receipt::text
+      JOIN provider_trial.policy p ON p.site=$3 AND p.stage=$4 AND p.name=$5 AND p.epoch=$6
+      JOIN job_trial.binding b ON b.name=p.name AND b.stage=p.stage AND b.epoch=p.epoch
+      JOIN notice_trial.policy w ON w.site=p.site AND w.generation=p.generation
+      WHERE n.receipt=$1 AND n.job=$2 AND n.status='queued' AND b.restored_from IS NULL AND w.external
+        AND j.notice_generation=p.generation AND n.decision->'generation'=to_jsonb(p.generation)
+        AND n.decision->'consumer'=$7::jsonb AND p.choice->'consumer'=$7::jsonb
+        AND n.decision->'provider'=p.choice->'provider' AND d.source=$8
+        AND q.revision=1 AND q.tries=0 AND q.scheduled=q.due AND d.created=q.scheduled
+        AND d.state='ready' AND d.revision=1 AND d.attempts=0 AND d.lease=0 AND d.due=d.created
+        AND n.xmin=pg_current_xact_id()::xid AND d.xmin=n.xmin AND q.xmin=n.xmin
+      FOR SHARE OF p,b,w`, [receipt, job, site, stage, database, epoch,
+      { ...consumer, contract: 1 }, JSON.stringify([site, stage, database, epoch])]);
+    check(ready.rowCount === 1);
+  }
+  return { authorise, verify, execute, confirm, policy: grant.metadata.policy };
 }
 export type Bound = ReturnType<typeof bindOperation>;
