@@ -33,7 +33,7 @@ These run the project’s own code on your computer, so use them on a project yo
 
 Shows the pages with the project’s fixtures at <http://127.0.0.1:4321/>, and follows as you save. `localhost` is refused. Ctrl+C stops it. If a save breaks something, the last page that worked stays, with a bar that says why.
 
-With Docker, type `docker compose up preview` instead, with `PROJECT=projects/name` in front for another project than the gallery.
+With Docker, type `docker compose up preview` instead, with `PROJECT=projects/name` in front for another project than the gallery. The container that Wiblet runs in can’t show a preview, and says so.
 
 ### `wiblet check <project folder>`
 
@@ -43,7 +43,7 @@ With Docker and no installation: `docker compose run --rm --no-deps preview wibl
 
 ### `wiblet build <project folder> [new folder]`
 
-Writes the pages, drawn with the fixtures, to `dist/` in the project or to the folder you name. It is for looking at and comparing, and can’t be published. The folder has to be new, or one that it made before. With Docker, name a folder outside `projects/`, [such as `/tmp/build`](../../projects/gallery/README.md#with-docker-instead-of-node).
+Writes the pages, drawn with the fixtures, to `dist/` in the project or to the folder you name. It is for looking at and comparing, and can’t be published. The folder has to be new, or one that it made before. With Docker nothing can be written to `projects/`, so name another folder, [such as `/tmp/build`](../../projects/gallery/README.md#with-docker-instead-of-node), and copy it out.
 
 ## Bring a site in
 

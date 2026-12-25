@@ -322,6 +322,8 @@ test('the project tools work in the container with no database', { timeout: 100_
   const tool = (...args: string[]) => run('docker', ['run', '--rm', '--network', 'none', '-v', `${join(root, 'projects')}:/app/projects:ro`, 'wiblet-local-app', 'wiblet', ...args]);
   assert.match((await tool('check', 'projects/gallery')).text, /Ninefold Yard is sound\. 5 pages/);
   assert.match((await tool('build', 'projects/gallery', '/tmp/build')).text, /5 pages, digest [0-9a-f]{64}/);
+  const within = await run('docker', ['run', '--rm', '--read-only', '--network', 'none', '-e', 'WIBLET_PRIVATE=/var/lib/wiblet', '-v', `${join(root, 'projects')}:/app/projects:ro`, 'wiblet-local-app', 'sh', '-c', 'wiblet preview projects/gallery; wiblet build projects/gallery']);
+  assert.match(within.text, /PROJECT=projects\/gallery docker compose up preview/); assert.match(within.text, /Nothing can be written to projects\/gallery\/dist from here/);
   const PREVIEW_PORT = String(await freePort()), preview = (...args: string[]) => run('docker', ['compose', '-p', spare.name, ...args], { PREVIEW_PORT });
   const up = await preview('up', '-d', '--pull', 'never', 'preview');
   assert.equal(up.code, 0, up.text);
