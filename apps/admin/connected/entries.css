@@ -5,6 +5,7 @@
 .wb-about>p{grid-column:1/-1;display:flex;gap:6px;min-height:20px;color:var(--ink-2)}.wb-about>p>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb-about>p>.wb-link{flex:none}.wb-about>p[data-trouble]>span{color:var(--draft)}
 .wb-todo{display:grid;gap:12px;margin-top:8px;color:var(--ink-2)}.wb-todo b{color:var(--ink)}
 .wb-find{display:flex;align-items:center;gap:8px}.wb-find .wb-by{display:none;min-width:0;height:44px;padding:0 6px;border:1px solid var(--edge);border-radius:var(--round);background:var(--raise);font-size:16px}
+.wb-about+.wb-sift .wb-filters{flex-wrap:nowrap;min-width:0;overflow-x:auto;scrollbar-width:none}.wb-about+.wb-sift .wb-filters a{flex:none;white-space:nowrap}
 .wb-entries{container-type:inline-size}
 .wb-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}.wb-table :is(th,td){height:46px;padding:5px 12px 5px 0;border-top:1px solid var(--rule);text-align:left;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-table :is(th,td):first-child{padding-left:12px}.wb-table td{color:var(--ink-2)}

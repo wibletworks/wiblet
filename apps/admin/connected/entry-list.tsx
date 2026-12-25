@@ -183,8 +183,8 @@ const Small = ({ id, link }: { id: string | undefined; link: Connection }) => <s
 
 const both = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 /** What is so for the whole collection: which page design shows it and where, how many there are, and its settings. Every part has its room from the start. */
-function About({ collection: c, all, settings, site, lines, changes }: Around & { all: Everything | null | undefined; site: OnSite | undefined; lines: Line[] | undefined; changes: Changes | undefined }) {
-  const [open, setOpen] = useState(false), problem = site?.problem ?? null, one = lower(c.label), many = lower(c.plural);
+function About({ collection: c, collections, all, settings, site, lines, changes }: Around & { all: Everything | null | undefined; site: OnSite | undefined; lines: Line[] | undefined; changes: Changes | undefined }) {
+  const [open, setOpen] = useState(false), problem = site?.problem ?? null, many = lower(c.plural);
   const example = useMemo(() => { if (!all || !c.main || !lines) return undefined; const pages = pagesByEntry(all); for (const l of lines) { const path = pages.get(l.id); if (path) return path; } return undefined; }, [all, c, lines]);
   const fresh = lines?.filter(l => l.state === 'new').length ?? 0, changed = lines?.filter(l => l.state === 'changed').length ?? 0;
   const state = !lines?.length || !changes ? '' : c.main ? fresh || changed ? [fresh && `${fresh} not published`, changed && `${changed} changed`].filter(Boolean).join(', ') : 'all published' : '';
@@ -200,14 +200,16 @@ function About({ collection: c, all, settings, site, lines, changes }: Around & 
     </dl>
     {settings && <a className="wb-button" href={settings} aria-label={`Settings of ${many}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>}
     <p data-trouble={problem ? '' : undefined}><span>{problem ? problem.says : site?.where}</span>{problem && <> <button type="button" className="wb-link" onClick={() => setOpen(true)}>What to do</button></>}</p>
-    {open && problem && <WhatToDo {...{ problem, c, one, settings }} onClose={() => setOpen(false)} />}
+    {open && problem && <WhatToDo {...{ problem, c, collections, settings }} onClose={() => setOpen(false)} />}
   </section>;
 }
 /** What stands in the way of a page, and who can put it right. */
-export function WhatToDo({ problem, c, settings, onClose }: { problem: NoPage; c: Pick<Collection, 'plural'>; settings?: string | undefined; onClose(): void }) {
+export function WhatToDo({ problem, c, collections, settings, onClose }: { problem: NoPage; c: Collection; collections: Collection[]; settings?: string | undefined; onClose(): void }) {
+  /** Where an owner puts it right: a field that leads here is added to the site’s own collection. */
+  const at = problem.why === 'unlinked' ? collections.find(x => x.main) ?? c : c;
   return <Dialog title={problem.why === 'stopped' ? 'The site’s template stopped' : `No page shows ${lower(c.plural)}`} onClose={onClose}>
     <div className="wb-todo"><p>{problem.says}</p><p><b>{problem.by === 'developer' ? 'For whoever looks after the site’s code' : 'What to do'}</b><br />{problem.fix}</p>
-      <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={onClose}>Close</button>{settings && problem.by === 'owner' && <a className="wb-button" data-main="" href={settings}>Open its settings</a>}</div></div></Dialog>;
+      <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={onClose}>Close</button>{settings && problem.by === 'owner' && <a className="wb-button" data-main="" href={settings.slice(0, -c.id.length) + at.id}>Open settings of {lower(at.plural)}</a>}</div></div></Dialog>;
 }
 
 /** For an entry without a page, in place of the button that publishes one: how it does get out, or why it can’t. */
@@ -215,7 +217,7 @@ export function Publishing({ collection: c, settings, id, ...site }: Around & { 
   const [open, setOpen] = useState(false), one = lower(c.label), { content } = site.state, all = useMemo(() => open && content ? whole(site) : undefined, [open, site.template, site.collections, content]);
   const known = open && all !== undefined ? onSite(all, site.collections, c.id) : undefined, used = open && content ? usedIn(content, site.collections, c.id).get(id) ?? [] : [];
   return <><button type="button" className="wb-button" onClick={() => setOpen(true)}><Icon name="details" />Publishing</button>
-    {open && (known?.problem ? <WhatToDo problem={known.problem} c={c} settings={settings} onClose={() => setOpen(false)} />
+    {open && (known?.problem ? <WhatToDo problem={known.problem} c={c} collections={site.collections} settings={settings} onClose={() => setOpen(false)} />
       : <Dialog title={`How ${a(c.label)} is published`} onClose={() => setOpen(false)}><div className="wb-todo"><p>{known?.where || `${c.plural} have no pages of their own.`}</p>
         <p>{used.length ? `This ${one} is used in ${usedWords(used, content, site.collections)}. Its name goes out with what it is used in. Changes has it once it differs from what is published.` : `Nothing you can see uses this ${one} yet, so there is nothing to publish. Choose it in ${a(site.collections.find(x => x.main)?.label ?? 'Entry')}, and it goes out together with that.`}</p>
         <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setOpen(false)}>Close</button>{used.length > 0 && <a className="wb-button" data-main="" href="#/changes">See the changes</a>}</div></div></Dialog>)}</>;

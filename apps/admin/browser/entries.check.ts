@@ -36,8 +36,10 @@ beforeEach(() => {
 async function open(at: string, size = WIDE) {
   const context = await browser.newContext({ viewport: size, ...(size === WIDE ? {} : { hasTouch: true, isMobile: true }) }), page: Page = await context.newPage(), errors: string[] = [];
   page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message)); await page.goto(`${site.url}${at}`); await page.locator('h1').first().waitFor();
-  return { page, go: async (to: string) => { await page.evaluate(`location.hash = ${JSON.stringify(to)}`); }, row: (name: string) => page.locator('.wb-entries tbody tr').filter({ hasText: name }),
+  return { page, go: async (to: string) => { await page.evaluate(`location.hash = ${JSON.stringify(to)}`); }, row: (name: string) => page.locator('.wb-entries tbody tr').filter({ hasText: new RegExp(`^${name}`) }),
     /** The names in the order they stand in. */ names: (): Promise<string[]> => page.locator('.wb-entries tbody a').allTextContents().then((all: string[]) => all.map(t => t.split(' ')[0]!)),
+    /** They stand in this order, now or in a moment. */
+    are: async (...names: string[]) => { const now = () => page.locator('.wb-entries tbody a').allTextContents().then((all: string[]) => all.map(t => t.split(' ')[0]!).join()); for (let n = 0; n < 30 && await now() !== names.join(); n++) await page.waitForTimeout(50); assert.equal(await now(), names.join()); },
     close: async () => { assert.deepEqual(errors, []); assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".wb-body,.wb-about,.wb-sift")].every(e => e.scrollWidth <= e.clientWidth)'), true, 'nothing is wider than the screen'); await context.close(); } };
 }
 /** Holds what starts with this, until it is let go. */
@@ -47,7 +49,7 @@ for (const size of SIZES) test(`at ${size.width}px, the list of a collection say
   const { page, row, names, close } = await open('#/exhibitions', size), about = page.getByRole('region', { name: 'About exhibitions' });
   await row('Paper weather').getByText('Not published yet').waitFor(); await row('Second-hand light').getByText('Changed').waitFor(); await row('Everything').getByText('Published', { exact: true }).waitFor(); await row('Paper weather').getByText(/^You, \d\d:\d\d$/).waitFor();
   assert.deepEqual(await names(), ['Everything', 'Paper', 'Second-hand']);
-  for (const name of ['Template', 'Address', 'Entries', 'Fields']) await about.locator('dt', { hasText: name }).waitFor();
+  for (const name of ['Template', 'Address', 'Entries', 'Fields']) await about.locator('dt', { hasText: new RegExp(`^${name}`) }).waitFor();
   await about.getByText('The site’s own, for exhibitions').waitFor(); await about.getByRole('tooltip').getByText(/^No page seems to show Venue/).waitFor({ state: 'attached' }); await about.getByText('3, 1 not published, 1 changed').waitFor(); await about.getByText('Each exhibition has a page of its own.').waitFor();
   assert.match((await about.getByRole('link', { name: /^\/exhibitions\// }).getAttribute('href'))!, /^#\/draft\/exhibitions\//); assert.equal(await about.getByRole('link', { name: 'Settings of exhibitions' }).getAttribute('href'), '#/structure/exhibition');
   if (size === WIDE) { await row('Paper weather').getByText('Long hall').waitFor(); await row('Paper weather').getByText('6 Mar to 16 May 2027').waitFor(); }
@@ -69,20 +71,23 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   const { page, go, row, close } = await open('#/in/portfolio', size), about = page.getByRole('region', { name: 'About portfolios' });
   await about.getByText(/^No page of the site shows portfolios\./).last().waitFor(); assert.equal(await about.getByText('None', { exact: true }).count(), 2); await row('Works on paper').getByText('Not used yet').waitFor(); await shot(page, 'no-page', size);
   assert.deepEqual(await moved(page, async () => { await about.getByRole('button', { name: 'What to do' }).click(); await page.getByRole('dialog').getByText(/Add a field to Exhibitions that links to Portfolios/).waitFor(); }), []); await shot(page, 'no-page-what', size);
-  assert.equal(await page.getByRole('dialog').getByRole('link', { name: 'Open its settings' }).getAttribute('href'), '#/structure/portfolio'); await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('dialog').getByRole('link', { name: 'Open settings of exhibitions' }).getAttribute('href'), '#/structure/exhibition'); await page.keyboard.press('Escape');
   assert.equal(await page.evaluate('document.activeElement.textContent'), 'What to do', 'the keyboard is where it was');
   // Its entry says why there is nothing to publish, where the button for it would be.
   await row('Works on paper').getByRole('link').click(); await page.getByRole('heading', { name: 'Works on paper', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog', { name: 'No page shows portfolios' }).waitFor(); await shot(page, 'no-page-entry', size); await page.keyboard.press('Escape');
-  await go('#/in/venue'); await row('Long hall').getByText('Paper weather').waitFor(); if (size === WIDE) await page.getByRole('columnheader', { name: 'Used in' }).waitFor(); await shot(page, 'venues', size); await go('#/in/venue/hall'); await page.getByRole('heading', { name: 'Long hall', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog').getByText(/This venue is used in Paper weather\./).waitFor(); await page.keyboard.press('Escape');
+  await go('#/in/venue'); await row('Long hall').getByText('Paper weather').waitFor(); if (size === WIDE) await page.getByRole('columnheader', { name: 'Used in' }).waitFor(); await shot(page, 'venues', size); await go('#/in/venue/hall'); await page.getByRole('heading', { name: 'Long hall', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog', { name: 'No page shows venues' }).getByText(/make the template show the field “Venue”/).waitFor(); await page.keyboard.press('Escape');
   await close();
+  // The template has a place for an artist, so this time the venues are those.
+  site.collections.find(c => c.main)!.fields.find(f => f.id === 'artist')!.target = 'venue'; site.content.entries[paper]!.body.artist = 'hall';
+  const shown = await open('#/in/venue/hall', size); await shown.page.getByRole('button', { name: 'Publishing' }).click(); await shown.page.getByRole('dialog', { name: 'How a venue is published' }).getByText(/This venue is used in Paper weather\./).waitFor(); await shot(shown.page, 'venue-publishing', size); await shown.page.keyboard.press('Escape'); await shown.close();
 });
 
 for (const size of SIZES) test(`at ${size.width}px, what needs a look has a sign, a list of its own and a place on Home`, async () => {
   Object.assign(site.content.entries[light]!.body, { closes: '2020-01-01' }); site.content.entries[long]!.body.cover = { asset: Object.keys(site.pictures)[0]!, alt: '' };
-  const { page, go, row, names, close } = await open('#/exhibitions', size), sign = row('Second-hand light').getByRole('button', { name: 'Second-hand light needs attention' }), of = page.getByRole('navigation', { name: 'Which exhibitions' });
+  const { page, go, row, are, close } = await open('#/exhibitions', size), sign = row('Second-hand light').getByRole('button', { name: 'Second-hand light needs attention' }), of = page.getByRole('navigation', { name: 'Which exhibitions' });
   await sign.waitFor(); await sign.click(); await page.getByRole('tooltip').getByText(/^Closes is before Opens\./).waitFor(); assert.equal(await page.evaluate('location.hash'), '#/exhibitions', 'the sign doesn’t open the entry'); await shot(page, 'needs-a-look', size); await page.keyboard.press('Escape');
-  await of.getByRole('link', { name: 'Needs a look 2' }).click(); assert.deepEqual(await names(), ['Everything', 'Second-hand']); assert.equal(await page.evaluate('location.hash'), '#/exhibitions/~attention');
-  await of.getByRole('link', { name: 'To publish 3' }).click(); assert.deepEqual(await names(), ['Everything', 'Paper', 'Second-hand']);
+  await of.getByRole('link', { name: 'Needs a look 2' }).click(); await are('Everything', 'Second-hand'); assert.equal(await page.evaluate('location.hash'), '#/exhibitions/~attention');
+  await of.getByRole('link', { name: 'To publish 3' }).click(); await are('Everything', 'Paper', 'Second-hand');
   await go('#/home'); await page.getByText('Closes is before Opens.').waitFor(); await page.getByText('Cover image has no description.').waitFor(); await page.getByText(/^No page of the site shows portfolios\.$/).waitFor(); await shot(page, 'home', size); await page.getByRole('link', { name: /^Portfolios No page/ }).click(); await page.getByRole('heading', { name: 'Portfolios', level: 1 }).waitFor();
   await close();
 });
