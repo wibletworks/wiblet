@@ -302,6 +302,11 @@ Only owners of a site have this screen.
 | **That can’t be told now** | What is on the site couldn’t be read, or its template stopped | Go on. The rest works, and it is tried again by itself |
 | **That can’t be told from the site’s pages** | Wiblet drew the pages, and they don’t show clearly whether this field is on them | Look at a page that has it, or ask a developer |
 | **Someone changed this meanwhile, so nothing was done. It says “…” now** | A colleague changed the same words while you were typing yours | Save again to use yours, or **Cancel** to keep theirs |
+| **Still on the site** beside something under **Put away** | Visitors have it until a release without it is published | Open **Changes**, and publish what is listed there as put away |
+| **Comes back with …** or **Links to …, so those come back first** | This field links to a collection that is put away | Bring that collection back |
+| **… was put away meanwhile**, or **is put away now** | Another owner did that while your window was open | Choose **Close**. Under **Put away** you can bring it back |
+| **Something else here is called … now** | You are bringing something back, and its name was given to something else | Type another name |
+| **… put away, so it can only be taken off** when a copy is made | The copy would send out a value of a field that an owner put away | Leave it out of the copy, or ask an owner to bring the field back |
 | **This came with the site’s project, so it can only be renamed there** | A developer’s project owns it | Ask a developer |
 | **The page design has no place for this** | The field will work here. Visitors won’t see it | Go on if that’s fine, or ask a developer to add it to the page |
 | **Someone changed this meanwhile, so nothing was done** | The collection isn’t what your screen had. It has been read again | Look at it again, then repeat what you wanted |
@@ -324,7 +329,7 @@ Only owners of a site have this screen.
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
-| **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](architecture/24c-collections-and-fields.md#putting-something-away) |
+| **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 
 ## People

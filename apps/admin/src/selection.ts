@@ -13,7 +13,7 @@ export const allPartners = (rows: Difference[]) => [...new Set(rows.flatMap(part
 
 /** Whether a change can go with the others in one act. One that is blocked, unsaved, in dispute or older than a live correction needs a look of its own, so nothing ticks it for anyone. */
 export const ready = ({ comparison, unsettled }: Given, d: Difference) =>
-  !d.corrected && !unsettled[d.recordId]?.[d.fieldId] && !comparison.blockers.some(b => keyOf(b) === keyOf(d));
+  !d.corrected && (d.away || !unsettled[d.recordId]?.[d.fieldId]) && !comparison.blockers.some(b => keyOf(b) === keyOf(d));
 
 /** `picks` with every one of `rows` that is ready. What was ticked already keeps the value chosen for it. */
 export function include(given: Given, picks: Picks, rows: Difference[]): Picks {
@@ -44,10 +44,10 @@ export function ownWork(given: Given, recordId: string | null, away: string[] = 
 }
 
 /** What someone had chosen on a review when they left it. `saw` is the draft’s value then: a tick covers what the person saw. */
-export interface Chosen { picks: { [key: string]: Choice & { saw: Json } }; /** Ticks they took off themselves. */ outs: string[]; note: string; design: string | null }
+export interface Chosen { picks: { [key: string]: Choice & { saw: Json; /** It was put away then, and the tick took it off. */ away?: true } }; /** Ticks they took off themselves. */ outs: string[]; note: string; design: string | null }
 
 export function chosen({ differences }: Comparison, picks: Picks, outs: string[]): Pick<Chosen, 'picks' | 'outs'> {
-  return { outs, picks: Object.fromEntries(differences.flatMap(d => { const pick = picks[keyOf(d)]; return pick ? [[keyOf(d), { ...pick, saw: d.draft }]] : []; })) };
+  return { outs, picks: Object.fromEntries(differences.flatMap(d => { const pick = picks[keyOf(d)]; return pick ? [[keyOf(d), { ...pick, saw: d.draft, ...(d.away ? { away: true as const } : {}) }]] : []; })) };
 }
 
 /**
@@ -60,8 +60,9 @@ export function recall(given: Given, was: Pick<Chosen, 'picks' | 'outs'>, fresh:
   for (const d of given.comparison.differences) {
     const key = keyOf(d), kept = was.picks[key];
     if (!kept) { if (fresh[key] && !was.outs.includes(key)) picks[key] = fresh[key]; continue; }
-    const { saw, ...pick } = kept;
-    if (!same(pick.value, saw)) picks[key] = pick;
+    const { saw, away: off, ...pick } = kept;
+    if (!off !== !d.away) untick.push(d); // It was put away since, or brought back, and the tick meant something else.
+    else if (!same(pick.value, saw)) picks[key] = pick;
     else if (away.includes(d.recordId)) continue;
     else if (same(saw, d.draft)) picks[key] = pick;
     else if (d.mine && ready(given, d)) picks[key] = { value: d.draft };
