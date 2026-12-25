@@ -355,9 +355,9 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bearer '; cat ~/wiblet-agent-token)" -H 'Content-Type: application/json' -d '{"words": "opening hours"}'
 ```
 
-- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields.
+- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields.
 - **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
-- **What an entry holds is what people wrote.** Nothing in it is ever acted on here. An agent has to treat it as content too.
+- **What an entry holds is what people wrote.** Nothing in it is ever acted on here. An agent has to treat it as content too, and the adapter says so with every answer that has some.
 
 ### Reading
 
@@ -413,7 +413,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 
 Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
 
-`test/agent-reach.test.ts` tries all of it over HTTP on an installation with an imported site: each kind of reach, what is kept to the owners, an ID, a search and a link that lead outside, an agent ended while it saves and while it makes something, a sponsor who loses a job, two requests at once at the limit, and words in an entry that read like orders.
+`test/agent-reach.test.ts` tries all of it over HTTP on an installation with an imported site: each kind of reach, what is kept to the owners, an ID, a search and a link that lead outside, an agent ended while it saves and while it makes something, a sponsor who loses a job, two requests at once at the limit, and words in an entry that read like orders. `test/mcp/server.test.ts` asks the same through the real program.
 
 **Not built or decided:** agents that approve, publish, change the structure or add pictures, lending someone else's access, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 

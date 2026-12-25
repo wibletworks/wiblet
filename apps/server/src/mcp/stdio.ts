@@ -1,15 +1,15 @@
 /** One MCP server on standard input and output, for one agent of one Wiblet server on this computer. */
-import { mcpHandler, type ReadSchema, type SetField } from './handler.ts';
-import { httpReadSchema, httpSetField, readToken, tokenIn } from './transport.ts';
+import { mcpHandler } from './handler.ts';
+import { httpAsk, httpReadSchema, httpSetField, readToken, tokenIn } from './transport.ts';
 
 /** With `-` it runs beside the server, in its container, and the first line it reads is the token. ../../docker/agent.sh sends that. */
 const contained = process.argv[2] === '-';
 
-/** Neither unless everything is right. The program then still answers, and refuses every call. */
-function connect(first: string): [SetField, ReadSchema] | [] {
+/** Nothing unless everything is right. The program then still answers, and refuses every call. */
+function connect(first: string): Parameters<typeof mcpHandler> {
   try {
     const to = contained ? { port: 4320, publicPort: portIn('PORT'), token: tokenIn(first) } : outside();
-    return [httpSetField(to), httpReadSchema(to)];
+    return [httpSetField(to), httpReadSchema(to), httpAsk(to)];
   } catch (error) {
     // For the person setting this up. Never what was in either setting.
     console.error(`Not connected: ${(error as Error).message}`);
@@ -27,9 +27,9 @@ function portIn(setting: string): number {
   return Number(port);
 }
 
-let handle = contained ? undefined : mcpHandler(...connect('') as [SetField?, ReadSchema?]);
+let handle = contained ? undefined : mcpHandler(...connect(''));
 async function answer(line: string) {
-  if (!handle) { handle = mcpHandler(...connect(line) as [SetField?, ReadSchema?]); return; }
+  if (!handle) { handle = mcpHandler(...connect(line)); return; }
   const said = await handle(line);
   if (said) process.stdout.write(`${said}\n`);
 }

@@ -12,7 +12,7 @@ Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Buil
 4. **Correcting the name** once corrects both drafts. Visitors keep the old name until a release includes the change, and the review shows every page it touches.
 5. **Later the owner renames a field, or adds an optional one** such as Credit. Nothing already written changes.
 
-An agent lent an exhibition asks `core_schema_read_v1` what that draft holds and what it may choose. It gets only the fields and artists it was lent. Since 25/12/2026 [an owner can let one in to a whole collection or site](16-identity.md#agent-and-service-access). It then also reads the structure of that much.
+An agent lent an exhibition asks `core_schema_read_v1` what that draft holds and what it may choose. It gets only the fields and artists it was lent. Since 25/12/2026 [an owner can let one in to a whole collection or site](16-identity.md#agent-and-service-access). It then also reads the structure of that much, with `core_site_read_v1`.
 
 **Not in G1:** removing a collection or field, changing a type, making a field required, several links in one field, collections with their own pages, uploading pictures, and turning an imported list into a collection. Say on the form that a field’s type and what it links to can’t be changed afterwards.
 
