@@ -139,7 +139,7 @@ Until now only a command could, because the server that answers requests hasn’
 
 It takes nothing from a request but a choice, an address and names. A folder is only one of those listed.
 
-**What someone says yes to is one thing, whole.** The mark that they send back stands for the files, the plan, the repository with its server, the key, the branch, the folder and the commit. If one of them is another since, nothing comes in and what is there now is shown. The list of a site’s plugins is among its files, so it is in that mark too. What a plugin may do is agreed to by itself, in [the step that comes after this](#whether-it-fits-this-wiblet).
+**What someone says yes to is one thing, whole.** The mark that they send back stands for the files, the plan, the repository with its server, the key, the branch, the folder and the commit. If one of them is another since, nothing comes in and what is there now is shown. The plugin step, which comes after this, adds the site’s list of plugins to it. What each plugin may do is agreed to there, by itself.
 
 **The old source stays until something came in from the new one.** With a site here, naming another repository that can’t be read changes nothing. If it can, or it stops at a question, such as a key, an owner can go back to what was there: repository, key, branch and folder. That ends once a version came in from the new one, or it turns out to hold what is here.
 
