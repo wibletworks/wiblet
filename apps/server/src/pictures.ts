@@ -99,7 +99,7 @@ function read(bytes: Buffer): { bytes: Buffer; seen: { type: string; width: numb
   return typeof is === 'string' ? { bytes, seen: is === 'kind' ? 'kind' : `svg-${is}` } : { bytes: is.bytes, seen: { type: 'image/svg+xml', width: is.width, height: is.height }, has: is.words };
 }
 /** Something to see, on one line. */
-const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/[\p{Cc}\p{Zl}\p{Zp}\p{Surrogate}]/u.test(text);
+export const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/[\p{Cc}\p{Zl}\p{Zp}\p{Surrogate}]/u.test(text);
 
 export interface Asked { method: string | undefined; path: string; query: URLSearchParams; /** The body, or null if there is more than this. */ bytes(limit: number): Promise<Buffer | null>; json(): Promise<unknown> }
 /** Answers the list, a new picture and corrected words. Null for any other address. One picture’s bytes are `picture`’s in gateway.ts. */

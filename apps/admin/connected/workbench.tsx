@@ -26,8 +26,9 @@ import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, Publishing, type Listed, type Seen } from './entry-list.tsx';
 import { choosingWith } from './picture-dialog.tsx';
-import { MEDIA, renamed, unfinished } from './picture-library.tsx';
-import { PicturesScreen } from './pictures.tsx';
+import { DocumentsScreen } from './documents.tsx';
+import { DOCUMENTS, MEDIA, renamed, unfinished } from './picture-library.tsx';
+import { PicturesScreen, type Place } from './pictures.tsx';
 import { noPageHere } from './no-page.ts';
 import { drawnOn, everything, pageOf, sitePreview, type Look, type Template } from './site-preview.ts';
 import { SourceCode } from './source.tsx';
@@ -226,11 +227,16 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
   const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, places, place, stage }} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={waited} owns={structure.mayChange} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
-  /** For whoever has a field that holds one. */
-  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Media', href: MEDIA, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
+  /** Where a use of a picture or a document is. */
+  const used: Place = use => {
     const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
-  }} /> }] : [];
+  };
+  /** For whoever has a field that holds one. */
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Media', href: MEDIA, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => {
+    const Shown = at === DOCUMENTS || at.startsWith(`${DOCUMENTS}/`) ? DocumentsScreen : PicturesScreen;
+    return <Shown link={link} at={at} adds={!!structure.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={used} />;
+  } }] : [];
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
   const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], __: RecordSchema, at: string) => <StructureScreen {...{ link, structure, at }} onRead={readList} site={project.template && { template: project.template, content }}
     count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> }] : [])];

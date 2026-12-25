@@ -56,6 +56,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Needs you': 'apps/admin/browser/pages.check.ts',
   'Where you left off': 'apps/admin/browser/pages.check.ts',
   'In the site’s code': 'apps/admin/browser/pages.check.ts',
+  ...Object.fromEntries(['Look at it', 'Remove from Media', 'Remove document', 'This can’t be undone.'].map(words => [words, 'apps/server/browser/documents.check.ts'])),
   'New page': 'apps/admin/browser/pages.check.ts',
   'Menus': 'apps/admin/browser/pages.check.ts',
   'Site details': 'apps/admin/browser/pages.check.ts',
@@ -171,7 +172,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await page.locator('h1').click(); await page.locator('h1[contenteditable]').waitFor(); await page.getByText('Title, also on 1 other page', { exact: true }).waitFor();
   await saved(jo, async () => { await jo.keyboard.press('End'); await jo.keyboard.type(' again'); await beside(`${name} again`); await jo.keyboard.press('Enter'); });
   await page.locator('h1:focus').getByText(`${name} again`, { exact: true }).waitFor();
-  await saved(jo, async () => { await page.locator('h1').click(); await jo.keyboard.press('End'); for (const _ of ' again') await jo.keyboard.press('Backspace'); await beside(name); await jo.keyboard.press('Escape'); });
+  await saved(jo, async () => { await page.locator('h1').click(); await page.locator('h1[contenteditable]').fill(name); await beside(name); await jo.keyboard.press('Escape'); });
   await choose(jo, 'this exhibition', 'Hide fields'); await box(jo, 'Opens').waitFor({ state: 'hidden' }); await choose(jo, 'this exhibition', 'Show fields'); await box(jo, 'Opens').waitFor();
   const fieldsFirst = async () => { const [field, shown] = await Promise.all([box(jo, 'Opens'), jo.locator('iframe')].map(at => at.boundingBox())); return field.x < shown.x; };
   await choose(jo, 'this exhibition', 'Put the fields first'); assert.equal(await fieldsFirst(), true); await choose(jo, 'this exhibition', 'Put the page first'); assert.equal(await fieldsFirst(), false);

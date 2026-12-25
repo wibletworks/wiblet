@@ -500,7 +500,7 @@ $fn$;
 CREATE OR REPLACE TRIGGER keep_delegated_saves BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.delegated_saves
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_delegated_saves();
 
--- What a draft field can point at: images of kind 'asset', and any other kind of record. An ID keeps
+-- What a draft field can point at: images of kind 'asset', documents of kind '_file', and any other kind of record. An ID keeps
 -- its meaning for good, so a stored link never comes to show something else. Only bytes held here.
 CREATE TABLE IF NOT EXISTS %1$I.link_targets (
   site text NOT NULL CHECK (site <> ''),
@@ -511,7 +511,7 @@ CREATE TABLE IF NOT EXISTS %1$I.link_targets (
   PRIMARY KEY (site, kind, id),
   CHECK ((kind = 'asset') = (src IS NOT NULL))
 );
--- Which fields are links on a site. An asset field holds {asset, alt}, any other the ID itself.
+-- Which fields are links on a site. An asset field holds {asset, alt}, a document's {file, words}, any other the ID itself.
 CREATE TABLE IF NOT EXISTS %1$I.link_fields (
   site text NOT NULL CHECK (site <> ''),
   field text NOT NULL CHECK (field <> ''),
@@ -575,17 +575,61 @@ CREATE TABLE IF NOT EXISTS %1$I.picture_words (
 );
 CREATE OR REPLACE FUNCTION %1$I.keep_pictures() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
-  RAISE EXCEPTION 'what is known of a picture is only added to';
+  RAISE EXCEPTION 'what is known of a picture or a document is only added to';
 END;
 $fn$;
 CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.pictures
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
 CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.picture_words
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
+-- A document that someone added: what is known of it, apart from its bytes. Those lie in the installation's own folder under their
+-- SHA-256, and internal/files keeps them. Its kind begins with a sign that no collection's ID can, so it never clashes with one.
+CREATE TABLE IF NOT EXISTS %1$I.documents (
+  site text NOT NULL,
+  kind text NOT NULL DEFAULT '_file' CHECK (kind = '_file'),
+  id text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  operation text NOT NULL CHECK (operation <> ''),
+  type text NOT NULL CHECK (type ~ '^[a-z]{3,4}$'), -- the ending that a download gets, which says what it is
+  bytes bigint NOT NULL CHECK (bytes > 0),
+  sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  PRIMARY KEY (site, id),
+  UNIQUE (site, actor, operation),
+  FOREIGN KEY (site, kind, id) REFERENCES %1$I.link_targets(site, kind, id)
+);
+CREATE INDEX IF NOT EXISTS documents_by_file ON %1$I.documents (sha256);
+-- Its name, each time someone corrected it.
+CREATE TABLE IF NOT EXISTS %1$I.document_names (
+  site text NOT NULL,
+  id text NOT NULL,
+  revision bigint NOT NULL CHECK (revision > 0),
+  label text NOT NULL CHECK (label <> ''),
+  actor text NOT NULL CHECK (actor <> ''),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (site, id, revision),
+  FOREIGN KEY (site, id) REFERENCES %1$I.documents(site, id)
+);
+-- Taken out of the library, for good. Its rows stay, so an ID in an old revision still has a name and nobody gets it again.
+CREATE TABLE IF NOT EXISTS %1$I.document_ends (
+  site text NOT NULL,
+  id text NOT NULL,
+  actor text NOT NULL CHECK (actor <> ''),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (site, id),
+  FOREIGN KEY (site, id) REFERENCES %1$I.documents(site, id)
+);
+CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.documents
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
+CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.document_names
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
+CREATE OR REPLACE TRIGGER keep_pictures BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.document_ends
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_pictures();
 -- What a target is called now. A release keeps the name it went out with, so this is only for drafts and new copies.
 CREATE OR REPLACE FUNCTION %1$I.target_label(place text, what text, target text)
 RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce((SELECT w.label FROM %1$I.picture_words w WHERE w.site = place AND w.kind = what AND w.id = target ORDER BY w.revision DESC LIMIT 1), t.label)
+  SELECT coalesce((SELECT w.label FROM %1$I.picture_words w WHERE w.site = place AND w.kind = what AND w.id = target ORDER BY w.revision DESC LIMIT 1),
+    CASE WHEN what = '_file' THEN (SELECT n.label FROM %1$I.document_names n WHERE n.site = place AND n.id = target ORDER BY n.revision DESC LIMIT 1) END, t.label)
   FROM %1$I.link_targets t WHERE t.site = place AND t.kind = what AND t.id = target;
 $fn$;
 
@@ -593,23 +637,24 @@ $fn$;
 CREATE OR REPLACE FUNCTION %1$I.linked(what text, value jsonb)
 RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v jsonb := CASE WHEN what <> 'asset' THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> 'asset' END;
+  v jsonb := CASE WHEN what NOT IN ('asset', '_file') THEN value WHEN jsonb_typeof(value) = 'object' THEN value -> CASE what WHEN 'asset' THEN 'asset' ELSE 'file' END END;
 BEGIN
   RETURN nullif(CASE jsonb_typeof(v) WHEN 'string' THEN v #>> '{}' END, '');
 END;
 $fn$;
--- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait. A crop is
+-- Whether a value has the shape its kind takes. An unfinished choice does: a draft can wait. The words of a document are those of its link here. A crop is
 -- how this use frames its image, so it needs one, and is three whole numbers: percent across, down and zoom.
 CREATE OR REPLACE FUNCTION %1$I.link_shaped(what text, value jsonb)
 RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
+  SELECT CASE WHEN what = '_file' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'object' AND NOT EXISTS (SELECT FROM jsonb_each(CASE jsonb_typeof(value) WHEN 'object' THEN value ELSE '{}' END) f WHERE f.key NOT IN ('file', 'words') OR jsonb_typeof(f.value) <> 'string')
+    ELSE CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'string' THEN what <> 'asset' WHEN 'object' THEN what = 'asset'
     AND NOT EXISTS (SELECT FROM jsonb_each(value - 'crop') f WHERE f.key NOT IN ('asset', 'alt') OR jsonb_typeof(f.value) <> 'string')
     AND CASE jsonb_typeof(value -> 'crop') WHEN 'object' THEN coalesce(value ->> 'asset', '') <> ''
         AND (value -> 'crop') - '{x,y,zoom}'::text[] = '{}' AND 3 = (
           SELECT count(*) FROM (VALUES ('x', 0, 100), ('y', 0, 100), ('zoom', 100, 400)) r(k, least, most)
             CROSS JOIN LATERAL (SELECT CASE jsonb_typeof(value -> 'crop' -> k) WHEN 'number' THEN (value -> 'crop' ->> k)::numeric END) p(n)
           WHERE n BETWEEN least AND most AND n = trunc(n))
-      ELSE NOT value ? 'crop' END ELSE false END;
+      ELSE NOT value ? 'crop' END ELSE false END END;
 $fn$;
 -- A declaration is for good, and hides a value without a target from everyone. So refuse it while a
 -- draft on the site holds one, or holds something that is no link at all.
@@ -642,6 +687,7 @@ DECLARE
   behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
 BEGIN
   IF behind IS NOT NULL AND NOT %1$I.may_link(place, what, target, behind) THEN RETURN false; END IF;
+  IF what = '_file' AND EXISTS (SELECT FROM %1$I.document_ends x WHERE x.site = place AND x.id = target) THEN RETURN false; END IF;
   -- Its sponsor may, so the thing is there. One with a reach has no rows of its own.
   IF behind IS NOT NULL AND EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor = who) THEN
     RETURN %1$I.reaches_link(place, what, who) OR %1$I.reaches_entry(place, target, who) AND EXISTS (SELECT FROM %1$I.entry_collections e WHERE e.site = place AND e.name = target AND e.collection = what);

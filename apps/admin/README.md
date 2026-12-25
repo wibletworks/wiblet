@@ -590,15 +590,16 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### Media
 
-[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Media](../../docs/user-guide.md#media) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/media/<id>`. The ways to see fewer have one too: `#/media/~no-description` and `#/media/~not-used`, and a picture’s ID can follow either.
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Media](../../docs/user-guide.md#media) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/media/<id>`. The ways to see fewer have one too: `#/media/~no-description` and `#/media/~not-used`, and a picture’s ID can follow either. [Documents](../../docs/user-guide.md#documents) are at `#/media/~documents`, which [`connected/documents.tsx`](connected/documents.tsx) draws under the same title and filters.
 
-**It was called Pictures,** at `#/pictures`. The owner wanted Media. `renamed` puts an old address right before the Workbench acts on it, so a kept link still works. Only the address and what people read have the new name. Where one picture is meant, such as a field or **Choose or add a picture**, the word stays. So do the stored data, `/api/pictures`, `pictures` in a project’s file, and the names in the code, because it holds nothing but pictures so far, drawings among them.
+**It was called Pictures,** at `#/pictures`. The owner wanted Media. `renamed` puts an old address right before the Workbench acts on it, so a kept link still works. Only the address and what people read have the new name. Where one picture is meant, such as a field or **Choose or add a picture**, the word stays. So do the stored data, `/api/pictures`, `pictures` in a project’s file, and the names in the code, where a document always has its own.
 
 | File | Does |
 | --- | --- |
 | [`picture-connection.ts`](connected/picture-connection.ts) | The requests, through the signed-in connection’s `exchange`. Reads at most four pictures at once, and keeps about 60 MB of them while the person is signed in |
 | [`shrink.ts`](connected/shrink.ts) | Makes the file that is sent. `fit` decides size, type and quality, and is tested without a browser. `prepare` draws |
-| [`uploads.ts`](connected/uploads.ts) | The queue. One for each connection, so it goes on while someone looks at another screen |
+| [`document-connection.ts`](connected/document-connection.ts) | The same for documents, and which files are taken for one |
+| [`uploads.ts`](connected/uploads.ts) | The queue, one line for pictures and one for documents, because those can take minutes. One for each connection, so it goes on while someone looks at another screen |
 | [`picture-library.tsx`](connected/picture-library.tsx) | What is on screen while the pictures are read, a thumbnail in a box that is there before it is, search, the order, and the dialog that takes files |
 | [`picture-words.ts`](connected/picture-words.ts) | Puts together the words two people wrote about one picture, and says which ones clash |
 | [`replace.ts`](connected/replace.ts) | Puts one picture in another’s place in one draft, through the ordinary draft gateway |
@@ -607,6 +608,8 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 - **The browser makes the copy that is sent:** upright, at most 2400 pixels on the long side, WebP from quality 86 down to 50 until it is under 1,000,000 bytes, and then smaller by a quarter at a time. A browser that can’t write WebP makes a JPEG, or a PNG if a part is transparent. Drawing it again leaves out the camera’s details. Nothing keeps the original. An SVG is sent as it is, up to 4 MB, and [the server](../server/README.md#an-svg) takes the drawing out of it.
 - **A file’s key is the operation ID of its request.** **Try again** sends the same bytes under the same ID, so one whose answer was lost can’t be added twice. Its bytes are only in this tab: reloading loses them.
+- **`Correct` in `pictures.tsx` saves a document’s name too,** as words that have nothing but a name. So both keep what someone typed in the same way when an answer is lost, a colleague is faster or they look elsewhere. `typed` and `names` in `libraryOf` hold it, and stop the tab from closing.
+- **`useOrder` keeps each one’s place** while the screen is open. New ones are at the end until someone chooses an order or closes the box they added them in.
 - **A grid asks for a picture when it is nearly in sight.** The list itself has no pictures in it.
 - **The order is this person’s, kept in the tab** with `link.keep('media')`. `arranged` puts the newest first to begin with, or by name, by how many places use it, or by size. What can’t be told comes last, and those that are alike stay by name. Each then keeps its place while the screen is open, whatever changes. The order is made anew when someone chooses one, and when they close the box in which they added something, so that it is where they look first. One that arrives after the box was closed goes to the end, because they are looking at the rest. `found` also looks through the titles of what uses a picture, which the server gives only to whoever may read them.
 - **Words are sent with the revision they were read at.** They go when someone leaves a field. After `stale`, words that only one of the two changed are put together and sent again. If both changed the same ones, the person chooses. What couldn’t be saved waits in `libraryOf(link).typed`, with the words and revision it was written over and any choice still open. It says so under its picture, and is sent when someone comes back to it. After an answer, what they typed meanwhile is put together with the newest words, not laid over them. Words that had no clear answer are remembered as this person’s own, all of them until an answer comes, so taking them back is sent too and never asked about.
@@ -617,7 +620,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
 - **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
 
-`test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
+`test/pictures.test.tsx` covers all of this but the drawing. Opening the chooser on a fresh page shows the first read. After a visit to Media the same connection already has a list to show while it checks again. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
 ### Check it against the real server
 

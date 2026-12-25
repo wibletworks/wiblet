@@ -112,7 +112,7 @@ test('its words are corrected beside the others, which stay where they are, and 
   const name = owner.getByRole('textbox', { name: 'Name', exact: true }), words = owner.getByRole('textbox', { name: 'Suggested description' }); await name.fill('Port'); await owner.getByRole('textbox', { name: 'Credit' }).fill('Iris Calloway');
   assert.deepEqual(await moved(owner, async () => { await words.fill('Red above blue.'); await words.blur(); await tells(owner, 'Saved'); }), [], 'and neither does saving'); await heading(owner, 'Port', 2);
   await tile(owner, 'Port').waitFor(); await shot(owner, 'picture'); // Described now, and still in the list while it is open.
-  await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'All').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
+  await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
   await owner.locator('.wb-library .wb-shots a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
   const search = owner.getByLabel('Search by name, credit, description or use'); await search.fill('calloway'); await shown(owner, '1 of 6 shown'); await search.fill('nothing like it'); await heading(owner, 'Nothing matches “nothing like it”', 2); await press(owner, 'Clear the search'); await shown(owner, '6 of 6 shown');
 });
@@ -194,6 +194,8 @@ test('it is replaced where someone wants it, with each description kept, and a c
   await phone.evaluate("location.hash = '#/pictures/~not-used'"); await phone.waitForURL(/#\/media\/~not-used$/); await phone.goBack(); await phone.waitForURL(/#\/media$/); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
   assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
   for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
+  // A hash change keeps the last Media list. Start a fresh page to exercise the first read.
+  await phone.goto('about:blank');
   await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
   let go = () => {}; const read = new Promise<void>(ok => { go = ok; }); await phone.route('**/api/pictures', async (route: any) => { await read; await route.continue(); });
   await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.getByText('Reading the pictures…').waitFor(); assert.equal(await dialog.getByRole('button', { name: 'Add a new picture' }).count(), 0);

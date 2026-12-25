@@ -55,6 +55,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
 | `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
+| `/api/documents`, `/api/documents/<id>`, `…/file`, `…/remove` | [The site’s documents](#documents): list, add, correct a name, open, take out |
 | `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/…` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
@@ -202,6 +203,23 @@ An outage is never a `401`, because that would clear someone's work. A body that
 - **`base`** is the `revision` that the words were read at. `stale` means someone corrected them since, and nothing changed. A corrected name shows in every list. A copy or release that has the picture keeps the old one.
 
 `src/pictures.ts` has all of this but one picture’s bytes, which `picture` in the [gateway](../../internal/persistence/README.md#reading-and-saving-for-a-signed-in-actor) gives. `test/pictures.test.ts` tries it over HTTP.
+
+#### Documents
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/documents` | `{mayAdd, limits: {each, all}, documents}`, as [storage gives them](../../internal/persistence/README.md#documents) |
+| `POST /api/documents?name=<name>&operationId=<id>` with the file as the body | `201` and `{id, label, type, bytes}`, also when repeated. `403`, `409`, or `413`, `422`, `503` or `507` with `error` and a `message` for a person |
+| `POST /api/documents/<id>` with `{base, label}` | `saved`, `stale`, `denied` or `invalid`, as for a picture |
+| `GET /api/documents/<id>/file` | The file. A PDF opens in the browser and the others are downloaded, under a policy that lets it load nothing. `404` for one they may not use |
+| `POST /api/documents/<id>/remove` with `{}` | `removed`, `denied`, or `used` with `uses` and `more` |
+
+- **It never waits in memory.** [`src/document-library.ts`](src/document-library.ts) writes it into [the folder](../../internal/files/README.md) as it comes, stops at the limit, and only then looks at what it is. What it refuses is taken away again at once, unless a document has the very same bytes. In the single server process each hash waits its turn from just before the final rename through registration or cleanup. The daily sweep takes the same turn before removal. Every request has 15 seconds to arrive, and a file that was let in has the time that 50 kB a second takes.
+- **[`src/documents.ts`](src/documents.ts) goes by the bytes:** a PDF from its first line to its end, and the parts inside a Word, Excel, PowerPoint or LibreOffice file. It checks the archive list and local headers for encryption and expects a nonempty main part. For OpenDocument that is content.xml. For Word, Excel and PowerPoint the flat Types manifest must name the matching main part in an Override. The reader unpacks only size-limited metadata. Comments, nested XML and unusual manifest syntax are refused. Export a PDF if needed. Macros, locked parts, older formats and any other archive are refused. A PDF with a password isn’t noticed. It doesn’t look for harm inside a real document.
+- **Files that nothing needs** are looked for at the start and once a day. `unneeded.json` in the folder says since when, and they go after a week. The database in use can be an earlier copy that was put back by mistake, and then everything added since looks unneeded.
+- **[`src/media.ts`](src/media.ts) opens the folder,** which names its installation. One that is lost, or another’s, stops documents and nothing else. [How to put it back](../../docs/setup.md#documents).
+
+`test/documents.test.ts`, `test/document-library.test.ts` and `test/media.test.ts` try these. `browser/documents.check.ts` adds, names, opens and removes some in Chromium.
 
 #### An SVG
 

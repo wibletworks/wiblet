@@ -62,21 +62,21 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 
 ## Other kinds of files
 
-**Proposed and chosen on 25/12/2026.** The owner chose SVG, then documents with removal and files kept on disk, then a field for a film on YouTube or Vimeo. SVG is built. Sound and video of one’s own wait. This is what each kind takes, starting from the code as it was.
+**Proposed and chosen on 25/12/2026.** The owner chose SVG, then documents with removal and files kept on disk, then a field for a film on YouTube or Vimeo. SVG is built, and documents in Media, though no field shows one yet. Sound and video of one’s own wait. This is what each kind takes, starting from the code as it was.
 
 **What stands in the way today**
 
 - **Everything goes through memory whole.** A draft’s picture is text in PostgreSQL, of a file of at most 1 MB, and its published copy is in the database once more and then a file. The database has 256 MB in the container and the server 512 MB. That suits pictures, not a 200 MB video.
 - **A visitor’s browser can’t ask for part of a file.** The public site always sends all of it. Safari doesn’t play video or sound without that, and nobody could skip ahead.
 - **The page’s own rules forbid it.** The public site’s content policy lets a page load pictures, fonts and styles, and nothing else.
-- **Nothing can be taken out.** Pictures only add up. With large files the disk would fill, so removing what is no longer needed has to come first, by [the rules above](#replacement-and-recovery). Releases aren’t removed today either, and each keeps its files.
+- **Pictures can’t be taken out.** They only add up. Documents can. With large files the disk would fill, so removing what is no longer needed has to come first, by [the rules above](#replacement-and-recovery). Releases aren’t removed today either, and each keeps its files.
 
-**The groundwork, once for documents, sound and video** ([the folder itself](../../internal/files/README.md) is built, and nothing uses it yet)**:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
+**The groundwork, once for documents, sound and video** ([the folder](../../internal/files/README.md) is built and [holds documents](../../internal/persistence/README.md#documents), with a limit for each and for all, and removal)**:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
 
 | Kind | Fields and templates | What is checked | Releases and visitors | Size of the work |
 | --- | --- | --- | --- | --- |
 | **SVG** (built) | The picture field as it is. A logo stays sharp at any size | An SVG can hold a program. [The server writes a new file](../../apps/server/README.md#an-svg) from a short list of drawing parts. It leaves out what nobody sees and refuses the rest with a reason. No new package | As now. A page shows it as a picture, where a browser runs nothing in it | Small. Needs no groundwork while it stays under 1 MB |
-| **Documents**, PDF first | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
+| **Documents**, PDF first (in Media, without the field) | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
 | **Sound** | A new field: the file, a title and a transcript. The template gets a player that is the browser’s own | MP3 or M4A, and its length | Parts on request. A release can’t go out without a transcript or a clear “there are no words in it”. To begin with 50 MB each | Medium. Little more than documents once those are there |
 | **Video** | A new field: the file, a still picture, captions and whether it plays by itself | MP4 with H.264, which nearly every browser plays. Others are refused, because converting needs a program such as FFmpeg, which is large, has to open files that strangers may have made, and may need more memory than the container has | Parts on request. One film can take more room than the rest of the site, for as long as any kept release has it, and hosts often charge for the traffic | Large |
 
