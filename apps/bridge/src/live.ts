@@ -54,10 +54,11 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   const done = async () => { await Promise.all(Object.values(pool?.is ?? {}).map(is => is.end())); };
   async function look(way: Way = 'admin'): Promise<{ state: State; why: string; reach: Reach | null }> {
     const reach = reachFile.read(folder);
+    if (reach && (reach.stage !== stage || reach.database !== `wiblet_${stage}` || reach.user !== `wiblet_${stage}_live`)) return { state: 'lost', why: 'another stage’s login is in its place', reach };
     if (!reach?.established) return { state: 'new', why: 'its database isn’t made yet', reach };
     try {
-      const { rows } = await database(reach, way).query('SELECT name FROM live.bridge');
-      return rows[0]?.name === reach.name ? { state: 'ready', why: '', reach } : { state: 'lost', why: 'another database is in its place', reach };
+      const { rows } = await database(reach, way).query('SELECT name, stage FROM live.bridge');
+      return rows[0]?.name === reach.name && rows[0]?.stage === stage ? { state: 'ready', why: '', reach } : { state: 'lost', why: 'another database is in its place', reach };
     } catch (error) {
       const code = (error as { code?: string }).code ?? '';
       // No such database, login or table, or another password: something else answers there. Anything else is a database that can't be reached.

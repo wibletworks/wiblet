@@ -89,6 +89,7 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 
 A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) is what is in them so far.
 
+- Keeper and Live check the stage, login, database and internal stage identity. If a paired Live loses its login, Keeper refuses to create a replacement. The lost-database exercise in `bridge.test.ts` checks that the server remains empty.
 - A stage’s login can’t open another’s database, or make or change a table. It has at most twenty connections and 256 MB on the disk while it sorts. It could lift its other limits, such as eight seconds for a statement, so those are against mistakes.
 - **A database that was finished once is never made again.** If it is missing, empty or another one, Keeper leaves everything as it is and `wiblet bridge` says **lost**. The same if it was put back from an earlier copy: the admin knows the last policy that this Bridge has kept, and one that remembers less is an earlier one. So what changed in the last ten seconds before a copy can’t be told.
 - A first start that was stopped anywhere goes on at the next one.
