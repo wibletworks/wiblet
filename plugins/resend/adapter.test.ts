@@ -39,7 +39,7 @@ test('owner route and template pin exactly one labelled, plain-text notice', () 
   });
   assert.deepEqual(request, {
     ...spec.request, stage: 'test', generation: 1,
-    headers: { 'Idempotency-Key': 'wiblet/test/' + job, 'User-Agent': 'Wiblet-Resend/0.2.0',
+    headers: { 'Idempotency-Key': 'wiblet/test/' + job, 'User-Agent': 'Wiblet-Resend/0.2.1',
       'Content-Type': 'application/json' },
     body: JSON.stringify({ from: policy.sender, to: [policy.office], subject: '[test] New enquiry',
       text: '[test] A new enquiry is ready to read in Wiblet.' }),

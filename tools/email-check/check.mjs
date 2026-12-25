@@ -36,7 +36,7 @@ const proposal = { ...consumer, version: '1.1.0', settings: { office: { type: 'e
 const candidate = new Map(forms).set('plugin.json', Buffer.from(JSON.stringify(proposal)));
 const [buyer, seller] = validatePlugins([candidate, provider], original);
 assert.notEqual(buyer.digest, original[0].digest);
-assert.equal(seller.digest, 'f2fde028253dbe713d43ccf9794040eb908f1636532772cee391eef44a4f4359');
+assert.equal(seller.digest, 'b2803e98102bab67da1b39cb02667e954ab34c27e5497b64d2d664662f510ff8');
 // Only import the reviewed, pinned rehearsal after the package comparison succeeds.
 const { prepare } = await import('./plugins/resend/adapter.ts');
 const consumerPin = { ...buyer, contract: proposal.contract };
