@@ -382,10 +382,20 @@ END;
 $fn$;
 CREATE OR REPLACE TRIGGER start_delegation BEFORE INSERT ON %1$I.delegations
   FOR EACH ROW EXECUTE FUNCTION %1$I.start_delegation();
--- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move, nearer.
+-- Each time an owner said that a running agent may go on, and until when. renew_agent writes these.
+CREATE TABLE IF NOT EXISTS %1$I.agent_renewals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL REFERENCES %1$I.delegations(actor),
+  who text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+-- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move: nearer, or
+-- to what an owner just renewed it to while it still ran. One that has ended never starts again.
 CREATE OR REPLACE FUNCTION %1$I.keep_delegation() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.expires_at <= OLD.expires_at
+  IF TG_OP = 'UPDATE' AND (NEW.expires_at <= OLD.expires_at OR OLD.expires_at > clock_timestamp() AND NEW.expires_at <= clock_timestamp() + interval '30 days'
+       AND EXISTS (SELECT FROM %1$I.agent_renewals r WHERE r.actor = NEW.actor AND r.expires_at = NEW.expires_at))
      AND (NEW.actor, NEW.site, NEW.sponsor, NEW.client, NEW.created_at) = (OLD.actor, OLD.site, OLD.sponsor, OLD.client, OLD.created_at) THEN
     RETURN NEW;
   END IF;
@@ -435,6 +445,8 @@ $fn$;
 CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_reaches
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
 CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_places
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
+CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_renewals
   FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
 -- Whether an agent was let in to all of a collection, with what is made there later. A collection kept to the owners takes
 -- the word for that as well. It says nothing of its sponsor or its time: granted_fields and may_add ask those.
@@ -1073,6 +1085,25 @@ BEGIN
   RETURN agent;
 END;
 $fn$;
+-- Lets a running agent go on for this long from now, for an owner of its site. Its token and its reach stay as they are. Gives
+-- 'renewed', 'ended' if it has, 'denied' or 'invalid'. Never more than 30 days ahead, so an owner has looked at each one since.
+CREATE OR REPLACE FUNCTION %1$I.renew_agent(place text, who text, agent text, hours int)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  until timestamptz;
+BEGIN
+  PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 THEN RETURN 'invalid'; END IF;
+  PERFORM 1 FROM %1$I.delegations d WHERE d.actor = agent AND d.site = place FOR UPDATE; -- ending it waits for this, and this for that
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  until := clock_timestamp() + make_interval(hours => hours);
+  IF (SELECT d.expires_at FROM %1$I.delegations d WHERE d.actor = agent) <= clock_timestamp() THEN RETURN 'ended'; END IF;
+  INSERT INTO %1$I.agent_renewals (actor, who, expires_at) VALUES (agent, who, until);
+  UPDATE %1$I.delegations d SET expires_at = until WHERE d.actor = agent;
+  RETURN 'renewed';
+END;
+$fn$;
 
 -- Ends an agent for its delegator or an owner of its site. Waits for a save of its own already under way.
 CREATE OR REPLACE FUNCTION %1$I.end_agent(place text, who text, agent text)
@@ -1106,7 +1137,7 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   FROM %1$I.delegations d WHERE d.site = place AND (d.sponsor = who
     OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who));
 $fn$;
-REVOKE ALL ON FUNCTION %1$I.issue_agent, %1$I.let_in, %1$I.end_agent, %1$I.prove_agent, %1$I.count_unproven, %1$I.list_agents FROM PUBLIC;
+REVOKE ALL ON FUNCTION %1$I.issue_agent, %1$I.let_in, %1$I.renew_agent, %1$I.end_agent, %1$I.prove_agent, %1$I.count_unproven, %1$I.list_agents FROM PUBLIC;
 $sql$, home);
 END;
 $setup$;

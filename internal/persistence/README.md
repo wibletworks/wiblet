@@ -276,7 +276,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 - **It may do only what both may do now.** Its own rows in `draft_grants` and `link_grants` are a ceiling. `granted_fields` also asks what the sponsor may do, so a right the sponsor lacks, or loses later, is no use to the agent. Being delegated grants nothing by itself.
 - **It works on that one site only,** whatever other rows name it.
 - **End it** with `UPDATE delegations SET expires_at = now() WHERE actor = …`. That waits for a save already under way, and later saves wait for it, with the [limits below](#taking-access-away). It needs no change to the grants. If you do more in one transaction, change `draft_grants` first, then `delegations`, then `link_grants`, because saves lock in that order. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat. A save that waits past the end is `denied`. Taking a right from the sponsor takes turns with the agent's saves in the same way.
-- **It can only be shortened.** The database refuses to extend it, change who it names or delete it, because edits name the agent and this row says who stood behind them. To carry on, make a new one.
+- **Its end only moves nearer,** or to what an owner [renewed it to](#an-owner-lets-an-agent-in) while it still ran. The database refuses to change who it names, to delete it or to start one again that has ended, because edits name the agent and this row says who stood behind them.
 - **An agent cannot lend.** The database refuses one as a sponsor. It makes entries only [where its reach says so](#how-far-an-agent-reaches). `create_own_draft` answers `NULL` for any agent, even with a row in `draft_creators`.
 
 The host can add these rows with ordinary SQL, as above. Such an agent has no token, so it can't call the server. An owner does it with [a function that also stores the proof](#an-owner-lets-an-agent-in).
@@ -324,12 +324,14 @@ With 800 entries of ten edits each, on the computer this was measured on, a list
 | --- | --- |
 | `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
 | `let_in(site, owner, client, reach, hours, hash)` | The same for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
+| `renew_agent(site, owner, agent, hours)` | `renewed`: it ends that many hours from now, sooner or later than before. `ended` if it has, `denied` if this person isn't an owner, `invalid` if `hours` isn't 1 to 720 |
 | `end_agent(site, person, agent)` | `ended`, also when repeated. `denied` unless that person is an owner or the agent's sponsor. An agent that isn't there is `denied` too |
 | `prove_agent(site, hash)` | The agent's ID and `live` or `ended`, or null |
 | `list_agents(site, person)` | Every agent on the site for an owner, otherwise the ones that person sponsors |
 | `count_unproven(site)` | Nothing. Adds one to this minute's count of calls that proved nothing |
 
 - **The owner who asks is the sponsor.** Lending someone else's access has no function. One call of `issue_agent` covers one draft, with `read` and `save` on each named field. Either call is stored whole or not at all.
+- **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The most is still 30 days ahead, so an owner has looked at every running agent within the last 30.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
 - **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.

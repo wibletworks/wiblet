@@ -106,7 +106,7 @@ test('an agent let in to the whole site finds its way, reads, drafts and adds, a
 
 test('nothing it asks for approves, publishes, changes the structure or lets anyone in', async () => {
   const bot = await agent({ ...ALL, private: true }), headers = { origin: null, authorization: `Bearer ${bot.token}` };
-  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
+  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['POST', `/api/agents/${bot.id}/renew`], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
     const r = await w.http(method, path, { ...headers, ...(method === 'POST' ? { body: {} } : {}) }); assert.ok([401, 403].includes(r.status), `${method} ${path} ${r.status}`);
     const own = await w.http(method, path, { authorization: `Bearer ${bot.token}`, ...(method === 'POST' ? { body: {} } : {}) }); assert.equal(own.status, 401, `${method} ${path}`);
   }
@@ -115,6 +115,7 @@ test('nothing it asks for approves, publishes, changes the structure or lets any
   const db = async (sql: string) => (await w.admin.query({ text: sql, rowMode: 'array' })).rows[0]![0];
   assert.equal((await db(`SELECT change_structure('quarry-steps', '${bot.id}', 'x', '{"make": "label", "collection": "exhibition", "base": 3, "label": "Mine", "plural": "Ours"}')`)).status, 'denied');
   assert.equal(await db(`SELECT let_in('quarry-steps', '${bot.id}', 'Another', '{"whole": true, "collections": [], "entries": [], "saves": true, "adds": true, "private": true}', 1, '${'a'.repeat(64)}')`), 'denied');
+  assert.equal(await db(`SELECT renew_agent('quarry-steps', '${bot.id}', '${bot.id}', 720)`), 'denied');
   assert.equal(await db(`SELECT releases.may('quarry-steps', 'test', '${bot.id}', 'publish')`), false);
   // In a browser page its token is nobody’s, at the new addresses too.
   for (const more of [{ origin: w.origin }, { 'sec-fetch-site': 'same-origin' }]) assert.equal((await bot.site({}, more)).status, 403);
@@ -259,8 +260,21 @@ test('only an owner lets one in, and only as far as makes sense', async () => {
   for (const hidden of [{ ...some, collections: ['nowhere'] }, { ...some, collections: [], entries: ['nowhere'] }]) assert.equal((await issue(hidden)).status, 403);
   assert.equal(await count('delegations'), before_);
   const { id: made } = await agent(some);
-  for (const sql of ['UPDATE agent_reaches SET whole = true', 'DELETE FROM agent_places', 'TRUNCATE agent_places']) await assert.rejects(w.admin.query(sql), 'nothing widens it later');
+  for (const sql of ['UPDATE agent_reaches SET whole = true', 'DELETE FROM agent_places', "INSERT INTO agent_renewals (actor, who, expires_at) VALUES ('x', 'x', now()); UPDATE agent_renewals SET who = 'y'", 'TRUNCATE agent_places']) await assert.rejects(w.admin.query(sql), 'nothing widens it later');
   await w.admin.query("UPDATE delegations SET expires_at = now() WHERE actor = $1", [made]);
+});
+
+test('an owner lets a running one go on, up to 30 days from then, and never one that has ended', async () => {
+  const bot = await agent(ALL, { hours: 1 }), renew = (hours: unknown, cookie = owner, which = bot.id, more = {}) => post(cookie, `/api/agents/${which}/renew`, { hours, ...more });
+  const r = await renew(720); assert.equal(r.status, 200, r.text); assert.ok(Math.abs(Date.parse(r.json.expiresAt) - Date.now() - 720 * 3600_000) < 60_000);
+  assert.equal((await bot.site()).json.until, r.json.expiresAt, 'with the token it has');
+  assert.equal((await renew(2)).status, 200, 'sooner is fine too');
+  for (const hours of [0, 721, 1.5, '24', null]) assert.equal((await renew(hours)).status, 422); assert.equal((await renew(1, owner, bot.id, { whole: true })).status, 422);
+  assert.equal((await renew(1, other)).status, 403); assert.equal((await renew(1, owner, 'nobody')).status, 403); assert.equal((await w.http('POST', `/api/agents/${bot.id}/renew`, { body: { hours: 1 } })).status, 401);
+  assert.equal((await w.http('POST', `/api/agents/${bot.id}/renew`, { cookie: owner, origin: 'http://example.test', body: { hours: 1 } })).status, 403);
+  // Nobody extends one any other way.
+  await assert.rejects(w.admin.query("UPDATE delegations SET expires_at = expires_at + interval '1 minute' WHERE actor = $1", [bot.id]), /only be ended or shortened/);
+  await bot.end(); assert.equal((await renew(24)).status, 409); assert.equal((await bot.site()).status, 401);
 });
 
 test('agents let in before this stay exactly as they were', async () => {

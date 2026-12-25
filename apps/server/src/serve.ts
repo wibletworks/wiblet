@@ -222,6 +222,14 @@ export async function serve(settings: ServerSettings) {
       if (typeof made === 'string') throw new Refused({ denied: 403, invalid: 422, repeated: 409 }[made], made);
       return reply(made, 201);
     }
+    const renewing = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/renew$/.exec(path);
+    if (renewing) {
+      const { agents } = await signedIn(req);
+      jsonOnly(req);
+      const said = await agents.renew(renewing[1]!, parse(await body(req)));
+      if (typeof said === 'string') throw new Refused({ denied: 403, invalid: 422, ended: 409 }[said], said);
+      return reply({ status: 'renewed', ...said });
+    }
     const ending = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/end$/.exec(path);
     if (ending) {
       const { agents } = await signedIn(req);

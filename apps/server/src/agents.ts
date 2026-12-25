@@ -46,6 +46,15 @@ export function agentAccess(host: Host, person: string, site: string) {
     },
     /** Waits for a save of that agent already under way. Safe to repeat. */
     end: (agent: string) => host.transact(async value => (await value('SELECT end_agent($1, $2, $3)', [site, person, agent])) === 'ended'),
+    /** Lets one that still runs go on for this long from now, with the token it has. */
+    async renew(agent: string, asked: unknown): Promise<{ expiresAt: string } | 'denied' | 'invalid' | 'ended'> {
+      const { hours, ...more } = Object(asked) as { [name: string]: unknown };
+      if (Object.keys(more).length || !isTerm(hours)) return 'invalid';
+      return host.transact(async value => {
+        const said = await value('SELECT renew_agent($1, $2, $3, $4::int)', [site, person, agent, String(hours)]);
+        return said === 'renewed' ? { expiresAt: (await value(`SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM delegations WHERE actor = $1`, [agent]))! } : said as 'denied' | 'invalid' | 'ended';
+      });
+    },
   };
 }
 class Repeated extends Error {}

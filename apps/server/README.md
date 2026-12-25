@@ -315,6 +315,7 @@ These are for signed-in people and use their cookie. The `POST`s must come from 
 | `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `409` `repeated` if this request already let one in. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
 | `GET /api/agents` | `{owner, agents: [{id, client, yours, by, reach, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
+| `POST /api/agents/<id>/renew` with `{hours}` | `200` with `{status: "renewed", expiresAt}`: it ends that long from now, with the token it has. `403` `denied` for anyone but an owner, `409` `ended` if it has, `422` if `hours` can't be used |
 
 ```json
 { "client": "Example agent", "hours": 24, "reach": { "whole": false, "collections": ["exhibition", "site_pages"], "entries": [], "saves": true, "adds": true, "private": false } }
