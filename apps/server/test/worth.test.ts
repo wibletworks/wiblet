@@ -226,6 +226,13 @@ test('what the published site would refuse is told, as it looks right in the pre
     ['<form action="/send"><input name="a"></form>', '/ has a form, and sending it does nothing.'], ['<button onclick="go()">x</button>', '/ has onclick, and nothing would happen.'],
     ['<video src="/a.mp4"></video>', '/ has <video>, and nothing would play.'], ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
   ] as const) { const all = await odd(html); assert.deepEqual(all.map(x => [x.where, x.says]), [[`site.ts:${line("main = part('h1', 'lead'")}`, says]]); assert.ok(all[0]!.fix); }
+  assert.deepEqual(await odd('<div onload-note="x" onclick[="x" onclickable="x">x</div>'), []);
+  assert.deepEqual((await odd('<div onclick[="x" onpointerdown="go()">x</div><form></form>')).map(x => x.says).sort(),
+    ['/ has a form, and sending it does nothing.', '/ has onpointerdown, and nothing would happen.']);
+  for (const attribute of ['href', 'xlink:href']) {
+    assert.deepEqual((await odd(`<svg><use ${attribute}="  https://example.invalid/d.svg#thing "/></svg>`)).map(x => x.says),
+      ['/ has a picture from another site, https://example.invalid/d.svg#thing, and visitors wouldn’t see it.']);
+  }
   assert.match((await odd('', '<style>@import "a.css";@font-face{font-family:x;src:url(https://fonts.example/x.woff2)}</style>')).map(x => x.says).join(), /asks for a style sheet, @import.*a font from another site, https:\/\/fonts\.example\/x\.woff2/s);
   assert.deepEqual((await odd('<a href="javascript:go()">x</a><svg><use href="https://pictures.example/s.svg#a"/></svg>')).map(x => x.says), ['/ has a picture from another site, https://pictures.example/s.svg#a, and visitors wouldn’t see it.', '/ has javascript:, and nothing would happen.'].sort().reverse());
   assert.match((await odd('', '<style>@import"a.css"</style>')).map(x => x.says).join(), /@import/);
