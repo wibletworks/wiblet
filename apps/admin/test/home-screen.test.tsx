@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Home, type HomeProps } from '../connected/home.tsx';
 import { directly } from './directly.ts';
+import { hideVisit, stepsOf, visitHidden } from '../connected/first-visit.tsx';
 import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
@@ -10,14 +11,32 @@ import { exampleSite } from './example-site.ts';
 const { collections, content } = exampleSite('quarry-steps'), may = (...may: string[]) => ({ id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may });
 const words = (more: object = {}) => {
   const at = 'place' in more ? more.place as object | null | undefined : may('prepare');
-  const p = { code: directly(quarry), collections, state: { content, failed: false }, store: {}, address: (id: string) => `#to/${id}`, person: { id: 'jo', name: 'Jo Example', email: '' }, releases: {}, owns: true, place: at, places: at === undefined ? undefined : at ? [at] : [], late: false, changes: new Map(), compared: { lost: false, design: false }, ...more } as unknown as HomeProps;
+  const p = { code: directly(quarry), collections, state: { content, failed: false }, store: {}, address: (id: string) => `#to/${id}`, person: { id: 'jo', name: 'Jo Example', email: '' }, releases: {}, owns: true, name: 'Quarry Steps', settings: ['#/people', '#/installation', '#/agents'], place: at, places: at === undefined ? undefined : at ? [at] : [], late: false, changes: new Map(), compared: { lost: false, design: false }, ...more } as unknown as HomeProps;
   return renderToStaticMarkup(<Home {...p} />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 };
 
 test('what is said about publishing fits what this person may do', () => {
   assert.match(words(), /Ready to publish Test site has everything\. What you change next/); assert.match(words({ place: { ...may('prepare'), alone: true } }), /Review and publish/);
   assert.match(words({ place: may('approve', 'publish') }), /Others make the copies that go out\. One that needs you is in the list below\./);
-  assert.doesNotMatch(words({ place: null }), /publish|visitors/i, 'they have no part in it, or nobody publishes yet');
+  assert.doesNotMatch(words({ place: null, owns: false }), /publish|visitors/i, 'they have no part in it, or nobody publishes yet');
+});
+
+test('an owner whose site is nowhere yet is told that it is in, and what people do next', () => {
+  const first = words({ place: null }); assert.match(first, /Quarry Steps is in It is in Wiblet, and not on the internet yet\..*Edit a page .*Invite someone .*Turn on publishing .*Let an agent in .*Hide this/);
+  assert.doesNotMatch(first, /Ready to publish|Done/); for (const other of [{ place: null, owns: false }, { place: undefined }, {}]) assert.doesNotMatch(words(other), /is in It is in Wiblet/);
+  assert.doesNotMatch(words({ place: null, settings: ['#/agents'] }), /Invite someone|Turn on publishing/, 'a step leads only to what is there');
+});
+
+test('a step is done only where that is known', () => {
+  const steps = (revision: number, recent: string[]) => stepsOf({ content: { entries: { ...content.entries, about: { ...content.entries.about!, revision } } }, collections, recent, settings: [] }).map(s => s.done);
+  assert.deepEqual([steps(2, ['about']), steps(1, ['about']), steps(2, []), steps(2, ['menu_main'])], [[true], [undefined], [undefined], [undefined]]);
+  assert.deepEqual(stepsOf({ content: { entries: {} }, collections, recent: [], settings: [] }), [], 'no page to edit');
+});
+
+test('hiding it is kept for this person in this browser', () => {
+  const held = new Map<string, string>(), store = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => { held.set(k, v); } };
+  assert.equal(visitHidden('jo', store), false); hideVisit('jo', store); assert.deepEqual([visitHidden('jo', store), visitHidden('kit', store)], [true, false]);
+  assert.equal(visitHidden('jo', { ...store, getItem: () => { throw new Error('blocked'); } }), false);
 });
 
 test('nothing is called empty, equal or done before it is known, and what fails says so', () => {

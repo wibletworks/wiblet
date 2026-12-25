@@ -527,9 +527,10 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **A site whose project says nothing of entries** hears nothing of them. Its own collection, Site entries, is always there. While it is empty `/api/schema` has it with `unused`, and it stays out of the menu, of **Needs you**, of Collections and fields, of what a link can go to and of what an agent can be let in to. Agents still names it for one that was let in before. Nobody can make the first entry (`drafts.stands_in`), as no page would show it and it could never go again. An agent isn’t told of it.
 - **Needs you** is worked out here from the whole site and from the copies that wait, asked for every 30 seconds. The server says which of those this person may approve, because it knows who worked on them. What stops an entry from going out is found as it is for [its list](#the-list-of-a-collection). After those come collections that no page shows, for an owner, and entries without a page. Someone who can’t add anything is shown only copies, nobody is told about an entry that they can’t change, and only owners are told about Site details and Design.
 - **Nothing is called empty before it is known.** Publishing, the comparison, the copies and the front page each say so when they can’t be read, and are asked again by themselves. The front page is read again only once another release is served, because the server reads the whole release for it.
+- **On a site that has just come in** nobody publishes yet, so an owner has [`first-visit.tsx`](connected/first-visit.tsx) in that place: that it is in, and what people do next, each step leading to its own screen. Steps come from what is there, so a site without pages of its own has no **Edit a page**. That one says Done once a page that this person opened here has been changed. Whether someone was invited or an agent let in isn’t known on Home, so those never do. **Hide this** is kept in `localStorage`, for this person. Until then an empty **Needs you** is left out, because there is something to do.
 - **Where you left off** is up to five entry IDs in the browser’s `localStorage`, under the person’s ID. Signing out takes them away.
 - **On a site with several stages** it is about the one that changes go to, as the lists are, and names it. The address of a private one is Wiblet’s own, which lets them in. Someone who takes part only in a private stage has it named too. Copies that wait are asked for at every stage someone takes part in, each on its own, and each says which it is for.
-- **Both lists come together,** and what can go out keeps its room from the start, so nothing on the screen moves once an answer is there. Only when publishing takes over three seconds to answer, and then says that this person has no part in it, does that place go.
+- **Both lists come together,** and what can go out keeps its room from the start, so nothing on the screen moves once an answer is there. The first steps take exactly that room if it was on screen for a while (`data-kept`). Only when publishing takes over three seconds to answer, and then says that this person has no part in it, does that place go.
 
 `test/home.test.ts` holds what is named and to whom, `test/home-screen.test.tsx` what is said while something isn’t known, and `browser/pages.check.ts` has it at both widths, with everything out, with nothing out, with a server that doesn’t answer, and with three stages.
 
@@ -692,6 +693,48 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
 
 `test/pictures.test.tsx` covers all of this but the drawing. Opening the chooser on a fresh page shows the first read. After a visit to Media the same connection already has a list to show while it checks again. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
+
+### The first launch
+
+[`connected/first-launch/`](connected/first-launch/) is what an owner sees until there is a site: **where it comes from, what it needs, what it looks like, and then it is in.** Home says the rest. **Nothing opens it yet.** It asks the server through `SourceLink` in [`contract.ts`](connected/first-launch/contract.ts) alone.
+
+| File | What |
+| --- | --- |
+| `contract.ts` | Everything the server says and can be asked. Each answer is the whole state |
+| `where.ts` | Which screen fits a state, and each host’s own words for its deploy keys. No React |
+| `use-source.tsx` | One question at a time, looking again while the server works, and asking for the password once more over a step, which then goes on by itself |
+| `frame.tsx` | `Desk` and `Step`: a sheet that keeps its size, with the way back and on at its foot |
+| `welcome.tsx` | `Welcome`, in place of `Claim`: the code first, then who they are |
+| `first-launch.tsx`, `screens.tsx`, `git.tsx`, `keys.tsx` | `FirstLaunch` and its steps |
+| `source-screen.tsx` | `SourceScreen`, for Settings: [below](#where-the-site-comes-from) |
+
+- **Git can be skipped at every step.** **Skip, start a new site** is beside **Back**, from the address to the page that shows the site. It leads to the name of a new site. What was typed in the step is gone, a fetch that is under way ends, and a key that was added stays among the keys.
+- **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
+- **It ends on Home.** Once the server says that there is a site, `FirstLaunch` puts `#/home` in the address and calls `onOpen` by itself. The last step stays on screen, still at work, until the admin takes its place.
+- **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.
+- **The foot lines up with what is above it.** The filled button ends where that ends, and the words of Back, or a note, begin where it begins.
+- **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
+- **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched. The Lamplighter stands [on Home](#home) after it. Nobody at a key, a server to agree to, a password, or anything wrong.
+- **A key that they have comes first** and is chosen from the start, as the owner asked, unless one is here already. The card beside it says that a new one is for this repository alone, and is the safer choice.
+- **A key is in the form’s memory only** until it is sent, and is cleared once it was taken. It never goes into the address or the browser’s storage.
+- **The first page is a stranger’s.** It is drawn in a frame with an empty `sandbox`, and `shut` puts a policy before anything in it, so that it runs nothing and asks nobody. Its pictures and fonts have to be in it, as `data:`.
+- **`Welcome` looks at the code only at the end,** because the server takes all four answers together. A wrong code leads back to its own field, and the rest stays typed.
+
+`test/first-launch.test.tsx` draws every moment in [`browser/first-launch-link.ts`](browser/first-launch-link.ts), a made-up link with invented people, sites and keys.
+
+[`browser/first-launch.check.ts`](browser/first-launch.check.ts) goes through them over the same link in Chromium: a made key and one of their own, the password, Back, a reload, no answer, a phone, and that a sheet and its buttons stay where they are. It ends with Home on a site that has just come in, at six widths. For pictures of every step, from `apps/admin`:
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/first-launch.pictures.ts <a folder for them>
+```
+
+### Where the site comes from
+
+`SourceScreen` in [`connected/first-launch/source-screen.tsx`](connected/first-launch/source-screen.tsx) is for an owner, under Settings, once a site is in. **It isn’t in the list of settings yet.**
+
+- **Look for changes** reads the newest version and shows what would change, in the words of `wiblet update`. Looking changes nothing. **Bring them in** sends back the mark of what was shown, so nothing else can come in. It goes into the drafts, and visitors see it once someone publishes.
+- **Keys** has each key’s server, fingerprint, when it was made or added, and when it was last used. More shows its public half, uses it or removes it. The one that the site comes in with can’t be removed. A key whose secret is gone says so beside its name. Adding and making one is for the server of the repository.
+- **Servers you agreed to** can be forgotten, and are asked about again the next time.
 
 ### Check it against the real server
 
