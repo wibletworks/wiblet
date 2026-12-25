@@ -108,7 +108,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
     const next = await one(`UPDATE notice_dispatch SET state=$1, updated=$2, due=$3, lease=$4,
       revision=revision+1, attempts=attempts+$5 WHERE job=$6 AND revision=$7 AND state=$8 AND proof=$9 AND source=$10 RETURNING *`,
       [state, validTime(now) ? Math.max(row.updated, now) : row.updated, due, until,
-        Number(state === 'sending'), job, row.revision, row.state, row.proof, row.source]);
+        Number(state === 'sending' && row.state !== 'sending'), job, row.revision, row.state, row.proof, row.source]);
     if (!next) return 'stale';
     row = normalized(next);
     return state;
@@ -122,11 +122,15 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   if (now < row.due) return 'waiting';
   if (await move('claimed', now) !== 'claimed') return 'stale';
 
+  function refused() {
+    const at = host.clock();
+    return move(lost(at) ? 'unknown' : 'held', at);
+  }
   let send, route;
   try {
     route = await reviewed(host, row);
     if (route) send = await host.resolve(route.ref);
-  } catch { return move('held', host.clock()); }
+  } catch { return refused(); }
   now = host.clock();
   if (lost(now)) return move('unknown', now);
   if (!route || !send) return move('held', now);
@@ -134,10 +138,14 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
 
   // Recheck after the reservation commit and resolution, immediately before the synchronous handoff.
   let current;
-  try { current = await reviewed(host, row); } catch { return move('held', host.clock()); }
+  try { current = await reviewed(host, row); } catch { return refused(); }
   now = host.clock();
   if (lost(now)) return move('unknown', now);
   if (!current || current.payload !== route.payload) return move('held', now);
+  // Fence a worker paused during the last authority lookup. Preserve the original deadline and attempt.
+  if (await move('sending', now) !== 'sending') return 'stale';
+  now = host.clock();
+  if (lost(now)) return move('unknown', now);
   let result: Result;
   try { result = host.adapter.classify(await send(current.payload)); }
   catch { return move('unknown', host.clock()); }

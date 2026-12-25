@@ -225,3 +225,36 @@ test('a repaired grant cannot resurrect a held ticket, even after rate limiting'
   assert.equal(await f.run(), 'held');
   assert.equal(f.calls.length, 1);
 });
+
+test('an observed rollback fences a paused authority read even after the clock recovers', async t => {
+  const f = fixture(t);
+  await f.admit();
+  const arrived = Promise.withResolvers(), release = Promise.withResolvers();
+  const read = f.host.read;
+  f.host.read = async job => {
+    if (f.referrals.length) { arrived.resolve(); await release.promise; }
+    return read(job);
+  };
+  const paused = f.run();
+  await arrived.promise;
+  f.now = 99;
+  assert.equal(await f.run(), 'unknown');
+  f.now = 101;
+  release.resolve();
+  assert.equal(await paused, 'stale');
+  assert.equal(await f.run(), 'unknown');
+  assert.equal(f.calls.length, 0);
+});
+
+test('authority failures after lease expiry are Unknown on either read and during resolution', async t => {
+  for (const where of ['first', 'last', 'resolver']) {
+    const f = fixture(t);
+    await f.admit();
+    const read = f.host.read;
+    const fail = async () => { f.now += 30000; throw Error('expired'); };
+    if (where === 'resolver') f.host.resolve = fail;
+    else f.host.read = job => (f.referrals.length ? 'last' : 'first') === where ? fail() : read(job);
+    assert.equal(await f.run(), 'unknown');
+    assert.equal(f.calls.length, 0);
+  }
+});

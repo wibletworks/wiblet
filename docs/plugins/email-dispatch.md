@@ -12,7 +12,7 @@ Use Node 24 in a trusted checkout and run from the repository root
 node --test apps/bridge/test/notice-dispatch.test.mjs
 ```
 
-The [ten tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
+The [twelve tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
 
 ## Host API
 
@@ -28,9 +28,9 @@ The table records scope, identifiers, a request fingerprint, timing, revision, a
 
 ## Failures and replay
 
-- A claim lasts 30 seconds. A revision comparison on every change prevents an expired worker from advancing a newer claim. An expired claim before reservation can be reclaimed. An expired sending reservation becomes **Unknown**. A late acknowledgement cannot reopen it.
+- A claim lasts 30 seconds. A revision comparison on every change prevents an expired worker from advancing a newer claim. An expired claim before reservation can be reclaimed. An expired sending reservation becomes **Unknown**. A late acknowledgement cannot reopen it. After the last authority read, the worker compares the persisted revision, state, scope and proof again, retaining the original lease and attempt count. A worker paused during that read cannot proceed past a committed Unknown. The clock is checked again on return, including when a lookup fails.
 - A changed approval, package, route or payload leaves the job held. Reconnecting does not wake it. Resolve uncertain sends manually. Acceptance alone provides no proof of delivery.
 - Only an explicit short rate refusal can schedule the same immutable job again. Wait 1–300 seconds from receipt of the refusal, with at most three attempts. The mock uses a conservative 24 hours from original admission. Expiry, an observed backward clock, timeout or ambiguous provider response leaves the job Unknown.
 - Use a trusted increasing clock. Multiple machines, reboot detection and real fencing require stronger coordination than the local exercise. A restored ledger must stay closed. Never reconstruct tickets from a scan of saved enquiries.
 
-The dispatcher owns only its own table. Do not run another worker for the same external effect. The host must still provide authenticated and transactionally consistent authority, an isolated adapter, a final gate that checks the lease and current permission at the handoff, revocation, retention and audited recovery. The injected mock is the only implementation exercised here.
+The dispatcher owns only its own table. Do not run another worker for the same external effect. The host must still provide authenticated and transactionally consistent authority, an isolated adapter, a final gate that atomically checks the lease, revision and current permission at the handoff (another process can still intervene between the mock’s last database round trip and the call), revocation, retention and audited recovery. The injected mock is the only implementation exercised here.

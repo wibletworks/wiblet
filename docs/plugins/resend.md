@@ -39,6 +39,7 @@ These are the outcomes modelled in the [offline checks](resend-api.md). There is
 | Accepted | The provider took the request. Delivery is unconfirmed. Check the mailbox and spam folder. |
 | Waiting or quota reached | Leave a short delay to the worker. If it stops, have the owner check provider limits. Do not submit the form again. |
 | Failed | Check the sender domain, address and key permissions with the owner. Keep the entry. |
-| Unknown or conflicting | Stop. Ask the owner to compare the original attempt with provider records. Another message could arrive twice. Any intentional resend requires a fresh, recorded decision. |
+| Held | The worker could not confirm the original approval. Check the stage settings. Restoring access will not release that notice. |
+| Unknown or conflicting | Stop even if a worker later reports success. Ask the owner to compare the original attempt with provider records. Another message could arrive twice. Any intentional resend requires a fresh, recorded decision. |
 
 If the address changes or a key may have leaked, suspend the connection and revoke the affected key at the provider. Review waiting notices separately before authorising a replacement. Never forward old notices to a new mailbox automatically.
