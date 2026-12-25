@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import { copyListed } from './copy-out.mts';
 // Makes wiblet-<version>.tgz, which `npm install` takes. It publishes nothing. README.md
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), server = join(root, 'apps/server'), here = createRequire(join(server, 'package.json'));
+const tool = fileURLToPath(new URL('.', import.meta.url));
 const { build } = here('esbuild') as typeof import('../../apps/server/node_modules/esbuild');
 const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 export const { version } = json(join(root, 'package.json')) as { version: string };
@@ -67,11 +68,9 @@ export async function pack(to: string): Promise<string> {
     writeFileSync(join(lib, 'react/renderer.d.ts'), "// SPDX-License-Identifier: MIT\ndeclare module 'react-dom/server.edge' { export function renderToStaticMarkup(element: unknown): string }\n");
     settings.files.push('./lib/react/renderer.d.ts');
     writeFileSync(join(out, 'tsconfig.json'), `${JSON.stringify(settings, null, 2)}\n`);
-    cpSync(fileURLToPath(new URL('./start.js', import.meta.url)), join(lib, 'start.js'));
-    copyListed(root, out, ['LICENSE']);
+    copyListed(tool, lib, ['start.js']); copyListed(root, out, ['LICENSE', 'NOTICE.md']); copyListed(tool, out, ['package.md']); renameSync(join(out, 'package.md'), join(out, 'README.md'));
     // What it leads to isn’t in the package, so it leads to this version of the repository.
-    writeFileSync(join(out, 'NOTICE.md'), readFileSync(join(root, 'NOTICE.md'), 'utf8').replace(/\]\((?!https?:|#|LICENSE\))([^)]+)\)/g, (_, to: string) => `](https://github.com/wibletworks/wiblet/blob/v${version}/${to})`));
-    cpSync(fileURLToPath(new URL('./package.md', import.meta.url)), join(out, 'README.md'));
+    writeFileSync(join(out, 'NOTICE.md'), readFileSync(join(out, 'NOTICE.md'), 'utf8').replace(/\]\((?!https?:|#|LICENSE\))([^)]+)\)/g, (_, to: string) => `](https://github.com/wibletworks/wiblet/blob/v${version}/${to})`));
 
     // The types of React come inside it, so that they are found whatever put the package there: npm, pnpm or Yarn.
     const own = json(join(server, 'package.json')), all = { ...own.dependencies, ...own.devDependencies } as { [name: string]: string }, inside: { [name: string]: string } = {};
