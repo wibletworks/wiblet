@@ -39,7 +39,7 @@ In a stage’s own folder, readable for its account only. None is ever in a data
 | `secrets.json` | The pair that opens [this stage’s secrets](#keeping-one), and the installation they are for | Live |
 | `pairing.json` | A token that works once, until the two have met | [`prepare`](../server/README.md#the-containers), or `wiblet start` and `wiblet site` with Node |
 
-The admin has `bridge/<stage>/bridge.json` with its own key pair, the Bridge’s public key and the database’s name.
+The admin has `bridge/<stage>/bridge.json` with its own key pair, the Bridge’s public key and the database’s name. The [container rehearsal](../server/browser/container.rehearsal.ts) requires the three Live files and its two sockets after pairing. It checks the stage and owner-only mode of the sealing file without printing its contents, refuses access from management and Pages, and checks that changing Development leaves Production’s pairing and sealing files unchanged.
 
 ## Asking it
 
