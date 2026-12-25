@@ -59,7 +59,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
       if (lines.length) says.push({ about: heading, lines });
       continue;
     }
-    const clash = has ? undefined : now.others.find(c => [c.label, c.plural].some(l => labels.includes(l.toLowerCase())));
+    const clash = has ? undefined : now.others.find(c => !c.away && [c.label, c.plural].some(l => labels.includes(l.toLowerCase())));
     if (clash) no(`The project brings ${heading === 'Pages people edit' ? 'Pages' : heading}, and an owner made a collection called ${clash.plural}.`, 'have the owner give theirs another name under Structure first.');
     if (part === 'menus') { lines.push(...menus(now, p)); if (lines.length) says.push({ about: heading, lines }); continue; }
 

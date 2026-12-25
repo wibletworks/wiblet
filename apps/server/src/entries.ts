@@ -13,7 +13,7 @@ const readable = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/[\p
  */
 export function entriesOf(host: Host, actor: string, site: string) {
   return {
-    /** Those this person may open at an address here. A title they may not see is empty, like one that is not set. A collection they can't see has none. */
+    /** Those this person may open at an address here. A title they may not see is empty, like one that is not set. A collection they can't see has none, and neither has one that an owner put away. */
     entries: (collection = ''): Promise<Entry[]> => host.transact(async value => JSON.parse((await value(`
       SELECT coalesce(json_agg(json_build_object('id', name, 'title', title) ORDER BY lower(title), name), '[]') FROM (
         SELECT m.name, coalesce(m.whole, CASE jsonb_typeof(d.body -> m.field) WHEN 'string' THEN d.body ->> m.field ELSE '' END) AS title
@@ -22,7 +22,7 @@ export function entriesOf(host: Host, actor: string, site: string) {
           (SELECT n.definition ->> 'label' FROM site_parts p, newest(p.site, p.collection) n WHERE p.site = c.site AND p.collection = c.id AND p.part IN ('details', 'design')) AS whole FROM draft_grants g LEFT JOIN entry_collections e ON e.site = g.site AND e.name = g.name
           LEFT JOIN collections c ON c.site = e.site AND c.id = e.collection
           WHERE g.site = $1 AND g.actor = $2 AND g.action = 'read' AND g.name ~ '^[A-Za-z0-9_-]{1,100}$'
-            AND CASE $4 WHEN '' THEN coalesce(c.owner = 'project', true) ELSE c.id = $4 END) m, load_draft($1, m.name, $2) d) e`, [site, actor, TITLE, collection]))!)),
+            AND CASE $4 WHEN '' THEN coalesce(c.owner = 'project', true) ELSE c.id = $4 END AND NOT is_away($1, $4)) m, load_draft($1, m.name, $2) d) e`, [site, actor, TITLE, collection]))!)),
 
     /** The collections and fields this person has a use for. */
     schema: (): Promise<object> => host.transact(async value => JSON.parse((await value('SELECT read_schema($1, $2)', [site, actor]))!)),

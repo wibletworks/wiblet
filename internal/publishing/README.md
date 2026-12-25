@@ -149,6 +149,19 @@ Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × In
 
 `comparison.names` and `candidate.names` say what the pictures and records in their values are called. An installation’s Workbench has no such list of its own.
 
+### What an owner put away
+
+A field or a collection that an owner [put away](../persistence/README.md#putting-something-away) counts as empty in every draft, whatever the draft still holds. So a comparison lists each entry that is served with it, with `away` on the difference, `draft` null, and whoever put it away in `mine` or `others`. That person counts as having worked on it where the rule asks for someone else’s approval.
+
+- **Only what a page shows is listed.** A value that neither the design served now nor the newest one has a place for has nothing to be taken off.
+- **It can only be taken off.** `freeze` refuses any other value for it, also in a copy that is made again. A change can say `away: true`. It is then refused if the field was brought back meanwhile, because the person agreed to something else.
+- **Bringing it back needs no choice.** Taking it off doesn’t count as a correction of the draft’s value, unless what was served was another value than the draft’s.
+- **What was reviewed goes out as it was.** A copy that waits, bringing back a release and bringing one stage to another aren’t held up. What they show of it is a difference again afterwards.
+- **`served(recordId)`** names such fields in `away`, and leaves them out of `body`, because the draft on screen has no such field.
+- **`still({collection, field})`** says for every stage on how many entries’ pages it shows, with the titles of the first five. Without `field` it is about every field that links to the collection. `count` is null for a stage that can’t be read, and the others still answer. Whoever isn’t an owner gets null in place of the list.
+
+`apps/server/test/release-put-away.test.ts` checks this.
+
 ### What is wrong with its pages
 
 `candidate.findings` lists it, worked out from the stored pages when someone opens the copy. So a copy from before this has it too. Each finding is compared with the release the copy starts from, which is what is served now for every copy that can still go out: `new`, `there` already, or `fixed`.
@@ -417,7 +430,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `still`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 

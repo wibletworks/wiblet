@@ -360,6 +360,24 @@ test('one let in to a menu alone is told which pages it can go to', async () => 
   await bot.end();
 });
 
+test('what an owner put away is out of an agent’s reach, and back in it when it returns', async () => {
+  const revision = async (what: string) => Number((await w.admin.query('SELECT revision FROM newest((SELECT id FROM installation.sites), $1)', [what])).rows[0].revision);
+  const whole = await agent(ALL), some = await agent({ whole: false, collections: [id.artists], saves: true, adds: true, private: false }), before_ = (await whole.site()).json, called = (await whole.read({ draftId: id.iris })).json.title;
+  await change({ make: 'away', collection: id.artists, base: await revision(id.artists), links: [id.artist] });
+  const here = (await whole.site()).json;
+  assert.ok(!here.collections.some((c: any) => c.id === id.artists)); assert.doesNotMatch(JSON.stringify(here), /away|artist/i);
+  assert.ok(!(await whole.titles()).includes(called)); assert.deepEqual([await some.titles(), (await some.site()).json.collections], [[], []]);
+  for (const bot of [whole, some]) {
+    assert.equal((await bot.read({ draftId: id.iris })).json.status, 'denied');
+    assert.equal((await bot.set({ draftId: id.iris, operationId: op(), baseRevision: 1, field: 'name', value: 'Taken' })).json.status, 'denied');
+    assert.notEqual((await bot.add({ collection: id.artists, title: 'Someone new', operationId: op() })).json.status, 'created');
+  }
+  assert.ok(!Object.hasOwn((await whole.read({ draftId: id.rain })).json.fields, id.artist));
+  await change({ make: 'back', collection: id.artists, base: await revision(id.artists) });
+  assert.deepEqual((await whole.site()).json, before_); assert.ok((await some.titles()).includes(called));
+  await whole.end(); await some.end();
+});
+
 test('starting again, as an update does, changes nothing of it', async () => {
   const bot = await agent(ALL), before_ = await bot.site(); await w.stop(); w = await run(installation, entry); owner = await w.signIn(jo);
   assert.deepEqual((await bot.site()).json, before_.json); await bot.end();

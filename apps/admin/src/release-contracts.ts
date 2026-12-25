@@ -12,6 +12,8 @@ export interface Difference {
   fieldId: string;
   live: Json;
   draft: Json;
+  /** An owner put this field away, so `draft` is null whatever the draft still holds. It can only be taken off. */
+  away?: true;
   changedBy?: string;
   /** Everything in the draft’s value since it last matched what is served is this person’s own. Left out when that isn’t known, or an agent did some of it. */
   mine?: true;
@@ -20,6 +22,9 @@ export interface Difference {
   /** What is served was corrected after this draft value was written. Including the field needs a choice between the two. */
   corrected?: { releaseId: string };
 }
+
+/** What one destination serves of something an owner puts away: on how many entries’ pages, or null when that can’t be told, and what the first of them are called. */
+export interface StillServed { destination: Destination; count: number | null; titles: string[] }
 
 /** Something unresolved that stops a change going out. `message` must be safe for this reader to see. */
 export interface Blocker { id: string; recordId: string; fieldId: string; message: string }
@@ -50,6 +55,8 @@ export interface Change {
   value: Json;
   /** The release whose correction this replaces, when `Difference.corrected` named one. Without it the server refuses. */
   replaces?: string;
+  /** They saw it as put away, so it is only taken off while it still is. */
+  away?: true;
 }
 
 export interface FreezeRequest {
