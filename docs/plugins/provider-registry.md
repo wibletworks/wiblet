@@ -65,4 +65,4 @@ Developers and agents can run this from the repository root with Node 24. No ins
 node --test internal/plugin/providers.test.mts
 ```
 
-The 38 checks passed on Node 24.22.1. They cover provider changes with the same consumer, separate stages, suppressed replays, denial after revocation and changed inputs. Exiting discards all state. Agents cannot grant permissions, select real providers or trigger delivery through this example. Durable storage, concurrent claims, recovery, package integration and live stage isolation remain untested.
+The 38 checks passed on Node 24.22.1. They cover provider changes with the same consumer, separate stages, suppressed replays, denial after revocation and changed inputs. Exiting discards all state. Agents cannot grant permissions, select real providers or trigger delivery through this example. The [separate PostgreSQL exercise](email-admission.md#try-postgresql-with-the-forms-examples) demonstrates atomic admission and duplicate suppression with synthetic stage permissions. It does not test live dispatch, recovery or active package installation.

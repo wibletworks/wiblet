@@ -55,11 +55,25 @@ async function insert(db: Client, scope: Scope, command: Extract<Command, Defini
   return null;
 }
 
-async function apply(db: Client, scope: Scope, command: Command, clock: Clock) {
+async function lockedSource(db: Client, scope: Scope) {
   const binding = await db.query(`SELECT restored_from FROM job_trial.binding JOIN live.bridge USING (stage,name)
     WHERE stage=$1 AND name=$2 AND epoch=$3 FOR SHARE`, [scope.stage, scope.name, scope.epoch]);
   if (binding.rowCount !== 1) throw new Error('Job identity or epoch mismatch');
-  const restoredFrom = binding.rows[0].restored_from;
+  return binding.rows[0].restored_from as string | null;
+}
+
+/** Only inside the caller's transaction. A fresh external effect cannot adopt an existing job. */
+export async function enqueueExternalIn(db: Client, scope: Scope, definition: Omit<Definition, 'kind'>) {
+  const { key, request, scheduled } = definition;
+  if (!Number.isSafeInteger(scope.epoch) || scope.epoch < 1 || typeof key !== 'string' ||
+      Buffer.from(key).toString() !== key) throw new Error('Invalid job identity');
+  const restored = await lockedSource(db, scope);
+  const job = await insert(db, scope, { key, request, scheduled, kind: 'external', role: 'worker', action: 'enqueue' }, restored);
+  if (!job) throw new Error('Existing job cannot be adopted');
+}
+
+async function apply(db: Client, scope: Scope, command: Command, clock: Clock) {
+  const restoredFrom = await lockedSource(db, scope);
   const { action, key } = command;
   if (action === 'enqueue' || action === 'restore') return insert(db, scope, command, restoredFrom);
   if (restoredFrom) throw new Error('Restored queue is closed');
