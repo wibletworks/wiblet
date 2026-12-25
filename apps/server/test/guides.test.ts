@@ -86,6 +86,30 @@ test('the reference for a site’s files has every key and every type that a pro
   assert.equal((await sound(at)).name, 'Ninefold Yard');
 });
 
+test('the project reference and React guide describe current renderers, styles and browser wall', () => {
+  const reference = guide('docs/reference/project-files.md'), react = guide('docs/react-pages.md');
+  const render = guide('apps/server/src/react/name.ts'), bundle = guide('apps/server/src/react/bundle.ts');
+  assert.match(render, /\[jt\]sx/);
+  assert.match(bundle, /\['\.tsx', '\.ts', '\.jsx', '\.js'/);
+  assert.match(reference, /`\.tsx` or `\.jsx`/);
+  assert.match(react, /`\.tsx` or `\.jsx`/);
+  assert.match(reference, /built-in `wiblet` and `react`, not arbitrary npm packages/);
+  assert.match(guide('apps/server/src/styles.ts'), /export default \$\{JSON.stringify\(text\)\}/);
+  assert.match(reference, /local `\.css` file comes in as text/);
+  assert.match(reference, /There are no CSS modules/);
+  assert.doesNotMatch(reference, /styles don’t arrive/);
+  const frame = guide('apps/admin/connected/site-code/in-frame.ts'), worker = guide('apps/admin/connected/site-code/frame.ts');
+  assert.match(frame, /setAttribute\('sandbox', 'allow-scripts'\)/);
+  assert.match(worker, /new Worker\(/);
+  assert.match(reference, /worker created by a sandboxed frame with an opaque origin/);
+  assert.match(reference, /different frame from the one that shows the drawn preview/);
+  assert.match(reference, /Only import a project you trust/);
+  assert.match(reference, /Chromium only/);
+  assert.doesNotMatch(reference, /can do there what they can/);
+  assert.match(react, /`image`, `document` or `video`/);
+  assert.match(react, /loads the player only after the visitor chooses to play it/);
+});
+
 test('the limits in the guide are the ones in the code', () => {
   const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
   const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
