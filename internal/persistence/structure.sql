@@ -683,7 +683,7 @@ CREATE OR REPLACE FUNCTION drafts.agent_site(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_build_object('agent', d.client, 'until', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'whole', r.whole, 'mayChange', r.saves, 'collections', coalesce((
       SELECT jsonb_agg((c.one - '{owner,revision,seenBy,keptBy,ready,menus,mayAdd,fields,away}'::text[]) || jsonb_build_object('mayAdd', k.every AND r.adds AND (c.one -> 'mayAdd')::boolean, 'entries', CASE WHEN k.every THEN 'all' ELSE 'some' END,
-          'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND NOT drafts.reaches_link(place, f.value ->> 'target', who) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
+          'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND (drafts.stands_in(place, f.value ->> 'target') OR NOT drafts.reaches_link(place, f.value ->> 'target', who)) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
             FROM jsonb_array_elements(c.one -> 'fields') WITH ORDINALITY f(value, nth) JOIN drafts.collection_fields x ON x.site = place AND x.id = f.value ->> 'id' WHERE x.shared OR r.private)) ORDER BY c.nth)
       FROM jsonb_array_elements(drafts.read_schema(place, d.sponsor) -> 'collections') WITH ORDINALITY c(one, nth)
         CROSS JOIN LATERAL (SELECT drafts.reaches_collection(place, c.one ->> 'id', who) AS every OFFSET 0) k

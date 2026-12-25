@@ -47,8 +47,8 @@ These files end up in a site, so [they are under the MIT licence](../../apps/ser
 
 - **`apps/server/test/site-licence.test.ts` holds the list against the code.** It builds a site that uses all there is, and fails when a file comes along that isn’t in the list, when one in the list takes code from outside it, when this table misses one, or when more than `film-frame.ts` gives is written round a film. It can’t see words that some new code writes into a page, so look out for those.
 - **A new file for sites** needs the same first line and its place in the table. Copy nothing into it that someone else has given only under the AGPL.
-- **React** is in there too, under its own MIT licence, and its notice stays in the code.
-- **Wiblet’s own notice doesn’t.** Compiling drops the first line of each of these files. The compiled code stays inside an installation, and visitors get HTML. Whoever passes that code on has to put [the licence](../../apps/server/src/react/LICENSE) beside it. Whether the compiled code should carry it by itself is a question for the legal review.
+- **React** is in there too, under its own MIT licence. Compiling keeps the short `@license` lines of it.
+- **Compiling drops the first line of each of Wiblet’s files.** The compiled code lies on the server, and goes from there to the browser of whoever is signed in, which draws the preview with it. There both licences go along, whole, at its end: [`site-notice.ts`](../../apps/server/src/site-notice.ts). Visitors get HTML. Whoever passes the compiled code on in another way puts both licences beside it. This is what was built, and not a legal opinion.
 - **The empty project** keeps its `LICENSE` in every site that is made from it. Its guides say to call it `LICENSE.starter` when the site gets a licence of its own.
 - A page of the site has no other code of Wiblet’s in it. It is HTML, the site’s own styles, and its pictures and fonts. What Wiblet’s own server says to a visitor, such as after a form was sent, is a page of Wiblet’s and stays under the AGPL.
 
@@ -104,7 +104,7 @@ Looked through on 25/12/2026, for [`tools/site-package`](../../tools/site-packag
 
 | In it | Licence | Its notice |
 | --- | --- | --- |
-| Wiblet’s own code | AGPL-3.0-only, and MIT for the files in `lib/react` that say so | `LICENSE`, `NOTICE.md`, `lib/react/LICENSE` |
+| Wiblet’s own code | AGPL-3.0-only, and MIT for the files in `lib/react` | `LICENSE`, `NOTICE.md`, `lib/react/LICENSE` |
 | `@types/react`, `csstype` | MIT | Their own `LICENSE`, beside each |
 
 | Fetched by npm from its maker, and not in it | Licence |

@@ -16,9 +16,10 @@ export const { version } = json(join(root, 'package.json')) as { version: string
 /** All that may be left in it from elsewhere. Anything else, such as the database, came along by mistake. */
 const NEEDS = ['esbuild-wasm', 'react', 'react-dom', 'saxes', 'typescript'];
 /** What goes along from apps/server/src/react. */
-const REACT = ['LICENSE', 'collection.d.ts', 'contract.ts', 'entries.ts', 'fields.ts', 'files.d.ts', 'jsx-runtime.ts', 'name.ts', 'now.ts', 'react.ts', 'wiblet.ts', 'words.ts'];
+const REACT = ['LICENSE', 'collection.d.ts', 'contract.ts', 'entries.ts', 'fields.ts', 'files.d.ts', 'jsx-runtime.ts', 'now.ts', 'react.ts', 'wiblet.ts', 'words.ts'];
 /** What is copied into it from elsewhere. */
-const INSIDE = ['@types/react', 'csstype'];
+const TYPES = ['canary', 'experimental', 'global', 'index', 'jsx-dev-runtime', 'jsx-runtime'].map(name => `${name}.d.ts`);
+const INSIDE: { [name: string]: string[] } = { '@types/react': ['LICENSE', 'README.md', 'package.json', 'compiler-runtime.d.ts', ...TYPES, ...TYPES.map(name => `ts5.0/${name}`)], csstype: ['LICENSE', 'README.md', 'package.json', 'index.d.ts', 'index.js.flow'] };
 /** Where a file finds another by its place, which is another one in the package. Each has to be there, once. */
 const PLACES: { [file: string]: [was: string, is: string][] } = {
   'apps/server/src/room/ask.ts': [["at('./inside.ts')", "at('./inside.js')"], [/const READS = \[.*\]\.map\(at\);/.exec(readFileSync(join(server, 'src/room/ask.ts'), 'utf8'))?.[0] ?? 'const READS', "const READS = ['./inside.js'].map(at);"]],
@@ -63,20 +64,22 @@ export async function pack(to: string): Promise<string> {
     settings.compilerOptions.paths = Object.fromEntries(Object.entries(settings.compilerOptions.paths as { [name: string]: string[] }).map(([name, at]) => [name, at.map(moved)]));
     settings.files = settings.files.map(moved);
     // All that wiblet.ts takes from React’s renderer. Its own types would be a package more for one word.
-    writeFileSync(join(lib, 'react/renderer.d.ts'), "declare module 'react-dom/server.edge' { export function renderToStaticMarkup(element: unknown): string }\n");
+    writeFileSync(join(lib, 'react/renderer.d.ts'), "// SPDX-License-Identifier: MIT\ndeclare module 'react-dom/server.edge' { export function renderToStaticMarkup(element: unknown): string }\n");
     settings.files.push('./lib/react/renderer.d.ts');
     writeFileSync(join(out, 'tsconfig.json'), `${JSON.stringify(settings, null, 2)}\n`);
     cpSync(fileURLToPath(new URL('./start.js', import.meta.url)), join(lib, 'start.js'));
-    for (const name of ['LICENSE', 'NOTICE.md']) cpSync(join(root, name), join(out, name));
+    copyListed(root, out, ['LICENSE']);
+    // What it leads to isn’t in the package, so it leads to this version of the repository.
+    writeFileSync(join(out, 'NOTICE.md'), readFileSync(join(root, 'NOTICE.md'), 'utf8').replace(/\]\((?!https?:|#|LICENSE\))([^)]+)\)/g, (_, to: string) => `](https://github.com/wibletworks/wiblet/blob/v${version}/${to})`));
     cpSync(fileURLToPath(new URL('./package.md', import.meta.url)), join(out, 'README.md'));
 
     // The types of React come inside it, so that they are found whatever put the package there: npm, pnpm or Yarn.
     const own = json(join(server, 'package.json')), all = { ...own.dependencies, ...own.devDependencies } as { [name: string]: string }, inside: { [name: string]: string } = {};
     const bring = (name: string, from: string) => {
       const folder = dirname(realpathSync(createRequire(from).resolve(`${name}/package.json`))), its = json(join(folder, 'package.json')) as { version: string; dependencies?: object };
-      if (!INSIDE.includes(name)) throw new Error(`${name} came along with the types of React. Look at its licence, and add it to docs/architecture/33-licensing.md and here.`);
+      if (!INSIDE[name]) throw new Error(`${name} came along with the types of React. Look at its licence, and add it to docs/architecture/33-licensing.md and here.`);
       if (inside[name]) return; inside[name] = its.version;
-      cpSync(folder, join(out, 'node_modules', name), { recursive: true, dereference: true, filter: at => !at.slice(folder.length).includes('node_modules') });
+      copyListed(folder, join(out, 'node_modules', name), INSIDE[name]!);
       for (const more of Object.keys(its.dependencies ?? {})) bring(more, join(folder, 'package.json'));
     };
     bring('@types/react', join(server, 'package.json'));

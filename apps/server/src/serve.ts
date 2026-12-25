@@ -7,6 +7,7 @@ import { STAGES as BRIDGED } from '../../bridge/src/folder.ts';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { SITE_CODE, siteCodePage } from '../../admin/connected/site-code/page.ts';
 import { ownAccount, signingIn } from './account.ts';
+import { withNotice } from './site-notice.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
@@ -301,7 +302,7 @@ export async function serve(settings: ServerSettings) {
       if (!session) throw new SignedOut();
       const found = await sessionHost(pool, session).transact(value => value('SELECT installation.template($1)', [code[1]!]));
       if (!found) throw new Refused(404, 'not-found');
-      return send(200, 'text/plain; charset=utf-8', found);
+      return send(200, 'text/plain; charset=utf-8', withNotice(found as string));
     }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);

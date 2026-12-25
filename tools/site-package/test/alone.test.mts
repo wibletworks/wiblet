@@ -44,6 +44,8 @@ test('only the files on the list go out, whatever else lies there, and no link',
   writeFileSync(join(work, 'elsewhere'), 'made up');
   rmSync(join(blank, 'README.md')); symlinkSync(join(work, 'elsewhere'), join(blank, 'README.md')); assert.throws(() => copyOut(join(work, 'out-2'), undefined, blank), /README\.md isn’t an ordinary file, so nothing was copied/);
   rmSync(join(blank, 'README.md')); writeFileSync(join(blank, 'README.md'), 'a'); renameSync(join(blank, 'docs'), join(work, 'docs-away')); symlinkSync(join(work, 'docs-away'), join(blank, 'docs')); assert.throws(() => copyOut(join(work, 'out-3'), undefined, blank), /docs isn’t an ordinary folder/);
+  const linked = join(work, 'linked'); symlinkSync(here, linked); assert.throws(() => copyOut(join(work, 'out-2'), undefined, linked), /linked isn’t an ordinary folder/);
+  rmSync(join(blank, 'docs')); renameSync(join(work, 'docs-away'), join(blank, 'docs')); writeFileSync(join(blank, 'wiblet.json'), readFileSync(join(here, 'wiblet.json'), 'utf8').replace('"id": ""', '"id": "mine"')); assert.throws(() => copyOut(join(work, 'out-2'), undefined, blank), /has an ID, which every site made from it would share/);
   assert.ok(!existsSync(join(work, 'out-2')) && !existsSync(join(work, 'out-3')));
 });
 
@@ -52,6 +54,7 @@ test('it has only what it needs, and none of it is this repository', () => {
   const its = JSON.parse(readFileSync(join(at, 'node_modules/wiblet/package.json'), 'utf8'));
   assert.deepEqual(Object.keys(its.dependencies).sort(), ['@types/react', 'csstype', 'esbuild-wasm', 'react', 'react-dom', 'saxes', 'typescript']);
   assert.ok(existsSync(join(at, 'node_modules/wiblet/LICENSE')));
+  const leads = [...readFileSync(join(at, 'node_modules/wiblet/NOTICE.md'), 'utf8').matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]!); assert.ok(leads.length > 5); assert.deepEqual(leads.filter(to => to !== 'LICENSE' && !to.startsWith(`https://github.com/wibletworks/wiblet/blob/v${its.version}/`)), [], 'nothing leads to a place that isn’t in the package');
   assert.match(run(at, 'npx', 'wiblet').says, /^wiblet \d+\.\d+\.\d+\. Use one of:\n  wiblet preview/);
 });
 

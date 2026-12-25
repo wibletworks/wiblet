@@ -16,7 +16,7 @@ npm run name -- "Lighthouse & Sons"
 
 Without the last line, the first preview or check takes the name from the folder. Either way it is in `wiblet.json`, with the ID. You can change both there until the site is in a Wiblet. After that **the ID is for good.**
 
-Put your own heading in `README.md`. `LICENSE` is for this starting point, and its notice has to stay with it. For a licence of your own, call that file `LICENSE.starter` and write yours in `LICENSE`.
+Put your own heading in `README.md`. `LICENSE` is for this starting point, and its notice has to stay with it. For a licence of your own, call that file `LICENSE.starter`, write yours in `LICENSE`, and lead the link in `README.md` to the first.
 
 ## See it
 

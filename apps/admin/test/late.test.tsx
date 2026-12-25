@@ -16,13 +16,13 @@ const example = exampleSite('quarry-steps'), template = quarry as unknown as Tem
 const [show] = Object.keys(example.content.entries).filter(id => example.content.entries[id]!.collection === main.id) as [string], never = () => new Promise<never>(() => {}), kit = { id: 'kit', name: 'Kit Example', email: 'kit@example.test' };
 const text = (e: Node) => e.textContent.replace(/\s+/g, ' ');
 /** The server, as one person has it. `copy` is a fixed copy that changes this exhibition. */
-const link = (content: SiteContent = example.content): Connection => {
+const link = (content: SiteContent = example.content, kinds = collections): Connection => {
   const store = { load: () => null, store() {}, clear() {} }, release: { [name: string]: unknown } = {
     destinations: [{ id: 'live', label: 'Test site', url: 'http://site.test', may: ['prepare', 'approve', 'publish'] }], waiting: { copies: [] }, served: { served: [] }, compare: null,
     candidate: { status: 'ok', candidate: { id: 'c-1', digest: 'd', destination: { id: 'live', label: 'Test site', url: 'http://site.test' }, base: { releaseId: 'r-1', generation: 1 }, preparedBy: 'Kit Example', preparedAt: '2026-12-25T09:00:00Z', note: '', included: [{ recordId: show, recordTitle: 'Tides', fieldId: main.nameField!, before: 'Tide', after: 'Tides', differsFromDraft: false }], leftOut: [], pages: [{ path: '/', label: 'The front page' }, { path: `/exhibitions/${show}`, label: 'Its own page' }], policyVersion: '1', approval: null, blockers: [], activation: null, serving: { releaseId: 'r-1', generation: 1 }, may: { approve: true, publish: true } } },
   };
   return {
-    structure: async () => ({ mayChange: true, mark: '1', collections }), entries: async (c = main.id) => Object.entries(content.entries).filter(([, e]) => e.collection === c).map(([id]) => ({ id, title: id })), site: async (mark?: string) => mark === content.mark ? 'same' : content, picture: async (id: string) => example.pictures[id] ?? null, lastChanges: async () => null, uses: async () => [],
+    structure: async () => ({ mayChange: true, mark: '1', collections: kinds }), entries: async (c = main.id) => Object.entries(content.entries).filter(([, e]) => e.collection === c).map(([id]) => ({ id, title: id })), site: async (mark?: string) => mark === content.mark ? 'same' : content, picture: async (id: string) => example.pictures[id] ?? null, lastChanges: async () => null, uses: async () => [],
     open: (entry: string) => ({ gateway: { read: async () => ({ status: 'ok', draft: { draftId: entry, revision: 1, body: content.entries[entry]!.body, readOnly: [] } }), save: never }, recovery: store, choices: { read: async () => ({ status: 'ok', choices: [] }), names: async () => ({}) } }),
     request: async (path: string, sent: unknown) => { const name = path.split('/').at(-1)!; return name === 'page' ? { html: `<!doctype html><h1>${(sent as { path: string }).path}</h1>` } : release[name] ?? null; }, keep: () => store, keptIn: () => [], hasKept: () => false, leave: () => 'none', exchange: never, installation: never,
   } as unknown as Connection;
@@ -81,4 +81,11 @@ test('a fixed copy that is opened by its address compares the page of what it ch
   const site = later(template), { where, end } = workbench(site.code, '#/releases/c-1'), pages = () => where.find('select', 'aria-label', 'Page to compare');
   await until(pages, 'the copy is there'); await pause(60); assert.deepEqual(shownIn(where), [], 'no page is shown before it is known which'); assert.equal(pages()!.style.visibility, 'hidden');
   await site.settle(); await until(() => shownIn(where).length, 'then it is'); assert.deepEqual([...new Set(shownIn(where).map(d => /<h1>(.*)<\/h1>/.exec(d.html)![1]))], [`/exhibitions/${show}`]); assert.notEqual(pages()!.style.visibility, 'hidden'); end(); site.code.end();
+});
+
+test('on a site without entries of its own everything else still opens, and an old address of theirs leads Home', async () => {
+  const site = later(template), bare = { ...example.content, entries: Object.fromEntries(Object.entries(example.content.entries).filter(([, e]) => e.collection !== main.id)) }, to = link(bare, collections.map(c => c.main ? { ...c, unused: true as const } : c));
+  await site.settle(); const { where, end } = workbench(site.code, '#/changes', to), top = () => { const h = where.find('h1'); return h ? text(h) : ''; };
+  for (const [at, says] of [['#/changes', /Changes/], ['#/releases', /Releases/], ['#/releases/c-1', /c-1|Copy|copy/], ['#/pages', /Pages/], ['#/exhibitions', /Quarry Steps|Home/], [`#/exhibitions/${show}`, /Quarry Steps|Home/]] as const) { location.hash = at; await until(() => { site.go(); return says.test(top()); }, `${at} opens, not ${top()}`); }
+  end();
 });

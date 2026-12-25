@@ -63,9 +63,9 @@ test('an installation says so until the project has entries of its own, and then
   assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
   assert.deepEqual((await told()).map(c => c.id), ['site_pages'], 'all that it is told of'); assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
   assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
-  assert.doesNotMatch(await describeContent(state.database), /Site entries/);
+  assert.doesNotMatch(await describeContent(state.database), /Site entries/); assert.match(await describeContent(state.database), /There is no collection to put anything in: have an owner make a collection first, under Settings, Collections and fields\./);
   const folder = join(work, 'content'); mkdirSync(folder); writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'a/1', fields: { entry_title: 'Stray' } }] }));
-  await assert.rejects(addContent(state.database, folder), /says nothing of entries, so it has no collection of its own/);
+  await assert.rejects(addContent(state.database, folder), /says nothing of entries, so it has no collection of its own[^]*have an owner make a collection first/);
   put({ schema: { label: 'Lamp', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text' }, { id: 'lit', label: 'Lit', type: 'date' }] }, fixtures: 'fixtures.json' });
   writeFileSync(join(at, 'fixtures.json'), '{ "one": { "entry_title": "One", "lit": null } }');
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
@@ -82,5 +82,19 @@ test('a site whose entries go by another field keeps its “schema”, and is to
     assert.equal((await there.http('POST', '/api/claim', { body: { code: await newClaimCode(other.database), ...ada } })).status, 201);
     writeFileSync(join(at, 'fixtures.json'), '{ "one": { "title": "One" } }'); put({ schema: { label: 'Lamp', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text' }] }, fixtures: 'fixtures.json' }); await importSite(other.database, at);
     put(); await assert.rejects(updateSite(other.database, at, { builds }), /This site has a collection of its own, Lamps, and wiblet\.json says nothing of entries now\.[^]*keep "schema" and "fixtures"/);
+  } finally { await there.stop(); }
+});
+
+test('where an owner’s collection leads to entries that the site hasn’t got, nobody is sent there', async () => {
+  const other = await bare(), there = await run(other, entry), ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+  try {
+    assert.equal((await there.http('POST', '/api/claim', { body: { code: await newClaimCode(other.database), ...ada } })).status, 201);
+    put(); page("{text('lead', 'Lit at six.')}"); await importSite(other.database, at); const cookie = await there.signIn(ada);
+    const post = async (path: string, body: object, as: object = { cookie }) => (await there.http('POST', path, { body, ...as })).json, change = async (change: object) => { const said = await post('/api/schema', { operationId: randomUUID(), change }); assert.equal(said.status, 'saved', JSON.stringify(said)); return said; };
+    const place = (await there.http('GET', '/api/schema', { cookie })).json.collections.find((c: { main?: true }) => c.main).id, walks = (await change({ make: 'collection', label: 'Walk', plural: 'Walks', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' })).collection;
+    await change({ make: 'field', collection: walks, base: 1, label: 'Lamp', type: 'choice', target: place, shared: true });
+    const { token } = await post('/api/agents', { client: 'Example agent', reach: { whole: true, saves: true, adds: true, private: false }, hours: 1 }), site = await post('/api/agent/site', {}, { origin: null, authorization: `Bearer ${token}` });
+    assert.ok(!JSON.stringify(site).includes(place), 'an agent reads nothing of it'); assert.deepEqual(site.collections.map((c: { id: string }) => c.id).sort(), [walks, 'site_pages'].sort());
+    assert.match(await describeContent(other.database), /Lamp, nothing yet, because the site has no such entries/);
   } finally { await there.stop(); }
 });

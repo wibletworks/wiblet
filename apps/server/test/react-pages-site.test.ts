@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Json } from '../../admin/src/contracts.ts';
@@ -64,6 +64,8 @@ test('the editor’s pages are drawn from the same code, with the marks', async 
   // The admin loads this module and draws with it at every letter.
   const { digest } = (await on.admin.query('SELECT digest FROM installation.sites')).rows[0];
   const { text } = await on.http('GET', `/workbench/site/${digest}.js`, { cookie: owner }), { render } = await import(`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`);
+  // Compiling keeps a few lines of React’s notice and none of Wiblet’s, and both licences ask for the whole of it.
+  for (const licence of ['../src/react/LICENSE', '../node_modules/react/LICENSE']) { const whole = readFileSync(new URL(licence, import.meta.url), 'utf8').trim(); assert.match(whole, /^MIT License[\s\S]*Permission is hereby granted[\s\S]*WITHOUT WARRANTY/); assert.ok(text.includes(whole), licence); }
   const { html, occurrences } = render({ path: '/', records: {}, purpose: 'preview', look: () => '', page: { id: 'home', path: '/', title: 'Tonight', template: 'front', values: { lead: 'Not published.' } }, site: { pages: {}, menus: {}, details: {}, design: {} } });
   assert.match(html, /<p class="lead" data-wb-occurrence="lead:home">Not published\.<\/p>/); assert.ok(occurrences.length); assert.doesNotMatch(await front(), /Not published/);
 });
