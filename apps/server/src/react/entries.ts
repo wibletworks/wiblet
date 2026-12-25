@@ -2,8 +2,11 @@ import SCHEMA from 'wiblet:collection';
 import type { Body } from './contract.ts';
 import { EntryField, type Field, type Picture } from './fields.ts';
 import { current, here, stop } from './now.ts';
+import type { EntryFields } from './wiblet.ts';
 
 const TYPES = { text: 'text', longText: 'long-text', date: 'date', picture: 'image', choice: 'choice' } as const;
+/** The IDs of the fields with this type. Any word will do for the types until a project has its own list. */
+type Of<T extends string> = [keyof EntryFields] extends [never] ? string : { [id in keyof EntryFields]: EntryFields[id] extends T ? id : never }[keyof EntryFields];
 const distance = (a: string, b: string): number => {
   let row = [...Array(b.length + 1).keys()];
   for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, _, j) => [...next, j ? Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])) : i], []);
@@ -20,11 +23,11 @@ export class Entry {
   constructor(id: string, path: string, values: Body) { this.id = id; this.path = path; this.#values = values; }
   /** What it is called. */
   get title(): Field { return this.#field('text', SCHEMA.titleField, this.constructor); }
-  text(id: string): Field { return this.#field('text', id, this.text); }
-  longText(id: string): Field { return this.#field('longText', id, this.longText); }
-  date(id: string): Field { return this.#field('date', id, this.date); }
-  picture(id: string): Field<Picture> { return this.#field('picture', id, this.picture); }
-  choice(id: string): Field { return this.#field('choice', id, this.choice); }
+  text(id: Of<'text'>): Field { return this.#field('text', id, this.text); }
+  longText(id: Of<'long-text'>): Field { return this.#field('longText', id, this.longText); }
+  date(id: Of<'date'>): Field { return this.#field('date', id, this.date); }
+  picture(id: Of<'image'>): Field<Picture> { return this.#field('picture', id, this.picture); }
+  choice(id: Of<'choice'>): Field { return this.#field('choice', id, this.choice); }
   #field<V>(as: keyof typeof TYPES, id: string, made: Function): Field<V> {
     const f = FIELDS.find(f => f.id === id), now = current();
     if (!f || f.type !== TYPES[as]) {
