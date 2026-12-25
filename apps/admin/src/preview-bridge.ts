@@ -580,10 +580,12 @@ function bridge(session: string, standIn: string, standInLines: string) {
   }, true);
   addEventListener('auxclick', e => e.preventDefault(), true);
   addEventListener('submit', e => e.preventDefault(), true);
-  addEventListener('pointerdown', e => { pressed = e.target; }, true);
+  // After a tap, the press that ends typing and chooses comes only once the finger is up.
+  for (const type of ['pointerdown', 'mousedown'] as const) addEventListener(type, e => { pressed = e.target; }, true);
   // After the click that this press may be.
   const up = () => { setTimeout(() => { pressed = null; if (due) redraw(); }); };
-  addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up);
+  for (const type of ['pointerup', 'mouseup', 'pointercancel'] as const) addEventListener(type, up, true);
+  addEventListener('blur', up);
 
   addEventListener('input', e => {
     if (!inside(e)) return;

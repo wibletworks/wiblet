@@ -252,7 +252,7 @@ A text can be typed where the page prints it. [The design](../../docs/architectu
 
 **Someone typing here is in that field.** `onType` and `onTyped` tell the editor when it begins and ends, so a [sign](#wording-draft-state) waits as it does for the field itself. When someone else’s words come into the text, a line over the foot of the page says so.
 
-**The element being typed in is never replaced.** A new drawing is put around it: its neighbours, and those of everything it is inside, are swapped, and their attributes follow. If the new page nests it differently, the drawing waits. Afterwards the page is drawn whole, but not while a button is held down, or a click could miss.
+**The element being typed in is never replaced.** A new drawing is put around it: its neighbours, and those of everything it is inside, are swapped, and their attributes follow. If the new page nests it differently, the drawing waits. Afterwards the page is drawn whole, but not while a button is held down, or a click could miss. On a touch screen that press comes only after the finger is up, and counts as one too.
 
 `test/page-writing.test.ts` holds the decisions. `browser/writing.check.ts` does it in Chromium at 1440 and 390 pixels on [a page of its own](browser/writing-page.tsx), with thirteen ways of printing a title and seven of printing a description. It compares every position before and after, types while drawing is slow, holds the page’s messages back while someone leaves, and sends the preview’s own message again with one thing wrong at a time.
 

@@ -135,10 +135,12 @@ test('by keyboard: Enter begins at the end, Escape keeps what was typed, and Tab
 });
 
 test('on a phone a tap begins typing, and the fields don’t come up over it', async () => {
-  const { page, title, typed, side, until, places, close } = await open('plain', phone);
+  const { page, title, line, typed, side, until, places, frame, close } = await open('plain', phone);
   const before = await places(); await title.tap(); await typed.waitFor(); assert.deepEqual(await places(), before);
   await page.keyboard.press('End'); await page.keyboard.type(' out'); await until('Tides out'); assert.equal(await side('Title').isVisible(), false);
   await shot(page, 'typing-phone');
+  // The next tap ends that and chooses something else, though the page is drawn again as the typing ends.
+  for (const n of [1, 2, 3]) { await line.tap(); await frame.locator('.line[contenteditable]').waitFor(); await page.keyboard.type(String(n)); await title.tap(); await typed.waitFor(); await page.keyboard.press('End'); }
   await page.keyboard.press('Enter'); await page.getByRole('button', { name: /Show fields/ }).click(); assert.equal(await side('Title').inputValue(), 'Tides out');
   await close();
 });
