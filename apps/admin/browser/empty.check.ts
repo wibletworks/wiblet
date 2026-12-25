@@ -64,6 +64,9 @@ test('what can’t be read, and what isn’t shared with someone, has plain word
     site.begin(); site.says['GET /api/pictures'] = said as number; await page.goto(`${site.url}#/pictures`); await page.locator('.wb-empty h2').getByText(title).waitFor();
     assert.equal(await page.locator(DRAWN).count(), 0); await shot(page, `empty-plain-${said === 503 ? 'unread' : 'unshared'}`); await context.close();
   }
+  // Someone who doesn’t own the site may only not be shown what there is.
+  site.begin(); const context = await browser.newContext(WIDE), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
+  await page.goto(`${site.url}#/menus`); await page.locator('.wb-empty h2').getByText('There are no menus.').waitFor(); assert.equal(await page.locator(DRAWN).count(), 0); await context.close();
 });
 
 test('a worker leaves when trouble comes, and nothing moves', async () => {

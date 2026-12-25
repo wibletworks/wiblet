@@ -3,6 +3,7 @@ import { accessOf, addressFor, Caution, Dialog, Empty, FieldToolsContext, Icon, 
 import { MENU, PAGE } from '../src/site.ts';
 import type { Collection, Connection } from './connection.ts';
 import { draftAt } from './draft-address.ts';
+import { seesAll } from './on-site.ts';
 import type { Changes } from './release-area.tsx';
 import { goneFrom, movedFrom, type ServedAt } from './served-at.ts';
 import { SiteStore, type SiteState } from './site-content.ts';
@@ -56,7 +57,7 @@ function PageList(p: PagesProps) {
     <div className="wb-body wb-sitelist">
       {content === undefined || all === undefined ? failed && !content ? <div role="alert"><Empty title="Can’t read the pages." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the pages…" rows={4} />
         : !rows ? <Empty title="Can’t list the pages.">{away ? 'This is tried again by itself. If it stays like this, reload this page or use another browser.' : 'The site’s template stopped while it was listing them. Whoever looks after its code has to correct that.'} Your {main ? lower(main.plural) : 'entries'} are safe.</Empty>
-          : rows.site.length + rows.records.length + rows.off.length === 0 ? <Empty whole away={failed} spot="pages" title="There are no pages yet.">{pages?.mayAdd ? 'Make the first one from a template that the site offers.' : 'The site’s template has none, and nobody has made one.'}</Empty> : <>
+          : rows.site.length + rows.records.length + rows.off.length === 0 ? <Empty whole away={failed} spot={seesAll(collections) ? 'pages' : undefined} title="There are no pages yet.">{pages?.mayAdd ? 'Make the first one from a template that the site offers.' : 'The site’s template has none, and nobody has made one.'}</Empty> : <>
             {rows.site.length > 0 && <Rows label="On the site" count={rows.site.length} note={changes && stage && `compared with ${stage}`}>{rows.site.map(row)}</Rows>}
             {rows.off.length > 0 && <Rows label="Off the site" count={rows.off.length}>{rows.off.map(row)}</Rows>}
             {collections.map(c => { const its = rows.records.filter(r => all!.entries[r.record!]?.collection === c.id); return its.length > 0 && <Rows key={c.id} label={c.plural} count={its.length}>
