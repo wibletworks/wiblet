@@ -76,21 +76,21 @@ export const reactOptions: BuildOptions = { jsx: 'automatic', jsxImportSource: '
  * Fields that are written in the code and that no drawing asked for when the template loaded: they are in a component that is drawn
  * only under some condition. Read from the bundled code, which has no comments and nothing that isn’t used. `at` is where in it.
  */
-export function neverAsked(code: string, parts: unknown): { says: string; fix: string; line: number; column: number }[] {
+export function neverAsked(code: string, parts: unknown, own: string[]): { says: string; fix: string; line: number; column: number; /** It may be something else with the same words, so it stops nothing. */ perhaps?: true }[] {
   // The names that these have in this module, as the bundler gives another to one that the project uses for something else.
   const KINDS = ['text', 'longText', 'date', 'picture', 'colour', 'option', 'choice'], N = '[\\w$]+', safe = (name: string) => name.replaceAll('$', '\\$');
-  const own = new RegExp(`[{,]${KINDS.map(k => `${k}(?::(${N}))?`).join(',')}\\}=`).exec(code), named = (made: RegExp) => made.exec(code)?.[1];
-  if (!own) return [];
-  const calls = new Map(KINDS.map((k, i) => [own[i + 1] ?? k, k])), menu = named(/function (menu[\w$]*)\(id,label,items\)/);
+  const ours = new RegExp(`[{,]${KINDS.map(k => `${k}(?::(${N}))?`).join(',')}\\}=`).exec(code), named = (made: RegExp) => made.exec(code)?.[1];
+  if (!ours) return [];
+  const calls = new Map(KINDS.map((k, i) => [ours[i + 1] ?? k, k])), menu = named(/function (menu[\w$]*)\(id,label,items\)/);
   if (menu) calls.set(menu, 'menu');
   const site = new Map(['details', 'design'].flatMap(part => { const name = named(new RegExp(`(?<![\\w$])(${N})=${N}\\("${part}"\\)`)); return name ? [[name, part] as const] : []; }));
   const all = new RegExp(`(?<![\\w$.])(?:(${[...calls.keys()].map(safe).join('|')})|(${[...site.keys()].map(safe).join('|') || '(?!)'})\\.(${KINDS.join('|')}))\\("([a-z][\\w-]*)"`, 'g');
-  const p = Object(parts) as { [part: string]: { id: string }[] & { fields?: { id: string }[] } }, known = new Set([...['pages', 'details', 'design'].flatMap(part => p[part]?.fields ?? []), ...(p.menus ?? [])].map(f => f.id)), out: ReturnType<typeof neverAsked> = [];
-  for (const m of code.matchAll(all)) {
-    const id = m[4]!, said = says(id, m[2] ? `${site.get(m[2])}.${m[3]}` : calls.get(m[1]!));
-    if (known.has(id) || out.some(o => o.says === said.says)) continue;
-    const before = code.slice(0, m.index).split('\n');
-    out.push({ ...said, line: before.length, column: before.at(-1)!.length + 1 });
-  }
+  const p = Object(parts) as { [part: string]: { id: string }[] & { fields?: { id: string }[] } } & { collections?: { fields: { id: string }[] }[] }, known = new Set([...['pages', 'details', 'design'].flatMap(part => p[part]?.fields ?? []), ...(p.menus ?? [])].map(f => f.id)), out: ReturnType<typeof neverAsked> = [];
+  const found = (at: number, said: { says: string; fix: string; perhaps?: true }) => { if (out.some(o => o.says === said.says)) return; const before = code.slice(0, at).split('\n'); out.push({ ...said, line: before.length, column: before.at(-1)!.length + 1 }); };
+  for (const m of code.matchAll(all)) if (!known.has(m[4]!)) found(m.index, says(m[4]!, m[2] ? `${site.get(m[2])}.${m[3]}` : calls.get(m[1]!)));
+  // Fields of a collection made in the admin are asked of an entry, which can have any name here.
+  const collection = named(/function (collection[\w$]*)\(id,/), asked = new Set([...own, ...known, ...(p.collections ?? []).flatMap(c => c.fields.map(f => f.id))]);
+  if (collection && new RegExp(`(?<![\\w$.])${safe(collection)}\\("`).test(code)) for (const m of code.matchAll(new RegExp(`(?:(${N})|[)\\]])\\.(text|longText|date|picture|choice)\\("([a-z][\\w-]*)"`, 'g')))
+    if (!asked.has(m[3]!) && !site.has(m[1] ?? '')) found(m.index, { says: `${m[3]} is asked for where no entry that Wiblet tried came by, so visitors would never see it.`, fix: `ask for it before the condition. Or give the field that chooses a sample that fits, such as entry.text('state', { sample: 'Finished' }).`, perhaps: true });
   return out;
 }

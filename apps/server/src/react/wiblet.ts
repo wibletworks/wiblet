@@ -1,14 +1,14 @@
 /** What a site written in React imports from 'wiblet'. */
 import { createElement as h, isValidElement, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { Body, KeptPage, Occurrence, Records, Rendered, Request, Site } from './contract.ts';
-import { asked, Entry, EntryPages, sample, standIn, titleOf, unwritten } from './entries.ts';
-import { EntryField, Field, labelOf, Menu, type Kind, type More, type Part } from './fields.ts';
+import type { Body, DrawnEntry, KeptPage, Occurrence, Records, Rendered, Request, Site } from './contract.ts';
+import { asked, Collection, CollectionEntry, Entry, EntryPages, LATE, TITLE, sample, standIn, titleOf, unwritten } from './entries.ts';
+import { DrawnField, EntryField, Field, labelOf, Menu, type Kind, type More, type Part } from './fields.ts';
 import { hidden } from './words.ts';
-import { current, drawable, during, here, stop, use, type LeftOut, type Now } from './now.ts';
+import { current, drawable, during, here, stop, use, type LeftOut, type Named, type Now } from './now.ts';
 
 export { choice, colour, date, design, details, longText, option, picture, text, title, type Field, type More, type Picture } from './fields.ts';
-export { Entry, useEntries } from './entries.ts';
+export { collection, Entry, useEntries, type Collection, type CollectionEntry, type MoreDrawn } from './entries.ts';
 
 /** The fields of an entry, each with its type. The file wiblet-env.d.ts of a project fills it in from its wiblet.json. */
 export interface EntryFields {}
@@ -43,12 +43,18 @@ export function menu(id: string, label: string, items: Item[] | (() => Item[])):
 
 /** The page that is open: its address and title, and whether an editor looks at it. */
 export function usePage(): { path: string; title: string; editing: boolean } { const now = current() ?? stop('There is no page yet while the template loads.', 'ask for it inside a component.', here(usePage)); return { path: now.path, title: now.title, editing: now.purpose === 'preview' }; }
+type EntryBody = ComponentType<{ entry: Entry }> | ComponentType<{ entry: CollectionEntry }>;
 /** A page for each entry, under `path`. The component gets the entry: function Exhibition({ entry }: { entry: Entry }). */
-export function entryPages(path: string, body: ComponentType<{ entry: Entry }>): EntryPages<ComponentType<{ entry: Entry }>> {
+export function entryPages(path: string, body: ComponentType<{ entry: Entry }>): EntryPages<EntryBody>;
+/** The same for a collection made in the admin: entryPages('/work', Work, { of: works }). Each address ends with the entry’s name, or with what is in the field `address`. */
+export function entryPages(path: string, body: ComponentType<{ entry: CollectionEntry }>, more: { of: Collection; address?: string }): EntryPages<EntryBody>;
+export function entryPages(path: string, body: EntryBody, more: { of?: Collection; address?: string } = {}): EntryPages<EntryBody> {
   const at = here(entryPages);
+  if ('of' in more && !(more.of instanceof Collection)) stop(`The pages under ${path} are of something that isn’t a collection.`, LATE, at);
+  if (more.address !== undefined && !more.of) stop(`The addresses under ${path} can’t end with ${more.address}.`, 'leave it out. A page of the site’s own collection ends with the entry’s ID.', at);
   if (!/^\/$|^(?:\/[a-z0-9-]+)+$/.test(path)) stop(`${path} can’t be what the addresses of entries start with.`, 'write it like /exhibitions. Each entry’s ID comes after it.', at);
   drawable(body, () => at);
-  return new EntryPages(path, body, at);
+  return new EntryPages(path, body, at, more.of, more.address);
 }
 
 /** How it is most likely called in the code. */
@@ -65,7 +71,7 @@ const SAYS: { [code: string]: [string, string] } = {
   65: ['An element has a name that no element can have.', 'write the name in the code. What someone wrote can’t be one.'], 130: ['Something is drawn that isn’t a component.', 'check the name in its import, and that its file exports it.'],
 };
 
-export interface Given { layout: ComponentType<{ children?: ReactNode }>; pages: (Page | Template | EntryPages<ComponentType<{ entry: Entry }>>)[]; notFound?: Drawn }
+export interface Given { layout: ComponentType<{ children?: ReactNode }>; pages: (Page | Template | EntryPages<EntryBody>)[]; notFound?: Drawn }
 interface Seen { fields: string[]; used: Set<string>; start: { [id: string]: Field<any> } }
 /** The whole site. Export what it gives from the template’s own file: export const { parts, pages, render } = site({ … }). */
 export function site({ layout, pages: given, notFound = h('h1', null, 'Page not found') }: Given) {
@@ -73,7 +79,16 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
   /** A trace names the whole module at each step, which is a large word. So it is only written out for a message. */
   const place = (id: string, at: Error): void => void where.push({ id, get stack() { return at.stack; } });
   const fields = new Map<string, Field<any>>(), menus = new Map<string, Menu>(), designs = new Map<string, Template>(), pages: Page[] = [], where: { id: string; stack: string | undefined }[] = [];
-  const each = given.filter(p => p instanceof EntryPages), one = each[0];
+  const each = given.filter(p => p instanceof EntryPages && !p.home) as EntryPages<ComponentType<{ entry: Entry }>>[], one = each[0];
+  /** Collections made in the admin that the code names, with the fields it asks for. A release has these of an entry and nothing else. */
+  const homes = new Map<string, { home: Named; pages?: EntryPages<ComponentType<{ entry: CollectionEntry }>>; fields: Map<string, DrawnField<any>> }>();
+  const homeOf = (home: Named) => {
+    const had = homes.get(home.id) ?? { home, fields: new Map<string, DrawnField<any>>() };
+    if (!homes.has(home.id)) { homes.set(home.id, had); place(home.id, home.at); }
+    if (had.home.label !== home.label || had.home.plural !== home.plural) stop(`The collection ${home.id} has two different names: ${had.home.plural}, and ${home.plural}.`, 'write collection(…) once, and use that everywhere.', home.at, had.home.at);
+    return had;
+  };
+  const stand = (n: number, home: Named, full: boolean): DrawnEntry => ({ id: `sample-${n}`, path: homes.get(home.id)?.pages ? `${homes.get(home.id)!.pages!.of(`sample-${n}`)}` : null, title: full ? 'Sample' : '', titleField: 'sample_name', values: {} });
   if (each[1]) stop('Two lists of pages are for the same entries.', 'keep one entryPages(…). A page of page() can list them in another way.', each[1].at, one!.at);
   const addressOf = (id: string): string => one?.of(id) ?? '';
   /** As they come on the pages, which is how the form has them. One can be asked for long before it is printed. */
@@ -106,12 +121,20 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
    * Draws it to find what is asked for: with nothing written, with everything, and with each option in turn. The first has to work,
    * as a new site is like that. What goes wrong in the others is for the check to say, which draws the site’s real pages.
    */
-  const read = (inside: (records: Records) => ReactNode, { id: name, path, title, page, entry }: { id: string; path: string; title: string; page?: string; entry?: true }, seen: Seen = none()): Seen => {
+  const read = (inside: (records: Records, full: boolean) => ReactNode, { id: name, path, title, page, entry }: { id: string; path: string; title: string; page?: string; entry?: true }, seen: Seen = none()): Seen => {
     const once = (full: boolean, chosen?: { id: string; part: Part; value: string }) => {
-      let into: Seen | undefined;
+      let into: Seen | undefined, nowhere: { of: string; at: Error } | undefined;
       // Several, so that what comes between two or after the second one is found too. The page of an entry always has that one.
       const records: Records = full ? { sample: standIn(), 'sample-2': standIn(), 'sample-3': standIn() } : entry ? { sample: unwritten() } : {}, values: Body = {}, details: Body = {}, styles: Body = {}, links: Site['menus'] = {};
       const note = (c: { id: string }, used: boolean) => {
+        if (c instanceof DrawnField) {
+          const { fields: its, home } = homes.get(c.home)!, had = its.get(c.id), what = (x: DrawnField<any>) => JSON.stringify(x.kind);
+          if (had && what(had) !== what(c)) stop(`${c.id} of ${home.plural} is a field of two kinds.`, 'write it as the kind it has in the admin, in both places.', c.at, had.at);
+          if (!had) { its.set(c.id, c); place(`${c.home} ${c.id}`, c.at); }
+          else if (had.sample === undefined && c.sample !== undefined) its.set(c.id, c);
+          return;
+        }
+        if (c instanceof EntryField && c.name) return;
         if (c instanceof EntryField) return void entries.set(c.id, entries.get(c.id) ?? c);
         if (c instanceof Menu) {
           const had = menus.get(c.id);
@@ -127,8 +150,10 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
         const at = f.part === 'pages' ? values : f.part === 'details' ? details : styles;
         at[f.id] = chosen?.id === f.id && chosen.part === f.part ? chosen.value : full ? f.start ?? sample(f.kind.type) : null;
       };
-      draw({ path, records, purpose: 'preview', look: (_, value) => ({ label: value || 'Sample', src: 'data:,' }), site: { pages: {}, menus: links, details, design: styles }, title, page: page === undefined ? null : { id: page, path, title, template: name, values }, occurrences: [], knows: () => true, addressOf, leave, used, reading: { note } },
-        inside(records), () => { into = page === undefined ? undefined : seen; }, () => { into = undefined; });
+      const html = draw({ path, records, purpose: 'preview', look: (_, value) => ({ label: value || 'Sample', src: 'data:,' }), site: { pages: {}, menus: links, details, design: styles }, title, own: entry && { id: 'sample', field: TITLE, title: full ? title : null }, page: page === undefined ? null : { id: page, path, title, template: name, values }, occurrences: [], knows: () => true, addressOf, leave, used, entriesOf: home => { homeOf(home); return full ? [1, 2, 3].map(n => stand(n, home, true)) : []; }, has: () => true, reading: { note, full, nowhere: (of, at) => { nowhere ??= { of, at }; } } },
+        inside(records, full), () => { into = page === undefined ? undefined : seen; }, () => { into = undefined; });
+      // An empty address leads to the page that it stands on.
+      if (nowhere && /<a\b[^>]*? href=""/.test(html)) { const [of, how] = nowhere.of.split('\n'); stop(`A link goes to a page of ${of}, and they have no pages of their own.`, `write ${how} in the pages of site(…), or take the link out.`, nowhere.at); }
     };
     try { once(false); }
     catch (error) {
@@ -144,10 +169,20 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
   };
   const sorted = <T,>(all: T[], id: (one: T) => string): T[] => { const at = [...inOrder], where = (one: T) => { const n = at.indexOf(id(one)); return n < 0 ? at.length : n; }; return [...all].sort((a, b) => where(a) - where(b)); };
   const seenOf = new Map<Template, Seen>(), startOf = new Map<Page, Seen['start']>();
+  // A list can come before the pages that it leads to.
+  for (const thing of given) if (thing instanceof EntryPages && thing.home) {
+    const its = homeOf(thing.home); if (its.pages) stop(`${thing.home.plural} have two pages each.`, 'keep one entryPages(…) for a collection.', thing.at, its.pages.at);
+    its.pages = thing as NonNullable<typeof its.pages>;
+  }
   for (const thing of given) {
     if (thing instanceof EntryPages) {
       place(thing.path, thing.at);
-      read(records => h(thing.body, { entry: new Entry('sample', thing.of('sample'), records.sample!) }), { id: 'entry', path: thing.of('sample'), title: 'Sample', entry: true });
+      if (thing.home) {
+        const { home } = thing, Its = homeOf(home).pages!.body;
+        read((_, full) => h(Its, { entry: new CollectionEntry(home, stand(1, home, full)) }), { id: 'entry', path: thing.of('sample-1'), title: 'Sample', entry: true });
+        continue;
+      }
+      read(records => h(one!.body, { entry: new Entry('sample', thing.of('sample'), records.sample!) }), { id: 'entry', path: thing.of('sample'), title: 'Sample', entry: true });
       continue;
     }
     const t = thing instanceof Page ? thing.template : thing;
@@ -173,20 +208,29 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
   };
   if (menus.size) parts.menus = [...menus.values()].map(({ id, label, start }) => ({ id, label, start }));
   for (const part of ['details', 'design'] as const) { const own = of(part); if (own.length) parts[part] = { fields: own.map(field), start: Object.fromEntries(own.filter(f => f.start !== undefined).map(f => [f.id, f.start])) }; }
-  Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut }, unused: { get: () => [...asked.values(), ...[...fields.values(), ...menus.values(), ...entries.values()].filter(c => !used.has(c.id)).map(c => ({ says: `${c.id} is asked for, and nothing is drawn or decided with it on any page.`, fix: `print it, {${idIn(c.id)}}, or decide something with ${idIn(c.id)}.value or .filled. Compared by itself, it is never equal to a word and never empty.`, stack: c.at.stack }))] } });
+  if (homes.size) parts.collections = [...homes.values()].map(({ home: { id, label, plural }, pages: own, fields: its }) => {
+    const address = own?.address, had = address === undefined ? undefined : its.get(address);
+    if (had && had.kind.type !== 'text') stop(`The addresses of ${plural} can’t end with ${had.id}, which isn’t one line of text.`, 'name a field of text(…), or leave it out to use the entry’s name.', own!.at, had.at);
+    if (address !== undefined && !had) { its.set(address, new DrawnField(id, '', {}, address, { type: 'text' }, {}, own!.at)); place(`${id} ${address}`, own!.at); }
+    if (address !== undefined) used.add(address);
+    const all = [...its.values()];
+    return { id, label, plural, ...(own ? { path: own.path, ...(address === undefined ? {} : { address }) } : {}),
+      fields: all.map(f => ({ id: f.id, label: f.more.label!, ...f.kind, ...(f.sample === undefined ? {} : { sample: f.sample }) })), ...(all.length ? { sometimes: all.map(f => f.id) } : {}) };
+  });
+  Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut }, unused: { get: () => [...asked.values(), ...[...fields.values(), ...menus.values(), ...entries.values(), ...[...homes.values()].flatMap(its => [...its.fields.values()])].filter(c => !used.has(c.id)).map(c => ({ says: `${c.id} is asked for, and nothing is drawn or decided with it on any page.`, fix: `print it, {${idIn(c.id)}}, or decide something with ${idIn(c.id)}.value or .filled. Compared by itself, it is never equal to a word and never empty.`, stack: c.at.stack }))] } });
 
   /** `open` is the design of the page that is drawn. A field that another page has isn’t on this one. */
-  const knows = (c: { id: string }, open: Template | null | undefined): boolean => c instanceof EntryField || c instanceof Menu && menus.has(c.id) || c instanceof Field && (c.kind.type === 'page-title' || fields.get(c.id)?.part === c.part && (c.part !== 'pages' || !!open && !!seenOf.get(open)?.fields.includes(c.id))) || lost(c as Field | Menu);
+  const knows = (c: { id: string }, open: Template | null | undefined): boolean => c instanceof DrawnField ? JSON.stringify(homes.get(c.home)?.fields.get(c.id)?.kind) === JSON.stringify(c.kind) || lost(c) : c instanceof EntryField || c instanceof Menu && menus.has(c.id) || c instanceof Field && (c.kind.type === 'page-title' || fields.get(c.id)?.part === c.part && (c.part !== 'pages' || !!open && !!seenOf.get(open)?.fields.includes(c.id))) || lost(c as Field | Menu);
   const as = (f: Field) => ({ 'long-text': 'longText', image: 'picture' } as { [type: string]: string })[f.kind.type] ?? f.kind.type;
   /** One in a component that wasn’t drawn when the template loaded. A page never stops for it, and the check does. */
-  const lost = (c: Field | Menu): false => { leave({ ...hidden(c.id, c instanceof Menu ? 'menu' : c.part === 'pages' ? as(c) : `${c.part}.${as(c)}`), stack: c.at.stack }); return false; };
+  const lost = (c: Field | Menu): false => { const had = c instanceof DrawnField ? homes.get(c.home)?.fields.get(c.id) : undefined; leave({ ...had ? { says: `${c.id} of ${homes.get((c as DrawnField).home)!.home.plural} is a field of two kinds, ${as(had)} and ${as(c as Field)}.`, fix: 'write it as the kind it has in the admin, in both places.' } : { ...hidden(c.id, c instanceof Menu ? 'menu' : c instanceof DrawnField ? `entry.${as(c)}` : c.part === 'pages' ? as(c) : `${c.part}.${as(c)}`) }, stack: c.at.stack }); return false; };
   return {
     parts,
     pages: (records: Records, _site?: Site): { path: string; label: string }[] => one ? Object.keys(records).map(id => ({ path: one.of(id), label: 'Its own page' })) : [],
     render: (request: Request): Rendered => {
-      const occurrences: Occurrence[] = [], { path, records, page: kept } = request, t = kept && designs.get(kept.template), id = t ? undefined : Object.keys(records).find(id => one?.of(id) === path);
-      const inside = t ? body(t.body) : id !== undefined ? h(one!.body, { entry: new Entry(id, path, records[id]!) }) : body(notFound);
-      return { html: `<!doctype html>${draw({ ...request, title: t ? kept!.title : id !== undefined ? titleOf(records[id]!) : 'Page not found', occurrences, knows: c => knows(c, t), addressOf, leave, used }, inside)}`, occurrences };
+      const occurrences: Occurrence[] = [], { path, records, page: kept } = request, t = kept && designs.get(kept.template), its = t ? null : request.entry, theirs = its ? homes.get(its.collection) : undefined, id = t || theirs?.pages ? undefined : Object.keys(records).find(id => one?.of(id) === path);
+      const inside = t ? body(t.body) : theirs?.pages ? h(theirs.pages.body, { entry: new CollectionEntry(theirs.home, its!) }) : id !== undefined ? h(one!.body, { entry: new Entry(id, path, records[id]!) }) : body(notFound);
+      return { html: `<!doctype html>${draw({ ...request, title: t ? kept!.title : theirs?.pages ? its!.title : id !== undefined ? titleOf(records[id]!) : 'Page not found', own: t ? undefined : theirs?.pages ? { id: its!.id, field: its!.titleField, title: its!.title } : id !== undefined && Object.hasOwn(records[id]!, TITLE) ? { id, field: TITLE, title: records[id]![TITLE] } : undefined, occurrences, knows: c => knows(c, t), addressOf, leave, used, entriesOf: (home, at) => { if (homes.has(home.id)) return request.site.collections?.[home.id]?.entries ?? []; const { stack } = at(); leave({ says: `${home.plural} are listed in a component that isn’t always drawn, so Wiblet doesn’t find them and the list stays empty.`, fix: 'call useEntries(…) for them at the top of the page’s own component, and hand the list down.', stack }); return []; }, has: (home, id, kind) => JSON.stringify(homes.get(home)?.fields.get(id)?.kind) === JSON.stringify(kind) }, inside)}`, occurrences };
     },
   };
 }

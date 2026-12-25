@@ -4,9 +4,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { PAGE } from '../../admin/src/site.ts';
+import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
+import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
-import { Broken, load as loaded, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
+import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
 import { templateOf } from './template-kit.ts';
 import { project, remove } from './parts-project.ts';
 import { reactSite } from './react-project.ts';
@@ -125,8 +126,8 @@ test('a field that isn’t always asked for is told before anyone could miss it'
 
 test('one that is never used, and one of an entry that isn’t there, are told', async t => {
   const look = async (from: string, to: string) => { const p = await sound(site(t, [[from, to]])); return (await worthALook(p)).map(f => f.says); };
-  assert.deepEqual(await look("const Words = () => <article>", "const Words = () => <article>{text('spare').filled}"), ['spare is asked for, and nothing is drawn or decided with it on any page.']);
-  assert.ok((await look("<div>{entry.picture('cover')}</div>", "<div>{entry.picture('cover').filled && 'x'}</div>")).some(s => /cover/.test(s)));
+  assert.deepEqual(await look("const Words = () => <article>", "const Words = () => <article>{void text('spare')}"), ['spare is asked for, and nothing is drawn or decided with it on any page.']);
+  assert.deepEqual(await look("<div>{entry.picture('cover')}</div>", "<div>{entry.picture('cover').filled && 'With a picture'}</div>"), [], 'whether there is one can be all that a page says');
   const typo = await only(site(t, [["entry.date('starts')", "entry.date('strats')"]])); assert.deepEqual([typo.says, typo.fix, typo.on], ['An entry has no field strats.', 'write starts.', "const starts = entry.date('strats');"]);
   assert.match((await only(site(t, [["entry.date('starts')", "entry.text('starts')"]]))).fix, /entry\.date\('starts'\)/);
   assert.match((await only(site(t, [['<ul>{useEntries()', '{useEntries()[0]!.title}<ul>{useEntries()']]))).says, /can’t be drawn before anything is written/);
@@ -262,4 +263,81 @@ test('the module stands alone: it draws with nothing but the language round it',
 test('a project that isn’t in React has nothing of this in it', async t => {
   const at = project(); t.after(() => remove(at)); const p = await load(at);
   assert.doesNotMatch(p.code, /React|wiblet:collection/); assert.deepEqual(p.loose, []);
+});
+
+const WORKS = `
+const works = collection('portfolio', { label: 'Portfolio item', plural: 'Portfolio' });
+function Work({ entry }: { entry: CollectionEntry }) {
+  const client = entry.text('client', { sample: 'Ninefold Yard' }), story = entry.longText('story');
+  return <><h1>{entry.title}</h1>{client.filled && <p>For {client}</p>}{story.filled && <div>{story}</div>}</>;
+}
+const Works = () => <><h1>{title}</h1><ul>{useEntries(works).map(w => <li key={w.id}><a href={w.path}>{w.title}</a></li>)}</ul></>;`;
+const PAGES = "page('works', '/work', 'Work', Works), entryPages('/work', Work, { of: works })";
+const withWorks = (code = WORKS, more = PAGES): Parameters<typeof reactSite> => [[['about, home,', `about, home, ${more},`]], code];
+const HELD: HeldEntries = { portfolio: { name: 'portfolio-name', entries: { a1: { 'portfolio-name': 'The Long Table', client: 'Kit <b>', story: null }, b2: { 'portfolio-name': 'Café bench', client: null, secret: 'x' } } } };
+/** The site with these entries, as the admin and a release give them. */
+function held(p: Project, entries: HeldEntries = HELD) {
+  const { parts } = p.schema, whole = withEntries(templates.get(p) as never, parts!.collections!, entries), all = wholeSite(whole, parts!.pages?.templates ?? [], {}, p.kept as never);
+  return { pages: all.pages, at: (path: string, purpose: 'preview' | 'public' = 'public') => whole.render({ path, records: {}, purpose, look: (_: string, v: string) => ({ label: `the ${v}` }), ...all.at(path) } as never) as unknown as ReturnType<Template['render']> };
+}
+
+test('a collection made in the admin has pages and lists, and its fields are written once', async t => {
+  const p = await sound(site(t, ...withWorks())), { pages, at } = held(p);
+  assert.deepEqual(p.schema.parts!.collections, [{ id: 'portfolio', label: 'Portfolio item', plural: 'Portfolio', path: '/work', fields: [{ id: 'client', label: 'Client', type: 'text', sample: 'Ninefold Yard' }, { id: 'story', label: 'Story', type: 'long-text' }] }]);
+  assert.deepEqual(pages.filter(g => g.path.startsWith('/work/')).map(g => [g.path, g.entry]), [['/work/cafe-bench', 'b2'], ['/work/the-long-table', 'a1']]);
+  assert.equal(main(at('/work')), '<h1>Work</h1><ul><li><a href="/work/cafe-bench">Café bench</a></li><li><a href="/work/the-long-table">The Long Table</a></li></ul>');
+  assert.equal(main(at('/work/the-long-table')), '<h1>The Long Table</h1><p>For <span>Kit &lt;b&gt;</span></p>'); assert.match(at('/work/the-long-table').html, /<title>The Long Table \|/);
+  assert.equal(main(held(p, {}).at('/work')), '<h1>Work</h1><ul></ul>'); assert.match(main(at('/work/other')), /There is nothing here/);
+  const seen = at('/work/the-long-table', 'preview'); assert.deepEqual(seen.occurrences.filter(o => o.id.endsWith(':a1')).map(o => o.fieldIds), [['portfolio-name'], ['client'], ['story']]);
+  assert.match(main(seen), /No story yet/); assert.doesNotMatch(main(at('/work/cafe-bench', 'preview')), /story|secret/, 'one that this person can’t see isn’t there');
+  assert.deepEqual((await worthALook(p)).map(q => q.says), []);
+  for (const as of ['visitors', 'editor', 'empty'] as const) { const { pages } = await pagesAs(p, as); assert.ok(pages.some(g => g.path.startsWith('/work/'))); assert.deepEqual(pages.filter(g => g.stopped !== undefined), [], `the preview draws them for ${as}`); }
+});
+
+test('its fields can choose, order and make the address, and lead to another collection', async t => {
+  const p = await sound(site(t, ...withWorks(`${WORKS.replace("'client', { sample: 'Ninefold Yard' }", "'client'").replace('{story.filled', "{entry.choice('made-by', 'maker')}{story.filled").replace('useEntries(works)', "useEntries(works).filter(w => w.text('sold').value !== 'yes').sort((a, b) => (a.date('done').value ?? '') < (b.date('done').value ?? '') ? -1 : 1).slice(0, 2)")}`, PAGES.replace('of: works', "of: works, address: 'code'"))));
+  assert.deepEqual(new Set(p.schema.parts!.collections![0]!.fields.map(f => `${f.id} ${f.type}`)), new Set(['sold text', 'done date', 'client text', 'made-by choice', 'story long-text', 'code text'])); assert.equal(p.schema.parts!.collections![0]!.address, 'code'); assert.doesNotMatch(JSON.stringify(p.schema.parts!.collections), /sometimes/);
+  const { at } = held(p, { portfolio: { name: 'n', entries: { a: { n: 'A', code: 'QS 1', done: '2027-02-01', 'made-by': 'iris' }, b: { n: 'B', done: '2027-01-01' }, c: { n: 'C', sold: 'yes' }, d: { n: 'D', done: '2028-01-01' } } } });
+  assert.equal(main(at('/work')), '<h1>Work</h1><ul><li><a href="/work/b">B</a></li><li><a href="/work/qs-1">A</a></li></ul>'); assert.match(main(at('/work/qs-1')), /<h1>A<\/h1>the iris|<h1>A<\/h1><span>the iris<\/span>/);
+});
+
+test('a mistake with such a collection is told at its line', async t => {
+  const tell = async (code: string, more?: string) => { const { says, fix, on } = await only(site(t, ...withWorks(code, more))); assert.ok(fix); return [says, on] as const; };
+  assert.deepEqual(await tell(WORKS, "page('works', '/work', 'Work', Works)"), ['A link goes to a page of Portfolio, and they have no pages of their own.', "const Works = () => <><h1>{title}</h1><ul>{useEntries(works).map(w => <li key={w.id}><a href={w.path}>{w.title}</a></li>)}</ul></>;"]);
+  assert.match((await tell(WORKS, `${PAGES}, entryPages('/more', Work, { of: works })`))[0], /^Portfolio have two pages each\./);
+  assert.match((await tell(WORKS.replace("entry.longText('story')", "entry.longText('client')")))[0], /^client of Portfolio is a field of two kinds\./);
+  assert.match((await tell(WORKS, PAGES.replace('of: works', "of: works, address: 'story'")))[0], /^The addresses of Portfolio can’t end with story, which isn’t one line of text\./);
+  assert.match((await tell(WORKS, PAGES.replace('of: works', "of: 'portfolio' as never")))[0], /^The pages under \/work are of something that isn’t a collection\./);
+  const [says, on] = await tell(WORKS.replace("'client'", "'constructor'")); assert.equal(says, 'constructor is an ID of Wiblet’s own.'); assert.match(on!, /entry\.text\('constructor'/);
+  const [late, there] = await tell(WORKS.replace('{story.filled', "{entry.title.value === 'Sample Portfolio item' && <b>{entry.text('buyer')}</b>}{story.filled")); assert.match(late, /^buyer is in a component that isn’t always drawn/); assert.match(there!, /entry\.text\('buyer'\)/);
+  assert.match((await tell(WORKS, `${PAGES}, page('x', '/x', 'X', () => <a href="/work/the-long-table">x</a>)`))[0], /links to \/work\/the-long-table, which isn’t a page/);
+  assert.ok((await worthALook(await sound(site(t, ...withWorks(WORKS.replace('{story.filled', '{(entry as any).buyer}{story.filled')))))).some(q => q.says === 'entry.buyer gives nothing.'));
+});
+
+test('lists that lead to each other are followed when the fields are found', async t => {
+  const makers = "\nconst makers = collection('maker', { label: 'Maker' });\nfunction Maker({ entry }: { entry: CollectionEntry }) { return <><h1>{title}</h1><ul>{useEntries(works).filter(w => w.choice('made-by', 'maker').value === entry.id).map(w => <li key={w.id}>{w.title}, {w.date('done')}</li>)}</ul></>; }";
+  const linked = WORKS.replace('{story.filled', "{(maker => maker && <i>{maker.title}, {maker.text('town')}</i>)(useEntries(makers).find(m => m.id === entry.choice('made-by', 'maker').value))}{story.filled");
+  const p = await sound(site(t, ...withWorks(linked + makers, `${PAGES}, entryPages('/makers', Maker, { of: makers })`))), { at } = held(p, { portfolio: { name: 'n', entries: { a: { n: 'Table', 'made-by': 'iris', done: '2027-02-01' }, b: { n: 'Bench' } } }, maker: { name: 'm', entries: { iris: { m: 'Iris', town: 'Leith' } } } });
+  assert.equal(main(at('/makers/iris')), '<h1><span>Iris</span></h1><ul><li><span>Table</span>, <span>2027-02-01</span></li></ul>'.replace('<span>Iris</span>', 'Iris')); assert.match(main(at('/work/table')), /<i><span>Iris<\/span>, <span>Leith<\/span><\/i>/);
+  assert.deepEqual(at('/makers/iris', 'preview').occurrences.find(o => o.id === 'page-title:iris')!.fieldIds, ['m'], 'the title of the page is the name of the entry'); assert.match(main(draw(await sound(site(t, [['<h1>{entry.title}</h1>', '<h1>{title}</h1>']])), '/walks/dusk')), /^<h1>Dusk<\/h1>/, 'on the page of the site’s own entries too');
+});
+
+test('what no try could find is told, with what to do in React', async t => {
+  const odd = async (code: string, more?: string) => (await worthALook(await sound(site(t, ...withWorks(code, more))))).map(q => [q.says, q.source?.trim().slice(0, 12)] as const), list = (how: string) => WORKS.replace('useEntries(works).map(w => <li key={w.id}>', `useEntries(works)${how}.map(w => <li key={w.id}>{w.text('buyer')}`);
+  assert.deepEqual(await odd(list(".filter(w => w.text('state').value === 'Finished')")), [['buyer is asked for where no entry that Wiblet tried came by, so visitors would never see it.', 'const Works ']]);
+  assert.deepEqual(await odd(list(".filter(w => w.text('state', { sample: 'Finished' }).value === 'Finished')")), []); assert.deepEqual(await odd(list('.filter(w => w.title.filled)')), []);
+  assert.deepEqual(await odd(WORKS.replace('{story.filled && <div>{story}</div>}', '{story.filled && <b>Has a story</b>}')), []);
+  const unsafe = await odd(WORKS.replace('<div>{story}</div>', '<div dangerouslySetInnerHTML={{ __html: String(story) }} />').replace('For {client}', '{`For ${client}`}'));
+  assert.deepEqual(unsafe.map(([says]) => says), ['Story (story) of a portfolio item goes into /work/sample-portfolio-item as it is. A <, " or \' that someone writes there can break the page.', 'Nobody can press Client (client) of a portfolio item on /work/sample-portfolio-item to change it.', 'Nobody can press Story (story) of a portfolio item on /work/sample-portfolio-item to change it.'].sort((a, b) => unsafe.findIndex(u => u[0] === a) - unsafe.findIndex(u => u[0] === b)));
+  const tell = async (code: string, more?: string) => { const { says, fix, on } = await only(site(t, ...withWorks(code, more))); assert.ok(on, says); return `${says} ${fix}`; };
+  assert.match(await tell(WORKS, PAGES.replace('of: works', 'of: undefined as never')), /isn’t a collection\. .*in a file of its own/); assert.match(await tell(WORKS.replace('useEntries(works)', 'useEntries(undefined as never)')), /^useEntries\(…\) is given something that isn’t a collection\./);
+  assert.match(await tell(WORKS, `page('x', '/x', 'X', () => <>{useEntries().length > 0 && useEntries().length < 3 && <Works />}</>)`), /^Portfolio are listed in a component that isn’t always drawn/);
+  assert.match(await tell(WORKS, "entryPages('/work', () => <h1>Work</h1>, { of: works })"), /is the same, whatever is in it\. print something of it in the component of its page/);
+  assert.match(await tell(WORKS.replace("'client'", "'clientName'")), /^“clientName” can’t be the ID of a field\./);
+  assert.match(await tell(WORKS.replace('{story.filled', "{entry.title.value === 'Sample Portfolio item' && <b>{entry.longText('client')}</b>}{story.filled")), /^client of Portfolio is a field of two kinds, text and longText\./);
+});
+
+test('the preview keeps the address of an entry when nothing is written in it', async t => {
+  const p = await sound(site(t, ...withWorks())), paths = async (as: 'editor' | 'empty') => (await pagesAs(p, as)).pages.map(g => g.path), empty = await paths('empty');
+  for (const path of await paths('editor')) assert.ok(empty.includes(path), path);
 });
