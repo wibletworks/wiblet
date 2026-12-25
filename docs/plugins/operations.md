@@ -88,3 +88,7 @@ The [operation transaction interface](../../internal/plugin/operations.mts) uses
 ## Plan a database call
 
 A host adapter can call `operationEngine(scope, packages, forms).plan(access, text)` inside its transaction. This shares the fixture's request checks. It returns a fresh insert, projected page or single versioned change description. For example, a request for a note in a list fails before the adapter builds a query. Planning has no storage side effects. Treat the result as private because it may contain submissions. Never accept a plan from a caller. The adapter must still enforce current grants, record visibility, answer filtering, conditional writes and replay.
+
+## PostgreSQL transaction adapter
+
+The [PostgreSQL exercise](postgres-operations.md) takes the same checked plans to a dedicated PostgreSQL connection. It adds explicit projection matching, a locked stage grant, conditional writes and a unique storage receipt. No service installs its tables or enables a plugin.
