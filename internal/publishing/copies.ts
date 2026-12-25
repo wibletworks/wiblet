@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { readStage, type Stage } from './access.ts';
-import { canonical, durable, readDelivery, type Bundle } from './delivery.ts';
+import { canonical, copyLarge, durable, largeOf, readDelivery, type Bundle } from './delivery.ts';
 
 // Copies that are shown for a limited time. Each lies in `copies/<name>/` of its stage’s folder with pages of its own, so a program can show it and
 // stop showing it without a database or management.
@@ -31,10 +31,11 @@ export async function readCopy(root: string, stage: string, name: string, now = 
   } catch { return null; }
 }
 /** `copy.json` comes last, so one that was cut short is never shown. The pages are checked when they are read, like a release’s. */
-export async function writeCopy(root: string, stage: Stage, its: Pick<Copy, 'name' | 'generation' | 'until'>, { digest, manifest, files }: Bundle): Promise<Copy> {
+export async function writeCopy(root: string, stage: Stage, its: Pick<Copy, 'name' | 'generation' | 'until'>, { digest, manifest, files, large }: Bundle): Promise<Copy> {
   const at = copyFolder(root, its.name), copy: Copy = { format: 1, stage: stage.id, bundle: digest, key: keyFor(stage, its.name), ...its };
   for (const dir of ['files', 'releases']) await fs.mkdir(join(at, dir), { recursive: true, mode: 0o755 });
   for (const [hash, bytes] of files) await fs.writeFile(join(at, 'files', hash), bytes);
+  for (const file of new Map(largeOf(manifest).map(m => [m.file, m.size]))) await copyLarge(large, ...file, join(at, 'files', file[0]));
   await fs.writeFile(join(at, 'releases', `${digest}.json`), canonical(manifest));
   await durable(join(at, 'copy.json'), canonical(copy));
   return copy;
