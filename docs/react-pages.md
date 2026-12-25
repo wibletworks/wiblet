@@ -182,15 +182,17 @@ const works = collection('work', { plural: 'Works' });
 
 function Work({ entry }: { entry: CollectionEntry }) {
   const client = entry.text('client', { sample: 'Ninefold Yard' });
-  return <article><h1>{entry.title}</h1>{client.filled && <p>For {client}</p>}<div>{entry.longText('story')}</div></article>;
+  return <article><h1>{entry.title}</h1>{client.filled && <p>For {client}</p>}<div>{entry.longText('story')}</div>{entry.picture('front')}</article>;
 }
 const Works = () => <ul>{useEntries(works).map(w => <li key={w.id}><a href={w.path}>{w.title}</a></li>)}</ul>;
 ```
 
 Then add `entryPages('/work', Work, { of: works })` to the pages of `site(…)`.
 
+After importing the site or bringing in the update, an owner can open **Settings → Collections and fields**, choose **Make works**, check the names and press **Make the collection**. This makes Client, Story and the picture field Front together.
+
 - **The IDs are in the admin,** beside the collection and each of its fields. They stay when someone renames it. You can write the code first: an import says which collections it still waits for.
-- **There are** `text`, `longText`, `date`, `picture` and `choice`. Nobody can add a picture field in the admin yet, so its place stays empty for now. A choice says which collection it leads to: `entry.choice('made-by', 'artist')`. Your editor can’t complete these IDs, because the project doesn’t have them. `wiblet update` says which of them the site lacks.
+- **There are** `text`, `longText`, `date`, `picture` and `choice`. A choice says which collection it leads to: `entry.choice('made-by', 'artist')`. Your editor can’t complete these IDs, because the project doesn’t have them. `wiblet update` says which of them the site lacks.
 - **`sample` is only for trying the pages.** Visitors never see it. Give one where a word decides what is listed: `.filter(w => w.text('state', { sample: 'Finished' }).value === 'Finished')`. Without it Wiblet finds no entry to try there, and misses the fields that come after. `check` lists those under **Worth a look**.
 - **An address ends with the entry’s name,** as in `/work/the-long-table`. `{ of: works, address: 'code' }` uses a field of one line instead. Without pages, `w.path` is empty.
 - **Only what your code asks for goes out to visitors.** Ask for a field that only chooses or orders in the same way: `useEntries(works).filter(w => w.date('done').value)`.
