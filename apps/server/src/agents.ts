@@ -108,7 +108,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
   }
   const refused = (draftId: unknown, operationId: unknown, outcome: string) => host.transact(value => value(`INSERT INTO delegated_saves (actor, site, name, operation, outcome)
     SELECT $1, $2, named ->> 0, named ->> 1, $4 FROM (SELECT $3::jsonb AS named) n`, [agent, site, JSON.stringify([usable(draftId), usable(operationId)]), outcome]));
-  const isExactly = (sent: unknown, ...parts: string[]) => typeof sent === 'object' && !Array.isArray(sent) && Object.keys(Object(sent)).sort().join() === parts.sort().join();
+  const isExactly = (sent: unknown, ...parts: string[]) => isPlain(sent) && Object.keys(sent).sort().join() === parts.sort().join();
   /** One question that changes nothing, for an agent with a reach. Null from the database is out of reach. */
   async function ask<T>(ok: boolean, statement: string, values: string[]): Promise<Told<{ status: 'ok' } & T>> {
     if (!ok) return { status: 'invalid', next: SHAPE };
@@ -120,10 +120,11 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     /** Where it is: how far it goes, until when, and the collections there with their fields. */
     readSite: (sent: unknown) => ask<object>(isExactly(sent), 'SELECT agent_site($1, $2)', [site, agent]),
     /** The entries in its reach, by title, or those with some words in them. */
-    async find(sent: unknown) {
-      const { collection = '', words = '', after = '', ...more } = Object(sent) as { [name: string]: unknown };
-      const ok = !Array.isArray(sent) && !Object.keys(more).length && [collection, words, after].every(v => v === '' || usable(v));
-      return ask<{ entries: object[]; more: boolean }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) THEN agent_entries($1, $2, $3, $4, $5) END", [site, agent, collection, words, after].map(String));
+    async find(sent: unknown): Promise<Told<{ status: 'ok'; entries: object[]; more: boolean; after?: string }>> {
+      const { collection = '', words = '', after, ...more } = Object(sent) as { [name: string]: unknown };
+      const from = after === undefined ? '' : markIn(after), ok = isPlain(sent) && !Object.keys(more).length && [collection, words].every(v => v === '' || usable(v)) && from !== null;
+      const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
+      return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}) } : said;
     },
     /** What one draft holds now, with the revision to save against. */
     readEntry(sent: unknown) {
@@ -153,7 +154,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     async create(sent: unknown): Promise<Told<{ status: 'created'; draftId: string; revision: number } | { status: 'mismatch' | 'limit' | 'invalid'; issues?: { [part: string]: string }; next: string }>> {
       const { collection, operationId, title, fields = {}, ...more } = Object(sent) as { [name: string]: unknown }, may = await kind();
       const no = async <S extends string>(status: S, next: string, issues?: { [part: string]: string }) => { await refused(null, operationId, status); return { status, ...(issues ? { issues } : {}), next }; };
-      if (Array.isArray(sent) || Object.keys(more).length || !usable(collection)) return no('invalid', SHAPE);
+      if (!isPlain(sent) || Object.keys(more).length || !usable(collection)) return no('invalid', SHAPE);
       if (may === 'fields') return no('denied', FIELDS);
       if (may !== 'add') return no('denied', may === 'read' ? READING : 'You were let in to change what is here, not to add to it. Stop, and tell the person who let you in what you would add.');
       let full = false, kept = false;
@@ -187,6 +188,15 @@ function advice({ status }: SaveResult, may: string): { next?: string } {
     case 'invalid': return { next: 'Not saved. Correct what `issues` names, or the parts of the request. The draft’s schema says what each field may hold.' };
     case 'missing': return { next: 'Not saved. No draft can have that ID.' };
   }
+}
+const isPlain = (sent: unknown): sent is object => typeof sent === 'object' && sent !== null && !Array.isArray(sent);
+/** Where a list goes on: the mark that `find` gave with the page before, or null for anything else. It holds nothing but that place in the order. */
+function markIn(after: unknown): string | null {
+  if (typeof after !== 'string' || after.length > 2000) return null;
+  try {
+    const mark = JSON.parse(Buffer.from(after, 'base64url').toString());
+    return Array.isArray(mark) && mark.length === 2 && mark.every(part => part === '' || usable(part)) ? JSON.stringify(mark) : null;
+  } catch { return null; }
 }
 /** For a record: a usable ID as it was, or null for anything else someone put there. */
 export const usable = (value: unknown) => typeof value === 'string' && value.length <= 200 && !/[\0\p{Surrogate}]/u.test(value) ? value : null;

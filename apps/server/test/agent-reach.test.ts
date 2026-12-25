@@ -183,7 +183,7 @@ test('every refusal says what to do next, stores nothing and is on record withou
   const { fields, ...three } = good;
   for (const bad of [three, { ...good, site: 'quarry-steps' }, { ...good, actor: joId }, { ...good, fields: {} }, { ...good, fields: ['title'] }, { ...good, fields: 'Private words' }, { ...good, baseRevision: '1' }, [good], null, 'Private words', 'not json']) assert.equal((await say(bad)).status, 'invalid', JSON.stringify(bad));
   const adding = (await bot.add({ collection: 'exhibition', operationId: 'b', title: 'Private words' })).json; assert.equal(adding.status, 'denied'); assert.match(adding.next, /not to add to it/);
-  for (const ask of [() => bot.site({ site: 'x' }), () => bot.find({ who: 'x' }), () => bot.find({ words: 7 }), () => bot.read({}), () => bot.read({ draftId: 7 }), () => bot.read([id.dusk]), () => bot.find([])]) { const { json } = await ask(); assert.equal(json.status, 'invalid'); assert.ok(json.next); }
+  for (const ask of [() => bot.site({ site: 'x' }), () => bot.find({ who: 'x' }), () => bot.find({ words: 7 }), () => bot.read({}), () => bot.read({ draftId: 7 }), () => bot.read([id.dusk]), () => bot.find([]), ...['not json', null, 7, true].flatMap(sent => [() => bot.site(sent), () => bot.find(sent)]), ...['', 'visit', '!', 'WzFd', 7].map(sent => () => bot.find({ after: sent }))]) { const { json } = await ask(); assert.equal(json.status, 'invalid'); assert.ok(json.next); }
   assert.equal(await count('edits'), before_);
   assert.deepEqual(await outcomes(bot.id), ['stale', 'type date opens', 'denied', ...Array(11).fill('invalid'), 'denied']);
   assert.doesNotMatch((await w.admin.query('SELECT json_agg(s)::text AS all FROM delegated_saves s WHERE actor = $1', [bot.id])).rows[0].all, /Private words/);
@@ -308,6 +308,20 @@ test('an owner sees what each agent may do, when it last came, and what everyone
   assert.deepEqual((await activity('nobody')).activity, []); assert.deepEqual(await activity('', other), { status: 'denied' }); assert.equal((await w.http('GET', '/api/agents/activity?by=a%20b', { cookie: owner })).status, 400);
   assert.equal((await w.http('GET', '/api/agents/activity')).status, 401);
   assert.doesNotMatch(JSON.stringify(everyone), /Dark\.|Green\.|Nine hundred/, 'never what was written');
+});
+
+test('a list goes on where it was, whatever is changed in the meantime', async () => {
+  const steps = (await change({ make: 'collection', label: 'Step', plural: 'Steps', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' })).collection, names: string[] = [];
+  for (let i = 1; i <= 104; i++) { names.push(`Step ${String(i).padStart(3, '0')}`); await make(steps, names.at(-1)!); }
+  const bot = await agent(ALL), page = async (after?: string) => (await bot.find({ collection: steps, words: 'step', ...(after ? { after } : {}) })).json, titles = (p: any) => p.entries.map((e: any) => e.title);
+  const one = await page(); assert.deepEqual([titles(one), one.more], [names.slice(0, 50), true]); assert.equal(one.mark, undefined);
+  const name = (await bot.schema({ draftId: one.entries[0].draftId })).json.fields[0].id;
+  // The last one it has moves to the end, and no longer has the word it was found by. The list used to be over, or began again.
+  assert.equal((await bot.put(one.entries[49].draftId, { [name]: 'Zebra' })).status, 'saved');
+  const two = await page(one.after); assert.deepEqual([titles(two), two.more], [names.slice(50, 100), true]);
+  assert.equal((await bot.put(two.entries[49].draftId, { [name]: 'Zoo step' })).status, 'saved');
+  const three = await page(two.after); assert.deepEqual([titles(three), three.more, three.after], [[...names.slice(100), 'Zoo step'], false, undefined]);
+  await bot.end();
 });
 
 test('an agent that asks a lot at once leaves the people their turn', async () => {

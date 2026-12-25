@@ -460,9 +460,10 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
       WHERE k.every OR EXISTS (SELECT FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = who AND e.collection = c.one ->> 'id' AND drafts.reaches_entry(place, p.name, who))), '[]'))
   FROM drafts.delegations d JOIN drafts.agent_reaches r ON r.actor = d.actor WHERE d.actor = who AND d.site = place AND d.expires_at > clock_timestamp();
 $fn$;
--- The entries it can read, by title, 50 at a time: {entries: [{draftId, collection, title, revision}], more}. With `words`, those that
--- have each of them in the title or in any text it can read there. `after` is the last one it has. Nothing tells of any other.
-CREATE OR REPLACE FUNCTION drafts.agent_entries(place text, who text, what text, words text, after text)
+-- The entries it can read, by title, 50 at a time: {entries: [{draftId, collection, title, revision}], more, mark}. With `words`, those
+-- that have each of them in the title or in any text it can read there. `mark` is where the last one stands, and `after` is a mark it was
+-- given: a place in the order and not an entry, so a change to that entry meanwhile loses nothing. Nothing tells of any other entry.
+CREATE OR REPLACE FUNCTION drafts.agent_entries(place text, who text, what text, words text, after jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   RETURN (
@@ -471,12 +472,12 @@ BEGIN
       FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection CROSS JOIN LATERAL drafts.load_draft(place, e.name, who) d
       WHERE e.site = place AND (what = '' OR e.collection = what)
     ), found AS (
-      SELECT h.*, row_number() OVER (ORDER BY lower(h.title), h.name) AS n FROM held h WHERE words = '' OR NOT EXISTS (
+      SELECT h.*, left(lower(h.title), 100) AS at_ FROM held h WHERE words = '' OR NOT EXISTS (
         SELECT FROM regexp_split_to_table(lower(words), '\s+') w WHERE w <> '' AND strpos(lower(h.title), w) = 0
           AND NOT EXISTS (SELECT FROM jsonb_path_query(h.body, 'strict $.**') t WHERE jsonb_typeof(t) = 'string' AND strpos(lower(t #>> '{}'), w) > 0))
-    ), page AS (SELECT f.* FROM found f WHERE f.n > coalesce((SELECT l.n FROM found l WHERE l.name = after), 0) ORDER BY f.n LIMIT 51)
-    SELECT jsonb_build_object('entries', coalesce(jsonb_agg(jsonb_build_object('draftId', p.name, 'collection', p.collection, 'title', p.title, 'revision', p.revision) ORDER BY p.n) FILTER (WHERE p.at_ <= 50), '[]'), 'more', count(*) > 50)
-    FROM (SELECT g.*, row_number() OVER (ORDER BY g.n) AS at_ FROM page g) p);
+    ), page AS (SELECT f.*, row_number() OVER (ORDER BY f.at_, f.name) AS n FROM found f WHERE after IS NULL OR (f.at_, f.name) > (after ->> 0, after ->> 1) ORDER BY f.at_, f.name LIMIT 51)
+    SELECT jsonb_build_object('entries', coalesce(jsonb_agg(jsonb_build_object('draftId', p.name, 'collection', p.collection, 'title', p.title, 'revision', p.revision) ORDER BY p.n) FILTER (WHERE p.n <= 50), '[]'), 'more', count(*) > 50, 'mark', jsonb_agg(jsonb_build_array(p.at_, p.name)) FILTER (WHERE p.n = 50) -> 0)
+    FROM page p);
 END;
 $fn$;
 -- One draft as it can read it now: with its collection, its title, which fields it may save, and what each thing it links to is called. Null for any other.
