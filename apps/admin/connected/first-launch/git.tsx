@@ -93,7 +93,7 @@ export function NotASite({ source, onBack, onSkip }: Here) {
     <dl className="wb-meant">
       <div><dt>Is your site in it?</dt><dd>Commit its folder, with the wiblet.json in it, and look again.{branches.length > 1 && <> Or it is on another branch: <select aria-label="Branch" value={branch} onChange={e => setBranch(e.target.value)}>{branches.map(b => <option key={b}>{b}</option>)}</select></>}</dd></div>
       <div><dt>Is it another repository?</dt><dd>Go back and give its address. A key that you added stays.</dd></div>
-      <div><dt>Moving from something else?</dt><dd>Start a new site. Its pages are written for Wiblet, and your words and pictures go in here.</dd></div>
+      <div><dt>Moving from something else?</dt><dd>Start a new site. Its pages are written for Wiblet. You add your words and pictures here.</dd></div>
     </dl>
   </Step>;
 }
