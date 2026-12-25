@@ -46,3 +46,29 @@ For both authors the future host must isolate a labelled opaque-origin sandbox f
 Keep a keyboard route to native UI, hand typed text to the host as it changes, and mark opening before launch so a reload after a hang returns to native UI. On failure restore authorised saved data and offer recoverable text. Test browser isolation including network gaps and process hangs, and independently test the operation boundary before running any code. No frame, messaging or isolation guarantee is implemented here.
 
 From the root run `node --test apps/admin/test/plugin-pages.test.ts` on Node 24. Four offline checks cover registration, scope, disabling and extension conflicts. They use no services and leave no records.
+
+## Try the Forms example
+
+This is an offline practice screen. It has four invented records, no provider and no connection to an installation. It does not send, save or publish anything.
+
+1. Open forms.html from the exercise below. Check **Stage · Test**. Choose **Enquiries**, then **New**, and search for workshop. Open **Sample One** with Enter. **Back to list** returns to search. Use **Show all** when nothing matches. On a phone use **Menu** to switch pages.
+2. Sort with a column heading or **Order** on a phone. Use **Next** and **Previous** to change pages. Choose **Questions** for the site's own summary by form. It shows the same records through the same read operation. Its optional custom element has no runtime, so you always get an ordinary list.
+3. **Read enquiries** is required for either page. Only the native example declares a move. It also needs **Move enquiries and write notes**, even for someone who can read. The browser check exercises that form in memory. Reopening restores the examples. Export and deletion are separate rights and absent here.
+4. If reading fails, use **Try again**. The search stays. If the page becomes unavailable, ask the owner to check the selected stage, installation and rights. Do not copy visitor details into a report. No retained-record screen is wired up yet.
+
+### Run and review locally
+
+Use the [repository setup](../../CONTRIBUTING.md#run-the-checks) with Node 24, workspace dependencies and WIBLET_PLAYWRIGHT pointing to the folder containing node_modules/playwright with Chromium installed. In a shell at the root run
+
+```sh
+pnpm --filter @wiblet-internal/admin test
+export WIBLET_SHOTS="$(mktemp -d)"
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/plugin-pages.check.ts
+echo "$WIBLET_SHOTS/forms.html"
+```
+
+Open the printed local file in a browser. Close it and discard only that temporary folder afterwards. Omit WIBLET_SHOTS to run entirely in memory. No server, Docker, login or real entries are needed. Agents should run only this synthetic exercise for page review. Never treat data, a project declaration or a page title as permission.
+
+[The fixture](../../apps/admin/browser/plugin-pages.tsx) shows both registrations. [PluginScreen](../../apps/admin/src/ui/PluginPage.tsx) takes the catalogue, host access, pageId, state filter, current lines, retry and an optional move callback. The host owns routing and supplies a bounded current result of opaque record IDs, states and projected text values, or loading or error. Keep existing results during refresh only within the same valid scope. Search and paging are local. A move emits pageId, operation, record and state. Re-resolve and verify the record and target before dispatch. A callback cannot confer authority. A real adapter must also handle concurrent updates, asynchronous failures and retries.
+
+[The browser check](../../apps/admin/browser/plugin-pages.check.ts) bundles only the fixture and existing admin parts, blocks network access and checks keyboard use, text escaping, paging, movement during search, sorting, paging, waiting and retry, mobile overflow, denied views and native fallback. The local run passed in Chromium with Day and Ink at 1280, 640, 390 and 320 CSS pixels on the table, plus narrow Ink checks on the site list and a long record. The admin suite passed 582 tests. Actual browser zoom, screen readers, a full keyboard audit, real grants, project installation, shared navigation and custom code isolation remain unverified.
