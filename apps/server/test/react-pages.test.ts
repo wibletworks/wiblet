@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
@@ -25,6 +25,16 @@ const draw = (p: Project, path = '/', purpose: 'preview' | 'public' = 'public', 
   return templates.get(p)!.render({ path, records, purpose, look: (f, v) => v === 'lamp' ? { label: 'Lamp', src: 'data:image/svg+xml,lamp' } : `This ${f} isn’t available to you`, page: home ? { id: home[0], path, title, template, values } : null, site: { pages: {}, menus: { main: [{ label: 'Tonight', href: '/', here: path === '/' }] }, details: p.kept.site_details ?? {}, design: p.kept.site_design ?? {}, ...site } as any });
 };
 const main = ({ html }: { html: string }) => /<main>(.*)<\/main>/s.exec(html)![1]!;
+test('React does not guess an extension through a linked folder', async t => {
+  const at = site(t, [], "import './linked/child/fixture';"), other = site(t);
+  mkdirSync(join(other, 'child'));
+  writeFileSync(join(other, 'child/fixture.tsx'), 'export const example = 1;');
+  symlinkSync(other, join(at, 'linked'), 'dir');
+  const problems = await wrong(at);
+  assert.match(problems[0]!.says, /outside this project/);
+  assert.doesNotMatch(JSON.stringify(problems), /fixture\.tsx/);
+});
+
 async function wrong(at: string): Promise<Problem[]> { try { await sound(at); } catch (error) { if (error instanceof Broken) return error.problems; throw error; } return []; }
 /** The one thing that is wrong, with the line it is on. */
 async function only(at: string): Promise<{ says: string; fix: string; on: string | undefined }> { const all = await wrong(at); assert.equal(all.length, 1, all.map(p => p.says).join('\n') || 'nothing is wrong'); return { says: all[0]!.says, fix: all[0]!.fix, on: all[0]!.source?.trim() }; }
