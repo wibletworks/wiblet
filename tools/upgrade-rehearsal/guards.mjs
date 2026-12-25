@@ -1,7 +1,7 @@
 // These guard against accidentally using another local installation, not malicious source code.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 // Keep tracked files readable and executables executable even when the operator's
@@ -10,6 +10,16 @@ export function exportTrackedTree(repo, revision, archive, destination) {
   mkdirSync(destination, { mode: 0o700 });
   execFileSync('git', ['-C', repo, '-c', 'tar.umask=0022', 'archive', '-o', archive, revision]);
   execFileSync('tar', ['-xpf', archive, '-C', destination]);
+}
+
+// Synthetic code copies and newly created example files must remain readable
+// inside the private bind mount as well. Never change any existing user file.
+export function copyTrackedCode(source, destination) {
+  execFileSync('cp', ['-pR', '-P', source, destination]);
+}
+export function writeNewCode(path, text) {
+  writeFileSync(path, text, { flag: 'wx', mode: 0o644 });
+  chmodSync(path, 0o644);
 }
 
 export function dockerEndpoint(env, inspect, canonical = realpathSync, isSocket = path => statSync(path).isSocket()) {
