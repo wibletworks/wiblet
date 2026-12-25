@@ -318,7 +318,7 @@ async function store(client: PoolClient, now: Now, { rows, pictures }: Read): Pr
   }
   // Each is its author’s first edit, checked like any save.
   for (const r of fresh) {
-    const body = Object.fromEntries(Object.entries(r.body).map(([f, v]) => [f, typeof v === 'object' && v !== null && 'from' in v ? ids.get(String(v.from))! : v]));
+    const body = Object.fromEntries(Object.entries(r.body).map(([f, v]) => [f, typeof v === 'object' && v !== null && 'from' in v && !('id' in v) ? ids.get(String(v.from))! : v]));
     const { rows: [{ said }] } = await client.query('SELECT save_draft($1, $2, $3, $4, 0, (SELECT d.body FROM load_draft($1, $2, $3) d) || $5::jsonb) AS said', [now.id, ids.get(r.from), now.owner, 'content', JSON.stringify(body)]);
     if (said !== '1') throw new Stop(`${short(r.title, 60)} (${short(r.from, 60)}) could not be stored: ${said}. Nothing was changed.`);
   }

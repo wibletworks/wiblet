@@ -5,7 +5,7 @@ import type { Connection } from './connection.ts';
 import { sized } from './document-connection.ts';
 import { found, kindOf, useShelf } from './documents.tsx';
 import { Failed } from './failed.tsx';
-import { AddOne, Search } from './picture-library.tsx';
+import { AddOne, libraryOf, Search } from './picture-library.tsx';
 
 interface Choosing { link: Connection; chosen: string | undefined; onPick(id: string): void | Promise<void> }
 /** A button that opens the documents over whatever someone was doing. Closing them gives the keyboard back to the button. */
@@ -20,7 +20,7 @@ export const choosingDocument = (link: Connection, choices: () => ChoiceLists | 
 
 const many = (n: number) => n === 1 ? '1 document' : `${n} documents`;
 function DocumentDialog({ link, chosen, onPick, onClose }: Choosing & { onClose(): void }) {
-  const { uploads, shelf, unread, read } = useShelf(link), [words, setWords] = useState(''), [taking, setTaking] = useState(''), [said, setSaid] = useState({ words: '', wrong: false });
+  const { uploads } = libraryOf(link), { shelf, unread, read } = useShelf(link), [words, setWords] = useState(''), [taking, setTaking] = useState(''), [said, setSaid] = useState({ words: '', wrong: false });
   const pick = async (id: string, label: string) => { if (taking) return; setTaking(label); await onPick(id); onClose(); };
   const all = shelf?.documents.length ?? 0, shown = useMemo(() => found(shelf?.documents ?? [], words), [shelf, words]);
   return createPortal(<div style={{ display: 'contents' }} onKeyDown={e => e.stopPropagation()}><Dialog title="Choose a document" busy={!!taking} onClose={onClose}>

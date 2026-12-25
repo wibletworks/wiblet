@@ -19,11 +19,11 @@ const CODE = "export const desk = page('desk', '/desk', 'Downloads', html`<h1>${
 let ends = 0, browser: any, owner: any; const problems: string[] = [], asked: string[] = [];
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
-afterEach(async () => { if (owner) { await shot(owner, `end-${++ends}`); } });
+afterEach(async () => { if (owner) { await shot(owner, `end-${++ends}`); if (problems.length) console.error(problems.join('\n')); } });
 
 async function look(width = 1280) {
   const page = await (await browser.newContext({ viewport: { width, height: 860 } })).newPage(); page.setDefaultTimeout(10_000);
-  page.on('pageerror', (e: Error) => problems.push(e.message)); page.on('console', (m: any) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
+  page.on('pageerror', (e: Error) => problems.push(e.stack ?? e.message)); page.on('console', (m: any) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
   await page.route(/youtube|vimeo|ytimg/, (route: any) => { asked.push(route.request().url()); return route.fulfill({ contentType: 'text/html', body: '<h1>The player</h1>' }); });
   return page;
 }
