@@ -17,7 +17,7 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, TOKEN = `wiblet_agent_${'Ab3_-'.repeat(9).slice(0, 43)}`;
 const tomorrow = '2027-01-02T10:00:00Z', later = '2027-01-31T10:00:00Z';
 type Says = number | 'lost' | 'done, then lost';
-let browser: any, url = '', stop = () => {}, who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], many: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
+let browser: any, url = '', stop = () => {}, putAway = '', who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], many: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
 
 before(async () => {
   const out = await build({ entryPoints: [fileURLToPath(new URL('agents-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
@@ -46,7 +46,7 @@ before(async () => {
     switch (path) {
       case '/api/agents': return send({ owner, agents });
       case '/api/exhibitions': return send({ entries: [{ id: 'tides', title: 'Tides' }, { id: 'banks', title: 'Banks' }, ...many] });
-      case '/api/schema': return send({ mayChange: true, mark: 'm', collections });
+      case '/api/schema': return send({ mayChange: true, mark: 'm', collections: collections.filter((c: any) => c.id !== putAway), ...(putAway ? { away: collections.filter((c: any) => c.id === putAway).map((c: any) => ({ ...c, at: '2027-01-04T09:30:00Z', entries: 2 })) } : {}) });
       case '/api/collections/artists/entries': return send({ entries: [{ id: 'iris', title: 'Iris Calloway' }, { id: 'nameless', title: '' }] });
       case '/api/collections/lenders/entries': return send({ entries: [{ id: 'ulla', title: 'Ulla Private' }] });
       case '/api/agents/activity': if (!owner) return send({ status: 'denied' }); { const by = searchParams.get('by')!, older = did.filter(a => (!by || (by === 'agents' ? a.agent : a.agent?.id === by)) && (!searchParams.get('before') || a.id < searchParams.get('before')!)); return send({ status: 'ok', activity: older.slice(0, 100), more: older.length > 100 }); }
@@ -68,7 +68,7 @@ const field = (id: string, label: string, more = {}) => ({ id, label, type: 'tex
 const COLLECTIONS = [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, mayAdd: true, nameField: 'title', seenBy: 'everyone', fields: [field('title', 'Title'), field('artist', 'Artist', { type: 'choice', target: 'artists' }), field('fee', 'Fee', { shared: false })] },
   { id: 'artists', label: 'Artist', plural: 'Artists', mayAdd: true, nameField: 'name', seenBy: 'everyone', fields: [field('name', 'Name')] },
   { id: 'lenders', label: 'Lender', plural: 'Lenders', mayAdd: true, nameField: 'who', seenBy: 'owners', fields: [field('who', 'Who')] }];
-beforeEach(() => { who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; many = []; posts = []; says = {}; held = null; made = new Set(); });
+beforeEach(() => { putAway = ''; who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; many = []; posts = []; says = {}; held = null; made = new Set(); });
 
 async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   const context = await browser.newContext({ viewport: size, ...more }), page = await context.newPage();
@@ -197,6 +197,12 @@ test('an agent never looks as if it reached less than it does', async () => {
   const { now, close } = await open(); await now.getByText('1 part whose name can’t be read now, Artists and “Tides”').waitFor(); await now.getByText('Can only read').waitFor(); await close();
   says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('2 parts whose name can’t be read now and “Tides”').waitFor();
   says = {}; await next.page.evaluate(() => dispatchEvent(new Event('focus'))); await next.now.getByText('1 part whose name can’t be read now, Artists and “Tides”').waitFor(); await next.close();
+});
+
+test('one that was let in to what is put away now says so by name, and nobody can be let in to it', async () => {
+  putAway = 'artists'; agents = [{ ...one, reach: { ...NONE, collections: ['artists'] } }];
+  const { now, form, ask, close } = await open(); await now.getByText('Artists (put away)').waitFor();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Whole parts').first().waitFor(); assert.equal(await form.getByLabel('Artists', { exact: true }).count(), 0); await close();
 });
 
 test('when what is on the site can’t be read, one can still be let in to all of it', async () => {
