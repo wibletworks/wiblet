@@ -1,0 +1,167 @@
+# 22a · The first launch, and a site from Git
+
+Design, 25/12/2026. **Nothing of it is built.** The owner asked for “an onboarding experience for the first app launch, starting a new website project, initialising it, or importing from a git repo etc (support adding SSH keys for private stuff)”, and added: “you can add a SSH key that has auth to a private repo on github or something”. Extends [22](22-installation.md#from-clean-host-to-a-working-site), [21](21-source.md) and [23](23-security.md).
+
+**You open Wiblet, make it yours, choose where your site comes from, and see its first page. Nobody has to know a command but the one that proves you are at the computer.**
+
+This is the first time that Wiblet reaches the internet, takes code from outside and holds a key to somewhere else. So the walls come first here, and the screens after. A fresh reader attacked this page on the same day, and what that found is in it.
+
+## What someone goes through
+
+| Screen | What it asks | Goes on when |
+| --- | --- | --- |
+| Welcome | The code from `wiblet claim`, as today | The code is right |
+| You | Name, email, password | They are the owner, and signed in |
+| Where your site comes from | **Start a new site**, **Bring one in from Git**, **Use a folder that is here**, **Try the example** | They choose. Back always leads here until a site is in |
+| *New* · Name it | A name. The folder and the ID are made from it and shown | The folder is there |
+| *Git* · Address | An address, as the host shows it | Wiblet has read the list of branches |
+| *Git* · Is this the right server? | Only for a server that Wiblet doesn’t know: its fingerprint | They say yes |
+| *Git* · A key | Only if it is needed: **Add a key you have** or **Make a new key**, side by side, or one that is here already | The key opened the repository |
+| *Git* · Branch and folder | Filled in. Only asks when there is a choice | |
+| *Folder* · Which one | The folders in `projects/` that hold a site | They choose |
+| Is it all right? | The check, as `wiblet check` does it. What is wrong has its file, line and mend, and **Check again** | It is sound |
+| Here it is | The site’s name, its first page as visitors would see it, how many pages, and which commit | They say **Bring it in** |
+| What next | Edit a page, invite someone, turn on publishing, connect an agent | They open the admin |
+
+- **Coming back carries on.** Each answer is kept on the server as it is given, never in the browser. A key or a passphrase isn’t kept as typed.
+- **It shows once.** An installation that has a site, however it came there, never shows it. After **Open the admin** it is gone.
+- **The Wiblets keep company** where it is calm: the press and its workers on the welcome, one of them at a new site, at a fetch and at the end. None where a key, a password or something wrong is on the screen.
+- **An installation keeps the site it was given first,** as before. So the example says, before it is brought in, that this Wiblet will then be for trying things out.
+- **A project’s site can be brought in from the browser now.** Until here only a terminal could. [What makes that all right](#bringing-in-from-the-browser) is below.
+
+## Who may do what
+
+| Program | Has | Hasn’t |
+| --- | --- | --- |
+| `wiblet`, the admin | The database, the sealed keys, what was fetched | A way to the internet, a way to open a key, a way to write in `projects/` |
+| `fetch`, new | A way to the internet, Git, SSH | Any key or secret, the database, any content, `projects/`, a port |
+| `keys`, new | A secret for each key, and the key itself while it is lent | A network, the sealed keys, the database |
+| `make`, new | `projects/`, to write a new folder in, Git, the starter | A network, a secret, the database |
+| `draw`, as today | The site’s code, while it draws | A network, a secret, a volume |
+
+The admin asks each of the three over a socket, as it asks `draw`. Nothing else can. With Node instead of Docker the same programs run for one question each, as the person who started Wiblet, so the walls between them are only as good as that account.
+
+**Three small programs and not one,** because of what each could do if someone took it over. `fetch` is the one that a stranger’s server talks to, so it never holds a key. It can only ask for signatures, from an SSH agent that `keys` opens for one fetch. What writes in `projects/` writes on the person’s own computer, and Git there obeys the settings that lie in a folder’s `.git`. So that program must be one that nothing from outside ever reaches.
+
+## Fetching
+
+**There is never a checkout.** `fetch` makes an empty bare repository in memory, fetches one commit of one branch into it (`--depth 1`), lists its files and reads out those of the site’s folder. It never runs `git archive`, which obeys attributes. So nothing in the repository gets to run or to write: no hook, no filter, no submodule, no attribute, no link.
+
+**What comes back is a list of names and bytes, not a folder.** The admin looks at each name and writes the files itself, as ordinary files in a new private folder. It then checks, shows and imports from that one copy. So what was looked at is what is brought in, whatever happens in the repository meanwhile, and a `fetch` that someone took over can’t put a link or a changed file there afterwards.
+
+| Danger | What stops it |
+| --- | --- |
+| `file://`, `ext::`, `git://`, a path | Only `https://` and SSH are read. The address is taken apart by us and put together again, and Git gets `GIT_ALLOW_PROTOCOL=https:ssh` as well |
+| An option hidden in an address, a user, a branch or a folder | Each part has a strict pattern and can’t start with `-`. The address comes after `--`, a branch only as `refs/heads/…`. A host is lower-case ASCII without a dot at its end, and its port is always written |
+| A name or password in an `https://` address | Refused before it is sent or stored |
+| An address inside the person’s network, such as a router, a cloud’s `169.254.169.254` or another container | Every address that the name leads to has to be public, by a list of what is. That leaves out shared and mapped ranges, and IPv6 addresses that wrap another. Git and SSH then get the one that was looked at, so that a second answer changes nothing. Whoever runs the computer can allow a server of their own by name, in `WIBLET_GIT_NEARBY`. A browser can’t |
+| Being sent on to somewhere else | Not followed. Only `.git` at the end is tried by itself |
+| A server that pretends to be another | [Host keys](#knowing-the-server) |
+| Settings of the computer: `~/.gitconfig`, `~/.ssh/config`, an agent, a proxy, a credential helper | None is read. Home is an empty folder and the environment is ours |
+| A huge repository, or one that unpacks to something huge | The memory disk has 256 MB, the program 768 MB in all, and one fetch two minutes. Then all of it is stopped. The list of files is read as it comes and stops at 20,000. Sizes are read before contents. With Node there is no memory disk, so the folder’s size is looked at four times a second |
+| Too much for a site | 2,000 files and 40 MB in the site’s folder. One file over 5 MB is left out |
+| A server that hangs | 15 seconds to connect, 20 with next to nothing coming, two minutes in all. One fetch at a time, and the next is told so |
+| Links, submodules, Git LFS | Left out, and named on the screen. If the site needs one, its check says which file is missing |
+| Names such as `../x`, `.git/config`, a name with a line break | Left out. The admin looks again, and refuses the lot |
+| Words from the server in an error | Never shown. Git’s message is only used to tell which of our own sentences fits |
+
+**The site’s packages are not installed,** and nothing of the project is run to build it. A site is its own files, as [today](21b-building-a-site.md). Not supported: npm packages, a build step, submodules, LFS, a site whose template imports files from beside its folder.
+
+### Knowing the server
+
+For SSH, `fetch` asks the server for its keys and compares their SHA-256 fingerprints with those it knows. Those of github.com, gitlab.com, bitbucket.org and codeberg.org are in the code, taken from their own pages, and nobody can add to them. For any other the owner sees the fingerprints and says yes, once, for that host and that port. SSH then runs with only the keys whose fingerprint was agreed to as known hosts, so a server with another one is refused, and the screen says that it isn’t the server they agreed to. There is no “go on anyway” there: under **Settings** an owner can forget the server and look again.
+
+For HTTPS the usual certificates count.
+
+## Keys
+
+| | Add a key you have | Make a new key |
+| --- | --- | --- |
+| For | Someone whose key opens the repository already | A key for this alone |
+| What they do | Paste the private key or choose its file, and its passphrase if it has one | Copy the public half into the repository’s deploy keys, read only |
+| Reaches | Whatever that key reaches, and the screen says so | This one repository, if they add it there. **Safer** |
+
+Both have a name, and can be used again for another address **on the same server**. Each is tried on the repository at once. Only owners see or change any of this.
+
+**The private half is never in one place that opens it.** `keys` makes the key, or takes theirs with its passphrase. It seals both with AES-256-GCM, with a secret made for this one key, and keeps that secret on a volume of its own. The admin gets the sealed text and keeps it in its database. To fetch, it hands the sealed text back. `keys` then opens an SSH agent with that key, at a socket that only `fetch` can reach, and closes it when the fetch is over, or after two and a half minutes.
+
+| Someone who has | Can |
+| --- | --- |
+| The database, a backup of it, the admin’s disk or logs | Not open a key |
+| The volume of `keys` | Nothing: there is no key there, only secrets for them |
+| Both | Open them |
+| `fetch`, while a key is lent to it | Have things signed with it for that moment, also for another server. Not read it |
+| The admin itself, while it runs | Have a key used, at any server that `fetch` can reach. Not read it. **But catch one that is added while they are there,** because it passes through |
+| An owner’s session | Use, add and remove. There is no answer with a private half in it, for anyone |
+| The site’s code | None of it, once [it runs behind the browser’s wall](07c-compiler.md#what-runs-where). The browser part of this goes in after that |
+| An agent | None of it. Its addresses don’t include these |
+
+- **Sealed with it, so that it can’t be moved:** the installation, the server’s name and port, and the key’s fingerprint.
+- **While it is used** the key is in the memory of the agent. It is never written to a file, with Node either.
+- **The password is asked again** for adding a key, saying yes to a server, naming another repository and bringing in, unless it was given in the last ten minutes. A session that someone left open isn’t enough.
+- **Never in** a log, an error, an address, an answer, a command line or the site’s project.
+- **Replacing** is adding another, trying it, and then using it. The old one stays until someone removes it. **Removing** deletes the sealed text and its secret, so a backup of the database can’t bring it back. The screen says that the server still knows the public half, and where to take it off.
+- **If the secret is lost,** as when only the database is restored, each key says **Add it again**. Nothing else is lost.
+- **Not supported:** keys on a hardware token, certificates, PuTTY’s own format (the screen says how to export it), a password or token over HTTPS.
+
+## A new site
+
+`make` copies the empty site project to `projects/<folder>`, with the name and an ID in it, and makes a Git repository of it with one commit. Git gets the same empty environment there as in `fetch`. It writes to a new folder beside it first and renames that, so there is never half a site, and never touches one that is there.
+
+**With Docker the folder is on the person’s own computer from the start,** because `projects/` is the one in the folder where they run Wiblet. The screen names it, and says to open it in their editor. On Linux, `make` can’t write for someone whose account isn’t number 1000. Then the screen gives the one command that does it as them: ``docker compose run --rm --user "$(id -u):$(id -g)" make …``.
+
+The first commit is by `Wiblet <wiblet@localhost>`: a person’s email in a commit would go out with their first push.
+
+**A site from Git isn’t put in `projects/`.** Its own repository is where it is worked on, and a second copy there would be one to get out of step.
+
+## Bringing in from the browser
+
+Until now only a command could, because the server that answers requests hasn’t the database’s administrator password. That stays so. It gets one more thing it can ask for: *bring in what I showed you*, with the digest of what was shown. What does it lives beside the server in the same program, and asks again, in the transaction that stores the site, whether this person is an owner.
+
+It takes nothing from a request but a choice, an address and names. A folder is only one of those listed.
+
+**Later versions** go the same way. **Look for changes** fetches the newest commit, makes [the same plan as `wiblet update`](../setup.md#update-a-site), and shows it. **Bring them in** carries the plan’s mark, so if the site or the project has changed, nothing happens and the new plan shows. Nothing looks by itself, and nothing is ever published by this.
+
+## The same as commands
+
+| Command | Does |
+| --- | --- |
+| `wiblet new <name>` | Makes a new site’s folder |
+| `wiblet connect <address> [branch] [folder]` | Tries it, and keeps it as where this site comes from. Without anything, says what is kept |
+| `wiblet trust <server> <fingerprint>` | Says yes to a server that Wiblet doesn’t know |
+| `wiblet keys` | Lists them: name, public half, fingerprint, server, when it was last used |
+| `wiblet keys make <name>`, `keys add <name>`, `keys use <name>`, `keys remove <name>` | `add` reads the private key from the terminal or from what is piped in, and asks for its passphrase without showing it |
+| `wiblet pull [the code it gave you]` | Fetches, checks and shows. With the code, brings it in: the first time as `import`, then as `update` |
+
+They use the same records as the screens, so someone can start in one and go on in the other.
+
+## Records
+
+In the `installation` schema, added beside what is there. The server’s own login can’t read them: each question goes through a function that asks who is an owner.
+
+| Table | Holds |
+| --- | --- |
+| `source` | One row. Where the site comes from: a folder, or an address, branch, folder and key. The last commit that came in, and how far the first launch is |
+| `git_keys` | Name, server and port, public half, fingerprint, sealed text, made or added, by whom, when, last used |
+| `git_servers` | A server someone said yes to, its fingerprints, by whom and when |
+| `source_events` | What owners did here: connected, trusted, added, made, used, removed, brought in |
+
+## Order of work
+
+1. A project’s check reads nothing outside its folder. Found while designing this: a source map inside a file could name any file of the admin’s.
+2. `fetch` and `keys`, with their walls, tried against a made-up private repository on a local SSH server.
+3. The records, and the commands.
+4. `make`, once the empty site project is on `main`.
+5. The screens, once the site’s code is behind the wall in the browser.
+6. **Source** under Settings: where the site comes from, **Look for changes**, keys and servers.
+
+## What has to be shown
+
+| Case | How |
+| --- | --- |
+| From an empty Docker installation to a page, in the browser | Each of the four ways |
+| A private repository | With a key that was made, one that was added, and one with a passphrase |
+| It goes wrong | Wrong key, no access, no network, a slow server, another host key, a broken project, stopping half-way at each screen |
+| Nothing leaks | A known private key and passphrase, looked for in the database, logs, answers, disks and what Docker shows |
+| Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |
+| Nothing shifts | `moved` on every screen |
