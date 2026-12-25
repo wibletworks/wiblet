@@ -1,10 +1,12 @@
 # Plugin pages in the admin
 
+**Offline preview.** The [Forms dashboard exercise](#try-the-forms-example) runs on invented records. There is no page to enable on a stage yet. For the planned enquiry workflow and separate rights, see plugins/forms/guides/use.md in the Forms package at f9c17ef.
+
 ## Owner decision
 
 A plugin can register a page such as **Enquiries**. Wiblet draws it. A website developer can also add a view of that plugin from the site's project, using its public operations without changing its package or building a second plugin. Both can request custom elements. This is the design decision for these pages. The version and limits below are a local proposal, tested only with invented data.
 
-Follow [In the admin](../architecture/02a-plugin-system.md#in-the-admin) and the [admin design manual](../../apps/admin/ui-guide.md). Giving a plugin its own HTML in the admin would let it imitate sign-in and read other screens. A separate theme would drift. Instead the host owns layout, words for system states, controls, icons and all styling. Reject unknown fields including URLs, styles, scripts, HTML and event handlers. Render strings as text. Use the same keyboard order, focus, named controls, contrast in Day and Ink, delayed waiting rows and reserved spaces as core. Test loading, empty, failure, long and full lists, 320 and 390 pixels, desktop and double zoom with the manual's movement check. Reject a view that fails review.
+Follow [In the admin](../architecture/02a-plugin-system.md#in-the-admin) and the [design rules](../handover/design-rules.md). The [admin design manual](../../apps/admin/ui-guide.md) takes precedence for the parts and their behaviour. Giving a plugin its own HTML in the admin would let it imitate sign-in and read other screens. A separate theme would drift. Instead the host owns layout, words for system states, controls, icons and all styling. Reject unknown fields including URLs, styles, scripts, HTML and event handlers. Render strings as text. Use the same keyboard order, focus, named controls, contrast in Day and Ink, delayed waiting rows and reserved spaces as core. Test loading, empty, failure, long and full lists, 320 and 390 pixels, desktop and double zoom with the manual's movement check. Reject a view that fails review.
 
 ## Proposed API for developers
 
