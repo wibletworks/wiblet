@@ -54,7 +54,9 @@ Sealed along with it, in both halves, so that it can’t be moved: the installat
 
 So “the admin can’t read it back” is true for afterwards, and not for an admin server that is already in someone else’s hands. One that is [set as a file](#from-the-server-instead) never goes through that server, so it can’t be caught on the way. It has the other weakness, above. **Neither is better for everything.**
 
-`wiblet bridge key <stage>` shows the fingerprint of the stage’s key (SHA-256), and whether the admin’s database has the same one. That finds a mix-up or a changed row. **It doesn’t find an admin server that lies.** The screen says nothing of keys that seal, fingerprints or the Bridge. The owner’s rule is that the Bridge is put together in the background: people are asked which key, which stage uses it, and on or off.
+**Proposed fingerprint check, unavailable in the CLI and MCP.** A future operation needs an explicit grant for the selected stage and key. Read only cached public key fingerprints (SHA-256), their match status and freshness. Report missing or stale evidence and whether pairing is required. Never disclose service names or values to agents. It cannot detect a dishonest admin server. Keep private keys, service values and bootstrap tokens out of the response. Use the same authorized operation and generated permission matrix for people and programs. Expose request, condition and status to programs, with fresh human proof for pairing and host custody of key material.
+
+The existing status path is unsuitable for this check. `ready()` can establish the installation. `standing()` can call `pair()`, use the bootstrap token to prove the pairing, save peer identity and consume both bootstrap tokens during signed status exchange. Asking for the sealing key can also persist the first installation binding. A passive check must never do those things. Pairing needs its own explicit identity and target, fresh owner proof, durable audit and retry protection.
 
 Browsers only do this on HTTPS and on the computer itself. Over plain HTTP from another computer the screen says so and doesn’t take a value.
 

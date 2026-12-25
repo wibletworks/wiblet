@@ -2,25 +2,23 @@
 // with the same code to seal. apps/server/browser/secrets.check.ts has the screen. Everyone and every value is invented.
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { introduce, peerFile, sealingFile, selfFile, STAGES, type Stage } from '../../bridge/src/folder.ts';
 import { keepStage } from '../../bridge/src/keeper.ts';
 import { service } from '../../bridge/test/service.ts';
 import { digestOf, type Need, type Seen, type Uses } from '../../../internal/bridge/need.ts';
-import { fingerprintOf, grouped, seal } from '../../../internal/bridge/seal.ts';
+import { fingerprintOf, seal } from '../../../internal/bridge/seal.ts';
 import { draftsPool } from '../src/database.ts';
 import { importSite } from '../src/import.ts';
-import { keepInstallation, newClaimCode, type Installation } from '../src/installation.ts';
+import { newClaimCode, type Installation } from '../src/installation.ts';
 import { installedPublishing, openStages } from '../src/releases/installed.ts';
 import { connectionsOf, handOver, reconcileKept } from '../src/secrets.ts';
 import { goOnFrom } from '../src/bridge.ts';
-import { bridgeWorld, here, until, wait } from './bridge-kit.ts';
+import { bridgeWorld, until, wait } from './bridge-kit.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 import { keyed, nowhere, type Keyed } from './secrets-kit.ts';
 
@@ -432,11 +430,13 @@ test('removal is local even when the stage is away', async () => {
   assert.deepEqual([(await live.production.get(me)).got.status, (await at('dev')).waiting!.what], [200, 'remove']); await start('dev'); await until('it is gone', async () => (await waiting()).length === 0); await reached('dev'); assert.equal((await at('dev')).held!.now, null);
 });
 
-test('the terminal says whether this database has the stage’s own key', async () => {
-  const dir = join(work, 'private'), links = join(work, 'links'); mkdirSync(dir, { mode: 0o700 }); keepInstallation(dir, { ...state, established: true }); symlinkSync(join(w.root, 'admin'), join(dir, 'bridge')); for (const stage of STAGES) { mkdirSync(join(links, stage), { recursive: true }); symlinkSync(w.sockets[stage], join(links, stage, 'live.sock')); }
-  const tool = (...words: string[]) => promisify(execFile)(process.execPath, [here('../src/wiblet.ts'), 'bridge', ...words], { env: { PATH: process.env.PATH, WIBLET_PRIVATE: dir, WIBLET_LINKS: links } }).then(r => r.stdout, e => e.stderr as string);
-  const { key } = (await see()).stages.find(x => x.id === 'test')!; const said = await tool('key', 'test'); assert.ok(said.includes(grouped(await fingerprintOf(key!)))); assert.match(said, /own database has the same one/); assert.notEqual(await tool('key', 'dev'), said);
-  await live.test.stop(); assert.match(await tool('key', 'test'), /^Test site can’t be asked for its key, because it doesn’t run\.$/m); assert.match(await tool('key'), /^Say nothing,.*go-on or key/); await start('test'); await reached('test');
+test('each stage reports its own sealing key to the paired admin', async () => {
+  const stages = (await see()).stages;
+  for (const stage of STAGES) {
+    const { key } = stages.find(x => x.id === stage)!;
+    assert.equal(key, sealingFile.read(w.lives(stage))!.key.public);
+  }
+  assert.equal(new Set(stages.map(x => x.key)).size, STAGES.length);
 });
 
 test('nothing of any value is left or said anywhere, and nobody without a stage’s key can read one', async () => {

@@ -14,7 +14,7 @@ Test site: runs, and nothing is open to visitors yet.
 Production: doesn’t run.
 ```
 
-[If it says something else](../../docs/setup.md#if-a-bridge-is-lost). `wiblet bridge key <stage>` shows the fingerprint of the key that [secrets](#secrets) for that stage are sealed with.
+[If it says something else](../../docs/setup.md#if-a-bridge-is-lost). Checking the stages can finish pairing when a bootstrap token is waiting.
 
 ## The programs
 

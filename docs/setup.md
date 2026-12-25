@@ -433,7 +433,7 @@ Later, a plugin can need a key for a service, such as one that sends mail. **Not
 | **Someone may have taken over the computer or the account that Wiblet runs in** | Make new keys at every service, first the ones that you set [as a file](#a-key-as-a-file). Those they could have sent to themselves. One that was entered before opens only for the addresses that it was entered for, and one that was entered since they could have caught |
 | **Wiblet’s own database was put back from an earlier copy** | After `wiblet bridge go-on production` whatever was on its way there is let go, because something newer may be there already. **Keys** says what to enter or remove again |
 | **A stage says that it belongs to another copy of Wiblet** | Its folder came from another installation. Put back the one that belongs here. If there is none, stop the stage and preserve its files. Restore a matching backup before entering any key |
-| **You want to know where keys go** | `wiblet bridge key production` shows the fingerprint of what Production opens its keys with, and whether Wiblet’s own database has the same. If it has another and that stays for longer than a minute, enter no key: something was mixed up, or a row was changed. If someone has taken over the server that Wiblet runs on, this can’t be relied on |
+| **You are unsure where a key will go** | Do not enter it. Ask the operator to verify the installation and stage. Wiblet has no independent fingerprint check yet. If you suspect someone has taken over the server, follow the recovery instructions above |
 
 There is **no backup command yet.** A copy of the Bridge’s database has the keys sealed, and is no use without the stage’s folder.
 
