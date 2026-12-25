@@ -46,6 +46,8 @@ This part is for people who connect an outside program, such as an AI agent, to 
 
 ## Maintain Wiblet
 
+[Review a change or release](release-acceptance.md) against the specification, guides and MCP requirements.
+
 For people who work on Wiblet. The [delivery plan](roadmap.md), [specification](specification.md) and architecture drafts say what Wiblet should become. **They describe much that doesn’t exist yet**, so don’t follow them as instructions. Start with [how we work](../CONTRIBUTING.md).
 
 [Read these guides as one searchable site](../tools/docs-site/README.md) on your own computer.
