@@ -1,0 +1,24 @@
+name: Trial
+on:
+  push:
+    branches: ['walk/agents']
+permissions:
+  contents: read
+concurrency: { group: trial-agents, cancel-in-progress: true }
+jobs:
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: walk, run: 'mkdir -p /tmp/shots; node walk/agents.mts /tmp/shots || code=1; node walk/say.mts /tmp/shots; exit ${code:-0}' }
+          - { name: screen, run: 'cd apps/admin; node --import tsx --test browser/agents.check.ts' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh database browser
+      - run: ${{ matrix.run }}
+        shell: bash
