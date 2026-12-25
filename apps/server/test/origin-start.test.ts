@@ -54,7 +54,7 @@ test('what a terminal begins, a browser goes on with, and no private half is in 
   let s = (await asked()).state; assert.equal(s.repository!.server, print[1]); assert.equal(s.servers.length, 1);
   const secret = readFileSync(own.file, 'utf8'); s = await settled({ do: 'connect', address }); assert.equal(s.trouble?.code, 'needs-key'); s = await settled({ do: 'add-key', address: s.repository!.address, name: 'Mine', key: secret, passphrase: '' }); assert.equal(s.trouble, undefined); assert.deepEqual(s.repository!.branches, ['main']);
   const all = await asked(); for (const line of secret.split('\n').slice(1, -2)) assert.ok(!all.text.includes(line));
-  assert.match(await typed('keys'), /Mine, in use/); said = await typed('pull'); const mark = /pull ([0-9a-f]{12})/.exec(said)!; assert.ok(mark, said); assert.match(said, /only bring in a site that you trust/);
+  assert.match(await typed('keys'), /Mine, in use/); said = await typed('pull'); const mark = /pull ([0-9a-f]{48})/.exec(said)!; assert.ok(mark, said); assert.match(said, /only bring in a site that you trust/);
   assert.match(await typed('pull', '0'.repeat(12)), /isn’t for what is there now/); assert.match(await typed('pull', mark[1]!), /Ninefold Yard is in\. Nothing is published/); s = (await asked()).state; assert.deepEqual(s.site, { name: 'Ninefold Yard' });
   assert.match(await typed('pull'), /is here already/); assert.match(await typed('connect'), /comes from ssh:/); assert.match(await typed('keys', 'remove', 'Mine'), /comes in with this key/);
   assert.match(await typed('new', 'Side Room'), /projects\/side-room is there now/); assert.match(await typed('new', 'Side Room'), /Nothing was made/); process.exitCode = 0;
