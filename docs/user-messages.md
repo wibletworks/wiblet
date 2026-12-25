@@ -49,7 +49,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The site’s code has a newer page design** | A developer brought one, and the site still has the one before | Choose **Review and publish**, and tick **Use the new page design** |
 | **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
 | **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
-| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, or a picture has no words for people who can’t see it. It can’t go out like that | Open it and put it right |
+| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, a picture has no words for people who can’t see it, a name is empty, or a date is before the one it follows. It can’t go out like that | Open it and put it right |
+| **Not on the site** | Something has no page yet, or no page of the site shows that whole collection | Open it. The entry or the list says why, and who can change that |
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
 | **Can’t tell all that needs you now** | The copies couldn’t be read, or the site’s template stopped | Wait for the first. Tell your developer about the second |
