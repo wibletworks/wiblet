@@ -15,15 +15,17 @@ Written 25 December 2026. **Tested** means that a check ran. **Believed** means 
 | --- | --- | --- |
 | Collections and fields page | 75 | Merged |
 | Put away | 85, main at `37134090` | Merged. All 8 checks passed on `abe552a9`, joined with 84 |
-| Big releases | 96 | Merged with this note. Reviewed twice, everything found is mended |
+| Big releases | 96 | All eight checks passed on `4b4df87`. The pull request describes two reviews of earlier work |
 
 **Tested for 96:** `release-site`, `release-http`, `release-many`, `activity`, `guides` and `room` tests, the admin’s unit tests, and the browser checks. The full run on GitHub has the rest.
 
-Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`, `build/big-releases`. `walk/structure-screens` is for trials only and must never be merged.
+Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`. `walk/structure-screens` is for trials only and must never be merged.
 
 ## Next steps
 
-Nothing here is half done. What could come next is under [Open](#open).
+Review the changes since `4b4df87` and run the full checks on the integrated head. The server now checks a list’s length before copying its contents to the validation queue. The limit applies after JSON parsing. The admin names the specific limit only when the server reports it.
+
+To repeat the checks, run `node --test apps/server/test/release-http.test.ts` for the counting boundary, then `node --test apps/server/test/release-site.test.ts` for one copy of 301 pages and six refusals with no operation applied. The latter uses multiple loopback addresses for sign-in. On the Mac the test needed a process-only mapping from `127.0.1.*` to `127.0.0.1`. Repeat on Linux with the original addresses.
 
 ## Put away, in short
 
@@ -37,7 +39,7 @@ Nothing here is half done. What could come next is under [Open](#open).
 ## Big releases, in short
 
 - Before, one copy could have 1,000 changes, 200 kB and no text over 100,000 characters, and nobody was told which. About 260 imported entries were over it.
-- Now 10,000 changes and 5 MB, only for `freeze` and only for somebody who may prepare a copy. Over 200,000 things in one request are refused, because a small request can hold enough empty lists to use up the server's memory. The review showed that with 10 MB and no such limit (tested, the program was ended at 512 MB).
+- Now 10,000 changes and 5 MB for `freeze` with Content-Length and permission to prepare a copy. Other release requests have [200 kB](../../internal/publishing/README.md#over-http). Over 200,000 things in one request are refused, because a small request can hold enough empty lists to use up the server's memory. The review showed that with 10 MB and no such limit (tested, the program was ended at 512 MB).
 - `503` now says `slow` when PostgreSQL ended it or it waited too long for its turn. Only then does a screen say that it took too long.
 - **Not changed: 7 seconds for a copy and 6.5 for drawing.** Every copy draws every page. Measured on 4 slow processors: 260 new entries 1.9 s, 700 6.5 s, 1,000 10 s and so refused. A longer time would let 1,000 through, but holds that stage's turn, one of 5 connections and one of 2 places for drawing for as long. Mending it properly means changing how a page design gets its records, and every imported site would then have to approve a new page design once.
 
