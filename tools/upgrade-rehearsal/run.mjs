@@ -183,12 +183,22 @@ try {
   restored.compose('stop');
 } finally {
   await browser?.close();
-  // On success or failure keep the exact scratch tree, images, and volumes for reproducing this result. Stop only these projects.
+  // Keep the exact scratch tree, images, volume archives and private logs. Remove only these stopped containers/networks
+  // so repeated attempts cannot exhaust OrbStack's address pools or interfere with other worktrees. No volumes are removed.
   for (const project of [name, `${name}-restore`]) {
     try {
-      const containers = docker('ps', '-q', '--filter', `label=com.docker.compose.project=${project}`).trim().split('\n').filter(Boolean);
-      if (containers.length) docker('stop', ...containers);
-    } catch { console.error(`Could not stop ${project}; inspect only that rehearsal project.`); }
+      const filter = `label=com.docker.compose.project=${project}`;
+      const get = (...args) => docker(...args, '--filter', filter, '--format', args[0] === 'ps' ? '{{.Names}}' : '{{.Name}}').trim().split('\n').filter(Boolean);
+      const running = get('ps'), containers = get('ps', '-a'), networks = get('network', 'ls');
+      assert.ok([...running, ...containers].every(c => c.startsWith(`${project}-`)) && networks.every(n => n.startsWith(`${project}_`)));
+      if (running.length) docker('stop', ...running);
+      for (const c of containers) {
+        const logs = spawnSync('docker', ['logs', c], { encoding: 'utf8', env, timeout: 30_000 });
+        writeFileSync(join(work, `${c}.log`), `${logs.stdout ?? ''}${logs.stderr ?? ''}`, { mode: 0o600 });
+      }
+      if (containers.length) docker('rm', ...containers);
+      if (networks.length) docker('network', 'rm', ...networks);
+    } catch { console.error(`Could not clean up ${project}; inspect only that rehearsal project.`); }
   }
   console.log(`Rehearsal retained: ${work}. Do not use the default Compose project or delete any operator volumes.`);
 }
