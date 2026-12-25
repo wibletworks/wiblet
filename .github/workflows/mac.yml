@@ -1,0 +1,19 @@
+name: Mac trial
+on: { push: { branches: [walk/git-mac] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { on: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: |
+          N=$(ls -d $RUNNER_TOOL_CACHE/node/24*/arm64/bin | tail -1); mkdir -p $HOME/b; ln -s $N/node $HOME/b/node; echo "PATH=$HOME/b:/usr/bin:/bin:/usr/sbin:/sbin" >> $GITHUB_ENV
+      - run: node --version; which git ssh openssl; git --version; ssh -V; sw_vers
+      - run: node walk/mac.mts
+      - if: always()
+        run: node --test --test-concurrency=1 apps/server/test/git-fetch.test.ts
+      - if: always()
+        run: node --test --test-concurrency=1 apps/server/test/git-keys.test.ts

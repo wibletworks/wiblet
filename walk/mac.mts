@@ -1,0 +1,10 @@
+import { spawnSync, spawn } from 'node:child_process';
+import { repository, webServer } from '../apps/server/test/git-kit.ts';
+import { fetched, pinned } from '../apps/server/src/git/fetch.ts';
+const r = repository({ 'wiblet.json': '{}' }), web = await webServer(r.dir), at = (host: string) => ({ ssh: false, user: '', host, port: web.port, path: 'yard.git' });
+for (const host of ['localhost', 'made-up.example']) console.log(host, JSON.stringify((await fetched({ said: { what: 'look', at: at(host) }, over: new AbortController().signal }, { allowed: new Set([host]), ca: web.ca, find: async () => ['127.0.0.1'] })).said));
+const run = (pins: string[], more: string[] = []) => new Promise<string>(done => { const c = spawn('git', ['-c', 'credential.helper=', '-c', 'http.proxy=http://255.255.255.255:1', '-c', `http.https://made-up.example:${web.port}/.proxy=`, '-c', `http.sslCAInfo=${web.ca}`, ...pins.flatMap(p => ['-c', `http.curloptResolve=${p}`]), ...more, 'ls-remote', `https://made-up.example:${web.port}/yard.git`], { env: { PATH: process.env.PATH, HOME: '/nonexistent', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CURL_VERBOSE: '1', GIT_TERMINAL_PROMPT: '0' } }); let o = ''; c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.once('close', code => done(`exit ${code}\n${o.split('\n').filter(l => /Resolve|RESOLVE|resolve|Connect|connect|Trying|SSL|cert|fatal|refs|proxy|Added|curl/i.test(l)).slice(0, 40).join('\n')}`)); setTimeout(() => c.kill('SIGKILL'), 20000); });
+const both = pinned('made-up.example', web.port, '127.0.0.1');
+console.log(spawnSync('git', ['--version', '--build-options'], { encoding: 'utf8' }).stdout, spawnSync('curl', ['--version'], { encoding: 'utf8' }).stdout);
+for (const [name, pins] of Object.entries({ both, 'without the dot': both.slice(0, 1), 'dot first': [...both].reverse(), 'in brackets': [`made-up.example:${web.port}:[127.0.0.1]`], plus: [`+made-up.example:${web.port}:127.0.0.1`] })) console.log(`\n=== ${name}\n${await run(pins)}`);
+web.stop(); r.done(); process.exit(0);
