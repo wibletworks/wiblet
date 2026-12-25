@@ -9,7 +9,8 @@ import { sha256, digestOf, writeDelivery } from './internal/publishing/delivery.
 const [, , action] = process.argv;
 for (const stage of STAGES) {
   const socket = `/var/lib/wiblet-links/${stage}/live.sock`;
-  const peer = peerFile.read(`/var/lib/wiblet/bridge/${stage}`);
+  const admin = action === 'restored' ? '/original' : '/var/lib/wiblet';
+  const peer = peerFile.read(`${admin}/bridge/${stage}`);
   assert.ok(peer?.bridge && peer.name && peer.stage === stage);
   const ask = asking(socket, peer);
   const status = await ask('status');

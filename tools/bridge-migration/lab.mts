@@ -85,7 +85,7 @@ export async function lab() {
   writeFileSync(oldFile, readFileSync(oldFile, 'utf8').replaceAll('wiblet-local-', id + '-old-'));
   const old = project('old');
   const fixture = join(root, 'tools/bridge-migration/fixture.mjs');
-  const signed = (p: typeof old, action: 'seed' | 'close' | 'status', extra: string[] = []) => {
+  const signed = (p: typeof old, action: 'seed' | 'close' | 'status' | 'restored', extra: string[] = []) => {
     const lines = p.compose('run', '--rm', '-T', '--no-deps', '-v', `${fixture}:/app/fixture.mjs:ro`, ...extra, '--entrypoint', 'node', 'prepare', 'fixture.mjs', action);
     return lines.split('\n').map(line => JSON.parse(line));
   };

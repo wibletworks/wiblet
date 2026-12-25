@@ -16,3 +16,21 @@ The inventory reports context, project, source revision, a digest of the rendere
 **Limits.** The closed fixture schema has three original tables, a test act and a test sequence. The old revision has no sealed-secret store. An opaque private file tests byte preservation only. No real secrets, customer data, remote hosts or production traffic belong in this exercise. It neither backs up the whole authoring installation nor grants permission to migrate one.
 
 **Before any future real move**, require explicit operator confirmation of the exact installation, downtime, independently verified backup, rollback boundary and destination inventory. Follow the [inventory guide](../../docs/setup.md#inventory-before-a-backup-or-upgrade). Freeze deployments, jobs and incoming writes, account for every writer and wait for active transactions. Keep original volumes and images offline and intact. Never copy shared PostgreSQL data files or its server password to the stages. Do not reopen writes until every comparison and the restore rehearsal passes. Once new writes begin, rollback needs reconciliation. Stop on any ambiguity.
+
+## Restore and return
+
+```sh
+node tools/bridge-migration/check.mts --rehearse
+```
+
+This repeats preflight from scratch. Do not pass a Compose file, old project name, backup or destination. Allow several minutes and enough Docker space for a shared fixture and three new servers. Images are built with local random names, including a test-only form handler mounted separately. The fixture transfers data through private temporary files and local pipes. Keep its inventory output private.
+
+1. Reject a swapped dump and a damaged private archive. Confirm the original pairing and file hashes before provisioning a new destination. Use the original authoring volume read-only for the signed calls. The old authoring server stays stopped.
+2. On an empty server per stage, create only its own restricted role with login disabled. Use PostgreSQL’s custom-format dump and restore with database creation and grants. Retain the original database name, stage and UUID. Set a fresh route and login password in the copied Live folder. Each Keeper gets a different new server password. Compare server identities and credential fingerprints without printing the credentials.
+3. Let that stage’s Keeper apply its normal restrictions. Compare every fixture table, grants, stage identity, policy number, sequence and receipt. Check the private file bytes and delivery archive before starting Live or Pages. Reject any mismatch.
+4. First inject a missing insert grant into Development. Require refusal before starting a site. Remove only that disposable failed target, restart the original servers with their original volumes and compare the signed responses, database records, authoring counters, files and HTTP receipts.
+5. Repeat without the fault. Replaying each attempt must return its original receipt, with no change to the rows. A new key must still be refused. Stop the targets before restarting the originals and repeat the rollback checks.
+
+The local Docker run passed both rollbacks. The injected grant mismatch stopped the first restore with only the Development database and Keeper running. The second restore returned all three original receipts from distinct clusters.
+
+A failure other than the planned refusal ends the test and cleans up its generated projects. This is a bounded rehearsal. It has no facility for moving a user’s installation, reopening writes, reconciling divergent data, restoring an independently lost authoring plane or migrating unknown schemas. It does not establish recovery of a deployed secrets feature.
