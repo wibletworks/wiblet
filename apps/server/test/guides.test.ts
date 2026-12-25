@@ -102,8 +102,6 @@ test('the limits in the guide are the ones in the code', () => {
     [`${IN.server}agents.ts`, /<= (\d+)\)?;\n\/\*\* How far/, 'How long an owner lets one in', n => `${n / 24} days`],
     [`${IN.server}agents.ts`, /MOST = (\d+)/, 'New entries', n => `${n} in 24 hours`],
     [`${IN.server}agents.ts`, /list\.length <= (\d+)/, 'Single entries it may be given', n => `${n}.`],
-    [`${IN.server}agent-pages.ts`, /LONGEST = (\d+)/, 'Listing the pages that the site’s code makes', n => `${n} seconds`],
-    [`${IN.server}agent-pages.ts`, /AT_A_TIME = (\d+)/, 'Listing the pages that the site’s code makes', n => `${n} pages`],
     [`${IN.server}identity.ts`, /expiresIn: (\d+) \* 60 \* 60/, 'Being signed in', n => `${n} hours`],
     [`${IN.server}installation.ts`, /interval '(\d+) minutes'/, 'A code from `wiblet claim`', n => `${n} minutes`],
     [`${IN.server}people.sql`, /interval '(\d+) days'/, 'An invitation, or a new sign-in link', n => `${n} days`],

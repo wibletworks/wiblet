@@ -63,7 +63,7 @@ const LIMIT = 200_000;
 const SLOW = new Set(['25P04', '57014', '55P03']);
 /** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
 const AGENT = {
-  '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema', '/api/agent/pages': 'readPages',
+  '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
   '/api/agent/draft/set-field': 'setField', '/api/agent/draft/save': 'saveFields', '/api/agent/entries/create': 'create',
 } as const;
 const escaped = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

@@ -77,7 +77,7 @@ This covers a private prototype with synthetic data. An owner does this under Ag
 - **What it may do there is a second choice:** only read, or read and change drafts. Adding new entries is a switch of its own.
 - **What is kept to the owners is a third.** Without it, a collection or a field that only owners see isn’t in any reach, also when it is made later. That is how this keeps to “new sensitive fields do not silently inherit it” above.
 - **A link gives a name, and no way in.** An agent that may work on exhibitions sees what the linked artists are called, because it has to choose one. It can’t open them.
-- **What it was let in to never changes.** More access is a new agent, with a token that someone had to make. “The whole site” means all of it, also what Wiblet can show of it later. So an agent with that can also list [the addresses that the site’s code makes](../../apps/server/README.md#pages-that-the-sites-code-makes), made of what it could read already. One with less can’t.
+- **What it was let in to never changes.** More access is a new agent, with a token that someone had to make.
 - **30 days stays the most at a time, and an owner can renew.** The limit is there so that no agent goes on because everyone forgot it. A longer time would give that up. Making someone put in a new token each month would only break what works, and wouldn’t make anyone look harder. So a running agent can get up to 30 more days from now, from an owner who chooses it with the agent in front of them. The token stays. Each time is on record. One that has ended stays ended.
 - **An agent adds at most 100 entries a day,** because no entry can be removed yet.
 

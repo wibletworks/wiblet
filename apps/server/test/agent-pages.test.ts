@@ -5,23 +5,38 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { AT_A_TIME } from '../src/agent-pages.ts';
+import { AT_A_TIME, codePages, PAGES_TOOL, type AskHere, type MayUse } from '../src/agent-pages.ts';
+import { NotAnAgent } from '../src/agents.ts';
+import { draftsHost, draftsPool, forServing, identityPool } from '../src/database.ts';
+import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
+import { mcpHandler } from '../src/mcp/handler.ts';
+import { httpAsk, httpReadSchema, httpSetField } from '../src/mcp/transport.ts';
+import type { Pool } from 'pg';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
-// What an agent hears of the pages that a site's own code makes: over real HTTP, on Quarry Steps with a few more of them.
+// What an agent hears of the pages that a site's own code makes: on Quarry Steps with a few more of them. Nothing offers the tool yet, so the tests bring the check of the key.
 const jo = { name: 'Jo Example', email: 'jo@example.test', password: 'a long password for jo' };
+const ana = { name: 'Ana Example', email: 'ana@example.test', password: 'a long password for ana' };
 const work = mkdtempSync(join(tmpdir(), 'wiblet-pages-')), site = join(work, 'site'), entry = join(work, 'main.ts');
-let installation: Installation, w: Running, owner: string, n = 0, artists: string, fee: string;
+const SITE = 'quarry-steps';
+let pool: Pool, installation: Installation, w: Running, owner: string, joId: string, n = 0, artists: string, fee: string;
 const op = () => `op-${++n}`, post = (path: string, body: unknown) => w.http('POST', path, { cookie: owner, body });
 const change = async (asked: object) => { const { json } = await post('/api/schema', { operationId: op(), change: asked }); assert.equal(json.status, 'saved', JSON.stringify(json)); return json; };
 const make = async (collection: string, title: string, values = {}) => { const r = await post(`/api/collections/${collection}/entries`, { title, operationId: op(), values }); assert.equal(r.status, 201, r.text); return r.json.id as string; };
 const edit = async (id: string, more: object) => { const { draft } = (await w.http('GET', `/api/entries/${id}/draft`, { cookie: owner })).json; const { json } = await post(`/api/entries/${id}/draft`, { draftId: id, operationId: op(), baseRevision: draft.revision, body: { ...draft.body, ...more } }); assert.equal(json.status, 'saved', JSON.stringify(json)); };
-async function agent(reach: object) {
-  const r = await post('/api/agents', { client: 'Example agent', hours: 24, ...('fields' in reach ? reach : { reach: { whole: false, collections: [], entries: [], saves: false, adds: false, private: false, ...reach } }) }); assert.equal(r.status, 201, r.text);
-  const ask = (path: string) => (body: unknown = {}) => w.http('POST', `/api/agent/${path}`, { origin: null, authorization: `Bearer ${r.json.token}`, body });
-  return { id: r.json.id as string, pages: ask('pages'), site: ask('site'), end: () => post(`/api/agents/${r.json.id}/end`, {}) };
+async function agent(reach: object, by = owner) {
+  const r = await w.http('POST', '/api/agents', { cookie: by, body: { client: 'Example agent', hours: 24, ...('fields' in reach ? reach : { reach: { whole: false, collections: [], entries: [], saves: false, adds: false, private: false, ...reach } }) } }); assert.equal(r.status, 201, r.text);
+  const id = r.json.id as string, token = r.json.token as string;
+  /** As the server does for every other question of an agent. */
+  const host = draftsHost(pool, async value => { if (await value('SELECT EXISTS (SELECT FROM delegations WHERE actor = $1 AND site = $2)', [id, SITE]) !== 't') throw new NotAnAgent(); });
+  const ask: AskHere = async (ok, statement, values) => {
+    if (!ok) return { status: 'invalid', next: 'x' };
+    const found = await host.transact(value => value(statement, values)); return found ? { status: 'ok', ...JSON.parse(found) } : { status: 'denied', next: 'x' };
+  };
+  const pages = async (sent: unknown = {}, may: MayUse = async () => true) => { const json = await codePages(ask, may, SITE, id, sent) as any; return { json, text: JSON.stringify(json) }; };
+  return { id, token, pages, end: () => post(`/api/agents/${id}/end`, {}) };
 }
 const paths = (r: { json: any }) => { assert.equal(r.json.status, 'ok', JSON.stringify(r.json)); return r.json.pages.map((p: any) => p.path) as string[]; };
 
@@ -48,14 +63,14 @@ export const pages = (records: Records, site: Site): Page[] => {
     ...(odd ? [{ path: JSON.parse(odd), label: 'x' }] : [])];
 };
 const own = (records: Records, site: Site): Page[] => [`));
-  installation = await bare(); w = await run(installation, entry);
+  installation = await bare(); w = await run(installation, entry); pool = draftsPool(forServing(installation.database));
   assert.equal((await w.http('POST', '/api/claim', { body: { code: await newClaimCode(installation.database), ...jo } })).status, 201);
   await importSite(installation.database, site);
-  owner = await w.signIn(jo);
+  owner = await w.signIn(jo); joId = (await w.admin.query('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
   artists = (await change({ make: 'collection', label: 'Artist', plural: 'Artists', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' })).collection;
   fee = (await change({ make: 'field', collection: 'exhibition', base: 1, label: 'Fee', type: 'text', shared: false })).field; assert.equal(fee, 'fee');
 });
-after(async () => { await w?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
+after(async () => { await pool?.end(); await w?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
 
 test('it lists the pages that the code makes, by address, and none that a draft stands for', async () => {
   const rain = await make('exhibition', 'Rain in steps', { opens: '2027-03-06', [fee]: 'nine-hundred' }), bot = await agent({ whole: true });
@@ -69,18 +84,18 @@ test('it lists the pages that the code makes, by address, and none that a draft 
   await bot.end(); await trusted.end();
 });
 
-test('only one let in to the whole site gets the list, and the rest hear one refusal', async () => {
+test('one let in to less than the whole site is refused, whatever the check of its key says', async () => {
   const said: string[] = [];
   for (const reach of [{ collections: ['site_pages'], private: true }, { collections: ['exhibition', artists] }, { entries: ['visit'] }, { collections: ['site_menus', 'site_details'] }]) { const bot = await agent(reach), r = await bot.pages(); assert.equal(r.json.status, 'denied'); said.push(r.text); await bot.end(); }
   assert.equal(new Set(said).size, 1); assert.ok(!said[0]!.includes('archive'));
   const [rain] = (await w.admin.query("SELECT name FROM entry_collections WHERE collection = 'exhibition'")).rows, single = await agent({ draftId: rain.name, fields: ['title'] }), r = await single.pages();
-  assert.equal(r.json.status, 'fields-only'); await single.end();
-  const gone = await agent({ whole: true }); await gone.end(); assert.equal((await gone.pages()).status, 401);
+  assert.equal(r.json.status, 'denied'); await single.end();
+  const gone = await agent({ whole: true }); await gone.end(); assert.equal((await gone.pages()).json.status, 'denied');
 });
 
 test('it takes nothing but where to go on, and changes nothing', async () => {
   const bot = await agent({ whole: true, saves: true, adds: true }), count = async () => (await w.admin.query('SELECT (SELECT count(*) FROM edits) AS edits, (SELECT count(*) FROM delegated_saves) AS saves')).rows[0], was = await count();
-  for (const sent of ['not json', null, 7, [], { after: 7 }, { after: 'x'.repeat(2001) }, { stage: 'production' }, { draftId: 'visit' }]) { const r = await bot.pages(sent); assert.deepEqual([r.status, r.json.status], [200, 'invalid'], JSON.stringify(sent)); }
+  for (const sent of [undefined === null, 'text', null, 7, [], { after: 7 }, { after: 'x'.repeat(2001) }, { stage: 'production' }, { draftId: 'visit' }]) { const r = await bot.pages(sent); assert.equal(r.json.status, 'invalid', JSON.stringify(sent)); }
   assert.deepEqual(await count(), was); await bot.end();
 });
 
@@ -107,8 +122,8 @@ test('code that never ends holds up neither a person nor another agent', { timeo
   const bad = await make('exhibition', 'Never end'), one = await agent({ whole: true }), two = await agent({ whole: true }), three = await agent({ whole: true });
   const long = one.pages(); await setTimeout(1000);
   const began = Date.now(), again = await two.pages(); assert.equal(again.json.status, 'busy'); assert.match(again.json.next, /Ask again/);
-  const more = one.pages(); assert.equal((await three.site()).json.status, 'ok'); assert.equal((await w.http('GET', '/api/schema', { cookie: owner })).status, 200); assert.ok(Date.now() - began < 3000);
-  assert.deepEqual([(await long).json.status, (await more).json.status], ['stopped', 'stopped']);
+  const more = one.pages(); assert.equal((await w.http('POST', '/api/agent/site', { origin: null, authorization: `Bearer ${three.token}`, body: {} })).json.status, 'ok'); assert.equal((await w.http('GET', '/api/schema', { cookie: owner })).status, 200); assert.ok(Date.now() - began < 3000);
+  assert.deepEqual([(await long).json.status, (await more).json.status], ['stopped', 'busy']);
   await edit(bad, { title: 'Fine again' }); assert.ok(paths(await two.pages()).includes('/archive'), 'it is free again');
   for (const bot of [one, two, three]) await bot.end();
 });
@@ -117,6 +132,36 @@ test('one that is ended while the code runs gets nothing', { timeout: 60_000 }, 
   const slow = await make('exhibition', 'Slow'), bot = await agent({ whole: true }), asked = bot.pages(); await setTimeout(1000);
   assert.equal((await bot.end()).status, 200); const r = await asked; assert.equal(r.json.status, 'denied', r.text); assert.ok(!r.text.includes('archive'));
   await edit(slow, { title: 'Fine again' });
+});
+
+test('no agent has the tool: it isn’t listed, can’t be called and has no address', async () => {
+  const bot = await agent({ whole: true, saves: true, adds: true, private: true }), to = { port: Number(new URL(w.origin).port), token: bot.token };
+  const handle = mcpHandler(httpSetField(to), httpReadSchema(to), httpAsk(to)), say = async (method: string, params?: object) => JSON.parse((await handle(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })))!);
+  const { tools } = (await say('tools/list')).result; assert.ok(tools.length > 5); assert.ok(!JSON.stringify(tools).includes(PAGES_TOOL.name));
+  const called = await say('tools/call', { name: PAGES_TOOL.name, arguments: {} }); assert.ok(called.error, JSON.stringify(called)); assert.ok(!JSON.stringify(called).includes('archive'));
+  const there = await w.http('POST', '/api/agent/pages', { origin: null, authorization: `Bearer ${bot.token}`, body: {} }), nowhere = await w.http('POST', '/api/agent/nowhere', { origin: null, authorization: `Bearer ${bot.token}`, body: {} });
+  assert.deepEqual([there.status, there.text], [nowhere.status, nowhere.text]); assert.notEqual(there.status, 200); await bot.end();
+});
+
+test('without its owner’s approval a key gets nothing, and nothing is read or run', async () => {
+  const bad = await make('exhibition', 'Never end'), bot = await agent({ whole: true, private: true }), began = Date.now();
+  for (const said of [false, undefined, 'yes', 1]) { const r = await bot.pages({}, async () => said as boolean); assert.equal(r.json.status, 'denied'); assert.deepEqual(Object.keys(r.json), ['status', 'next']); }
+  assert.ok(Date.now() - began < 1000, 'the code didn’t run'); await assert.rejects(bot.pages({}, async () => { throw new Error('no answer'); }));
+  await edit(bad, { title: 'Fine again' }); await bot.end();
+});
+
+test('one withdrawn, or whose sponsor lost their part, while the code runs gets nothing', { timeout: 60_000 }, async () => {
+  const slow = await make('exhibition', 'Slow'), bot = await agent({ whole: true }); let asked = 0;
+  const r = await bot.pages({}, async () => ++asked === 1); assert.deepEqual([r.json.status, asked], ['denied', 2]); assert.ok(!r.text.includes('archive'));
+  // Its approval stays. The owner who let it in is now an editor, who doesn’t see fees, and then nobody here.
+  const accounts = identityPool(installation.database), anaId = await addPerson(accounts, installation.secret, ana); await accounts.end();
+  const give = (...jobs: string[]) => w.admin.query("SELECT give_jobs($1, $2, $3::text[], $4)", [SITE, anaId, jobs, joId]);
+  await give('owner'); const theirs = await agent({ whole: true, private: true }, await w.signIn(ana)); await edit(slow, { fee: 'secret-fee' }); assert.ok(paths(await theirs.pages()).includes('/fees/secret-fee'));
+  for (const [jobs, status] of [[['editor'], 'busy'], [[], 'denied']] as const) {
+    const going = theirs.pages(); await setTimeout(1000); await give(...jobs); const heard = await going; assert.equal(heard.json.status, status); assert.ok(!heard.text.includes('fee'));
+    if (jobs.length) assert.ok(!paths(await theirs.pages()).some(p => p.startsWith('/fees')));
+  }
+  await edit(slow, { title: 'Fine again', fee: null }); await bot.end();
 });
 
 test('what is put away makes no page', async () => {

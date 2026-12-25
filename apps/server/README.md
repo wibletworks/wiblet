@@ -390,7 +390,6 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 | `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more, after}`, 50 at a time by title. `words` keeps only those that have every word in their title or text. While there are `more`, send the same with the `after` that came with these. It is a place in the order, so changing or renaming entries on the way loses none. One renamed to later in the order comes again |
 | `entry` | `{draftId}` | `{status: "ok", draftId, collection, title, revision, fields, mayChange, names}`: the draft as it is now. `names` says what each picture and entry in it is called |
 | `schema` | `{draftId}` | [What that draft may hold](#reading), with the choices for each link, and for a menu the pages it can go to |
-| `pages` | `{after?}` | `{status: "ok", pages: [{path, name}], more, after}`: [the pages that the site's own code makes](#pages-that-the-sites-code-makes), 100 at a time by address |
 | `draft/save` | `{draftId, operationId, baseRevision, fields}` | `{status: "saved", revision}`. Some fields with their new values, of any type, all stored or none |
 | `entries/create` | `{collection, operationId, title, fields?}` | `{status: "created", draftId, revision}`. The same request again gives the same entry |
 | `draft/set-field` | [Five parts](#set-a-field) | The same as `draft/save`, for one field with a plain value |
@@ -399,7 +398,7 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bearer '; cat ~/wiblet-agent-token)" -H 'Content-Type: application/json' -d '{"words": "opening hours"}'
 ```
 
-- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields. `pages` alone has two more: `stopped`, when it can't be made, and `busy`, while it is being made for another agent.
+- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields.
 - **One thing is done at a time for each agent, and two for all of them,** so that they can't take the few connections to the database that people need. The rest waits, and agents take turns. Past 20 waiting for one agent, the answer is `503`, and asking again later is safe. What a program no longer waits for isn't done.
 - **A page's address that is taken gives away that some page has it,** also one out of reach, because two pages can't share one.
 - **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
@@ -409,22 +408,24 @@ curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bea
 
 An agent that was lent single fields can ask `schema` about its draft, and nothing else. It needs the revision from the person. One with a reach reads the draft with `entry`, which gives both.
 
-### Pages that the site's code makes
+### Pages that the site's code makes, not offered yet
 
-A front page, a list of every entry or an archive can be written in [the site's template](../../projects/gallery/README.md#what-a-template-does) alone. No draft stands for it, so `entries` never has it. `pages` gives its address and the name that the code has for it:
+**No agent can use this.** It is in no list of tools and has no address. It waits until an owner can approve it for each key. No key gets it by an update or because it was let in to the whole site.
+
+A front page, a list of every entry or an archive can be written in [the site's template](../../projects/gallery/README.md#what-a-template-does) alone. No draft stands for it, so an agent can't learn that it is there. `codePages` in `src/agent-pages.ts` makes that list for `core_pages_list_v1`:
 
 ```json
 { "status": "ok", "pages": [{ "path": "/", "name": "Exhibitions" }], "more": false }
 ```
 
-- **It takes an agent that was let in to the whole site.** Any other is `denied`, also one with every page that people edit, because the list would tell it of pages that nobody let it in to. The whole site includes this list, also for an agent that was let in before there was one.
+- **Whoever offers it has to bring the check of the key,** as `may`. It is asked before anything is read, and again when the list is ready, so a key that is withdrawn while the code runs gets nothing. The tool also has to stay out of the list of tools that a key without it hears. After the code ran it asks the database once more too, so that an ended agent or a sponsor who lost access gets nothing either.
 - **It is made of what this agent may read,** in the drafts, with the design that the drafts use. So an address that the code makes from something kept to the owners isn't there for an agent without `private`. One that is always the same is there. The list can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
-- **Left out are the pages that people edit and each entry's own page.** `entries` lists those drafts, and the address of a page is in its `page_path`. A menu goes to one by its ID, as `entry`, where `schema` has it among the choices for that menu. An entry of a collection that an owner made isn't there. Where the code puts an entry's ID in several addresses, the first is the entry's own page and the others are in this list, as a menu sees it too.
-- **An empty list is normal.** A site whose pages are all edited there, as in `projects/quarry-steps`, has none that only the code makes.
-- **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and for one agent at a time, so that people keep a place for publishing. While it does, another agent that asks hears `busy` at once and can go on with other work.
+- **A key let in to less than the whole site is refused, whatever `may` says.** Its list would have pages missing, and nothing would say so.
+- **An answer has addresses and names, 100 at a time, and `more`.** It has no total, no source, no file and no words of an error. Left out are the pages that people edit and each entry's own page, which is the first address with its ID.
+- **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and one list at a time, so that people keep a place for publishing. Another that asks meanwhile hears `busy` at once.
 - **`stopped` says that there is no list, and not which reason of the site's own it had,** because an error can quote the code or what someone wrote. The code stopped, took longer, gave over 20,000 pages or an address over 1,000 characters long, or gave something that is no address here, such as one it made from a title with a space in it. `wiblet check` finds such a mistake only if the project's own examples have it. Without an imported site the answer is `stopped` too, and says that.
 
-`src/agent-pages.ts` does all of it. It asks once more whether the agent may, after the code ran, so that one that was ended meanwhile gets nothing. `test/agent-pages.test.ts` tries it.
+`test/agent-pages.test.ts` tries it with a check of its own, and tries that no agent can reach it.
 
 ### Set a field
 
