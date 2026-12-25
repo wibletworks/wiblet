@@ -18,14 +18,14 @@ function start(t: TestContext): string {
   const work = mkdtempSync(join(tmpdir(), 'wiblet-guides-')), at = join(work, 'lighthouse'); t.after(() => rmSync(work, { recursive: true, force: true }));
   cpSync(BLANK, at, { recursive: true, filter: from => !/node_modules|wiblet-env\.d\.ts$/.test(from.slice(BLANK.length)) }); settle(at);
   // What the guides name and can’t show.
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#363" d="M0 0h3v2H0z"/></svg>';
-  put(join(at, 'pictures/door.svg'), svg); put(join(at, 'template/mark.svg'), svg); put(join(at, 'brand/letters.woff2'), Buffer.from('wOF2 invented for a test'));
+  put(join(at, 'brand/letters.woff2'), Buffer.from('wOF2 invented for a test'));
   return at;
 }
 /** Puts in what a page of the guide shows: whole files, and keys of wiblet.json. */
 function follow(at: string, text: string): void {
   for (const [, kind, inside] of text.matchAll(/```(\w+)\n([^]*?)```/g)) {
     if (kind === 'sh') continue;
+    if (kind === 'svg') { assert.match(text, /Save it as `pictures\/door\.svg`, and again as `template\/mark\.svg`:\n\n```svg/); for (const file of ['pictures/door.svg', 'template/mark.svg']) put(join(at, file), inside!); continue; }
     if (kind === 'json') { const file = join(at, 'wiblet.json'); writeFileSync(file, JSON.stringify({ ...JSON.parse(read(file)), ...JSON.parse(`{${inside}}`) }, null, 2)); continue; }
     const name = /^(?:\/\/ (\S+)|\/\* (\S+) \*\/)\n/.exec(inside!); assert.ok(name, `an example says which file it is: ${inside!.slice(0, 60)}`);
     put(join(at, name[1] ?? name[2]!), inside!);

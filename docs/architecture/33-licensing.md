@@ -2,7 +2,7 @@
 
 **The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026, but for [what a site’s developer gets](#what-a-sites-developer-gets).** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
 
-Every package in the repository names it in its `package.json`. A new one has to as well.
+Every package in the repository names it in its `package.json`. A new one has to as well. Only `starter/blank` names none, on purpose: whoever makes a site from it would say with it that their site is under that licence too.
 
 ## Still open
 
@@ -85,7 +85,7 @@ A first look for the owner’s licence decision, at main `1315c09`. It read the 
 | Part | Found | Fits AGPL-3.0-only |
 | --- | --- | --- |
 | 66 packages Wiblet runs with, one esbuild program per platform included | 64 MIT, 2 ISC | Yes, with their notices kept |
-| The rest of [`pnpm-lock.yaml`](../../pnpm-lock.yaml), for development | MIT and Apache-2.0 | Yes. Not shipped |
+| The rest of [`pnpm-lock.yaml`](../../pnpm-lock.yaml), for development | MIT and Apache-2.0 | Yes. Not shipped, but for [what is in the package for a site’s developer](#the-package-for-a-sites-developer) |
 | 1,131 packages of [the guides’ site](../../tools/docs-site/README.md) | Permissive. `caniuse-lite` is CC-BY-4.0 data. `require-like` names no licence in its package record, but its own files say MIT | Not part of Wiblet. The site is only built locally. Look again before it is hosted |
 | Fonts, pictures and copied code in the repository | Drawn or written here, as far as files, comments and history show. No outside font or picture. Since 26/12/2026 [the brand’s own marks, icons and drawings](../../apps/admin/src/brand/NOTICE.md) are there too | Yes, except the brand, which the licence doesn’t cover |
 | [The G0 experiment](../evidence/g0/README.md), with a lockfile of its own | Permissive. `busboy` and `streamsearch` name no licence in the lockfile, but npm’s record says MIT | Not part of Wiblet. Not shipped |
@@ -95,6 +95,23 @@ A first look for the owner’s licence decision, at main `1315c09`. It read the 
 **Notices to supply when Wiblet is distributed as more than source.** `pg-types` and `pgpass` keep their licence text in their README. The `@esbuild` programs carry none, only the main `esbuild` package does. The Docker image doesn’t hold Wiblet’s own `LICENSE` and `NOTICE.md` yet, because the Dockerfile copies neither and `.dockerignore` leaves both out. The admin’s bundle keeps React’s short `@license` comments, not its full text.
 
 Run it again when a dependency changes. [The Bridge’s plan](07d-what-g3-builds.md) adds some.
+
+### The package for a site’s developer
+
+Looked through on 25/12/2026, for [`tools/site-package`](../../tools/site-package/README.md) 0.1.0. `build.mts` stops when anything else gets in.
+
+| In it | Licence | Its notice |
+| --- | --- | --- |
+| Wiblet’s own code | AGPL-3.0-only, and MIT for `lib/react` | `LICENSE`, `NOTICE.md`, `lib/react/LICENSE` |
+| `@types/react`, `csstype` | MIT | Their own `LICENSE`, beside each |
+
+| Fetched by npm from its maker, and not in it | Licence |
+| --- | --- |
+| `react`, `react-dom`, `esbuild-wasm`, `xmlchars` | MIT |
+| `saxes` | ISC |
+| `typescript` | Apache-2.0 |
+
+It has no picture, font or program. **It isn’t the legal sign-off** that the policy below asks for before anything is distributed. That is still owed. The owner was told so, and chose on 26/12/2026 to publish this package and the empty project before it.
 
 ## Release policy to adopt before shipping
 

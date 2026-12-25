@@ -17,4 +17,4 @@ Begin with `template/pages/home.tsx`, and save.
 
 The name and an ID that comes from it are in `wiblet.json`, which you commit. **The ID is for good** once the site is in a Wiblet.
 
-This starting point is under the [MIT licence](LICENSE), and so are its guides. The site you make from it is yours.
+This starting point is under the [MIT licence](LICENSE), and so are its guides. The site you make from it is yours, so put your own licence in that file, or none.

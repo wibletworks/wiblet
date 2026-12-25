@@ -27,14 +27,14 @@ A developer writes a site’s pages as code, in React or in the plain template f
 
 | To | Read |
 | --- | --- |
-| Make a site, from nothing to its first page, with React | [Build a site from the starter](react-pages.md) |
+| Make a site, from nothing to its first page, with React | [The guides of the empty project](../starter/blank/docs/README.md). Inside this repository, [start here](react-pages.md) |
 | Make or change a site without React | [A plain site project](../projects/gallery/README.md) |
-| Let people change a page, a menu, the phone number or a colour | [React pages](react-pages.md) or [plain editable pages](editable-pages.md) |
-| Put a document link or a YouTube/Vimeo film on a page | [Document and film fields](user-guide.md#put-a-document-or-a-film-on-a-page), with [React](react-pages.md) or [plain page helpers](editable-pages.md#a-document-or-a-film) |
+| Let people change a page, a menu, the phone number or a colour | In React, [Pages](../starter/blank/docs/2-pages.md), [Fields](../starter/blank/docs/3-fields.md) and [Collections](../starter/blank/docs/4-collections.md). Otherwise [plain editable pages](editable-pages.md) |
+| Put a document link or a YouTube/Vimeo film on a page | [Document and film fields](user-guide.md#put-a-document-or-a-film-on-a-page), with [React](../starter/blank/docs/2-pages.md#films-and-files) or [plain page helpers](editable-pages.md#a-document-or-a-film) |
 | Work on a site that has a repository of its own | Its own `AGENTS.md`, which leads to the guides beside it. [How it gets into Wiblet](site-project.md) |
 | Look up a key of `wiblet.json`, a kind of field, a value or an address | [What a site’s files take](reference/project-files.md) |
 | Know what a command does before you run it | [Every command](reference/commands.md) |
-| Understand what `check` says | [Its messages](../projects/gallery/README.md#break-an-import-then-find-it), and [what stops nothing and is probably wrong](../projects/gallery/README.md#worth-a-look) |
+| Understand what `check` says | [When something is wrong](../starter/blank/docs/5-errors.md), in React. Otherwise [its messages](../projects/gallery/README.md#break-an-import-then-find-it), and [what stops nothing and is probably wrong](../projects/gallery/README.md#worth-a-look) |
 | Start Wiblet, and bring the site in | [Set up Wiblet](setup.md) |
 | Change a site that is in use, step by step | [Change a site](change-a-site.md) |
 | Know what an update keeps, or why one was refused | [Update a site](setup.md#update-a-site) |
@@ -59,7 +59,7 @@ A developer writes a site’s pages as code, in React or in the plain template f
    docker compose run --rm --no-deps preview wiblet check projects/<name>   # without Node
    ```
 
-   It says that a site is sound, not that it looks right or has passed TypeScript. The ordinary check leaves full TypeScript out because it can read outside the folder. Never add the developer-only trusted local types option to an agent's checks, including when a project's own instructions suggest it. The one check that looks at types by itself is `npm run check` in a site's own repository, where its developer has [installed the `wiblet` package](site-project.md) and trusts what is there. Look at the page with `preview`, or ask the person to.
+   It says that a site is sound, not that it looks right or has passed TypeScript. The ordinary check leaves full TypeScript out because it can read outside the folder. Never add the developer-only trusted local types option to an agent's checks, including when a project's own instructions suggest it. The one check that looks at types by itself is `npm run check` in a site's own repository, where its developer has [installed the `wiblet` package](site-project.md) and trusts what is there. **So run `npm install`, `npm run dev` or `npm run check` in such a repository only when the person says that it is theirs, or that they trust it.** `npm install` can run what others wrote. For any other, use `pnpm wiblet check` from here, which runs the site’s code only behind its wall. Look at the page with `preview`, or ask the person to.
 5. **Find out how Wiblet runs here, with Docker or with Node, and use only that.** They are two installations. If the site is in the one with Docker, `pnpm wiblet update` makes a second, empty one and says there is no site. Never import to put that right. [What to type for each](reference/commands.md#how-to-type-them).
 6. **Ask before you run anything that changes an installation:** `import`, an `update` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. The `documents go-on` repair and commands such as `tools/bridge-stage.sh dev stop` also need the operator’s approval. They concern the installation, not just the site’s files. `update` and `add-content` without a code only say what they would do, so run that and show it.
 7. **Never run `docker compose down --volumes`,** `git clean -x`, or anything else that deletes a volume, `.wiblet-local/` or the site’s folder. They hold everything people wrote. Keep the operator’s matching database, file and private state backups safe; there is no supported backup command. A shared Bridge upgrade that is refused must be left on its previous version, not cleared or worked round.
@@ -76,7 +76,7 @@ Say so, rather than build round it:
 - **Removing an entry, a page or a picture for good.** A page can be taken off the site. An entry stays on it. An owner can [put away](user-guide.md#put-one-away) a field or a collection that was made in the admin.
 - **Running plugins,** or packages from npm in a template. The public offline guides describe candidate contracts and checks only; do not present them as running functionality or work around the stage and permission boundaries.
 - **Some kinds of field,** such as a number, an arbitrary file type or bold words. PDF and supported office documents go in a `document` field, and a YouTube or Vimeo film in `video`. [What to use instead](reference/project-files.md#types-and-values).
-- **Making a collection from a command.** Write the collection’s page code [in React](react-pages.md#a-collection-made-in-the-admin) or [in the plain way](editable-pages.md#7-pages-for-a-collection-made-in-the-admin) first. An owner then makes what it asks for with one press, under **Collections and fields**.
+- **Making a collection from a command.** Write the collection’s page code [in React](../starter/blank/docs/4-collections.md) or [in the plain way](editable-pages.md#7-pages-for-a-collection-made-in-the-admin) first. An owner then makes what it asks for with one press, under **Collections and fields**.
 - **Putting a site on the web.** Everything runs on one computer, and nobody else can open it. If someone calls their site live, say so. There is no approved hosting, HTTPS, live mail or supported backup command.
 - **Publishing or approving from a command.**
 

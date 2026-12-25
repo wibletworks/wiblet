@@ -44,7 +44,7 @@ Open the address it prints, as it is. `localhost` isn’t the same one. The page
 | `"format"` | `1` |
 | `"id"`, `"name"` | The ID has small letters, digits and dashes |
 | `"template"`, `"fixtures"` | Their files, from this folder. A template that ends in `.tsx` or `.jsx` is in React |
-| `"schema"` | The site’s collection: `"label"`, `"plural"`, `"titleField"` and `"fields"` |
+| `"schema"` | The site’s collection: `"label"`, `"plural"`, `"titleField"` and `"fields"`. Leave it out together with `"fixtures"` if the site has none |
 | A field | `"id"`, `"label"`, `"type"`, and `"help"` if you like. The type is `text`, `long-text`, `date`, `choice`, `image`, `document` or `video`. [Their values](reference/project-files.md#types-and-values) show how to write fixtures. The title has `"display": "title"`. A date can have `"notBefore"`, the ID of another date. A choice has `"records"`, the name of a list |
 | `"pictures"` | Those that the site brings: `"id"`, `"label"` and `"file"`, an SVG, PNG, JPEG or WebP of at most 1 MB |
 | `"records"` | Lists that a choice picks from: `{ "artists": [{ "id": "ada", "label": "Ada Quill" }] }` |
