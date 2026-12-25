@@ -89,10 +89,11 @@ test('search works by keyboard and goes to the right heading', async () => {
   await page.waitForFunction(() => { const top = document.getElementById('if-the-connection-drops')!.getBoundingClientRect().top; return top >= 40 && top < innerHeight / 2; });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'if-the-connection-drops', 'reading goes on from there');
   await page.keyboard.press('Control+k');
-  await box.fill('zebra crossing');
+  const absent = 'zebrafjord quartzwhisk'; // Neither word nor its stem should occur in the guides.
+  await box.fill(absent);
   assert.equal((await status.textContent()).trim(), 'Nothing found in the guides.');
   await page.keyboard.type(' a/b');
-  assert.equal(await box.inputValue(), 'zebra crossing a/b', 'a slash can be typed');
+  assert.equal(await box.inputValue(), `${absent} a/b`, 'a slash can be typed');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.locator('.search-open').focus(); await page.keyboard.press('Enter'); await box.waitFor(); await page.keyboard.press('Escape');
